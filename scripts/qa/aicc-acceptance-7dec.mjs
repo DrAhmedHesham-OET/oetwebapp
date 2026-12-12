@@ -43,6 +43,7 @@
 //   vet-materials (confirm_vet_approve), materials-access  the Veterinary Course Materials folder and PDF, then who can see and download it (disposable learners)
 //   speaking-cards  every published Speaking card checked for role and role-player consistency; confirm_vet_approve=yes also corrects the flagged Nursing free-practice cards
 //   vet-accept (paid)  the five Veterinary tasks from a disposable Veterinary learner: visible, no answer before submission, assessed, answer after, three in Free Practice
+//   vet-diagnose    read only: why recent Veterinary generation calls failed (ledger and usage records)
 //   sizing          paid, owner in chat 12 Dec 2026 (about USD 6 of grading, cap QA_MAX_USD): three different letters graded QA_REPEATS times each with the production switches as they stand, reporting score spread and band changes. The Medicine letter comes from the temporary secret QA_W1_INPUT, deleted after the run
 //   writing-cost-report  (W4) read only: USD per successfully reviewed Writing task by route from the Command Centre ledger (QA_DAYS, default 45), billed vs subscription-equivalent vs estimate, retries and possible duplicate charges
 //   paper-qa-account  (W1) creates or reuses the ONE persistent Paper-enabled QA learner (secrets PAPER_QA_LEARNER_*): Medicine, 4 Writing credits, the per-account device exemption only with QA_CONFIRM_DEVICE_EXEMPTION=yes, then a learner sign-in and a Paper availability read; never purged
@@ -1399,6 +1400,29 @@ async function vetAccept() {
   const after = listOf(await admin.get('/v1/admin/free-practice/trial/content')).filter((i) => i.skill === 'writing' && i.professionId === 'veterinary' && i.active && i.qualityApproved && i.published);
   out.catalogue = after;
   check('AV7', `Free Practice catalogue, Veterinary Writing: ${after.length} usable item(s): ${items.slice(0, 3).map((i) => i.c.id).join(', ')}`, after.length === 3);
+}
+
+// vet-diagnose (read only): why the recent generation calls failed, from the cost ledger and the AI usage records; error messages stay in the evidence.
+async function vetDiagnose() {
+  const end = Date.now();
+  const start = end - 5 * 3_600_000;
+  const calls = [];
+  for (let skip = 0; skip < 2000; skip += 200) {
+    const page = await admin.get(`${AICC}/ledger/calls?from=${encodeURIComponent(iso(start))}&to=${encodeURIComponent(iso(end))}&skip=${skip}&take=200`);
+    calls.push(...(page?.items ?? []));
+    if ((page?.items ?? []).length < 200) break;
+  }
+  const generation = calls.filter((c) => c.stepName === 'wr.model_answer').reverse();
+  report.data.diagnose = { calls: generation };
+  for (const c of generation) {
+    say(`    ${c.createdAt} job ${String(c.jobId).slice(0, 8)} ${c.provider}/${c.model} ${c.outcome} ${c.errorCode ?? ''} | ${c.failureReason ?? ''} | ${c.inputTokens} in ${c.outputTokens} out ${c.latencyMs} ms ${c.stopReason ?? ''}`);
+  }
+  const page = await admin.get('/v1/admin/ai/usage?pageSize=500');
+  const usage = (page?.rows ?? []).filter((r) => Date.parse(r.createdAt) >= start && /aicc/i.test(`${r.featureCode} ${r.promptTemplateId}`));
+  report.data.diagnose.usage = usage;
+  const failed = usage.filter((r) => !/success|ok/i.test(String(r.outcome)));
+  for (const r of failed.slice(0, 12)) say(`    usage ${r.createdAt} ${r.featureCode} ${r.providerId ?? '-'}/${r.model ?? '-'} ${r.outcome} ${r.errorCode ?? ''} ${r.latencyMs} ms`);
+  check('VD1', `${generation.length} model-answer call(s) in the last 5 hours, ${generation.filter((c) => c.outcome !== 'ok').length} not ok; ${usage.length} Command Centre usage row(s), ${failed.length} not successful`, 'INFO');
 }
 
 // ───────────────────────── Allied Course Materials (owner handoff 11 Dec 2026) ─────────────────────────
@@ -3386,6 +3410,7 @@ const PHASES = {
   'materials-access': materialsAccess,
   'speaking-cards': speakingCards,
   'vet-accept': vetAccept,
+  'vet-diagnose': vetDiagnose,
   'pharmacy-paper': pharmacyPaper,
   'writing-cost-report': writingCostReport,
   'w1-repeat': w1Repeat,

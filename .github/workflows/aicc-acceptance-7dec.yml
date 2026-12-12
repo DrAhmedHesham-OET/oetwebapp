@@ -55,6 +55,7 @@ on:
           - materials-access
           - speaking-cards
           - vet-accept
+          - vet-diagnose
           - pharmacy-paper
           - writing-cost-report
           - w1-repeat
