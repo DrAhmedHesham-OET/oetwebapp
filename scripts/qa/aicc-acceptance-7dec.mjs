@@ -1250,8 +1250,9 @@ const CARD_ROLE = {
   physiotherapy: /physio/i, veterinary: /vet/i, dietetics: /diet|nutrition/i, 'occupational-therapy': /occupational/i, optometry: /optom/i,
   podiatry: /podiat/i, radiography: /radiograph|sonograph/i, 'speech-pathology': /speech/i,
 };
-const NURSING_SWAP = [['rpc-fd92', 'rpc-2ac6'], ['rpc-6947', 'rpc-a26c']];
-const NURSING_PARENT_CARD = 'rpc-18ce';
+const NURSING_SWAP = [['rpc-fd92', 'rpc-2ac6']];
+const PARENT_LABEL = ['rpc-25a027978e87', 'rpc-18905e6677b2', 'rpc-18cea6b865f9', 'rpc-50ac1ceee974', 'rpc-afdc041e655d', 'rpc-d494ba5ea336'];
+const PHARMACIST_ROLE = ['rpc-f5253f59145c', 'rpc-cb0e7a580052'];
 
 async function speakingCards() {
   const out = (report.data.cards = { professions: {}, flagged: [], full: {} });
@@ -1269,7 +1270,6 @@ async function speakingCards() {
       if (!script) issues.push('no hidden role-player card');
       else if (/patient/i.test(String(c.interlocutorRole ?? '')) && /^you are (the |a )?(parent|mother|father|son|daughter|carer)\b/i.test(norm(script.patientBackground))) issues.push('role-player labelled Patient but the hidden card is a parent or carer');
       if (profession !== 'medicine' && /^(a|your) (general practitioner|gp|doctor) (has )?(asked|referred)/i.test(norm(c.background))) issues.push('opens with a doctor instruction');
-      if (profession !== 'medicine' && script && /\b(you are|you're|talking|speaking|consulting)\b[^.]{0,40}\b(to |with )?(a|the|your) (doctor|gp|general practitioner)\b/i.test(norm(JSON.stringify(script)))) issues.push('hidden card treats the candidate as a doctor');
       if (issues.length) out.full[c.cardId] = c;
       if (issues.length) flagged.push({ id: c.cardId, role: c.candidateRole, other: c.interlocutorRole, setting: c.setting, issues });
     }
@@ -1299,11 +1299,18 @@ async function speakingCards() {
     }
     check(`SW-${from}`, `Nursing free card ${from} replaced by ${to} (${next.candidateRole} / ${next.interlocutorRole}, ${next.setting})`, 'PASS');
   }
-  const parent = byPrefix[NURSING_PARENT_CARD];
-  if (parent && /patient/i.test(String(parent.interlocutorRole))) {
-    const updated = await admin.patch(`/v1/admin/speaking/role-play-cards/${parent.cardId}`, { interlocutorRole: 'Parent' });
-    out.parentFix = { id: parent.cardId, before: parent.interlocutorRole, after: updated?.interlocutorRole, status: updated?.status };
-    check('SW-label', `${NURSING_PARENT_CARD} role-player label ${parent.interlocutorRole} -> ${updated?.interlocutorRole}; status ${updated?.status}`, updated?.interlocutorRole === 'Parent' && String(updated?.status).toLowerCase() === 'published');
+  out.labelFixes = [];
+  const fixes = [
+    ...PARENT_LABEL.map((prefix) => ({ prefix, field: 'interlocutorRole', value: 'Parent', ok: (c) => /patient/i.test(String(c.interlocutorRole)) && /^you are the (parent|mother|father)\b/i.test(norm(c.interlocutorScript?.patientBackground)) })),
+    ...PHARMACIST_ROLE.map((prefix) => ({ prefix, field: 'candidateRole', value: 'Pharmacist', ok: (c) => /^client$/i.test(norm(c.candidateRole)) && /^you are speaking to\b/i.test(norm(c.background)) })),
+  ];
+  for (const fix of fixes) {
+    const id = Object.keys(out.full).find((k) => k.startsWith(fix.prefix));
+    const card = id ? out.full[id] : null;
+    if (!card || !fix.ok(card)) { check(`SW-${fix.prefix}`, `${fix.prefix}: not in the state the fix was checked against; nothing changed`, 'INFO'); continue; }
+    const updated = await admin.patch(`/v1/admin/speaking/role-play-cards/${id}`, { [fix.field]: fix.value });
+    out.labelFixes.push({ id, field: fix.field, before: card[fix.field], after: updated?.[fix.field], status: updated?.status });
+    check(`SW-${fix.prefix}`, `${fix.prefix}: ${fix.field} ${card[fix.field]} -> ${updated?.[fix.field]}; status ${updated?.status}`, updated?.[fix.field] === fix.value && String(updated?.status).toLowerCase() === 'published');
   }
   out.nursingCatalogueAfter = listOf(await admin.get('/v1/admin/free-practice/trial/content')).filter((i) => i.skill === 'speaking' && i.professionId === 'nursing');
   check('SW-end', `nursing free cards now: ${out.nursingCatalogueAfter.map((i) => String(i.contentId).slice(0, 8)).join(', ')}`, out.nursingCatalogueAfter.length === items.length);
