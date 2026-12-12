@@ -41,6 +41,7 @@
 //   vet-import, vet-answer (paid), vet-review (paid), vet-edit, vet-publish  the five Veterinary letters of the 11 Dec 2026 handoff (temporary secrets QA_VET_INPUT and QA_VET_EDITS)
 //   pharmacy-paper (paid)  the five fictional Pharmacy handwriting fixtures through the real learner Paper route (encrypted release asset, secret QA_PKG_KEY)
 //   vet-materials (confirm_vet_approve), materials-access  the Veterinary Course Materials folder and PDF, then who can see and download it (disposable learners)
+//   speaking-cards  every published Speaking card checked for role and role-player consistency; confirm_vet_approve=yes also corrects the flagged Nursing free-practice cards
 //   sizing          paid, owner in chat 12 Dec 2026 (about USD 6 of grading, cap QA_MAX_USD): three different letters graded QA_REPEATS times each with the production switches as they stand, reporting score spread and band changes. The Medicine letter comes from the temporary secret QA_W1_INPUT, deleted after the run
 //   writing-cost-report  (W4) read only: USD per successfully reviewed Writing task by route from the Command Centre ledger (QA_DAYS, default 45), billed vs subscription-equivalent vs estimate, retries and possible duplicate charges
 //   paper-qa-account  (W1) creates or reuses the ONE persistent Paper-enabled QA learner (secrets PAPER_QA_LEARNER_*): Medicine, 4 Writing credits, the per-account device exemption only with QA_CONFIRM_DEVICE_EXEMPTION=yes, then a learner sign-in and a Paper availability read; never purged
@@ -1215,6 +1216,66 @@ async function vetPublish() {
     await publishLetter(c.id, newest.id, (report.data.vetPublish[c.id] = {}), choices[c.id] ?? {},
       'Owner handoff of 11 Dec 2026: "Dr Ahmed authorises the necessary generation, independent review, assessment, correction and publication costs for these five cases." Sign-off from the Factory approval and independent review; flag dispositions written by the harness run.');
   });
+}
+
+// ───────────────────────── speaking-cards (owner handoff 11 Dec 2026) ─────────────────────────
+// Read only unless confirm_vet_approve=yes: every published Speaking card of all twelve professions is checked for its candidate role, a role-player
+// label that contradicts the hidden card (a parent or carer labelled Patient), a missing task list or hidden card, and doctor framing on a non-Medicine
+// card. With confirm_vet_approve=yes the two doctor-framed Nursing free-practice cards are swapped for published Nursing cards with no doctor framing
+// (reversible catalogue change) and the one parent card labelled Patient gets the label Parent.
+const CARD_ROLE = {
+  medicine: /doctor|physician|\bgp\b|general practitioner|medical|registrar|resident|surgeon/i, nursing: /nurs|midwi/i, dentistry: /dent/i, pharmacy: /pharmac/i,
+  physiotherapy: /physio/i, veterinary: /vet/i, dietetics: /diet|nutrition/i, 'occupational-therapy': /occupational/i, optometry: /optom/i,
+  podiatry: /podiat/i, radiography: /radiograph|sonograph/i, 'speech-pathology': /speech/i,
+};
+const NURSING_SWAP = [['rpc-fd92', 'rpc-2ac6'], ['rpc-6947', 'rpc-a26c']];
+const NURSING_PARENT_CARD = 'rpc-18ce';
+
+async function speakingCards() {
+  const out = (report.data.cards = { professions: {}, flagged: [] });
+  const byPrefix = {};
+  for (const [profession, role] of Object.entries(CARD_ROLE)) {
+    const list = listOf(await admin.get(`/v1/admin/speaking/role-play-cards?professionId=${profession}&status=published`));
+    const flagged = [];
+    for (const summary of list) {
+      const c = await admin.get(`/v1/admin/speaking/role-play-cards/${summary.cardId}`);
+      if (profession === 'nursing') byPrefix[String(c.cardId).slice(0, 8)] = c;
+      const script = c.interlocutorScript;
+      const issues = [];
+      if (!role.test(String(c.candidateRole ?? ''))) issues.push(`candidate role "${clip(c.candidateRole, 40)}"`);
+      if (!(c.tasks ?? []).some((t) => norm(t))) issues.push('no candidate tasks');
+      if (!script) issues.push('no hidden role-player card');
+      else if (/patient/i.test(String(c.interlocutorRole ?? '')) && /^you are (the |a )?(parent|mother|father|son|daughter|carer)\b/i.test(norm(script.patientBackground))) issues.push('role-player labelled Patient but the hidden card is a parent or carer');
+      if (profession !== 'medicine' && /^(a|your) (general practitioner|gp|doctor) (has )?(asked|referred)/i.test(norm(c.background))) issues.push('opens with a doctor instruction');
+      if (issues.length) flagged.push({ id: c.cardId, role: c.candidateRole, other: c.interlocutorRole, setting: c.setting, issues });
+    }
+    out.professions[profession] = { published: list.length, flagged: flagged.length };
+    out.flagged.push(...flagged.map((f) => ({ profession, ...f })));
+    check(`SC-${profession}`, `${profession}: ${list.length} published card(s), ${flagged.length} flagged`, flagged.length ? 'INFO' : 'PASS');
+    for (const f of flagged) say(`    ${f.id}: ${f.issues.join('; ')}`);
+  }
+
+  const items = listOf(await admin.get('/v1/admin/free-practice/trial/content')).filter((i) => i.skill === 'speaking' && i.professionId === 'nursing');
+  out.nursingCatalogueBefore = items;
+  say(`  nursing free cards: ${items.map((i) => String(i.contentId).slice(0, 8)).join(', ')}`);
+  if (!VET_APPROVE) return;
+  for (const [from, to] of NURSING_SWAP) {
+    const old = items.find((i) => String(i.contentId).startsWith(from));
+    const next = byPrefix[to];
+    if (!old) { check(`SW-${from}`, `${from} is not in the Nursing free cards; nothing changed for it`, 'INFO'); continue; }
+    if (!next) { check(`SW-${from}`, `${to} is not a published Nursing card; nothing changed`, 'BLOCKED'); continue; }
+    await admin.post('/v1/admin/free-practice/trial/content', { skill: 'speaking', professionId: 'nursing', contentId: next.cardId, approve: true });
+    await admin.del(`/v1/admin/free-practice/trial/content/${old.id}`);
+    check(`SW-${from}`, `Nursing free card ${from} replaced by ${to} (${next.candidateRole} / ${next.interlocutorRole}, ${next.setting})`, 'PASS');
+  }
+  const parent = byPrefix[NURSING_PARENT_CARD];
+  if (parent && /patient/i.test(String(parent.interlocutorRole))) {
+    const updated = await admin.patch(`/v1/admin/speaking/role-play-cards/${parent.cardId}`, { interlocutorRole: 'Parent' });
+    out.parentFix = { id: parent.cardId, before: parent.interlocutorRole, after: updated?.interlocutorRole, status: updated?.status };
+    check('SW-label', `${NURSING_PARENT_CARD} role-player label ${parent.interlocutorRole} -> ${updated?.interlocutorRole}; status ${updated?.status}`, updated?.interlocutorRole === 'Parent' && String(updated?.status).toLowerCase() === 'published');
+  }
+  out.nursingCatalogueAfter = listOf(await admin.get('/v1/admin/free-practice/trial/content')).filter((i) => i.skill === 'speaking' && i.professionId === 'nursing');
+  check('SW-end', `nursing free cards now: ${out.nursingCatalogueAfter.map((i) => String(i.contentId).slice(0, 8)).join(', ')}`, out.nursingCatalogueAfter.length === items.length);
 }
 
 // ───────────────────────── Allied Course Materials (owner handoff 11 Dec 2026) ─────────────────────────
@@ -3200,6 +3261,7 @@ const PHASES = {
   'vet-publish': vetPublish,
   'vet-materials': vetMaterials,
   'materials-access': materialsAccess,
+  'speaking-cards': speakingCards,
   'pharmacy-paper': pharmacyPaper,
   'writing-cost-report': writingCostReport,
   'w1-repeat': w1Repeat,

@@ -53,6 +53,7 @@ on:
           - vet-publish
           - vet-materials
           - materials-access
+          - speaking-cards
           - pharmacy-paper
           - writing-cost-report
           - w1-repeat
