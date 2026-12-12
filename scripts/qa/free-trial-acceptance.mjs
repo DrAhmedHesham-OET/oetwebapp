@@ -727,6 +727,17 @@ export function createAcceptance({ report, check }) {
       // The effective settings after the change.
       const after = await tunableList();
       console.log(`INFO  CO-16 effective after: ${TS_KEYS.map((k) => `${k.replace('security.turnstile_', '')}=${after[k]}`).join(' ')}`);
+      // Alert proof: only when an admin has lowered a level to 2 or less. The fixtures must still exist when the 5-minute
+      // sweep runs, so wait for it here, before they are purged.
+      if (Number(after['free_trial.alert_grants_per_hour']) <= 2 || Number(after['free_trial.alert_denials_per_hour']) <= 2) {
+        const since = Date.now() - 10 * 60_000;
+        let hits = [];
+        for (let i = 0; i < 14 && !hits.length; i++) {
+          await new Promise((resolve) => setTimeout(resolve, 30_000));
+          hits = ((await admin.get(`${BASE}/costs`)).alerts ?? []).filter((a) => /in the last hour/.test(a.detail ?? '') && Date.parse(a.createdAt) > since);
+        }
+        check('CO-19', 'an unusual-activity alert is recorded on the Cost and spend panel', hits.length ? true : 'NOT VERIFIED', hits.map((a) => a.detail).join(' ; '));
+      }
       const a1 = await admin.get(`${BASE}/analytics?days=3650`);
       console.log(`INFO  CO-17 QA counters (this run only): wallets granted ${a1.trialsGranted - a0.trialsGranted} (fixtures are purged below); events ${JSON.stringify(Object.fromEntries(Object.entries(a1.events ?? {}).filter(([k]) => k.startsWith('claim_')).map(([k, v]) => [k, v.total - (a0.events?.[k]?.total ?? 0)])))}`);
     } catch (error) {
