@@ -204,8 +204,8 @@ export function PartBody({
           />
         </div>
 
+        {/* Keyed by question so the pane opens at the top of each one, not where the last one was left. */}
         {activeQuestion ? (
-          {/* Keyed by question so the pane opens at the top of each one, not where the last one was left. */}
           <div key={activeQuestion.id} className="xl:min-h-0 xl:flex-1 xl:overflow-y-auto xl:pe-1">
             <QuestionInput
               partCode={part.partCode}
