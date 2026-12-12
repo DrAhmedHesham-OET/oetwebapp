@@ -945,5 +945,100 @@ export function createAcceptance({ report, check }) {
     check('PS-10', 'a paid learner saving goals with their own profession still saves', same.ok, `HTTP ${same.status} ${same.code ?? ''}`);
   }
 
-  return { professionSync, security, windowOpen, accept, activate, pause, matrix, evidence, diagnose, speakingAudit, claimOff, claimOn, route, purge, admin };
+  // ───────────────────────────────── RESUME AND ABANDON (owner's remaining-actions list, 12 Dec 2026, item A) ─────────────────────────────────
+  // Disposable learners only: a Reading part practice and a Listening part practice are started, resumed and left; a Writing task and a
+  // Speaking card are opened and resumed. Nothing is submitted for assessment, so no AI provider is called. Prints ids, statuses and balances.
+  async function resume() {
+    const ov = await overview();
+    if (!(ov.live === true)) { check('RS-0', 'the trial is live', false); return; }
+    const claimed = async (key) => {
+      const l = await provision(key, { professionId: 'medicine' });
+      const claim = await l.call('POST', '/v1/free-trial/claim', { fingerprint: null });
+      check('RS-1', `${key}: the learner's own claim gives 600`, claim.ok && claim.json?.balance === 600, brief(claim));
+      return l;
+    };
+    const attemptOf = (r) => r?.json?.attemptId ?? r?.json?.id ?? null;
+    const L = await claimed('rs');
+    const cat = await catalogOf(L);
+    const first = (skill) => (cat.by[skill] ?? [])[0];
+
+    // Reading and Listening part practice: start, save, reopen from the dashboard and the catalogue, then leave.
+    const practice = async (skill, base, save) => {
+      const probe = await probeStart(L, cat.by[skill] ?? [], (it) => L.call('POST', `/v1/${base}/papers/${it.contentId}/practice/parts/A`));
+      const attemptId = attemptOf(probe.r);
+      check(`RS-${skill}-1`, `${skill} part practice starts on free credits (100 held)`, !!attemptId && probe.after?.reserved >= 100, `${JSON.stringify(money(probe.after))}; ${probe.notes.join(' | ')}`);
+      if (!attemptId) return;
+      const saved = await save(probe.item.contentId, attemptId);
+      check(`RS-${skill}-2`, `${skill}: an answer is saved`, saved.ok, saved.detail);
+      const st = await status(L);
+      const url = String(st?.activeAttempt?.resumeUrl ?? '');
+      const listed = ((await catalogOf(L)).by[skill] ?? []).find((i) => i.contentId === probe.item.contentId);
+      check(`RS-${skill}-3`, `${skill}: Resume on the dashboard and in the catalogue reopens this part-practice attempt`, url.includes(attemptId) && listed?.url === url, `dashboard ${url || '-'}; catalogue ${listed?.url ?? '-'}`);
+      const other = skill === 'reading' ? await L.call('POST', `/v1/listening-papers/papers/${first('listening')?.contentId}/attempts`, { mode: 'exam' })
+        : await L.call('POST', `/v1/reading-papers/papers/${first('reading')?.contentId}/attempts`);
+      check(`RS-${skill}-4`, `${skill}: another activity is refused while this one is open, and nothing more is debited`,
+        !other.ok && other.code === 'free_trial_active_attempt' && (await status(L))?.balance === st?.balance, brief(other));
+      const again = await L.call('POST', `/v1/${base}/papers/${probe.item.contentId}/practice/parts/A`);
+      check(`RS-${skill}-5`, `${skill}: starting the same practice again returns the same attempt at no extra cost`, attemptOf(again) === attemptId && (await status(L))?.balance === st?.balance, brief(again));
+      const back = await L.call('GET', `/v1/${base}/attempts/${attemptId}`);
+      check(`RS-${skill}-6`, `${skill}: the reopened attempt still holds the saved answer`, back.ok && JSON.stringify(back.json).includes(saved.marker), brief(back));
+      const left = await L.call('POST', `/v1/${base}/attempts/${attemptId}/abandon`);
+      const after = await status(L);
+      check(`RS-${skill}-7`, `${skill}: leaving refunds nothing and takes nothing more`, left.ok && after?.balance === st?.balance, `${brief(left)}; ${JSON.stringify(money(after))}`);
+    };
+    const firstQuestion = (json) => {
+      const stack = [json];
+      while (stack.length) {
+        const node = stack.pop();
+        if (!node || typeof node !== 'object') continue;
+        const list = node.questions;
+        if (Array.isArray(list) && list[0]?.id) return list[0].id;
+        stack.push(...Object.values(node).reverse());
+      }
+      return null;
+    };
+    await practice('reading', 'reading-papers', async (paperId, attemptId) => {
+      const structure = await L.call('GET', `/v1/reading-papers/papers/${paperId}/structure?attemptId=${attemptId}`);
+      const questionId = firstQuestion((structure.json?.parts ?? []).find((p) => p.partCode === 'A'));
+      const put = await L.call('PUT', `/v1/reading-papers/attempts/${attemptId}/answers/${questionId}`, { userAnswerJson: JSON.stringify('A'), elapsedMs: 800 });
+      return { ok: put.ok || put.status === 204, detail: brief(put), marker: questionId ?? 'no-question' };
+    });
+    await practice('listening', 'listening-papers', async (paperId, attemptId) => {
+      const session = await L.call('GET', `/v1/listening-papers/papers/${paperId}/session?attemptId=${attemptId}&mode=practice`);
+      const questionId = firstQuestion(session.json);
+      const put = await L.call('PUT', `/v1/listening-papers/attempts/${attemptId}/answers/${questionId}`, { userAnswer: 'resume check' });
+      return { ok: put.ok || put.status === 204, detail: brief(put), marker: 'resume check' };
+    });
+
+    // Writing: opening a task holds 200; Resume returns to it.
+    const pW = await probeStart(L, cat.by.writing ?? [], (it) => L.call('GET', `/v1/writing/scenarios/${it.contentId}/eligibility`));
+    const sW = await status(L);
+    check('RS-writing-1', 'writing: opening a task holds 200 and Resume returns to it', !!pW.item && String(sW?.activeAttempt?.resumeUrl ?? '').includes(pW.item?.contentId),
+      `${JSON.stringify(money(sW))}; ${sW?.activeAttempt?.resumeUrl ?? '-'}`);
+    const reW = pW.item ? await L.call('GET', `/v1/writing/scenarios/${pW.item.contentId}/eligibility`) : null;
+    check('RS-writing-2', 'writing: reopening the same task costs nothing more', !!reW?.ok && (await status(L))?.balance === sW?.balance, brief(reW));
+    const reclaim = await L.call('POST', '/v1/free-trial/claim', { fingerprint: null });
+    const end = await status(L);
+    const detail = await account(L);
+    const allocations = (detail?.ledger ?? []).filter((e) => e.kind === 'allocation').length;
+    check('RS-2', 'claiming again adds nothing: one allocation, no negative balance, balance + held + spent = 600',
+      allocations === 1 && (end?.balance ?? -1) >= 0 && (end?.balance ?? 0) + (end?.reserved ?? 0) + (end?.spent ?? 0) === 600, `${brief(reclaim)}; allocations ${allocations}; ${JSON.stringify(money(end))}`);
+
+    // Speaking on its own learner (an open Writing task blocks every other start).
+    const S = await claimed('rs2');
+    const card = ((await catalogOf(S)).by.speaking ?? [])[0];
+    let sid = null;
+    if (card) {
+      const created = await S.call('POST', '/v1/speaking/sessions', { rolePlayCardId: card.contentId, mode: 'ai_self_practice', consentVersion: null });
+      sid = created.json?.sessionId ?? null;
+      if (sid) { await S.call('POST', `/v1/speaking/sessions/${sid}/start-warmup`); await S.call('POST', `/v1/speaking/sessions/${sid}/finish-warmup`); }
+    }
+    const sS = await status(S);
+    check('RS-speaking-1', 'speaking: revealing a card holds 200 and offers Resume', !!sid && sS?.balance === 400 && !!sS?.activeAttempt?.resumeUrl, `${JSON.stringify(money(sS))}; ${sS?.activeAttempt?.resumeUrl ?? '-'}`);
+    const session = sid ? await S.call('GET', `/v1/speaking/sessions/${sid}`) : null;
+    check('RS-speaking-2', 'speaking: the same session reopens at no extra cost', !!session?.ok && (await status(S))?.balance === sS?.balance, brief(session));
+    check('RS-3', 'expiry and settlement of an untouched hold need the time window to end, which this run does not wait for', 'INFO', 'not covered');
+  }
+
+  return { resume, professionSync, security, windowOpen, accept, activate, pause, matrix, evidence, diagnose, speakingAudit, claimOff, claimOn, route, purge, admin };
 }

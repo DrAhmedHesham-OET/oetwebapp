@@ -352,6 +352,8 @@ export async function main() {
         if (PHASES.has('free-trial-route')) await acceptance.route();
         // Owner brief 11 Dec 2026 (profession sync): the profession save and the catalogue read straight after it, on disposable learners.
         if (PHASES.has('free-trial-profession-sync')) await acceptance.professionSync();
+        // Owner's remaining-actions list, 12 Dec 2026 (item A): resume and leave each skill on disposable learners; no AI call.
+        if (PHASES.has('free-trial-resume')) await acceptance.resume();
       } finally {
         await acceptance.purge();
         // The cleanup record in the log (ids and codes only): which disposable learners were purged and every device exemption withdrawn.
