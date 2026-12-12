@@ -156,6 +156,12 @@ public interface IReadingAttemptService
     Task ApplyReleaseFollowUpsAsync(string attemptId, ReadingGradingResult result, CancellationToken ct);
 
     Task<int> SweepExpiredAsync(CancellationToken ct);
+
+    /// <summary>
+    /// The learner closes their own unfinished attempt (bug report 12 Dec 2026). Nothing is marked and credits already used to
+    /// start it stay used. Idempotent; refused for a held attempt and for a mock section.
+    /// </summary>
+    Task AbandonAsync(string userId, string attemptId, CancellationToken ct);
 }
 
 public sealed class ReadingAttemptException(string code, string message) : InvalidOperationException(message)
@@ -1604,6 +1610,36 @@ public sealed class ReadingAttemptService(
             PartBCPausedSeconds: pausedSeconds,
             PartABreakMaxSeconds: attempt.Mode == ReadingAttemptMode.Exam ? PartABreakMaxSeconds : 0,
             ServerNow: now);
+    }
+
+    public async Task AbandonAsync(string userId, string attemptId, CancellationToken ct)
+    {
+        var attempt = await db.ReadingAttempts
+            .FirstOrDefaultAsync(a => a.Id == attemptId && a.UserId == userId, ct)
+            ?? throw new InvalidOperationException("Attempt not found.");
+        if (attempt.Status == ReadingAttemptStatus.Abandoned) return;
+        EnsureAttemptNotOnAdminReviewHold(attempt);
+        if (attempt.Status != ReadingAttemptStatus.InProgress)
+            throw new InvalidOperationException("Only an attempt in progress can be abandoned.");
+        if (await db.MockSectionAttempts.AnyAsync(s => s.ContentAttemptId == attemptId, ct)
+            || await db.MockExamSections.AnyAsync(s => s.ContentAttemptId == attemptId, ct))
+            throw new InvalidOperationException("A mock section cannot be abandoned. Finish it and submit.");
+
+        var now = DateTimeOffset.UtcNow;
+        attempt.Status = ReadingAttemptStatus.Abandoned;
+        attempt.SubmittedAt = now;
+        attempt.LastActivityAt = now;
+        attempt.RowVersion++;
+        db.AuditEvents.Add(new AuditEvent
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            OccurredAt = now, ActorId = userId, ActorName = userId,
+            Action = "ReadingAttemptAbandoned",
+            ResourceType = "ReadingAttempt",
+            ResourceId = attempt.Id,
+            Details = $"paper={attempt.PaperId}; by=learner",
+        });
+        await db.SaveChangesAsync(ct);
     }
 
     public async Task<int> SweepExpiredAsync(CancellationToken ct)

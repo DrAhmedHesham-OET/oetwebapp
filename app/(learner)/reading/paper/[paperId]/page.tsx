@@ -9,7 +9,8 @@ import { InlineAlert } from '@/components/ui/alert';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Modal } from '@/components/ui/modal';
 import { useReadingAnnotations } from '@/hooks/use-reading-annotations';
-import { getReadingAttempt, getReadingPaperAnnotations, getReadingStructureLearner, lockReadingPartA, resumeReadingBreak, saveReadingAnswer, startReadingAttempt, submitReadingAttempt, createReadingPaperAnnotation, deleteReadingPaperAnnotation, clearReadingPaperAnnotations, type ReadingPaperAnnotationDto, type ReadingLearnerStructureDto, type ReadingPartCode, type ReadingQuestionLearnerDto } from '@/lib/reading-authoring-api';
+import { abandonReadingAttempt, getReadingAttempt, getReadingPaperAnnotations, getReadingStructureLearner, lockReadingPartA, resumeReadingBreak, saveReadingAnswer, startReadingAttempt, submitReadingAttempt, createReadingPaperAnnotation, deleteReadingPaperAnnotation, clearReadingPaperAnnotations, type ReadingPaperAnnotationDto, type ReadingLearnerStructureDto, type ReadingPartCode, type ReadingQuestionLearnerDto } from '@/lib/reading-authoring-api';
+import { AbandonAttemptButton } from '@/components/domain/AbandonAttemptButton';
 import { ContentLockedNotice, isContentLockedError, readContentLockedMessage } from '@/components/domain/ContentLockedNotice';
 import { completeMockSection } from '@/lib/api';
 import { readErrorMessage } from '@/lib/read-error-message';
@@ -295,7 +296,12 @@ function ReadingPaperPlayerContent({ params }: { params: Promise<{ paperId: stri
     setError(null);
     setContentLockedMessage(null);
     try {
-      const loadedStructure = await getReadingStructureLearner(paperId, resumeAttemptId);
+      let loadedStructure = await getReadingStructureLearner(paperId, resumeAttemptId);
+      // A plain paper link (free practice, study plan, a reload) reopens the unfinished attempt on this paper.
+      const open = loadedStructure.openAttempt;
+      const savedAttemptId = resumeAttemptId || (open?.paperId === paperId ? open.attemptId : '');
+      // Ask again with the attempt id: a republished paper is then shown as the revision the attempt started on.
+      if (!resumeAttemptId && savedAttemptId) loadedStructure = await getReadingStructureLearner(paperId, savedAttemptId);
       setStructure(loadedStructure);
       // Secondary, non-blocking load. PDF annotations are a learner aid, not a
       // prerequisite for rendering the paper or resuming an attempt, so a slow
@@ -305,8 +311,10 @@ function ReadingPaperPlayerContent({ params }: { params: Promise<{ paperId: stri
         .then((annotations) => setPdfAnnotations(annotations))
         .catch(() => setPdfAnnotations([]));
 
-      if (resumeAttemptId) {
-        const saved = await getReadingAttempt(resumeAttemptId);
+      if (savedAttemptId) {
+        const saved = await getReadingAttempt(savedAttemptId);
+        // An old link to an abandoned attempt (browser Back) offers a fresh start instead of reopening it.
+        if (saved.status === 'Abandoned') return;
         syncServerClock(saved.serverNow);
         const restoredAnswers = Object.fromEntries(
           saved.answers.map((answer) => [answer.readingQuestionId, answer.userAnswerJson]),
@@ -612,7 +620,10 @@ function ReadingPaperPlayerContent({ params }: { params: Promise<{ paperId: stri
       if (isContentLockedError(err)) {
         setContentLockedMessage(readContentLockedMessage(err));
       } else {
-        setError(readErrorMessage(err, 'Could not start Reading attempt.'));
+        // Refused because an attempt is already open (another tab or device): show that attempt, not just the refusal.
+        const fresh = await getReadingStructureLearner(paperId).catch(() => null);
+        if (fresh?.openAttempt) await load();
+        if (fresh?.openAttempt?.paperId !== paperId) setError(readErrorMessage(err, 'Could not start Reading attempt.'));
       }
     } finally {
       setStarting(false);
@@ -1014,6 +1025,16 @@ function ReadingPaperPlayerContent({ params }: { params: Promise<{ paperId: stri
     void submit();
   }, [attempt, partBCWindowEnded, submit]);
 
+  const abandon = async () => {
+    if (!attempt) return;
+    try {
+      await abandonReadingAttempt(attempt.attemptId);
+      router.push('/reading');
+    } catch (err) {
+      setError(readErrorMessage(err, 'Could not abandon this attempt.'));
+    }
+  };
+
   const reloadPdfAnnotations = useCallback(async () => {
     setPdfAnnotations(await getReadingPaperAnnotations(paperId));
   }, [paperId]);
@@ -1101,6 +1122,19 @@ function ReadingPaperPlayerContent({ params }: { params: Promise<{ paperId: stri
           <InlineAlert variant="warning">Full Reading exam mode is designed for a tablet or desktop-sized screen.</InlineAlert>
         </div>
 
+        {!attempt && structure.openAttempt && structure.openAttempt.paperId !== paperId ? (
+          <InlineAlert
+            variant="info"
+            action={(
+              <Button asChild size="sm" variant="outline">
+                <Link href={`/reading/paper/${encodeURIComponent(structure.openAttempt.paperId)}`}>Resume it</Link>
+              </Button>
+            )}
+          >
+            You have a Reading attempt in progress on another paper. Resume it to submit or abandon it.
+          </InlineAlert>
+        ) : null}
+
         {!attempt ? (
           <section className="rounded-[20px] border border-border bg-surface px-5 py-8 text-center shadow-sm">
             <Clock className="mx-auto h-7 w-7 text-info" aria-hidden="true" />
@@ -1144,6 +1178,9 @@ function ReadingPaperPlayerContent({ params }: { params: Promise<{ paperId: stri
               submitting={submitting}
               showSubmitPartA={canSubmitPartAEarly}
               lockingPartA={lockingPartA}
+              abandonControl={attempt.status === 'InProgress' && !mockAttemptId && !examCentreSittingId
+                ? <AbandonAttemptButton onConfirm={abandon} />
+                : null}
               onZoomChange={setZoomLevel}
               onSubmit={() => setShowConfirm(true)}
               onSubmitPartA={() => setShowSubmitPartAConfirm(true)}

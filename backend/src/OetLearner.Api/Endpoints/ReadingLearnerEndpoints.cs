@@ -124,6 +124,19 @@ public static class ReadingLearnerEndpoints
             // attempt that started on an older revision can never drift apart (owner decision R3, 10 Dec 2026).
             var built = await ReadingLearnerView.BuildAsync(db, paperId, ct);
 
+            // The learner's unfinished exam attempt (this paper first), so the paper page reopens it instead of offering a start
+            // that the server refuses (bug report 12 Dec 2026).
+            var openAttempt = string.IsNullOrWhiteSpace(attemptId)
+                ? await db.ReadingAttempts.AsNoTracking()
+                    .Where(a => a.UserId == userId
+                        && a.Status == ReadingAttemptStatus.InProgress
+                        && a.Mode == ReadingAttemptMode.Exam)
+                    .OrderByDescending(a => a.PaperId == paperId)
+                    .ThenByDescending(a => a.StartedAt)
+                    .Select(a => new { attemptId = a.Id, paperId = a.PaperId })
+                    .FirstOrDefaultAsync(ct)
+                : null;
+
             // Every question is projected to the learner-safe shape inside the builder. Critical.
             return Results.Ok(new
             {
@@ -148,6 +161,7 @@ public static class ReadingLearnerEndpoints
                     },
                 },
                 parts = built.Parts,
+                openAttempt,
             });
         });
 
@@ -494,6 +508,29 @@ public static class ReadingLearnerEndpoints
         });
 
         // ── Submit ─────────────────────────────────────────────────────────
+        group.MapPost("/attempts/{attemptId}/abandon", async (
+            string attemptId,
+            IReadingAttemptService svc,
+            HttpContext http,
+            CancellationToken ct) =>
+        {
+            var userId = http.User.FindFirstValue(ClaimTypes.NameIdentifier)
+                ?? throw new InvalidOperationException("auth required");
+            try
+            {
+                await svc.AbandonAsync(userId, attemptId, ct);
+                return Results.Ok(new { abandoned = true });
+            }
+            catch (ReadingAttemptException ex)
+            {
+                return new ApiErrorResult(400, ex.Code, ex.Message);
+            }
+            catch (InvalidOperationException ex)
+            {
+                return new ApiErrorResult(400, "reading_attempt_rejected", ApiErrorResult.SafeMessage(ex, "This attempt could not be abandoned.")) { Exception = ex };
+            }
+        }).RequireRateLimiting("PerUserWrite");
+
         group.MapPost("/attempts/{attemptId}/submit", async (
             string attemptId,
             IReadingAttemptService svc, LearnerDbContext db,

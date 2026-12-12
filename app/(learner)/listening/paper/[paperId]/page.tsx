@@ -1,7 +1,7 @@
 'use client';
 
 import { OET_LR_RAW_MAX } from '@/lib/scoring';
-import { Suspense, use, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, use, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -31,6 +31,7 @@ import { ApiError } from '@/lib/api';
 import { useTimer } from '@/hooks/useTimer';
 import { fetchAuthorizedObjectUrl } from '@/lib/api';
 import { readErrorMessage } from '@/lib/read-error-message';
+import { AbandonAttemptButton } from '@/components/domain/AbandonAttemptButton';
 import { ContentLockedNotice, isContentLockedError, readContentLockedMessage } from '@/components/domain/ContentLockedNotice';
 import { PartANotesDocument } from '@/components/domain/listening/PartANotesDocument';
 import { BCQuestionRenderer } from '@/components/domain/listening/BCQuestionRenderer';
@@ -52,6 +53,7 @@ import {
   saveListeningAnswer,
   startListeningAttempt,
   submitListeningAttempt,
+  abandonListeningAttempt,
   type ListeningAttemptDto,
   type ListeningSessionDto,
   type ListeningSessionMode,
@@ -312,7 +314,8 @@ function ListeningPaperPlayerContent({ params }: { params: Promise<{ paperId: st
       });
       setSession(loaded);
       syncServerClock(loaded.serverNow ?? loaded.attempt?.serverNow);
-      if (loaded.attempt) {
+      // An old link to an abandoned attempt (browser Back) offers a fresh start instead of reopening it.
+      if (loaded.attempt && loaded.attempt.state !== 'abandoned') {
         const loadedSections = buildListeningExamSubSections(loaded);
         const loadedCursor = Math.max(0, loaded.attempt.sectionCursor ?? 0);
         setCurrentIndex(loadedSections.length > 0
@@ -590,6 +593,16 @@ function ListeningPaperPlayerContent({ params }: { params: Promise<{ paperId: st
     }
   }, [attempt, examCentreSittingId, flushPendingAnswers, mockAttemptId, mockSectionId, router, submitting]);
 
+  const abandon = useCallback(async () => {
+    if (!attempt) return;
+    try {
+      await abandonListeningAttempt(attempt.attemptId);
+      router.push('/listening');
+    } catch (err) {
+      setError(readErrorMessage(err, 'Could not abandon this attempt.'));
+    }
+  }, [attempt, router]);
+
   // Single forward advance — shared by the Next button and the timer's
   // onExpire. Flushes the leaving section's answers, calls the server-side
   // one-way cursor, then either moves to the next section or submits (on C2).
@@ -708,6 +721,7 @@ function ListeningPaperPlayerContent({ params }: { params: Promise<{ paperId: st
               activeLabel={activeSubSection?.label ?? ''}
               submitting={submitting}
               onSubmit={() => setShowExamSubmitConfirm(true)}
+              abandonControl={!mockAttemptId && !examCentreSittingId ? <AbandonAttemptButton onConfirm={abandon} /> : null}
             />
 
             <SectionProgress subSections={subSections} currentIndex={currentIndex} />
@@ -893,6 +907,7 @@ function ExamToolbar({
   activeLabel,
   submitting,
   onSubmit,
+  abandonControl,
 }: {
   answeredCount: number;
   totalQuestions: number;
@@ -902,6 +917,7 @@ function ExamToolbar({
   activeLabel: string;
   submitting: boolean;
   onSubmit: () => void;
+  abandonControl?: ReactNode;
 }) {
   return (
     <section className="rounded-[20px] border border-border bg-surface p-4 shadow-sm" aria-label="Attempt status">
@@ -916,6 +932,7 @@ function ExamToolbar({
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <SaveStatus state={saveState} />
+          {abandonControl}
           <Button
             variant="primary"
             onClick={onSubmit}

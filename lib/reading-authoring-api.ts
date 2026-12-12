@@ -438,6 +438,8 @@ export interface ReadingHomeDto {
 }
 
 export interface ReadingLearnerStructureDto {
+  /** The learner's unfinished exam attempt (on this paper first), sent when the structure was asked for without an attempt. */
+  openAttempt?: { attemptId: string; paperId: string } | null;
   paper: {
     id: string;
     title: string;
@@ -1270,6 +1272,9 @@ export const submitReadingAttempt = (attemptId: string) =>
     method: 'POST',
     headers: { 'Idempotency-Key': `reading-submit:${attemptId}` },
   });
+
+export const abandonReadingAttempt = (attemptId: string) =>
+  api<{ abandoned: boolean }>(`/v1/reading-papers/attempts/${attemptId}/abandon`, { method: 'POST' });
 
 export const getReadingAttempt = (attemptId: string) =>
   api<{

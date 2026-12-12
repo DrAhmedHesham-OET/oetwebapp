@@ -8,6 +8,7 @@ import { AlertCircle, ArrowLeft, ArrowRight, CheckCircle2, Loader2, Lock, Volume
 import { cn } from '@/lib/utils';
 import { AppShell } from '@/components/layout/app-shell';
 import { useFocusExitGuard } from '@/components/layout/focus-exit';
+import { AbandonAttemptButton } from '@/components/domain/AbandonAttemptButton';
 import { InlineAlert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/modal';
@@ -15,6 +16,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { analytics } from '@/lib/analytics';
 import { getSurfaceMotion, prefersReducedMotion } from '@/lib/motion';
 import {
+  abandonListeningAttempt,
   getListeningSession,
   heartbeatListeningAttempt,
   recordListeningIntegrityEvent,
@@ -2229,6 +2231,21 @@ function PlayerContent() {
               onSubmit={() => setShowSubmitConfirm(true)}
               submitDisabled={audioValidityHeld}
             />
+
+            {attempt && !mockAttemptId && !audioValidityHeld ? (
+              <div className="flex justify-end">
+                <AbandonAttemptButton
+                  onConfirm={async () => {
+                    try {
+                      await abandonListeningAttempt(attempt.attemptId);
+                      router.push('/listening');
+                    } catch (err) {
+                      setIntegrityWarning(err instanceof Error ? err.message : 'Could not abandon this attempt.');
+                    }
+                  }}
+                />
+              </div>
+            ) : null}
 
             {session.modePolicy.screenReaderOptimised ? (
               <p

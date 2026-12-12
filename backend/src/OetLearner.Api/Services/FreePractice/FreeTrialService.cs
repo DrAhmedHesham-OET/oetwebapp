@@ -110,9 +110,10 @@ public static class FreeTrialMode
     };
 
     /// <summary>The page a catalogue item opens in the learner app.</summary>
-    public static string LearnerUrl(string skill, string contentId) => skill switch
+    /// <param name="mode">The mode of the attempt being resumed: a Listening "home" attempt only reopens in home mode.</param>
+    public static string LearnerUrl(string skill, string contentId, string? mode = null) => skill switch
     {
-        FreePracticeSkills.Listening => $"/listening/paper/{Uri.EscapeDataString(contentId)}?mode=exam",
+        FreePracticeSkills.Listening => $"/listening/paper/{Uri.EscapeDataString(contentId)}?mode={(mode == "home" ? "home" : "exam")}",
         FreePracticeSkills.Reading => $"/reading/paper/{Uri.EscapeDataString(contentId)}",
         FreePracticeSkills.Writing => $"/writing/practice/session/{Uri.EscapeDataString(contentId)}",
         _ => $"/speaking/roleplay/{Uri.EscapeDataString(contentId)}",
@@ -683,7 +684,7 @@ public sealed partial class FreeTrialService(
             new ApiFieldError("activeSkill", "free_trial_active_skill", blocking.Skill),
             new ApiFieldError("activeUntil", "free_trial_active_until", blocking.ActiveUntil.UtcDateTime.ToString("O")),
             new ApiFieldError("resumeUrl", "free_trial_resume_url",
-                blocking.ContentId is null ? "/free-practice" : FreeTrialMode.LearnerUrl(blocking.Skill, blocking.ContentId)),
+                blocking.ContentId is null ? "/free-practice" : FreeTrialMode.LearnerUrl(blocking.Skill, blocking.ContentId, blocking.Mode)),
         ]);
 
     private async Task<ApiException?> VpnRefusalAsync(LearnerDbContext db, string userId, bool recordEvent, CancellationToken ct)

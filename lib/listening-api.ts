@@ -863,6 +863,9 @@ export const submitListeningAttempt = (attemptId: string, answers?: Record<strin
     body: JSON.stringify({ answers: answers ?? {} }),
   });
 
+export const abandonListeningAttempt = (attemptId: string) =>
+  api<{ abandoned: boolean }>(`/v1/listening-papers/attempts/${encodeURIComponent(attemptId)}/abandon`, { method: 'POST' });
+
 export const getListeningResult = (attemptId: string) =>
   api<ListeningReviewDto>(`/v1/listening-papers/attempts/${encodeURIComponent(attemptId)}/review`);
 

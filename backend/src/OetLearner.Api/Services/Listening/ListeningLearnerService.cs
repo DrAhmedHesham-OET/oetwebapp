@@ -917,6 +917,55 @@ public sealed class ListeningLearnerService(
         }
     }
 
+    /// <summary>
+    /// The learner closes their own unfinished attempt (bug report 12 Dec 2026). Nothing is marked and credits already used to
+    /// start it stay used. Idempotent; refused for a held attempt and for a mock section.
+    /// </summary>
+    public async Task AbandonAttemptAsync(string userId, string attemptId, CancellationToken ct)
+    {
+        await EnsureLearnerMutationAllowedAsync(userId, ct);
+        if (await db.MockSectionAttempts.AnyAsync(s => s.ContentAttemptId == attemptId, ct)
+            || await db.MockExamSections.AnyAsync(s => s.ContentAttemptId == attemptId, ct))
+        {
+            throw ApiException.Validation("listening_mock_section", "A mock section cannot be abandoned. Finish it and submit.");
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var relational = await TryGetRelationalAttemptOwnedByUserAsync(userId, attemptId, asNoTracking: false, ct);
+        if (relational is not null)
+        {
+            if (relational.Status == ListeningAttemptStatus.Abandoned) return;
+            EnsureAttemptNotOnAdminReviewHold(relational.RequiresAdminReview, relational.AdminReviewReason);
+            if (relational.Status != ListeningAttemptStatus.InProgress) throw NotAbandonable();
+            relational.Status = ListeningAttemptStatus.Abandoned;
+            relational.SubmittedAt = now;
+            relational.LastActivityAt = now;
+        }
+        else
+        {
+            var attempt = await GetAttemptOwnedByUserAsync(userId, attemptId, ct);
+            if (attempt.State == AttemptState.Abandoned) return;
+            EnsureAttemptNotOnAdminReviewHold(attempt.RequiresAdminReview, attempt.AdminReviewReason);
+            if (attempt.State is not (AttemptState.InProgress or AttemptState.Paused)) throw NotAbandonable();
+            attempt.State = AttemptState.Abandoned;
+            attempt.SubmittedAt = now;
+        }
+
+        db.AuditEvents.Add(new AuditEvent
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            OccurredAt = now, ActorId = userId, ActorName = userId,
+            Action = "ListeningAttemptAbandoned",
+            ResourceType = "ListeningAttempt",
+            ResourceId = attemptId,
+            Details = "by=learner",
+        });
+        await db.SaveChangesAsync(ct);
+
+        static ApiException NotAbandonable() => ApiException.Validation(
+            "listening_attempt_locked", "Only an attempt in progress can be abandoned.");
+    }
+
     public async Task<object> GetAttemptAsync(string userId, string attemptId, CancellationToken ct)
     {
         var relationalAttempt = await TryGetRelationalAttemptOwnedByUserAsync(userId, attemptId, asNoTracking: true, ct);

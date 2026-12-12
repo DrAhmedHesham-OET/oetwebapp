@@ -288,3 +288,11 @@ Fix: `GET /v1/free-trial` is a pure read that judges eligibility in memory (`Pre
 ## Closeout 11 Dec 2026: claim-only grants and the Turnstile failure
 
 Evidence register with every run id: `docs/reports/2026-12-12-closeout-evidence-register.md`. Summary: the 503 on the claim was a real server `provider_unavailable` (Cloudflare answered `invalid-input-secret` to the live path 21 times, last 11 Dec 19:04 UTC); the saved secret is accepted now and is trimmed before use; a new wallet is created only by the learner's own claim or an audited admin action whatever the Turnstile switches say; `security.turnstile_trial_claim` was switched OFF on 11 Dec 21:03 UTC after the gated test (reverse: phase `free-trial-claim-on`); sign-in, sign-up and ads-guest challenges are as before. Readiness now judges the 12 OET professions by distinct content (Veterinary Writing is the one gap). New alert tunables: `free_trial.alert_grants_per_hour`, `free_trial.alert_denials_per_hour`.
+
+## Resume and abandon an unfinished attempt (owner bug report 12 Dec 2026)
+
+- A plain Reading or Listening paper link reopens the learner's unfinished attempt on that paper; reopening starts nothing and charges nothing. Timers are server-authoritative and keep running while the learner is away.
+- The attempt page has Submit and Abandon. Abandon closes the attempt unmarked (`POST /v1/reading-papers|listening-papers/attempts/{id}/abandon`; refused for a held attempt and for a mock section).
+- **Owner decision (12 Dec 2026):** abandoned and expired holds count as **used**, never refunded. The hold is settled as soon as the wallet is next read, so another activity can start at once.
+- An abandoned attempt does not count toward a per-paper attempt cap, if an administrator sets one (default: no cap).
+- Writing resumes from its saved draft and Speaking has its own resume / end control; neither changed.

@@ -392,6 +392,19 @@ public static class ListeningLearnerEndpoints
             .WithName("RecordListeningIntegrityEventsBatch")
             .WithSummary("Record several Listening attempt events in one request");
 
+        group.MapPost("/attempts/{attemptId}/abandon", async (
+            string attemptId,
+            HttpContext http,
+            ListeningLearnerService service,
+            CancellationToken ct) =>
+        {
+            await service.AbandonAttemptAsync(http.UserId(), attemptId, ct);
+            return Results.Ok(new { abandoned = true });
+        })
+            .RequireRateLimiting("PerUserWrite")
+            .WithName("AbandonListeningPaperAttempt")
+            .WithSummary("Abandon an unfinished Listening attempt");
+
         group.MapPost("/attempts/{attemptId}/submit", async (
             string attemptId,
             ListeningSubmitRequest? request,

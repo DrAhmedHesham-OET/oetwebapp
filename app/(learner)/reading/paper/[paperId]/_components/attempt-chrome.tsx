@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { AlertCircle, Clock, Eye, Loader2, Play, RotateCcw, Save, Send, Settings, ZoomIn, ZoomOut } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -20,6 +21,7 @@ export function AttemptToolbar({
   submitting,
   showSubmitPartA,
   lockingPartA,
+  abandonControl,
   onZoomChange,
   onSubmit,
   onSubmitPartA,
@@ -46,6 +48,7 @@ export function AttemptToolbar({
   /** Owner request 2026-08-29 — early "Submit Part A" affordance. */
   showSubmitPartA: boolean;
   lockingPartA: boolean;
+  abandonControl?: ReactNode;
   onZoomChange: (next: number) => void;
   onSubmit: () => void;
   onSubmitPartA: () => void;
@@ -127,6 +130,7 @@ export function AttemptToolbar({
             onScreenReaderHintsChange={onScreenReaderHintsChange}
           />
           <SaveStatus state={saveState} />
+          {abandonControl}
           {showSubmitPartA ? (
             <Button
               variant="secondary"

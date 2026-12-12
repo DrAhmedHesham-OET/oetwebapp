@@ -574,6 +574,14 @@ public sealed partial class FreeTrialService
         var role = await db.Users.AsNoTracking().Where(u => u.Id == userId).Select(u => u.Role).FirstOrDefaultAsync(ct);
         if (!string.Equals(role, ApplicationUserRoles.Learner, StringComparison.Ordinal)) return Build("not_learner", null, null, null);
 
+        // A Listening or Reading test that is over (submitted, abandoned or out of time) is settled before the wallet is read, so the balance never
+        // lags behind the ledger (bug report 12 Dec 2026).
+        foreach (var hold in await OpenReservationsAsync(db, userId, ct))
+        {
+            if (await IsObjectiveDoneAsync(db, hold, now, ct))
+                await SettleAsync(hold.AttemptKey, hold.ActiveUntil <= now ? "time_elapsed" : "attempt_finished", ct);
+        }
+
         FreeTrialAccount? account;
         if (claim)
         {
@@ -644,7 +652,7 @@ public sealed partial class FreeTrialService
         var activeView = blocking is null
             ? null
             : new FreeTrialActiveAttemptView(blocking.Skill, blocking.ContentId,
-                blocking.ContentId is null ? null : FreeTrialMode.LearnerUrl(blocking.Skill, blocking.ContentId),
+                blocking.ContentId is null ? null : FreeTrialMode.LearnerUrl(blocking.Skill, blocking.ContentId, blocking.Mode),
                 blocking.CreatedAt, blocking.ActiveUntil);
 
         // Never "exhausted" while credits are held: a held attempt may still be refunded.
