@@ -5,6 +5,7 @@
  * quotes were opened from the ads page. Never a name, email, code or receipt.
  */
 import type { AdsAttribution, AdsProductKind } from '@/lib/api/ads-funnel';
+import { cappedParam } from '@/lib/marketing/order-attribution';
 
 const CONTEXT_KEY = 'oet_ads_funnel';
 const QUOTES_KEY = 'oet_ads_quotes';
@@ -59,8 +60,9 @@ export function captureAdsAttribution(search: URLSearchParams): AdsAttribution {
   let any = false;
   for (const key of ATTRIBUTION_PARAMS) {
     const value = search.get(key)?.trim();
-    if (value) {
-      found[key] = value.slice(0, 256);
+    const kept = value ? cappedParam(key, value, 256) : undefined;
+    if (kept) {
+      found[key] = kept;
       any = true;
     }
   }

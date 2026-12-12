@@ -231,6 +231,59 @@ export function formatCountdown(totalSec: number): string {
   return `${minutes}:${String(seconds).padStart(2, '0')}`;
 }
 
+/**
+ * The attempt countdown as one value object: seconds left, the window's name,
+ * and whether this attempt is intentionally untimed.
+ *
+ * Extracted from the Reading attempt toolbar (owner brief 11 Dec 2026) so the
+ * sticky header and its unit tests cannot drift apart. Pure: pass `nowMs` in.
+ */
+export interface AttemptTimerView {
+  /** Untimed Practice never shows a countdown. */
+  isUntimed: boolean;
+  /** Whole seconds left in the live window, clamped at zero. */
+  secondsLeft: number;
+  /** Full label for the header and the screen-reader announcement. */
+  timerLabel: string;
+  /** Short label for the compact sticky header. */
+  shortLabel: string;
+}
+
+export function attemptTimerView({
+  attempt,
+  activePart,
+  nowMs,
+  breakPending,
+}: {
+  attempt: Pick<
+    ActiveAttempt,
+    'mode' | 'isUntimed' | 'partADeadlineAt' | 'partBCDeadlineAt' | 'partBCTimerPausedAt' | 'partABreakMaxSeconds'
+  >;
+  activePart: ReadingPartCode;
+  nowMs: number;
+  breakPending: boolean;
+}): AttemptTimerView {
+  const isExam = attempt.mode === 'Exam';
+  // The optional Part A break runs on its own clock: it starts when Part A was
+  // collected (or when the B/C timer was paused) and never exceeds the grant.
+  const breakStartedAt = attempt.partBCTimerPausedAt ?? attempt.partADeadlineAt;
+  const breakSecondsLeft = Math.max(
+    0,
+    attempt.partABreakMaxSeconds - Math.floor((nowMs - new Date(breakStartedAt).getTime()) / 1000),
+  );
+  // Part A has its own deadline in the full exam; every other route counts down
+  // to the shared B/C deadline.
+  const activeDeadline = isExam && activePart === 'A' ? attempt.partADeadlineAt : attempt.partBCDeadlineAt;
+  const secondsLeft = breakPending
+    ? breakSecondsLeft
+    : Math.max(0, Math.floor((new Date(activeDeadline).getTime() - nowMs) / 1000));
+  const timerLabel = isExam
+    ? (breakPending ? 'Optional break' : activePart === 'A' ? 'Part A window' : 'B/C shared window')
+    : 'Practice timer';
+  const shortLabel = breakPending ? 'Break' : isExam ? (activePart === 'A' ? 'Part A' : 'B/C') : 'Practice';
+  return { isUntimed: attempt.isUntimed === true, secondsLeft, timerLabel, shortLabel };
+}
+
 export function minutesBetween(start: string, end: string): number {
   return Math.max(0, Math.round((new Date(end).getTime() - new Date(start).getTime()) / 60000));
 }

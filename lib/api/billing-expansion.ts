@@ -8,6 +8,7 @@
  *  - metrics (admin)
  */
 import { apiClient, fetchAuthorizedBlob } from '@/lib/api';
+import { stampQuoteAttribution } from './billing-core';
 
 // ── Manual payments ───────────────────────────────────────────────
 
@@ -95,7 +96,9 @@ export interface ManualPaymentInitiateDto {
 }
 
 /** Records that the customer is looking at a manual method for this order (idempotent per order + method on the server). */
-export function initiateManualPayment(quoteId: string, method: string): Promise<ManualPaymentInitiateDto> {
+export async function initiateManualPayment(quoteId: string, method: string): Promise<ManualPaymentInitiateDto> {
+  // A bank transfer never passes the card checkout, so the order gets its campaign here (same stamp, same consent rules).
+  await stampQuoteAttribution(quoteId);
   return apiClient.post<ManualPaymentInitiateDto>('/v1/billing/manual-payments/initiate', { quoteId, method });
 }
 
@@ -184,7 +187,8 @@ export interface ManualPaymentSubmitRequest {
   proofBase64?: string;
 }
 
-export function submitManualPayment(payload: ManualPaymentSubmitRequest): Promise<ManualPaymentDto> {
+export async function submitManualPayment(payload: ManualPaymentSubmitRequest): Promise<ManualPaymentDto> {
+  if (payload.quoteId) await stampQuoteAttribution(payload.quoteId);
   return apiClient.post<ManualPaymentDto>('/v1/billing/manual-payments', payload);
 }
 

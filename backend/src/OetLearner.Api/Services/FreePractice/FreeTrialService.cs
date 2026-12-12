@@ -9,6 +9,7 @@ using OetLearner.Api.Configuration;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Security;
+using OetLearner.Api.Services.Listening;
 using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.FreePractice;
@@ -500,7 +501,7 @@ public sealed partial class FreeTrialService(
 
             var open = await OpenReservationsAsync(db, userId, ct);
             var blocking = await FirstBlockingAsync(db, open, null, now, ct);
-            if (blocking is not null) return FreeTrialDecision.Refuse(ActiveRefusal(blocking));
+            if (blocking is not null) return FreeTrialDecision.Refuse(await ActiveRefusalAsync(db, blocking, ct));
 
             // Switches, wallet expiry, attempt maxima, usage limits and spend caps. Advisory here (no lock): the reservation decides again atomically.
             if (await FreeTrialLimits.StartRestrictionAsync(db, account, skill, now, locked: false, ct) is { } restriction)
@@ -578,7 +579,7 @@ public sealed partial class FreeTrialService(
             {
                 await db.SaveChangesAsync(ct);
                 if (transaction is not null) await transaction.CommitAsync(ct);
-                return FreeTrialDecision.Refuse(ActiveRefusal(blocking));
+                return FreeTrialDecision.Refuse(await ActiveRefusalAsync(db, blocking, ct));
             }
 
             // The authoritative decision on the switches, expiry, attempt maxima, usage limits and spend caps. The cap check reads the counted spend
@@ -683,14 +684,44 @@ public sealed partial class FreeTrialService(
             ? FreeTrialMessages.Create(FreeTrialMessages.Exhausted)
             : FreeTrialMessages.InsufficientFor(cost, account.Balance);
 
-    private static ApiException ActiveRefusal(FreeTrialReservation blocking)
+    private static async Task<ApiException> ActiveRefusalAsync(LearnerDbContext db, FreeTrialReservation blocking, CancellationToken ct)
         => FreeTrialMessages.Create(FreeTrialMessages.ActiveAttempt,
         [
             new ApiFieldError("activeSkill", "free_trial_active_skill", blocking.Skill),
             new ApiFieldError("activeUntil", "free_trial_active_until", blocking.ActiveUntil.UtcDateTime.ToString("O")),
-            new ApiFieldError("resumeUrl", "free_trial_resume_url",
-                blocking.ContentId is null ? "/free-practice" : FreeTrialMode.LearnerUrl(blocking.Skill, blocking.ContentId, blocking.Mode, blocking.AttemptKey)),
+            new ApiFieldError("resumeUrl", "free_trial_resume_url", await ResumeUrlAsync(db, blocking, ct) ?? "/free-practice"),
         ]);
+
+    /// <summary>
+    /// The page that reopens a held attempt, or null when the hold has no content. A Listening or Reading part practice reopens the attempt
+    /// itself: the exam page cannot, and would leave the learner blocked until the time window ends.
+    /// </summary>
+    internal static async Task<string?> ResumeUrlAsync(LearnerDbContext db, FreeTrialReservation hold, CancellationToken ct)
+    {
+        if (hold.ContentId is null) return null;
+        if (hold.Skill == FreePracticeSkills.Listening)
+        {
+            var attempt = await db.ListeningAttempts.AsNoTracking()
+                .FirstOrDefaultAsync(a => a.Id == hold.AttemptKey && a.Status == ListeningAttemptStatus.InProgress, ct);
+            if (attempt is not null) return ListeningLearnerService.RelationalAttemptRoute(attempt);
+        }
+        else if (hold.Skill == FreePracticeSkills.Reading)
+        {
+            // A Reading hold is not keyed by the attempt id: it is the attempt opened on this paper since the credits were reserved.
+            var since = hold.CreatedAt.AddMinutes(-2);
+            var open = (await db.ReadingAttempts.AsNoTracking()
+                    .Where(a => a.UserId == hold.UserId && a.PaperId == hold.ContentId && a.Status == ReadingAttemptStatus.InProgress)
+                    .Select(a => new { a.Id, a.StartedAt })
+                    .ToListAsync(ct))
+                .Where(a => a.StartedAt >= since)
+                .OrderByDescending(a => a.StartedAt)
+                .FirstOrDefault();
+            if (open is not null)
+                return $"/reading/paper/{Uri.EscapeDataString(hold.ContentId)}?attemptId={Uri.EscapeDataString(open.Id)}";
+        }
+
+        return FreeTrialMode.LearnerUrl(hold.Skill, hold.ContentId, hold.Mode, hold.AttemptKey);
+    }
 
     private async Task<ApiException?> VpnRefusalAsync(LearnerDbContext db, string userId, bool recordEvent, CancellationToken ct)
     {
@@ -966,11 +997,18 @@ public sealed partial class FreeTrialService(
             .Take(500)
             .ToListAsync(ct);
 
+        var gradingCutoff = now.AddHours(-Tunables.FreeTrialWritingGradingGraceHours.Value);
         foreach (var hold in candidates)
         {
+            // Also clears what a skipped hold left tracked, so the next one never reads a stale wallet.
+            db.ChangeTracker.Clear();
             var objective = hold.Skill is FreePracticeSkills.Listening or FreePracticeSkills.Reading;
             var due = objective ? await IsObjectiveDoneAsync(db, hold, now, ct) : hold.CreatedAt <= abandonCutoff;
             if (!due) continue;
+            // A letter handed in shortly before the window ended is still being graded: refunding it now would give the result away free.
+            if (hold.Skill == FreePracticeSkills.Writing && await db.WritingSubmissions.AsNoTracking().AnyAsync(
+                    s => s.CreditReference == hold.AttemptKey && s.Status != WritingSubmissionStatuses.Graded && s.SubmittedAt > gradingCutoff, ct))
+                continue;
 
             await using var transaction = await BeginLockedAsync(db, hold.UserId, ct);
             var row = await db.FreeTrialReservations.FirstOrDefaultAsync(r => r.Id == hold.Id, ct);
@@ -988,9 +1026,10 @@ public sealed partial class FreeTrialService(
             }
             await db.SaveChangesAsync(ct);
             if (transaction is not null) await transaction.CommitAsync(ct);
-            db.ChangeTracker.Clear();
             changed++;
         }
+
+        db.ChangeTracker.Clear();
 
         // Real provider usage of finished Writing and Speaking attempts is added up after the late work (review, retries) has landed.
         changed += await FreeTrialLimits.ReconcileCostsAsync(db, now, ct);

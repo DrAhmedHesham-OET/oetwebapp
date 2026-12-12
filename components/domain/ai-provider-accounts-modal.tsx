@@ -58,6 +58,8 @@ export interface AiProviderAccountsModalProps {
   open: boolean;
   providerId: string;
   providerLabel: string;
+  /** Provider code; the OpenAI funding pool behaves differently and says so. */
+  providerCode?: string;
   onClose: () => void;
 }
 
@@ -67,7 +69,7 @@ export interface AiProviderAccountsModalProps {
 /// label/cap/priority/active, reset the monthly counter (clears
 /// quarantine), and soft-deactivate.
 /// </summary>
-export function AiProviderAccountsModal({ open, providerId, providerLabel, onClose }: AiProviderAccountsModalProps) {
+export function AiProviderAccountsModal({ open, providerId, providerLabel, providerCode, onClose }: AiProviderAccountsModalProps) {
   const [rows, setRows] = useState<AiProviderAccountRow[]>([]);
   const [status, setStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
   const [draft, setDraft] = useState<AccountDraft | null>(null);
@@ -264,9 +266,9 @@ export function AiProviderAccountsModal({ open, providerId, providerLabel, onClo
         {toast && <Toast variant={toast.variant} message={toast.message} onClose={() => setToast(null)} />}
 
         <p className="text-sm text-muted">
-          Multi-account pool for this provider. Requests are auto-distributed in priority order; on a 429 the
-          account is quarantined for 15 minutes and the next account takes over. On a 401/403 the account is
-          deactivated until you re-enable it.
+          {providerCode === 'openai-funding'
+            ? 'Funding order for Speaking live voice, used only while “OpenAI funding priority for live voice” is on. The lowest priority number is tried first; the configured paid key is always last, so do not add it here. An account with no credit, or without the live model, is skipped and tried again after the park time set in All backend tunables (default 6 hours). A refused key is switched off until you turn it on again.'
+            : 'Multi-account pool for this provider. Requests are auto-distributed in priority order; on a 429 the account is quarantined for 15 minutes and the next account takes over. On a 401/403 the account is deactivated until you re-enable it.'}
         </p>
 
         <div className="flex justify-end">

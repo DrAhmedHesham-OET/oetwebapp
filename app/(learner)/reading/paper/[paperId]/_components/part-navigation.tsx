@@ -181,10 +181,15 @@ export function PartBody({
       />
 
       <section
-        className="rounded-[20px] border border-border bg-surface p-5 shadow-sm"
+        // Independent pane scrolling (owner brief 11 Dec 2026): at xl the text
+        // and question panes sit side by side, so each keeps its own scroll area
+        // (the PDF viewer already caps and scrolls itself) and the sticky attempt
+        // header stays put above both. Below xl the panes stack and the page
+        // scrolls as one column, which is the safer model for tablet keyboards.
+        className="rounded-[20px] border border-border bg-surface p-5 shadow-sm xl:flex xl:max-h-[72vh] xl:flex-col"
         aria-label={`Questions for Part ${part.partCode}`}
       >
-        <div className="mb-4 flex flex-col gap-3">
+        <div className="mb-4 flex shrink-0 flex-col gap-3">
           <div className="flex items-center justify-between gap-3">
             <h2 className="text-sm font-black uppercase tracking-[0.18em] text-muted">Questions</h2>
             {locked ? <Badge variant="warning">Inputs locked</Badge> : null}
@@ -200,18 +205,21 @@ export function PartBody({
         </div>
 
         {activeQuestion ? (
-          <QuestionInput
-            partCode={part.partCode}
-            question={activeQuestion}
-            texts={part.texts}
-            valueJson={answers[activeQuestion.id] ?? ''}
-            flagged={flagged.has(activeQuestion.id)}
-            eliminatedChoices={eliminatedChoices}
-            locked={locked}
-            onToggleFlag={() => onToggleFlag(activeQuestion.id)}
-            onToggleEliminated={(optionValue) => onToggleEliminated(activeQuestion.id, optionValue)}
-            onChange={(value) => onAnswerChange(activeQuestion, value)}
-          />
+          {/* Keyed by question so the pane opens at the top of each one, not where the last one was left. */}
+          <div key={activeQuestion.id} className="xl:min-h-0 xl:flex-1 xl:overflow-y-auto xl:pe-1">
+            <QuestionInput
+              partCode={part.partCode}
+              question={activeQuestion}
+              texts={part.texts}
+              valueJson={answers[activeQuestion.id] ?? ''}
+              flagged={flagged.has(activeQuestion.id)}
+              eliminatedChoices={eliminatedChoices}
+              locked={locked}
+              onToggleFlag={() => onToggleFlag(activeQuestion.id)}
+              onToggleEliminated={(optionValue) => onToggleEliminated(activeQuestion.id, optionValue)}
+              onChange={(value) => onAnswerChange(activeQuestion, value)}
+            />
+          </div>
         ) : null}
       </section>
     </div>

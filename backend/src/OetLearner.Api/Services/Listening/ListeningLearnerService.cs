@@ -5780,7 +5780,7 @@ public sealed class ListeningLearnerService(
         _ => 15,
     };
 
-    private static string RelationalAttemptRoute(ListeningAttempt attempt)
+    internal static string RelationalAttemptRoute(ListeningAttempt attempt)
     {
         var mode = ToApiMode(attempt.Mode);
         var partPractice = ListeningAttemptScope.ReadPartPractice(attempt.ScopeJson);

@@ -25,6 +25,12 @@ type CampaignParam = (typeof CAMPAIGN_PARAMS)[number];
 
 type FirstTouch = Partial<Record<CampaignParam, string>> & { landing?: string; referrer?: string; seen?: string };
 
+/** A shortened click id is useless to the ad platform, so it is kept whole (up to the server's 500) or dropped; other values are cut. */
+export function cappedParam(key: string, value: string, max: number): string | undefined {
+  if (!/(clid|clkid|braid)$/.test(key)) return value.slice(0, max);
+  return value.length <= 500 ? value : undefined;
+}
+
 function sharedDomainAttribute(): string {
   const host = window.location.hostname;
   return host === ROOT_DOMAIN || host.endsWith(`.${ROOT_DOMAIN}`) ? `; Domain=.${ROOT_DOMAIN}` : '';
@@ -39,7 +45,8 @@ export function readFirstTouch(): FirstTouch | null {
     const clean: FirstTouch = {};
     for (const key of [...CAMPAIGN_PARAMS, 'landing', 'referrer', 'seen'] as const) {
       const value = parsed[key];
-      if (typeof value === 'string' && value.trim()) clean[key] = value.trim().slice(0, VALUE_MAX);
+      const kept = typeof value === 'string' && value.trim() ? cappedParam(key, value.trim(), VALUE_MAX) : undefined;
+      if (kept) clean[key] = kept;
     }
     return Object.keys(clean).length > 0 ? clean : null;
   } catch {
@@ -62,7 +69,8 @@ export function rememberFirstTouch(): void {
   const touch: FirstTouch = {};
   for (const key of CAMPAIGN_PARAMS) {
     const value = params.get(key)?.trim();
-    if (value) touch[key] = value.slice(0, VALUE_MAX);
+    const kept = value ? cappedParam(key, value, VALUE_MAX) : undefined;
+    if (kept) touch[key] = kept;
   }
   if (Object.keys(touch).length === 0) return;
 
