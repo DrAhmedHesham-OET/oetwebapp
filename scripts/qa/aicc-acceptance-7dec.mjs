@@ -1523,13 +1523,22 @@ async function materialsAccess() {
     { key: 'free-veterinary', profession: 'veterinary', plan: null },
     { key: 'expired-veterinary', profession: 'veterinary', plan: 'full-allied-health', dates: expired },
   ];
-  for (const c of cases) {
+  const only = VERSION_ID ? VERSION_ID.split(',').map((x) => x.trim()) : null;
+  for (const c of cases.filter((x) => !only || only.includes(x.key))) {
     await section(`MA ${c.key}`, async () => {
       const learner = await qaLearner(`mat-${c.key}`, c.profession);
       if (c.plan) {
-        await admin.post(`/v1/admin/users/${learner.userId}/access/packages`, { planCode: c.plan, ...(c.dates ?? {}), makePrimary: true, grantIncludedCredits: false, overrideProfessionMismatch: false, reason: 'Owner handoff 11 Dec 2026: materials access check (disposable account)' });
+        await admin.post(`/v1/admin/users/${learner.userId}/access/packages`, { planCode: c.plan, ...(c.dates ?? {}), makePrimary: true, grantIncludedCredits: false, overrideProfessionMismatch: false, examMode: 'computer', reason: 'Owner handoff 11 Dec 2026: materials access check (disposable account)' });
       }
-      const tree = await learner.call('GET', '/v1/materials');
+      let tree;
+      try {
+        tree = await learner.call('GET', '/v1/materials');
+      } catch (error) {
+        if (!c.dates || !/subscription_expired/.test(message(error))) throw error;
+        out.rows.push({ key: c.key, profession: c.profession, plan: c.plan, expired: true, signIn: 'subscription_expired' });
+        check(`MA-${c.key}`, `${c.key}: the learner whose package has expired is refused at sign-in (subscription_expired), so no materials can be listed or downloaded`, 'PASS');
+        return;
+      }
       const ids = new Set();
       const fileIds = new Set();
       const walk = (nodes) => { for (const n of nodes ?? []) { ids.add(n.id); for (const f of n.files ?? []) fileIds.add(f.id); walk(n.folders); } };
