@@ -755,20 +755,47 @@ export function createAcceptance({ report, check }) {
     if (!(claim.ok && claim.json?.balance === 600)) return;
     const cat = await catalogOf(L);
     const steps = [];
+    const text = 'Dear Doctor,\n\nRe: Mr John Smith, aged 62\n\nI am writing to refer Mr Smith, who has had a persistent cough for three weeks. He is a smoker. I would be grateful if you could assess him and advise on further management.\n\nYours sincerely,\nDr A. Writer';
+    // The trial allows ONE active free activity per wallet (free_trial_active_attempt), so each skill is started, finished and settled before the next.
+    const settled = async (l, want) => { let s = null; for (let i = 0; i < 12; i += 1) { s = await status(l); if ((s?.reserved ?? 0) === want) break; await sleep(5_000); } return s; };
 
     const pL = await probeStart(L, cat.by.listening ?? [], (it) => L.call('POST', `/v1/listening-papers/papers/${it.contentId}/attempts`, { mode: 'exam' }));
     const aL = pL.r?.json?.attemptId ?? pL.r?.json?.id;
     steps.push(await bal(L));
-    check('RT-3', 'Listening full test: balance 600 to 500', !!pL.item && steps.at(-1).balance === 500, `${JSON.stringify(steps.at(-1))}; ${pL.notes.join(' | ')}`);
+    check('RT-3', 'Listening full test: balance 600 to 500 (100 held)', !!pL.item && steps.at(-1).balance === 500, `${JSON.stringify(steps.at(-1))}; ${pL.notes.join(' | ')}`);
+    const subL = aL ? await L.call('POST', `/v1/listening-papers/attempts/${aL}/submit`, {}, { 'Idempotency-Key': `rt-${RUN_KEY}-l` }) : null;
+    const sL = await settled(L, 0);
+    check('RT-3b', 'Listening submitted: the 100 settles once (500 left, nothing held, 100 spent)', sL?.balance === 500 && sL?.reserved === 0 && sL?.spent === 100, `${JSON.stringify(money(sL))}; submit ${subL?.status} ${subL?.code ?? ''}`);
 
     const pR = await probeStart(L, cat.by.reading ?? [], (it) => L.call('POST', `/v1/reading-papers/papers/${it.contentId}/attempts`));
     const aR = pR.r?.json?.attemptId ?? pR.r?.json?.id;
     steps.push(await bal(L));
     check('RT-4', 'Reading full test: balance 500 to 400', !!pR.item && steps.at(-1).balance === 400, `${JSON.stringify(steps.at(-1))}; ${pR.notes.join(' | ')}`);
+    const subR = aR ? await L.call('POST', `/v1/reading-papers/attempts/${aR}/submit`) : null;
+    const sR = await settled(L, 0);
+    check('RT-4b', 'Reading submitted: the 100 settles once (400 left, nothing held, 200 spent)', sR?.balance === 400 && sR?.reserved === 0 && sR?.spent === 200, `${JSON.stringify(money(sR))}; submit ${subR?.status} ${subR?.code ?? ''}`);
 
     const pW = await probeStart(L, cat.by.writing ?? [], (it) => L.call('GET', `/v1/writing/scenarios/${it.contentId}/eligibility`));
     steps.push(await bal(L));
     check('RT-5', 'Writing assessment: balance 400 to 200', !!pW.item && steps.at(-1).balance === 200, `${JSON.stringify(steps.at(-1))}; ${pW.notes.join(' | ')}`);
+    let final = null; let submissionId = null;
+    if (pW.item) {
+      const created = await L.call('POST', '/v1/writing/submissions', {
+        scenarioId: pW.item.contentId, mode: 'practice', letterContent: text, wordCount: text.split(/\s+/).length, timeSpentSeconds: 1500,
+        inputSource: 'typed', submitTrigger: 'manual_confirmed', idempotencyKey: `rt-${RUN_KEY}-w`,
+      });
+      submissionId = created.json?.id ?? null;
+      check('RT-9', 'the letter is accepted for assessment on the free credits', created.ok && !!submissionId, `HTTP ${created.status} ${created.code ?? ''}`);
+      for (let i = 0; i < 80 && submissionId; i += 1) {
+        await sleep(30_000);
+        const sub = await L.call('GET', `/v1/writing/submissions/${submissionId}`);
+        final = String(sub.json?.status ?? '');
+        if (/released|graded|completed|failed/i.test(final)) break;
+      }
+      check('RT-10', 'the letter was assessed and released', /released|graded|completed/i.test(final ?? ''), `status ${final}`);
+    }
+    const sW = await settled(L, 0);
+    check('RT-10b', 'Writing assessed: the 200 settles once (200 left, nothing held, 400 spent)', sW?.balance === 200 && sW?.reserved === 0 && sW?.spent === 400, JSON.stringify(money(sW)));
 
     const card = (cat.by.speaking ?? [])[0];
     let sid = null;
@@ -785,28 +812,9 @@ export function createAcceptance({ report, check }) {
     if (extra) {
       const r5 = await L.call('POST', `/v1/reading-papers/papers/${extra.contentId}/attempts`);
       const s5 = await status(L);
-      check('RT-8', 'a start with nothing left is refused with a clear message and no negative balance', !r5.ok && (s5?.balance ?? 0) === 0, `${brief(r5)}; ${JSON.stringify(money(s5))}`);
+      check('RT-8', 'a further start with nothing left is refused with a clear message and no negative balance', !r5.ok && (s5?.balance ?? 0) === 0, `${brief(r5)}; ${JSON.stringify(money(s5))}`);
     }
 
-    if (aL) await L.call('POST', `/v1/listening-papers/attempts/${aL}/submit`, {}, { 'Idempotency-Key': `rt-${RUN_KEY}-l` });
-    if (aR) await L.call('POST', `/v1/reading-papers/attempts/${aR}/submit`);
-    let final = null; let submissionId = null;
-    if (pW.item) {
-      const text = 'Dear Doctor,\n\nRe: Mr John Smith, aged 62\n\nI am writing to refer Mr Smith, who has had a persistent cough for three weeks. He is a smoker. I would be grateful if you could assess him and advise on further management.\n\nYours sincerely,\nDr A. Writer';
-      const created = await L.call('POST', '/v1/writing/submissions', {
-        scenarioId: pW.item.contentId, mode: 'practice', letterContent: text, wordCount: text.split(/\s+/).length, timeSpentSeconds: 1500,
-        inputSource: 'typed', submitTrigger: 'manual_confirmed', idempotencyKey: `rt-${RUN_KEY}-w`,
-      });
-      submissionId = created.json?.id ?? null;
-      check('RT-9', 'the letter is accepted for assessment on the free credits', created.ok && !!submissionId, `HTTP ${created.status} ${created.code ?? ''}`);
-      for (let i = 0; i < 80 && submissionId; i += 1) {
-        await sleep(30_000);
-        const sub = await L.call('GET', `/v1/writing/submissions/${submissionId}`);
-        final = String(sub.json?.status ?? '');
-        if (/released|graded|completed|failed/i.test(final)) break;
-      }
-      check('RT-10', 'the letter was assessed and released', /released|graded|completed/i.test(final ?? ''), `status ${final}`);
-    }
     const sEnd = await status(L);
     const total = (sEnd?.balance ?? 0) + (sEnd?.reserved ?? 0) + (sEnd?.spent ?? 0);
     check('RT-11', 'after the assessment the books balance: balance + held + spent = 600, nothing negative', total === 600 && (sEnd?.balance ?? 0) >= 0, JSON.stringify(money(sEnd)));
