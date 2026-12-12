@@ -82,6 +82,9 @@ export default function FreePracticeCentrePage() {
   const [claimError, setClaimError] = useState<string | null>(null);
   const claimInFlight = useRef(false);
 
+  // Only learner accounts ask for a wallet; an admin or expert gets a message, not loading boxes that never finish.
+  const notLearner = Boolean(user && user.role !== 'learner');
+
   const state = status?.state ?? null;
   const live = status?.live ?? false;
 
@@ -177,7 +180,11 @@ export default function FreePracticeCentrePage() {
         </InlineAlert>
       ) : null}
 
-      {!status && !statusError ? (
+      {notLearner ? (
+        <InlineAlert variant="info" className="mt-4">
+          Free practice is for learner accounts. Sign in as a learner to see it.
+        </InlineAlert>
+      ) : !status && !statusError ? (
         <div className="mt-6 grid gap-4 sm:grid-cols-2">
           {[0, 1, 2, 3].map((key) => <Skeleton key={key} className="h-40 w-full" />)}
         </div>
