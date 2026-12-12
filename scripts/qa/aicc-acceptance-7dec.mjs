@@ -38,6 +38,7 @@
 //   w1-repeat       (W1) paid, owner-approved in chat 11 Dec 2026 (about USD 3): the same stored letter text graded twice with and twice without one extra blank line, interleaved, through the letter test. Text comes from the temporary secret QA_W1_INPUT, deleted after the run
 //   bd-check        paid, owner chose Switch on and test in chat 12 Dec 2026 (about USD 2): turns on the repeat grade and the reviewer evidence rule through the audited tunable endpoint, grades the stored W1 letter text twice through the letter test, counts the grading calls and the review, and puts both switches back to their saved values unless every check is clean. Text comes from the temporary secret QA_W1_INPUT, deleted after the run
 //   handoff-inventory  read only: the Veterinary and Pharmacy closeout handoff of 11 Dec 2026 (materials, plans, catalogue, Speaking cards, tasks)
+//   vet-import, vet-answer (paid), vet-review (paid), vet-edit, vet-publish  the five Veterinary letters of the 11 Dec 2026 handoff (temporary secrets QA_VET_INPUT and QA_VET_EDITS)
 //   sizing          paid, owner in chat 12 Dec 2026 (about USD 6 of grading, cap QA_MAX_USD): three different letters graded QA_REPEATS times each with the production switches as they stand, reporting score spread and band changes. The Medicine letter comes from the temporary secret QA_W1_INPUT, deleted after the run
 //   writing-cost-report  (W4) read only: USD per successfully reviewed Writing task by route from the Command Centre ledger (QA_DAYS, default 45), billed vs subscription-equivalent vs estimate, retries and possible duplicate charges
 //   paper-qa-account  (W1) creates or reuses the ONE persistent Paper-enabled QA learner (secrets PAPER_QA_LEARNER_*): Medicine, 4 Writing credits, the per-account device exemption only with QA_CONFIRM_DEVICE_EXEMPTION=yes, then a learner sign-in and a Paper availability read; never purged
@@ -69,7 +70,7 @@ const INHALER_V2 = 'e06bf45914b84b90bb297eb54c3cced8';
 const SPEAKING_TITLE = 'Discharge Home with a Lower-Leg Dressing';
 const AUDIO_GROUP = 'Speaking audio checks (7 Dec 2026)';
 const SYNTHETIC = 'synthetic handwriting-style font, not real handwriting';
-const PAID_PHASES = new Set(['review', 'assess-full', 'handwriting', 'paper-learner', 'vet-grade', 'radiography-grade', 'repeatability', 'coverage-sweep', 'bulk', 'bulk-convert', 'bulk-retry', 'w1-repeat', 'bd-check', 'sizing']);
+const PAID_PHASES = new Set(['review', 'assess-full', 'handwriting', 'paper-learner', 'vet-grade', 'radiography-grade', 'repeatability', 'coverage-sweep', 'bulk', 'bulk-convert', 'bulk-retry', 'w1-repeat', 'bd-check', 'sizing', 'vet-answer', 'vet-review']);
 function inhalerChanges() {
   let edits = null;
   try { edits = JSON.parse(process.env.QA_INHALER_EDITS || 'null'); } catch { edits = null; }
@@ -984,56 +985,233 @@ async function publishPharmacy() {
   report.data.publishPharmacy = {};
   for (const [label, versionId] of PHARMACY_APPROVE) {
     await section(`PB ${label}`, async () => {
-      const entry = (report.data.publishPharmacy[label] = {});
-      const WR = `${AICC}/writing/versions/${versionId}`;
-      let plan = await admin.get(`${WR}/publish-plan`);
-      entry.planBefore = plan;
-      if (plan.versionStatus !== 'approved' && plan.versionStatus !== 'staged' && plan.versionStatus !== 'published') {
-        check('PB1', `${label}: version is ${plan.versionStatus}, not approved; nothing was done`, 'BLOCKED'); return;
-      }
-      if (!plan.scenarioId) {
-        plan = await admin.post(`${WR}/prepare-task`, {});
-        entry.prepared = plan;
-        check('PB1', `${label}: draft learner task ${plan.scenarioId} (${plan.internalCode}) created; Model Answer ${plan.modelAnswerStatus}, ${plan.modelAnswerWords} words, ${plan.taskNoteLines}/${plan.factoryNoteLines} note lines`, Boolean(plan.scenarioId));
-      } else {
-        check('PB1', `${label}: learner task ${plan.scenarioId} already exists (${plan.taskStatus})`, 'INFO');
-      }
-      const so = plan.signOff;
-      say(`    sign-off: state ${so?.state}, allows ${so?.allowsPublishing}, reader ${so?.readerRelationship}, suggested ${so?.suggestedRelationship || '-'} / ${so?.suggestedFunction || '-'}, flags ${(so?.flags ?? []).map((f) => `${f.key}:${f.code}`).join(', ') || 'none'}`);
-      for (const b of plan.publishBlockers ?? []) say(`    blocker: ${b.length > 160 ? `${b.slice(0, 160)}...` : b}`);
-      if (so && !so.allowsPublishing) {
-        const mine = choices[label] ?? {};
-        const relationship = mine.relationship || so.suggestedRelationship;
-        const fn = mine.function || so.suggestedFunction;
-        const flags = so.flags ?? [];
-        const dispositions = mine.flags ?? {};
-        const unanswered = flags.filter((f) => !String(dispositions[f.key] ?? '').trim());
-        if (!relationship || !fn || unanswered.length) {
-          check('PB2', `${label}: stopped before the sign-off: ${!relationship ? 'no reader relationship; ' : ''}${!fn ? 'no function; ' : ''}${unanswered.length} editorial flag(s) need a written disposition (${unanswered.map((f) => f.code).join(', ') || '-'})`, 'BLOCKED');
-          return;
-        }
-        if (!so.canRecord) { check('PB2', `${label}: the sign-off cannot be recorded: ${so.refusal}`, 'BLOCKED'); return; }
-        plan = await admin.post(`${WR}/record-signoff`, {
-          recipientRelationship: relationship, functionalType: fn, flagDispositions: dispositions, confirmed: true,
-          note: 'Owner instruction in chat, 10 Dec 2026: "Yes, publish both" (after "approve both pharmacy letters").',
-        });
-        entry.signedOff = plan;
-        check('PB2', `${label}: website sign-off recorded (${relationship} / ${fn}); state ${plan.signOff?.state}`, plan.signOff?.allowsPublishing === true);
-      }
-      if ((plan.publishBlockers ?? []).length) { check('PB3', `${label}: ${plan.publishBlockers.length} publish blocker(s) remain; not staged`, 'BLOCKED'); return; }
-      const detail = await admin.get(`${AICC}/versions/${versionId}`);
-      if (detail.version?.status === 'approved') {
-        const staged = await admin.post(`${AICC}/versions/${versionId}/stage`, {});
-        check('PB3', `${label}: staged (${staged?.status})`, staged?.status === 'staged');
-      }
-      const published = await admin.post(`${AICC}/versions/${versionId}/publish`, { targets: [{ kind: 'website_task', ref: plan.scenarioId }] });
-      entry.published = published;
-      const after = await admin.get(`${WR}/publish-plan`);
-      entry.planAfter = after;
-      check('PB4', `${label}: ${published?.status}; task ${after.scenarioId} ${after.taskStatus}, Model Answer ${after.modelAnswerStatus}, candidate-visible ${after.modelAnswerVisible}`,
-        published?.status === 'published' && after.taskStatus === 'published' && after.modelAnswerVisible === true);
+      await publishLetter(label, versionId, (report.data.publishPharmacy[label] = {}), choices[label] ?? {},
+        'Owner instruction in chat, 10 Dec 2026: "Yes, publish both" (after "approve both pharmacy letters").');
     });
   }
+}
+
+async function publishLetter(label, versionId, entry, mine, signOffNote) {
+  const WR = `${AICC}/writing/versions/${versionId}`;
+  let plan = await admin.get(`${WR}/publish-plan`);
+  entry.planBefore = plan;
+  if (plan.versionStatus !== 'approved' && plan.versionStatus !== 'staged' && plan.versionStatus !== 'published') {
+    check('PB1', `${label}: version is ${plan.versionStatus}, not approved; nothing was done`, 'BLOCKED'); return;
+  }
+  if (!plan.scenarioId) {
+    plan = await admin.post(`${WR}/prepare-task`, {});
+    entry.prepared = plan;
+    check('PB1', `${label}: draft learner task ${plan.scenarioId} (${plan.internalCode}) created; Model Answer ${plan.modelAnswerStatus}, ${plan.modelAnswerWords} words, ${plan.taskNoteLines}/${plan.factoryNoteLines} note lines`, Boolean(plan.scenarioId));
+  } else {
+    check('PB1', `${label}: learner task ${plan.scenarioId} already exists (${plan.taskStatus})`, 'INFO');
+  }
+  const so = plan.signOff;
+  say(`    sign-off: state ${so?.state}, allows ${so?.allowsPublishing}, reader ${so?.readerRelationship}, suggested ${so?.suggestedRelationship || '-'} / ${so?.suggestedFunction || '-'}, flags ${(so?.flags ?? []).map((f) => `${f.key}:${f.code}`).join(', ') || 'none'}`);
+  for (const b of plan.publishBlockers ?? []) say(`    blocker: ${b.length > 160 ? `${b.slice(0, 160)}...` : b}`);
+  if (so && !so.allowsPublishing) {
+    const relationship = mine.relationship || so.suggestedRelationship;
+    const fn = mine.function || so.suggestedFunction;
+    const flags = so.flags ?? [];
+    const dispositions = mine.flags ?? {};
+    const unanswered = flags.filter((f) => !String(dispositions[f.key] ?? '').trim());
+    if (!relationship || !fn || unanswered.length) {
+      check('PB2', `${label}: stopped before the sign-off: ${!relationship ? 'no reader relationship; ' : ''}${!fn ? 'no function; ' : ''}${unanswered.length} editorial flag(s) need a written disposition (${unanswered.map((f) => f.code).join(', ') || '-'})`, 'BLOCKED');
+      return;
+    }
+    if (!so.canRecord) { check('PB2', `${label}: the sign-off cannot be recorded: ${so.refusal}`, 'BLOCKED'); return; }
+    plan = await admin.post(`${WR}/record-signoff`, {
+      recipientRelationship: relationship, functionalType: fn, flagDispositions: dispositions, confirmed: true,
+      note: signOffNote,
+    });
+    entry.signedOff = plan;
+    check('PB2', `${label}: website sign-off recorded (${relationship} / ${fn}); state ${plan.signOff?.state}`, plan.signOff?.allowsPublishing === true);
+  }
+  if ((plan.publishBlockers ?? []).length) { check('PB3', `${label}: ${plan.publishBlockers.length} publish blocker(s) remain; not staged`, 'BLOCKED'); return; }
+  const detail = await admin.get(`${AICC}/versions/${versionId}`);
+  if (detail.version?.status === 'approved') {
+    const staged = await admin.post(`${AICC}/versions/${versionId}/stage`, {});
+    check('PB3', `${label}: staged (${staged?.status})`, staged?.status === 'staged');
+  }
+  const published = await admin.post(`${AICC}/versions/${versionId}/publish`, { targets: [{ kind: 'website_task', ref: plan.scenarioId }] });
+  entry.published = published;
+  const after = await admin.get(`${WR}/publish-plan`);
+  entry.planAfter = after;
+  check('PB4', `${label}: ${published?.status}; task ${after.scenarioId} ${after.taskStatus}, Model Answer ${after.modelAnswerStatus}, candidate-visible ${after.modelAnswerVisible}`,
+    published?.status === 'published' && after.taskStatus === 'published' && after.modelAnswerVisible === true);
+}
+
+// ───────────────────────── Veterinary closeout (owner handoff 11 Dec 2026) ─────────────────────────
+// Five Veterinary case-note sets come from the temporary secret QA_VET_INPUT [{ id, title, letterType, setting, recipientName, ..., lines[] }], deleted after
+// the run (never in the repository). vet-import (free) creates the Writing Factory assets; vet-answer (paid) writes each Model Answer from the case notes
+// alone; vet-review (paid) runs the standard independent review; vet-edit (free) saves reviewed wording fixes from QA_VET_EDITS as new draft versions;
+// vet-publish (confirm_vet_approve=yes) approves only a clean review PASS (never an override) and runs the publish card's own steps. version_id, when
+// given, is a comma-separated filter of case ids (for example VET-02,VET-04). Titles, texts and finding messages stay in the encrypted evidence.
+const jsonEnv = (name, fallback) => { try { return JSON.parse(process.env[name] || '') ?? fallback; } catch { return fallback; } };
+function vetCases() {
+  const only = String(VERSION_ID ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+  const cases = jsonEnv('QA_VET_INPUT', []).filter((c) => !only.length || only.includes(c.id));
+  if (!cases.length) check('VC0', 'needs the temporary secret QA_VET_INPUT; nothing was done', 'BLOCKED');
+  return cases;
+}
+const vetAssetsByTitle = async () => new Map(((await admin.get(`${AICC}/assets?skill=writing&take=500`))?.items ?? []).filter((a) => !a.isArchived).map((a) => [a.title, a]));
+async function newestVersion(assetId) {
+  const asset = await admin.get(`${AICC}/assets/${assetId}`);
+  return [...(asset.versions ?? [])].sort((a, b) => b.versionNumber - a.versionNumber)[0];
+}
+async function versionContent(versionId) {
+  const detail = await admin.get(`${AICC}/versions/${versionId}`);
+  return { detail, content: JSON.parse(detail.contentJson ?? '{}') };
+}
+const answerSentences = (content) => content?.modelAnswer?.sentences ?? [];
+const answerText = (content) => answerSentences(content).map((s) => s.text).join(' ');
+async function eachVetCase(ref, run) {
+  const cases = vetCases();
+  if (!cases.length) return;
+  const assets = await vetAssetsByTitle();
+  for (const c of cases) {
+    await section(`${ref} ${c.id}`, async () => {
+      const asset = assets.get(c.title);
+      if (!asset && ref !== 'VI') { check(`${ref}1`, `${c.id}: not imported yet`, 'BLOCKED'); return; }
+      await run(c, asset);
+    });
+  }
+}
+
+async function vetImport() {
+  report.data.vetImport = {};
+  await eachVetCase('VI', async (c, existing) => {
+    if (existing) { check('VI1', `${c.id}: already imported as asset ${existing.id}`, 'INFO'); return; }
+    const extraction = await admin.post(`${AICC}/writing/import/text`, { text: c.lines.join('\n'), paperScan: false });
+    const detail = await admin.post(`${AICC}/writing/import/${extraction.id}/confirm`, {
+      profession: 'Veterinary', letterType: c.letterType, setting: c.setting, title: c.title, recipientName: c.recipientName, recipientRole: c.recipientRole,
+      knowsPatient: c.knowsPatient, recipientAddress: c.recipientAddress, taskInstruction: c.taskInstruction, writerRole: c.writerRole, todayDate: c.todayDate,
+      purpose: c.purpose, lines: c.lines.map((text) => ({ text })), confirmed: true,
+    });
+    const version = await newestVersion(detail.asset.id);
+    report.data.vetImport[c.id] = { assetId: detail.asset.id, versionId: version.id, sourceHash: extraction.textHash ?? null };
+    check('VI1', `${c.id}: imported as asset ${detail.asset.id}, version ${version.id} (${version.status}), ${c.lines.length} case-note line(s)`, true);
+  });
+}
+
+async function vetAnswer() {
+  report.data.vetAnswer = {};
+  const started = [];
+  await eachVetCase('VG', async (c, asset) => {
+    const newest = await newestVersion(asset.id);
+    const { content } = await versionContent(newest.id);
+    if (answerText(content)) { check('VG1', `${c.id}: version ${newest.id} (${newest.status}) already has a Model Answer`, 'INFO'); return; }
+    const result = await withSpend('VG1', (confirmSpend) => admin.post(`${AICC}/writing/generate-now`,
+      { profession: 'Veterinary', letterType: c.letterType, count: 1, mode: 'writing_model_answer', sourceVersionId: newest.id, confirmSpend }));
+    const job = result.jobs?.[0]?.job;
+    check('VG1', `${c.id}: answer-only job ${job?.id} (${job?.status}) from source ${newest.id}; estimate ${usd(result.estimate?.totalUsd)}`, 'INFO');
+    if (job?.id) started.push({ id: c.id, jobId: job.id });
+  });
+  const open = new Set(started);
+  const deadline = Date.now() + 35 * 60_000;
+  while (open.size && Date.now() < deadline) {
+    await sleep(20_000);
+    for (const s of [...open]) {
+      const detail = await adminTry(`${AICC}/jobs/${s.jobId}`);
+      if (!['completed', 'failed', 'cancelled', 'blocked', 'paused'].includes(detail?.job?.status)) continue;
+      open.delete(s);
+      const versionId = detail.job.resultAssetVersionId;
+      const out = (report.data.vetAnswer[s.id] = { jobId: s.jobId, status: detail.job.status, versionId, spentUsd: detail.spentUsd, job: detail });
+      let answer = '';
+      if (versionId) {
+        const view = await versionContent(versionId);
+        out.content = view.content;
+        out.versionStatus = view.detail.version?.status;
+        answer = answerText(view.content);
+      }
+      check('VG2', `${s.id}: job ${s.jobId} ${detail.job.status}; version ${versionId ?? '-'} ${out.versionStatus ?? ''}; ${words(answer)} words; cost ${usd(detail.spentUsd)}`, detail.job.status === 'completed' && Boolean(answer));
+    }
+  }
+  for (const s of open) check('VG2', `${s.id}: job ${s.jobId} was still running after 35 minutes`, 'BLOCKED');
+}
+
+async function vetReview() {
+  report.data.vetReview = {};
+  const started = [];
+  await eachVetCase('VR', async (c, asset) => {
+    const newest = await newestVersion(asset.id);
+    let status = newest.status;
+    const { content } = await versionContent(newest.id);
+    if (!answerText(content)) { check('VR1', `${c.id}: the newest version has no Model Answer`, 'BLOCKED'); return; }
+    if (status === 'draft') {
+      const outcome = await admin.post(`${AICC}/versions/${newest.id}/validate`, {});
+      status = outcome.status;
+      check('VR1', `${c.id}: code validation of ${newest.id}: ${status}, ${outcome.issues} issue(s)`, status === 'code_validated' ? 'INFO' : 'BLOCKED');
+      report.data.vetReview[c.id] = { validation: outcome };
+    }
+    const existing = ((await admin.get(`${AICC}/versions/${newest.id}/reviews`)).runs ?? []).filter((r) => r.profile === 'standard' && r.status === 'completed');
+    if (existing.length) { check('VR2', `${c.id}: version ${newest.id} (${status}) is already reviewed: ${existing[0].result}`, 'INFO'); started.push({ id: c.id, versionId: newest.id, runId: existing[0].id }); return; }
+    if (status !== 'code_validated') { check('VR2', `${c.id}: version ${newest.id} is ${status}; no review was started`, 'BLOCKED'); return; }
+    const run = await withSpend('VR2', (confirmSpend) => admin.post(`${AICC}/versions/${newest.id}/review`, { profile: 'standard', confirmSpend, allowFallback: false, batch: false }));
+    check('VR2', `${c.id}: standard review ${run.id} started on ${newest.id}; reviewers: ${(run.requiredRoles ?? []).join(', ')}`, 'INFO');
+    started.push({ id: c.id, versionId: newest.id, runId: run.id });
+  });
+  const open = new Set(started);
+  const deadline = Date.now() + 40 * 60_000;
+  while (open.size && Date.now() < deadline) {
+    for (const s of [...open]) {
+      const view = await adminTry(`${AICC}/versions/${s.versionId}/reviews`);
+      const run = (view?.runs ?? []).find((r) => r.id === s.runId);
+      if (!run || run.status === 'queued' || run.status === 'running') continue;
+      open.delete(s);
+      const findings = (view.findings ?? []).filter((f) => f.reviewRunId === run.id);
+      const version = (await admin.get(`${AICC}/versions/${s.versionId}`)).version;
+      report.data.vetReview[s.id] = { ...report.data.vetReview[s.id], versionId: s.versionId, run, findings };
+      check('VR3', `${s.id}: review ${run.id} ${run.status}, result ${run.result ?? '-'}${run.degraded ? ' DEGRADED' : ''}; version now ${version?.status}; ${findings.length} finding(s); cost ${usd(run.costUsd)}`,
+        ['pass', 'pass_with_minor_findings'].includes(version?.status) ? 'PASS' : 'BLOCKED');
+      printFindings(findings, `    ${s.id}`);
+    }
+    if (open.size) await sleep(20_000);
+  }
+  for (const s of open) check('VR3', `${s.id}: review ${s.runId} was still running after 40 minutes`, 'BLOCKED');
+}
+
+async function vetEdit() {
+  report.data.vetEdit = {};
+  const edits = jsonEnv('QA_VET_EDITS', {});
+  await eachVetCase('VE', async (c, asset) => {
+    const list = edits[c.id];
+    if (!list?.length) return;
+    const newest = await newestVersion(asset.id);
+    const { content } = await versionContent(newest.id);
+    const sentences = answerSentences(content);
+    for (const [i, e] of list.entries()) {
+      // { old, next } replaces text inside the one sentence that holds it; { remove: old } drops that sentence; { after: old, text } adds one beside it.
+      const needle = e.old ?? e.remove ?? e.after;
+      const at = sentences.map((s, n) => [s, n]).filter(([s]) => s.text.includes(needle));
+      if (at.length !== 1) { check('VE1', `${c.id}: edit ${i + 1} matches ${at.length} sentences; nothing was saved`, 'BLOCKED'); return; }
+      const [sentence, n] = at[0];
+      if (e.remove !== undefined) sentences.splice(n, 1);
+      else if (e.after !== undefined) sentences.splice(n + 1, 0, { ...sentence, id: `${sentence.id}b${i}`, text: e.text });
+      else sentence.text = sentence.text.replace(e.old, () => e.next);
+    }
+    const added = await admin.post(`${AICC}/assets/${asset.id}/versions`, { contentJson: JSON.stringify(content) });
+    const outcome = await admin.post(`${AICC}/versions/${added.id}/validate`, {});
+    report.data.vetEdit[c.id] = { parent: newest.id, versionId: added.id, content, validation: outcome };
+    check('VE1', `${c.id}: v${added.versionNumber} ${added.id} saved (${list.length} edit(s), ${words(answerText(content))} words); code validation ${outcome.status}, ${outcome.issues} issue(s)`, outcome.status === 'code_validated');
+  });
+}
+
+async function vetPublish() {
+  if (!VET_APPROVE) { check('VP', 'refused: vet-publish needs confirm_vet_approve=yes; nothing was approved or published', 'BLOCKED'); return; }
+  const choices = jsonEnv('QA_PUBLISH_CHOICES', {});
+  report.data.vetPublish = {};
+  await eachVetCase('VP', async (c, asset) => {
+    const newest = await newestVersion(asset.id);
+    let status = (await admin.get(`${AICC}/versions/${newest.id}`)).version?.status;
+    if (['pass', 'pass_with_minor_findings'].includes(status)) {
+      const outcome = await admin.post(`${AICC}/versions/${newest.id}/approve`, {});
+      check('VP1', `${c.id}: ${newest.id} approval ${outcome?.version?.status}, ${outcome?.approvalsRecorded}/${outcome?.approvalsRequired}, override ${outcome?.isOverride}`, outcome?.isOverride === false);
+      status = outcome?.version?.status;
+    }
+    if (!['approved', 'staged', 'published'].includes(status)) { check('VP1', `${c.id}: ${newest.id} is ${status}, not a clean review PASS; nothing was published`, 'BLOCKED'); return; }
+    await publishLetter(c.id, newest.id, (report.data.vetPublish[c.id] = {}), choices[c.id] ?? {},
+      'Owner handoff of 11 Dec 2026: "Dr Ahmed authorises the necessary generation, independent review, assessment, correction and publication costs for these five cases." Sign-off from the Factory approval and independent review; flag dispositions written by the harness run.');
+  });
 }
 
 // ───────────────────────── packs-release (owner approval in chat, 9 Dec 2026) ─────────────────────────
@@ -2801,6 +2979,11 @@ const PHASES = {
   'pharmacy-learner': pharmacyLearner,
   'vet-writing-status': vetWritingStatus,
   'handoff-inventory': handoffInventory,
+  'vet-import': vetImport,
+  'vet-answer': vetAnswer,
+  'vet-review': vetReview,
+  'vet-edit': vetEdit,
+  'vet-publish': vetPublish,
   'writing-cost-report': writingCostReport,
   'w1-repeat': w1Repeat,
   'bd-check': bdCheck,

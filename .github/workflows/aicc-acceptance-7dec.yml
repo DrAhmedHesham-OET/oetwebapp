@@ -46,6 +46,11 @@ on:
           - pharmacy-learner
           - vet-writing-status
           - handoff-inventory
+          - vet-import
+          - vet-answer
+          - vet-review
+          - vet-edit
+          - vet-publish
           - writing-cost-report
           - w1-repeat
           - bd-check
@@ -142,6 +147,8 @@ jobs:
           PAPER_QA_LEARNER_DEVICE_ID: ${{ secrets.PAPER_QA_LEARNER_DEVICE_ID }}
           QA_INHALER_EDITS: ${{ secrets.QA_INHALER_EDITS }}
           QA_W1_INPUT: ${{ secrets.QA_W1_INPUT }}
+          QA_VET_INPUT: ${{ secrets.QA_VET_INPUT }}
+          QA_VET_EDITS: ${{ secrets.QA_VET_EDITS }}
           QA_VERSION_EDITS: ${{ secrets.QA_VERSION_EDITS }}
           QA_REREVIEW_IDS: ${{ secrets.QA_REREVIEW_IDS }}
           QA_MARK_VERSION_ID: ${{ github.event.inputs.version_id }}
