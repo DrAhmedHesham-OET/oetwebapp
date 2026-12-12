@@ -37,6 +37,7 @@
 //   vet-writing-status  (W3) read only: Veterinary Course Materials folders and audiences, Command Centre Writing assets, practice tasks and assessment packs
 //   w1-repeat       (W1) paid, owner-approved in chat 11 Dec 2026 (about USD 3): the same stored letter text graded twice with and twice without one extra blank line, interleaved, through the letter test. Text comes from the temporary secret QA_W1_INPUT, deleted after the run
 //   bd-check        paid, owner chose Switch on and test in chat 12 Dec 2026 (about USD 2): turns on the repeat grade and the reviewer evidence rule through the audited tunable endpoint, grades the stored W1 letter text twice through the letter test, counts the grading calls and the review, and puts both switches back to their saved values unless every check is clean. Text comes from the temporary secret QA_W1_INPUT, deleted after the run
+//   handoff-inventory  read only: the Veterinary and Pharmacy closeout handoff of 11 Dec 2026 (materials, plans, catalogue, Speaking cards, tasks)
 //   sizing          paid, owner in chat 12 Dec 2026 (about USD 6 of grading, cap QA_MAX_USD): three different letters graded QA_REPEATS times each with the production switches as they stand, reporting score spread and band changes. The Medicine letter comes from the temporary secret QA_W1_INPUT, deleted after the run
 //   writing-cost-report  (W4) read only: USD per successfully reviewed Writing task by route from the Command Centre ledger (QA_DAYS, default 45), billed vs subscription-equivalent vs estimate, retries and possible duplicate charges
 //   paper-qa-account  (W1) creates or reuses the ONE persistent Paper-enabled QA learner (secrets PAPER_QA_LEARNER_*): Medicine, 4 Writing credits, the per-account device exemption only with QA_CONFIRM_DEVICE_EXEMPTION=yes, then a learner sign-in and a Paper availability read; never purged
@@ -2438,6 +2439,85 @@ async function vetWritingStatus() {
   check('V5', `Veterinary assessment packs: ${list.length} (${list.filter((p) => String(p.status).toLowerCase() === 'approved').length} approved)`, 'INFO');
 }
 
+// Read-only inventory for the Veterinary and Pharmacy closeout handoff (11 Dec 2026): material folders, root files, eligible plans, the free-practice
+// catalogue, Speaking cards of the allied professions and the existing Veterinary and Pharmacy tasks. Titles and card text go to the encrypted evidence only.
+const HANDOFF_PROFESSIONS = ['nursing', 'pharmacy', 'dentistry', 'dietetics', 'occupational-therapy', 'optometry', 'podiatry', 'radiography', 'speech-pathology', 'veterinary'];
+const listOf = (value) => (Array.isArray(value) ? value : (value?.items ?? value?.cards ?? value?.tasks ?? []));
+
+async function handoffInventory() {
+  await vetWritingStatus();
+  const out = (report.data.handoff = {});
+  const flat = [];
+  const walk = (nodes, path) => {
+    for (const n of Array.isArray(nodes) ? nodes : []) {
+      const here = [...path, n.name];
+      flat.push({
+        id: n.id, depth: here.length, path: here.join(' / '), subtest: n.subtestCode, scope: n.scopeKind, profession: n.professionId, mode: n.audienceMode, status: n.status, sort: n.sortOrder,
+        audiences: (n.audiences ?? []).map((a) => a.targetType + ':' + a.targetId),
+        files: (n.files ?? []).map((f) => ({ id: f.id, title: f.title, kind: f.kind, status: f.status, subtest: f.subtestCode })),
+      });
+      walk(n.folders, here);
+    }
+  };
+  walk(await admin.get('/v1/admin/materials/folders'), []);
+  out.folders = flat;
+  check('I1', 'Course Materials folders: ' + flat.length, 'INFO');
+  for (const f of flat.filter((x) => x.depth <= 3)) {
+    say('    ' + f.path + ' | ' + (f.subtest ?? '-') + ' | ' + (f.scope ?? '-') + ':' + (f.profession ?? '-') + ' | ' + f.status + '/' + f.mode + ' ' + f.audiences.join(',')
+      + ' | ' + f.files.length + ' file(s), ' + f.files.filter((x) => x.status === 'Published').length + ' published | ' + f.id);
+  }
+  const rootFiles = [];
+  for (let page = 1; page <= 40; page += 1) {
+    const batch = await admin.get('/v1/admin/materials/files?page=' + page + '&pageSize=100');
+    rootFiles.push(...listOf(batch).filter((f) => !f.folderId));
+    if (listOf(batch).length < 100) break;
+  }
+  check('I2', 'root-level material files (visible to every entitled learner): ' + rootFiles.length, 'INFO');
+  out.rootFiles = rootFiles;
+
+  const plans = listOf(await admin.get('/v1/admin/billing/plans?status=all'));
+  out.plans = plans.map((p) => ({ id: p.id, code: p.code, name: p.name, status: p.status, profession: p.profession, category: p.productCategory, subtests: p.includedSubtests, modules: p.dashboardModules, isDraft: p.isDraft }));
+  check('I3', 'billing plans: ' + plans.length, 'INFO');
+  for (const p of out.plans.filter((x) => x.status === 'active')) say('    plan ' + p.code + ' | id ' + p.id + ' | profession ' + (p.profession ?? '-') + ' | ' + (p.category ?? '-') + ' | ' + (p.subtests ?? []).join('+'));
+
+  const content = listOf(await admin.get('/v1/admin/free-practice/trial/content'));
+  out.catalogue = content;
+  const usable = content.filter((i) => i.active && i.qualityApproved && i.published);
+  check('I4', 'free-practice catalogue: ' + content.length + ' item(s), ' + usable.length + ' usable', 'INFO');
+  for (const profession of HANDOFF_PROFESSIONS) {
+    const mine = usable.filter((i) => i.professionId === profession);
+    say('    ' + profession + ': writing ' + mine.filter((i) => i.skill === 'writing').length + ', speaking ' + mine.filter((i) => i.skill === 'speaking').length);
+  }
+
+  out.speaking = {};
+  for (const profession of HANDOFF_PROFESSIONS) {
+    const cards = listOf(await adminTry('/v1/admin/speaking/role-play-cards?professionId=' + profession + '&status=published'));
+    out.speaking[profession] = cards;
+    check('I5-' + profession, profession + ': ' + cards.length + ' published Speaking card(s)', 'INFO');
+  }
+  out.nursingFree = [];
+  for (const item of usable.filter((i) => i.skill === 'speaking' && i.professionId === 'nursing')) {
+    const card = await adminTry('/v1/admin/speaking/role-play-cards/' + item.contentId);
+    out.nursingFree.push({ catalogueId: item.id, contentId: item.contentId, sortOrder: item.sortOrder, card });
+    const c = card.card ?? card;
+    say('    nursing free card ' + String(item.contentId).slice(0, 8) + ': role ' + c.candidateRole + ' / ' + c.interlocutorRole + ' | setting ' + c.setting + ' | topic ' + c.clinicalTopic);
+  }
+
+  out.tasks = {};
+  for (const profession of ['veterinary', 'pharmacy']) {
+    const tasks = listOf(await adminTry('/v1/admin/writing/tasks?profession=' + profession + '&pageSize=200'));
+    out.tasks[profession] = tasks;
+    check('I6-' + profession, profession + ' Writing tasks: ' + tasks.length, 'INFO');
+    for (const t of tasks) say('    ' + t.id + ' | ' + t.status + ' | ' + t.letterType + ' | ' + (t.simulationModes ?? '-') + ' | ' + (t.internalCode ?? '-'));
+  }
+  const vetAssets = report.data.vet?.assets ?? [];
+  for (const a of vetAssets) a.detail = await adminTry(AICC + '/assets/' + a.id);
+  const paper = await adminTry('/v1/admin/writing/paper/settings');
+  const rules = await adminTry('/v1/admin/writing/paper/rules');
+  out.paper = { paper, rules };
+  check('I7', 'Paper-Based Writing: global ' + (paper?.globalEnabled ?? paper?.settings?.globalEnabled ?? '?') + ', access rules ' + listOf(rules).length, 'INFO');
+}
+
 // W1 controlled check (owner approved in chat on 11 Dec 2026, about USD 3). The 1-page and 2-page Paper attempts of one letter reached the grader with the same
 // words; the only difference was one extra blank line. This grades that exact stored text through the letter test (the website engine, no submission written):
 // two runs with the blank line and two without, interleaved so the time of day cannot line up with one variant. It stops before any call if four assessments
@@ -2716,6 +2796,7 @@ const PHASES = {
   'paper-compare': paperCompare,
   'pharmacy-learner': pharmacyLearner,
   'vet-writing-status': vetWritingStatus,
+  'handoff-inventory': handoffInventory,
   'writing-cost-report': writingCostReport,
   'w1-repeat': w1Repeat,
   'bd-check': bdCheck,

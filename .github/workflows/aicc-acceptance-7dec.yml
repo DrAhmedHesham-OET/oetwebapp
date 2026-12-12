@@ -45,6 +45,7 @@ on:
           - paper-compare
           - pharmacy-learner
           - vet-writing-status
+          - handoff-inventory
           - writing-cost-report
           - w1-repeat
           - bd-check
