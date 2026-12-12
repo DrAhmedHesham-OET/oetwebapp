@@ -143,7 +143,7 @@ public sealed class WritingPaperService(
         }
 
         // The task must exist, be published and be able to render BEFORE anything else (never open a task that cannot load).
-        await scenarios.EnsureCandidateStartableAsync(scenarioId, ct);
+        await scenarios.EnsureCandidateStartableAsync(scenarioId, ct, userId);
 
         var now = clock.GetUtcNow();
         var settings = await settingsService.GetAsync(ct);

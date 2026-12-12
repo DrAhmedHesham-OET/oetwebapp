@@ -5,6 +5,7 @@ using OetLearner.Api.Contracts;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Rulebook;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Writing;
 
@@ -54,7 +55,7 @@ public interface IWritingScenarioService
     /// <c>writing_task_incomplete</c> (cannot render) so no credit is ever
     /// debited for a task the learner cannot open.
     /// </summary>
-    Task EnsureCandidateStartableAsync(Guid id, CancellationToken ct);
+    Task EnsureCandidateStartableAsync(Guid id, CancellationToken ct, string? userId = null);
     Task<WritingScenarioView?> PickRandomAsync(string userId, WritingScenarioFilter filter, CancellationToken ct);
     Task<WritingScenarioView> CreateAsync(string userId, WritingScenarioView scenario, CancellationToken ct);
     Task<WritingScenarioView> UpdateAsync(string userId, Guid id, WritingScenarioView scenario, CancellationToken ct);
@@ -512,14 +513,17 @@ public sealed class WritingScenarioService(
         return ToLearnerResponse(row, sentences);
     }
 
-    public async Task EnsureCandidateStartableAsync(Guid id, CancellationToken ct)
+    public async Task EnsureCandidateStartableAsync(Guid id, CancellationToken ct, string? userId = null)
     {
         var row = await db.WritingScenarios.AsNoTracking()
             .Where(s => s.Id == id)
             .Select(s => new { s.Status, s.TaskPromptMarkdown, s.StimulusPdfMediaAssetId })
             .FirstOrDefaultAsync(ct)
             ?? throw ApiException.NotFound("writing_scenario_not_found", "This writing task was not found.");
-        if (row.Status != "published")
+        // A draft stays closed to everyone except the accounts an admin names for QA (none by default).
+        var qaDraft = row.Status == "draft" && userId is not null
+            && Tunables.WritingQaDraftTaskUserIds.Value.Contains(userId, StringComparer.Ordinal);
+        if (row.Status != "published" && !qaDraft)
         {
             throw ApiException.Conflict(
                 "writing_task_unavailable",

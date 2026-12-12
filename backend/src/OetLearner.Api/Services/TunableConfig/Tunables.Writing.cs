@@ -604,4 +604,9 @@ public static partial class Tunables
         "writing.review_evidence_criteria", AreaWriting, "Reviewer evidence rule: criteria",
         "Criteria the evidence rule covers, comma separated. Allowed: purpose, content, conciseness_clarity, genre_style, organisation_layout, language. Default: the two where the 11 Dec 2026 repeat grading showed unevidenced drops.",
         "conciseness_clarity,organisation_layout");
+
+    public static readonly Tunable<IReadOnlyList<string>> WritingQaDraftTaskUserIds = Csv(
+        "writing.qa_draft_task_user_ids", AreaWriting, "QA accounts that may open draft tasks",
+        "Learner account ids, comma separated, that may start a DRAFT Writing task of their own profession, so test content runs through the real learner route without being published. Empty (default) = nobody. Never list a real learner.",
+        "");
 }

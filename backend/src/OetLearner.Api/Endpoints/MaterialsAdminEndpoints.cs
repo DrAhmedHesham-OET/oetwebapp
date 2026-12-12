@@ -769,7 +769,7 @@ public static class MaterialsAdminEndpoints
         {
             if (!CourseContentMatrix.IsMaterialProfession(folder.ProfessionId))
             {
-                error = "professionId must be one of the course professions (medicine, nursing, pharmacy, physiotherapy, dentistry, radiography or veterinary).";
+                error = "professionId must be one of the OET professions: " + string.Join(", ", CourseContentMatrix.MaterialProfessions.Select(p => p.Id)) + ".";
                 return false;
             }
         }

@@ -21,8 +21,9 @@ public static class CourseContentMatrix
     ];
 
     /// <summary>
-    /// Course Materials profession scopes (owner brief 11 Dec 2026, section 06): the six course professions plus Veterinary Science,
-    /// whose Writing tasks live in their own profession-scoped folder. This list is for MATERIALS folders only. The video library
+    /// Course Materials profession scopes: all twelve OET professions (owner handoff 11 Dec 2026). The six course professions plus Veterinary
+    /// Science and the other allied-health disciplines, which are sold under the other-allied-health umbrella but keep their own
+    /// profession-scoped Writing and Speaking folders. This list is for MATERIALS folders only. The video library
     /// matrix above (<see cref="Professions"/>, <see cref="IsProfession"/>, video target validation and visibility) is deliberately
     /// unchanged, so no learner's video access moves. The id is the account / role-play-card vocabulary
     /// (<c>ApplicationUser.ActiveProfessionId</c> = "veterinary"), which the learner gate matches on.
@@ -31,6 +32,11 @@ public static class CourseContentMatrix
     [
         .. Professions,
         new("veterinary", "Veterinary Science"),
+        new("dietetics", "Dietetics"),
+        new("occupational-therapy", "Occupational Therapy"),
+        new("optometry", "Optometry"),
+        new("podiatry", "Podiatry"),
+        new("speech-pathology", "Speech Pathology"),
     ];
 
     public static bool IsMaterialProfession(string? value) =>
