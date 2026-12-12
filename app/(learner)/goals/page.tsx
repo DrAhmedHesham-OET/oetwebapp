@@ -15,9 +15,9 @@ import { type ExamFamilyCode, type SubTest } from '@/lib/mock-data';
 import { fetchExamFamilies, fetchUserProfile, updateUserProfile } from '@/lib/api';
 import { TARGET_COUNTRY_OPTIONS, isTargetCountry } from '@/lib/auth/target-countries';
 import { resetExamDateGateCache } from '@/hooks/use-exam-date-gate';
-import { invalidateExamModeDependants } from '@/hooks/use-exam-format';
 import { isPaperEligibleProfession } from '@/lib/billing/exam-format';
-import { getQueryClient } from '@/components/providers/query-provider';
+import { useProfessionSync } from '@/hooks/use-profession-sync';
+import { useProfessions } from '@/lib/hooks/use-professions';
 import { normalizeAuthNextPath } from '@/lib/auth/next-path';
 import { useEffect, useMemo, useState } from 'react';
 
@@ -175,6 +175,9 @@ export default function GoalSetupPage() {
   const router = useRouter();
   const { track } = useAnalytics();
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const syncProfession = useProfessionSync();
+  const { options: professionOptions } = useProfessions();
   const [examFamilyOptions, setExamFamilyOptions] = useState(EXAM_FAMILY_OPTIONS);
 
   const {
@@ -236,7 +239,8 @@ export default function GoalSetupPage() {
         reset({
           examFamilyCode: 'oet',
           ieltsPathway: profile.ieltsPathway ?? undefined,
-          profession: profile.profession || '',
+          // The account's saved profession only: a goal default is never shown as if the learner had chosen it.
+          profession: profile.professionId || '',
           examDate: profile.examDate || '',
           examMode: (profile.targetExamMode ?? '') as 'paper' | 'computer' | 'home' | 'unsure' | '',
           confidence: (profile.confidenceLevel ?? '') as 'beginner' | 'intermediate' | 'advanced' | 'unsure' | '',
@@ -284,6 +288,7 @@ export default function GoalSetupPage() {
 
   const onSubmit = async (data: GoalFormData) => {
     setSaving(true);
+    setSaveError(null);
     try {
       const targetScores: Record<SubTest, number | null> = {
         Writing: toNullableScore(data.targetWriting),
@@ -308,13 +313,15 @@ export default function GoalSetupPage() {
       });
 
       resetExamDateGateCache();
-      // The saved exam format is the one shared preference: refresh the profile, dashboard and entitlement views so Settings, the home panel and the catalogue show it now.
-      void invalidateExamModeDependants(getQueryClient());
+      // Awaited: the page we return to must already know the new profession and exam format.
+      await syncProfession();
       if (data.examMode) track('welcome_exam_mode_set', { mode: data.examMode });
       if (data.confidence) track('welcome_confidence_set', { level: data.confidence });
       track('goals_saved', { examFamilyCode: data.examFamilyCode });
       // The exam-date gate passes the page it interrupted as `next`.
       router.push(normalizeAuthNextPath(new URLSearchParams(window.location.search).get('next')) ?? '/');
+    } catch (error) {
+      setSaveError(error instanceof Error && error.message ? error.message : 'Your goals could not be saved. Please try again.');
     } finally {
       setSaving(false);
     }
@@ -329,7 +336,7 @@ export default function GoalSetupPage() {
         title="Set the signals your study plan should follow"
         description="Tell the platform your exam, profession, target country, and weekly commitment so your study-plan pacing stays relevant."
         highlights={[
-          { icon: Stethoscope, label: 'Profession', value: watch('profession') || 'Required' },
+          { icon: Stethoscope, label: 'Profession', value: professionOptions.find((option) => option.value === watch('profession'))?.label ?? 'Required' },
           { icon: CalendarDays, label: 'Exam date', value: watch('examDate') || 'Not scheduled' },
           { icon: Target, label: 'Target country', value: watch('targetCountry') || 'Required' },
         ]}
@@ -522,6 +529,7 @@ export default function GoalSetupPage() {
               <p className="text-sm font-bold text-navy">Ready to turn goals into evidence?</p>
               <p className="mt-1 text-sm text-muted">Saving sends you to the diagnostic flow so your plan can start with a baseline.</p>
             </div>
+            {saveError ? <InlineAlert variant="error">{saveError}</InlineAlert> : null}
             <Button type="submit" variant="primary" loading={saving} fullWidth className="sm:w-auto">
               <Save className="h-4 w-4" aria-hidden="true" />
               Save & Continue to Diagnostic

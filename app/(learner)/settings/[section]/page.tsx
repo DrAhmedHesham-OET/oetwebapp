@@ -64,6 +64,7 @@ import type { SettingsSectionData, SettingsSectionId } from '@/lib/mock-data';
 import { queryKeys } from '@/lib/query/hooks';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/contexts/auth-context';
+import { useProfessionSync } from '@/hooks/use-profession-sync';
 
 type FieldType = 'text' | 'email' | 'number' | 'date' | 'select' | 'textarea' | 'toggle';
 type FieldTagTone = 'section' | 'muted' | 'writing' | 'speaking' | 'reading' | 'listening' | 'study';
@@ -1050,6 +1051,7 @@ export default function LearnerSettingsSectionPage() {
   const params = useParams<{ section: string }>();
   const { user } = useAuth();
   const queryClient = useQueryClient();
+  const syncProfession = useProfessionSync();
   const section = toSectionId(params?.section);
   const queryUserId = user?.userId ?? 'current';
   const draftKey = `${queryUserId}:${section ?? 'invalid'}`;
@@ -1100,6 +1102,8 @@ export default function LearnerSettingsSectionPage() {
       );
       setDraft((current) => current?.key === variables.draftKey ? null : current);
       setEmailPassword('');
+      const savedProfession = response.values?.professionId;
+      if (savedProfession && savedProfession !== user?.activeProfessionId) await syncProfession();
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.settings.home(variables.userId) }),
         queryClient.invalidateQueries({

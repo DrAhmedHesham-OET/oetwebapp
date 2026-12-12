@@ -10,6 +10,7 @@ import { InlineAlert } from '@/components/ui/alert';
 import { EmptyState } from '@/components/ui/empty-error';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAuth } from '@/contexts/auth-context';
+import { useProfessionSync } from '@/hooks/use-profession-sync';
 import { useProfessions } from '@/lib/hooks/use-professions';
 import { ApiError, setActiveProfession } from '@/lib/api';
 import { fetchSupportWhatsApp, normalizeWhatsAppNumber, PLATFORM_WHATSAPP } from '@/lib/billing/whatsapp';
@@ -17,7 +18,8 @@ import { trackSpeaking } from '@/lib/analytics/speaking-events';
 
 export default function SelectSpeakingProfessionPage() {
   const router = useRouter();
-  const { user, refreshSession, loading: authLoading } = useAuth();
+  const { user, loading: authLoading } = useAuth();
+  const syncProfession = useProfessionSync();
   const { options, isLoading: professionsLoading } = useProfessions();
   const [selected, setSelected] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -51,7 +53,7 @@ export default function SelectSpeakingProfessionPage() {
     setError(null);
     try {
       await setActiveProfession(selected);
-      await refreshSession();
+      await syncProfession();
       trackSpeaking('profession_set', { professionId: selected });
       router.replace('/speaking');
     } catch (err) {

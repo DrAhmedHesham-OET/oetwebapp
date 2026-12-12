@@ -22,6 +22,8 @@ export interface UserProfile {
   email: string;
   displayName: string;
   profession: string;
+  /** The account's saved profession id (catalogue value), empty until one is chosen. */
+  professionId?: string;
   examFamilyCode: ExamFamilyCode;
   ieltsPathway?: 'academic' | 'general' | null;
   examDate: string | null;

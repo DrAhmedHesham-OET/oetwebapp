@@ -7,6 +7,7 @@ import styles from '@/components/auth/auth-screen-shell.module.scss';
 import { useAuth } from '@/contexts/auth-context';
 import { resetExamDateGateCache } from '@/hooks/use-exam-date-gate';
 import { apiRequest } from '@/lib/api/client';
+import { useProfessionSync } from '@/hooks/use-profession-sync';
 import { normalizeAuthNextPath } from '@/lib/auth/next-path';
 import { AUTH_ROUTES } from '@/lib/auth/routes';
 import { OET_PROFESSIONS } from '@/lib/auth/oet-professions';
@@ -29,6 +30,7 @@ function WelcomeForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { loading, isAuthenticated } = useAuth();
+  const syncProfession = useProfessionSync();
   const nextPath = normalizeAuthNextPath(searchParams?.get('next')) ?? '/';
 
   const [professionId, setProfessionId] = useState('');
@@ -71,6 +73,7 @@ function WelcomeForm() {
           examFormat: booking === 'booked' && examFormat ? examFormat : null,
         }),
       });
+      await syncProfession();
       finish();
     } catch (saveError) {
       setError(readErrorMessage(saveError, 'We could not save your answers. Please try again.'));

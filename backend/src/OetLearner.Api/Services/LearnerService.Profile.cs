@@ -453,6 +453,11 @@ public partial class LearnerService
             throw ApiException.Validation("invalid_previous_attempts", "Previous attempts cannot be negative.", [new ApiFieldError("previousAttempts", "out_of_range", "Must be 0 or greater.")]);
 
         // Validated BEFORE anything is applied, so a refused request leaves the tracked goal untouched.
+        // The account profession (ActiveProfessionId) is what every catalogue, guard and entitlement reads; saving only the goal left
+        // the learner on "Choose your profession" after a successful save (profession sync defect, 11 Dec 2026).
+        var newProfession = string.IsNullOrWhiteSpace(request.ProfessionId)
+            ? null
+            : await ResolveProfessionChangeAsync(learnerUser, goal, request.ProfessionId, "goals", cancellationToken);
         var newExamMode = request.TargetExamMode is null ? null : NormalizeExamMode(request.TargetExamMode);
         // Product rule 5 Dec 2026: only Medicine and Nursing may CHOOSE Paper-Based. This is the one choke point every entry point
         // (Settings, Welcome, contact details, the ads funnel, the catalogue purchase, a direct API call) writes through, so a
@@ -464,9 +469,9 @@ public partial class LearnerService
             && OetLearner.Api.Services.Entitlements.ExamFormatPolicy.IsPaper(newExamMode)
             && !OetLearner.Api.Services.Entitlements.ExamFormatPolicy.IsPaper(goal.TargetExamMode))
         {
-            var paperProfessionSignals = string.IsNullOrWhiteSpace(request.ProfessionId) && string.IsNullOrWhiteSpace(learnerUser.ActiveProfessionId)
+            var paperProfessionSignals = newProfession is null && string.IsNullOrWhiteSpace(learnerUser.ActiveProfessionId)
                 ? new string?[] { goal.ProfessionId }
-                : new string?[] { request.ProfessionId, learnerUser.ActiveProfessionId };
+                : new string?[] { newProfession ?? learnerUser.ActiveProfessionId };
             if (OetLearner.Api.Services.Entitlements.ExamFormatPolicy.IsNewPaperBlocked(newExamMode, paperProfessionSignals))
             {
                 throw OetLearner.Api.Services.Entitlements.ExamFormatPolicy.PaperNotAvailable();
@@ -475,7 +480,11 @@ public partial class LearnerService
 
         var planInputsBefore = StudyPlanInputs(goal);
         goal.ExamFamilyCode = examFamilyCode;
-        if (!string.IsNullOrWhiteSpace(request.ProfessionId)) goal.ProfessionId = request.ProfessionId;
+        if (newProfession is not null)
+        {
+            goal.ProfessionId = newProfession;
+            learnerUser.ActiveProfessionId = newProfession;
+        }
         if (request.TargetExamDate.HasValue)
         {
             goal.TargetExamDate = request.TargetExamDate;
@@ -633,13 +642,13 @@ public partial class LearnerService
         var profileValues = JsonSupport.Deserialize<Dictionary<string, object?>>(settings.ProfileJson, new Dictionary<string, object?>());
         profileValues["displayName"] = user.DisplayName;
         profileValues["email"] = user.Email;
-        profileValues["professionId"] = goal.ProfessionId ?? user.ActiveProfessionId;
+        profileValues["professionId"] = user.ActiveProfessionId ?? goal.ProfessionId;
 
         var studyValues = JsonSupport.Deserialize<Dictionary<string, object?>>(settings.StudyJson, new Dictionary<string, object?>());
         studyValues["targetExamDate"] = goal.TargetExamDate;
         studyValues["studyHoursPerWeek"] = goal.StudyHoursPerWeek;
         studyValues["targetCountry"] = goal.TargetCountry;
-        studyValues["professionId"] = goal.ProfessionId ?? user.ActiveProfessionId;
+        studyValues["professionId"] = user.ActiveProfessionId ?? goal.ProfessionId;
         studyValues["examFamilyCode"] = goal.ExamFamilyCode;
 
         return section.ToLowerInvariant() switch
@@ -668,7 +677,15 @@ public partial class LearnerService
         if (section.Equals("goals", StringComparison.OrdinalIgnoreCase))
         {
             var inputsBefore = StudyPlanInputs(goal);
+            var goalsProfession = request.Values.TryGetValue("professionId", out var goalsProfessionId)
+                ? await ResolveProfessionChangeAsync(user, goal, goalsProfessionId, "goals", cancellationToken)
+                : null;
             ApplyGoalSettingsPatch(goal, request.Values);
+            if (!string.IsNullOrWhiteSpace(goalsProfession))
+            {
+                goal.ProfessionId = goalsProfession;
+                user.ActiveProfessionId = goalsProfession;
+            }
             goal.UpdatedAt = DateTimeOffset.UtcNow;
             await RecordEventAsync(userId, "settings_changed", new { userId, section = "goals" }, cancellationToken);
             LogAudit(userId, "Updated", "Settings", "goals", "Updated goal settings");
@@ -751,7 +768,7 @@ public partial class LearnerService
                 {
                     ["displayName"] = user.DisplayName,
                     ["email"] = user.Email,
-                    ["professionId"] = goal.ProfessionId ?? user.ActiveProfessionId
+                    ["professionId"] = user.ActiveProfessionId ?? goal.ProfessionId
                 }
             };
         }
@@ -800,7 +817,7 @@ public partial class LearnerService
             studyValues["targetExamDate"] = goal.TargetExamDate;
             studyValues["studyHoursPerWeek"] = goal.StudyHoursPerWeek;
             studyValues["targetCountry"] = goal.TargetCountry;
-            studyValues["professionId"] = goal.ProfessionId ?? user.ActiveProfessionId;
+            studyValues["professionId"] = user.ActiveProfessionId ?? goal.ProfessionId;
             return new { section = "study", values = studyValues };
         }
 
@@ -837,19 +854,21 @@ public partial class LearnerService
         string section,
         CancellationToken cancellationToken)
     {
-        var current = goal.ProfessionId ?? user.ActiveProfessionId;
+        // The account's profession is the authoritative one; a blank account is a FIRST selection, never a locked change.
+        var current = string.IsNullOrWhiteSpace(user.ActiveProfessionId) ? null : user.ActiveProfessionId;
         var requested = ReadString(requestedProfessionId)?.Trim();
         if (string.IsNullOrWhiteSpace(requested))
         {
-            return current;
+            return current ?? goal.ProfessionId;
         }
 
-        if (string.Equals(requested, current, StringComparison.OrdinalIgnoreCase))
+        // Older clients sent a display form ("Occupational Therapy") of a catalogue id ("occupational-therapy").
+        var normalized = requested.ToLowerInvariant().Replace(' ', '-');
+        if (string.Equals(normalized, current, StringComparison.OrdinalIgnoreCase))
         {
             return current;
         }
 
-        var normalized = requested.ToLowerInvariant();
         var catalogEntry = await db.SignupProfessionCatalog.AsNoTracking()
             .FirstOrDefaultAsync(entry => entry.Id.ToLower() == normalized && entry.IsActive, cancellationToken)
             ?? throw ApiException.Validation(
@@ -857,8 +876,14 @@ public partial class LearnerService
                 $"Unknown profession '{requested}'.",
                 [new ApiFieldError("professionId", "unknown", "Choose a profession from the registration list.")]);
 
-        if (await HasCompletedPurchaseAsync(user.Id, cancellationToken))
+        if (current is not null && await HasCompletedPurchaseAsync(user.Id, cancellationToken))
         {
+            // A form re-sending the goal's older value is not a change request: keep the account's profession.
+            if (string.Equals(normalized, goal.ProfessionId, StringComparison.OrdinalIgnoreCase))
+            {
+                return current;
+            }
+
             throw ApiException.Validation(
                 "profession_locked",
                 "Your profession is locked because you have already purchased a package. Contact support to request a change.",
@@ -974,11 +999,6 @@ public partial class LearnerService
         if (values.TryGetValue("examFamilyCode", out var examFamilyCode))
         {
             goal.ExamFamilyCode = NormalizeExamFamilyCode(ReadString(examFamilyCode) ?? goal.ExamFamilyCode);
-        }
-
-        if (values.TryGetValue("professionId", out var professionId))
-        {
-            goal.ProfessionId = ReadString(professionId) ?? goal.ProfessionId;
         }
 
         if (values.TryGetValue("targetExamDate", out var targetExamDate))

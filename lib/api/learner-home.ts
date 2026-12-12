@@ -186,13 +186,12 @@ export async function updateUserProfile(updates: Partial<UserProfile>): Promise<
   const profileValues: ApiRecord = {};
   if (updates.displayName) profileValues.displayName = updates.displayName;
   if (updates.email) profileValues.email = updates.email;
-  if (updates.profession) profileValues.profession = updates.profession.toLowerCase();
   if (Object.keys(profileValues).length > 0) {
     await apiRequest('/v1/settings/profile', { method: 'PATCH', body: JSON.stringify({ values: profileValues }) });
   }
 
   const goalValues: ApiRecord = {};
-  if (updates.profession) goalValues.professionId = updates.profession.toLowerCase();
+  if (updates.profession) goalValues.professionId = updates.profession.trim().toLowerCase().replace(/\s+/g, '-');
   if (updates.examFamilyCode) goalValues.examFamilyCode = updates.examFamilyCode;
   if (updates.examDate !== undefined) goalValues.targetExamDate = updates.examDate;
   if (updates.studyHoursPerWeek !== undefined) goalValues.studyHoursPerWeek = updates.studyHoursPerWeek;

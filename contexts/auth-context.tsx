@@ -60,6 +60,12 @@ export interface AuthContextValue extends AuthState {
    * network). Only a confirmed auth rejection clears local state.
    */
   revalidateSessionSilent: () => Promise<AuthSession | null>;
+  /**
+   * Forces a new token so `user` is re-read from the server, for a change the server made to the account (the profession).
+   * `refreshSession` only restores the stored session while its token is valid, so it cannot show such a change. A failure
+   * keeps the current session.
+   */
+  reissueSession: () => Promise<AuthSession | null>;
   sendVerificationOtp: () => Promise<OtpChallenge>;
   verifyEmailOtp: (code: string) => Promise<CurrentUser>;
   beginAuthenticatorSetup: () => Promise<AuthenticatorSetup>;
@@ -310,6 +316,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
         return null;
       }
+    },
+    async reissueSession() {
+      const session = await reissueSessionAfterVerification();
+      if (session) {
+        setState((current) => ({ ...current, session, user: session.currentUser, error: null }));
+      }
+      return session;
     },
     async sendVerificationOtp() {
       const email = state.user?.email;

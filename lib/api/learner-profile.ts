@@ -16,7 +16,8 @@ export async function fetchUserProfile(): Promise<UserProfile> {
     id: user.userId,
     email: user.email,
     displayName: user.displayName,
-    profession: titleCase(goals.professionId ?? user.activeProfessionId),
+    profession: titleCase(user.activeProfessionId ?? goals.professionId),
+    professionId: user.activeProfessionId ?? '',
     examFamilyCode: toExamFamilyCode(goals.examFamilyCode),
     examDate: goals.targetExamDate ?? null,
     targetScores: {

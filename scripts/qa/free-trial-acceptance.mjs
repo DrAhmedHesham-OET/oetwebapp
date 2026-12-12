@@ -75,7 +75,6 @@ export function createAcceptance({ report, check }) {
     learner.password = password;
     learner.deviceId = deviceId;
     learner.token = signedIn.json.accessToken;
-    learner.refreshToken = signedIn.json.refreshToken;
     learner.call = (method, path, body, headers) => http(method, path, { body, token: learner.token, headers: { 'X-OET-Device-Id': deviceId, ...(headers ?? {}) } });
     // The Listening exam start requires the learner's sound check (server-owned gate); pass it the way the app does.
     await learner.call('POST', '/v1/listening-pathway/audio-check', { outcome: 'clear', volumeLevel: 60 });
@@ -901,10 +900,14 @@ export function createAcceptance({ report, check }) {
     const claim = await fresh.call('POST', '/v1/free-trial/claim', { fingerprint: null });
     const claimed = claim.ok && claim.json?.balance === 600;
     check('PS-2', 'the learner claims 600 free credits', claimed ? true : 'BLOCKED', `HTTP ${claim.status} ${claim.code ?? ''}`);
+    // The web app refreshes by cookie; this harness has no cookie jar, so it uses a native-style session whose refresh token is in the body.
+    const nativeHeaders = { 'X-OET-Device-Id': fresh.deviceId, 'X-OET-Client-Platform': 'desktop' };
+    const native = await http('POST', '/v1/auth/sign-in', { body: { email: fresh.email, password: fresh.password, rememberMe: false }, headers: nativeHeaders });
+    if (native.json?.accessToken) fresh.token = native.json.accessToken;
     await saveAndRead('PS-3', fresh, 'physiotherapy');
-    const rotated = await http('POST', '/v1/auth/refresh', { body: { refreshToken: fresh.refreshToken }, headers: { 'X-OET-Device-Id': fresh.deviceId } });
-    check('PS-4', 'the forced session re-read carries the new profession', rotated.json?.currentUser?.activeProfessionId === 'physiotherapy', `HTTP ${rotated.status}, session ${rotated.json?.currentUser?.activeProfessionId ?? null}`);
-    if (rotated.json?.accessToken) fresh.token = rotated.json.accessToken;
+    const rotated = native.json?.refreshToken ? await http('POST', '/v1/auth/refresh', { body: { refreshToken: native.json.refreshToken }, headers: nativeHeaders }) : null;
+    check('PS-4', 'the forced session re-read carries the new profession', rotated ? rotated.json?.currentUser?.activeProfessionId === 'physiotherapy' : 'BLOCKED', rotated ? `HTTP ${rotated.status} ${rotated.code ?? ''}, session ${rotated.json?.currentUser?.activeProfessionId ?? null}` : `no body refresh token (sign-in HTTP ${native.status})`);
+    if (rotated?.json?.accessToken) fresh.token = rotated.json.accessToken;
     const missing = [];
     for (const profession of OET_PROFESSIONS) {
       const after = await saveAndRead(`PS-change-${profession}`, fresh, profession);

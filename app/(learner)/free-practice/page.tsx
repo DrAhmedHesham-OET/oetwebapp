@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowRight, BookOpen, Coins, FilePenLine, Gift, Headphones, Lock, Mic, PlayCircle, Sparkles, Wallet } from 'lucide-react';
@@ -9,6 +10,7 @@ import { FreeTrialMessageCard, FreeTrialPromoBox, inAppUpgradeHref } from '@/com
 import { InlineAlert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useAuth } from '@/contexts/auth-context';
 import { useFreeTrialStatus } from '@/hooks/use-free-trial-status';
 import { analytics } from '@/lib/analytics';
 import { isApiError } from '@/lib/api/client';
@@ -75,8 +77,7 @@ function claimErrorMessage(err: unknown): string {
 export default function FreePracticeCentrePage() {
   const router = useRouter();
   const { status, error: statusError, enabled, setStatus, refetch } = useFreeTrialStatus();
-  const [catalog, setCatalog] = useState<FreeTrialCatalog | null>(null);
-  const [catalogError, setCatalogError] = useState<string | null>(null);
+  const { user } = useAuth();
   const [claiming, setClaiming] = useState(false);
   const [claimError, setClaimError] = useState<string | null>(null);
   const claimInFlight = useRef(false);
@@ -84,25 +85,32 @@ export default function FreePracticeCentrePage() {
   const state = status?.state ?? null;
   const live = status?.live ?? false;
 
-  const loadCatalog = useCallback(async () => {
-    setCatalogError(null);
-    try {
-      const next = await fetchFreeTrialCatalog();
-      setCatalog(next);
-      setStatus(next.status);
-    } catch (err) {
-      analytics.track('free_trial_catalog_failed', { route: '/v1/free-trial/catalog', code: isApiError(err) ? err.code : 'network', status: isApiError(err) ? err.status : 0 });
-      setCatalogError(isApiError(err) ? err.userMessage || err.message : 'Could not load the practice activities right now. Please try again.');
-    }
-  }, [setStatus]);
-
-  // The catalogue is read for a learner who owns a wallet or who is eligible to claim one; the status that already loaded stays on screen if it fails.
-  useEffect(() => {
-    if (!enabled || !live || !state || !CATALOG_STATES.has(state)) return;
-    void loadCatalog();
-    // Re-read when the state changes (for example right after a claim), not on every status refresh.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, live, state]);
+  // The catalogue is read for a learner who owns a wallet or who is eligible to claim one; the status that already loaded stays on
+  // screen if it fails. Keyed by the profession and the state, so a slower answer for an older profession can never overwrite a newer one.
+  const catalogQuery = useQuery({
+    queryKey: ['free-trial', user?.userId ?? 'current', 'catalog', user?.activeProfessionId ?? '', state],
+    queryFn: async () => {
+      try {
+        const next = await fetchFreeTrialCatalog();
+        setStatus(next.status);
+        return next;
+      } catch (err) {
+        analytics.track('free_trial_catalog_failed', { route: '/v1/free-trial/catalog', code: isApiError(err) ? err.code : 'network', status: isApiError(err) ? err.status : 0 });
+        throw err;
+      }
+    },
+    enabled: enabled && live && state !== null && CATALOG_STATES.has(state),
+    staleTime: 0,
+    refetchOnMount: 'always',
+    retry: false,
+  });
+  const catalog = catalogQuery.data ?? null;
+  const catalogError = !catalogQuery.isError
+    ? null
+    : isApiError(catalogQuery.error)
+      ? catalogQuery.error.userMessage || catalogQuery.error.message
+      : 'Could not load the practice activities right now. Please try again.';
+  const loadCatalog = () => void catalogQuery.refetch();
 
   // A link from a skill module (`/free-practice#free-trial-skill-writing`) lands on that skill's list once the lists have loaded.
   useEffect(() => {
@@ -182,7 +190,7 @@ export default function FreePracticeCentrePage() {
             {catalogError ? (
               <InlineAlert
                 variant="warning"
-                action={<Button type="button" variant="outline" size="sm" onClick={() => void loadCatalog()}>Try again</Button>}
+                action={<Button type="button" variant="outline" size="sm" onClick={loadCatalog}>Try again</Button>}
               >
                 The practice tests could not be loaded right now, but you can still claim your free credits above. {catalogError}
               </InlineAlert>
@@ -202,7 +210,7 @@ export default function FreePracticeCentrePage() {
           status={status}
           catalog={catalog}
           catalogError={catalogError}
-          onRetryCatalog={() => void loadCatalog()}
+          onRetryCatalog={loadCatalog}
           upgrade={upgrade}
           upgradeHref={upgradeHref}
         />
@@ -283,7 +291,7 @@ function CatalogSections({ status, catalog, preview }: { status: FreeTrialStatus
               <InlineAlert
                 variant="info"
                 className="mt-2"
-                action={<Link href="/goals" prefetch={false} className="text-sm font-semibold text-primary underline">Choose your profession</Link>}
+                action={<Link href="/goals?next=/free-practice" prefetch={false} className="text-sm font-semibold text-primary underline">Choose your profession</Link>}
               >
                 Free {skill.label} practice is chosen for your own profession. Choose your profession to see it.
               </InlineAlert>
