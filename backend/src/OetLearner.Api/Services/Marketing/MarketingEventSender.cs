@@ -240,14 +240,25 @@ public sealed class MarketingEventSender(IServiceScopeFactory scopes, TimeProvid
                 .Select(q => new { q.Id, q.PlanCode, q.Source, q.AttributionJson, q.CreatedAt })
                 .ToDictionaryAsync(q => q.Id, q => new QuoteInfo(q.PlanCode, q.Source, q.AttributionJson, q.CreatedAt), StringComparer.Ordinal, ct);
 
+        // The row's UpdatedAt moves when an admin or a later job touches it; the gateway's first verified "completed" event does not.
+        var gatewayIds = txs.Select(t => t.GatewayTransactionId).ToList();
+        var confirmedAt = (await db.PaymentWebhookEvents.AsNoTracking()
+                .Where(e => e.NormalizedStatus == "completed" && e.VerificationStatus == "verified"
+                    && e.GatewayTransactionId != null && gatewayIds.Contains(e.GatewayTransactionId))
+                .GroupBy(e => e.GatewayTransactionId!)
+                .Select(g => new { g.Key, At = g.Min(e => e.ReceivedAt) })
+                .ToListAsync(ct))
+            .ToDictionary(x => x.Key, x => x.At, StringComparer.Ordinal);
+
         var orders = new List<Order>();
         foreach (var t in txs)
         {
+            var paidAt = confirmedAt.TryGetValue(t.GatewayTransactionId, out var first) && first < t.UpdatedAt ? first : t.UpdatedAt;
             if (testIds.Contains(t.LearnerUserId) || t.GatewayTransactionId.Contains("_sandbox_", StringComparison.OrdinalIgnoreCase)) continue;
             quotes.TryGetValue(t.QuoteId ?? string.Empty, out var quote);
             var planCode = quote?.PlanCode;
             var sku = !string.IsNullOrWhiteSpace(planCode) ? planCode! : !string.IsNullOrWhiteSpace(t.ProductId) ? t.ProductId! : "unknown";
-            orders.Add(new Order(t.Id, t.LearnerUserId, t.QuoteId ?? t.Id.ToString("N"), sku, t.Amount, t.Currency, t.UpdatedAt,
+            orders.Add(new Order(t.Id, t.LearnerUserId, t.QuoteId ?? t.Id.ToString("N"), sku, t.Amount, t.Currency, paidAt,
                 FromAdsPage: quote?.Source == "ads_page",
                 Fbclid: AttributionValue(quote?.AttributionJson, "fbclid"),
                 Ttclid: AttributionValue(quote?.AttributionJson, "ttclid"),
