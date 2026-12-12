@@ -86,7 +86,7 @@ export function createAcceptance({ report, check }) {
   async function importWithoutProfession(email, key, password) {
     const form = new FormData();
     form.append('file', new Blob([`email,firstname,lastname,role,profession\n${email},WQA,${key},learner,\n`], { type: 'text/csv' }), 'qa-learner.csv');
-    const imported = await admin.bytes('POST', '/v1/admin/users/import', form);
+    const imported = await admin.postForm('/v1/admin/users/import', form);
     const found = await admin.get(`/v1/admin/users?search=${encodeURIComponent(email)}`);
     const userId = (found.items ?? [])[0]?.id;
     if (!userId) throw new Error(`imported learner not found (created ${imported?.created})`);

@@ -94,6 +94,7 @@ export function createAdminClient({ email, password, readOnly = false, fetchImpl
     del: (path) => request('DELETE', path),
     getBytes: (path) => bytes('GET', path),
     putBytes: (path, payload) => bytes('PUT', path, payload),
+    postForm: (path, form) => bytes('POST', path, form),
     calls,
   };
 }
