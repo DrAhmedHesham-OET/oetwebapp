@@ -5,10 +5,17 @@
  *   A1 → A2 → B → C1 → C2
  *
  * Audio integrity (owner directive 2026-06-27): in EVERY mode the audio is
- * non-pausable — once a section's audio starts it plays start-to-end with no
- * pause / scrub / replay, then the player auto-advances straight to the next
- * section. There is therefore no post-audio review window (all values 0); the
- * only per-section time grant is the pre-audio reading window below.
+ * non-pausable: once a section's audio starts it plays start-to-end with no
+ * pause / scrub / replay. That is also what the official computer-based
+ * delivery does. The audio starts by itself and cannot be paused or replayed.
+ *
+ * Timing (measured on the official computer-based sample tests, Medicine on
+ * 11 Dec 2026 and Nursing on 12 Dec 2026, same recordings): a section's audio
+ * starts the moment the section opens, so there is no pre-audio reading
+ * window, and the candidate keeps whatever is left of the section's own clock
+ * to check answers. The delivery states it: "Part A: After completing each
+ * section, use any remaining time to check your answers", the same for Part C,
+ * and Part B has no end-of-part review.
  *
  * Forward-only lock rule:
  *   Once a section's audio ends the player advances and that section is
@@ -22,34 +29,36 @@ export type ListeningSectionCode = 'A1' | 'A2' | 'B' | 'C1' | 'C2';
 
 export const LISTENING_SECTION_SEQUENCE: ListeningSectionCode[] = ['A1', 'A2', 'B', 'C1', 'C2'];
 
-// Post-audio review windows are disabled in every mode — audio plays once and
-// the player auto-advances on `ended`. Kept as a map (all zero) so existing
-// consumers (`currentSectionReviewSeconds`, strict-resume hydration) keep
-// working without branching.
+// Post-audio review windows in seconds: the remainder of each official section
+// clock once its audio has played. That remainder is the checking time the
+// delivery leaves the candidate, and the section advances when it runs out,
+// which is what happens there when the section clock reaches zero.
+//   A1: 8:00 clock, 5:06 audio -> 2:54
+//   A2: 8:00 clock, 4:19 audio -> 3:41
+//   B : 10:00 clock, six extracts played question by question, no review
+//   C1: 10:00 clock, 6:51 audio -> 3:10
+//   C2: 10:00 clock, 6:16 audio -> 3:44
 export const LISTENING_REVIEW_SECONDS: Record<ListeningSectionCode, number> = {
+  A1: 174,
+  A2: 221,
+  B: 0,
+  C1: 189,
+  C2: 224,
+};
+
+/**
+ * Pre-audio reading window, in seconds. The official computer-based delivery
+ * has none: in every part the audio starts as soon as the section opens. All
+ * values are 0, so the player skips the preview phase and goes straight to the
+ * audio. The map stays so the preview code path, its admin window and
+ * strict-resume hydration keep working without branching.
+ */
+export const LISTENING_PREVIEW_SECONDS: Record<ListeningSectionCode, number> = {
   A1: 0,
   A2: 0,
   B: 0,
   C1: 0,
   C2: 0,
-};
-
-/**
- * CBLA pre-audio reading window (in seconds) granted before the audio of each
- * section starts playing. Candidates may mark answers in advance during this
- * window. Per CBLA timing:
- *   - A1 / A2: 30s each (Part A consultations)
- *   - B:       30s for the whole Part B section (six 15s extract reads
- *               compressed into one global pre-roll, since the player
- *               currently treats Part B as a single section)
- *   - C1 / C2: 90s each (Part C presentations)
- */
-export const LISTENING_PREVIEW_SECONDS: Record<ListeningSectionCode, number> = {
-  A1: 30,
-  A2: 30,
-  B: 30,
-  C1: 90,
-  C2: 90,
 };
 
 export const LISTENING_PREVIEW_LABEL = 'Reading time';
