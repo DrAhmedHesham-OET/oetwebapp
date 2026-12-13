@@ -1438,6 +1438,11 @@ async function vetDiagnose() {
   if (pool?.error) say(`    accounts: ${pool.error}`);
   const claude = (pool?.accounts ?? []).filter((a) => /claude/i.test(a.providerCode));
   report.data.maxAccounts = claude;
+  // Is there quota right now? One tiny real call per account: the usage windows above are the platform's own estimates, not Claude's.
+  for (const code of ['writing-claude-sub', 'writing-claude-sub-2']) {
+    const probe = await admin.post(`/v1/admin/ai/pipelines/accounts/${code}/probe-model`, { model: 'claude-opus-5-5', effort: 'xhigh' }).catch((error) => ({ message: message(error) }));
+    say(`    probe ${code}: ${probe.accepted ? 'ANSWERED' : 'REFUSED'} ${probe.status ?? ''} ${probe.durationMs ?? '-'} ms | ${String(probe.message ?? '').slice(0, 300)}`);
+  }
   for (const a of claude) {
     const windows = (a.windows ?? []).map((w) => `${w.label} ${w.usedPct ?? '?'}% resets ${w.resetsAt ?? '-'}`).join('; ');
     say(`    account ${a.providerCode} ${a.standing} | ${windows} | last quota error ${a.lastQuotaErrorAt ?? '-'} ${a.lastQuotaErrorKind ?? ''} cooldown until ${a.cooldownUntil ?? '-'}`);
