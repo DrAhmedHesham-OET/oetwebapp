@@ -152,7 +152,7 @@ export function AttemptToolbar({
           </div>
 
           {/* Phones get one compact menu instead of a row of controls. */}
-          <details className="group relative lg:hidden" data-testid="reading-tools-menu">
+          <details className="group lg:hidden" data-testid="reading-tools-menu">
             <summary
               className="inline-flex h-9 cursor-pointer list-none items-center gap-1.5 rounded-xl border border-border bg-background-light px-2.5 text-xs font-bold text-navy focus:outline-none focus:ring-4 focus:ring-primary/15"
               role="button"
@@ -161,7 +161,7 @@ export function AttemptToolbar({
               <Settings className="h-4 w-4" aria-hidden="true" />
               Tools
             </summary>
-            <div className="absolute end-0 z-20 mt-2 w-64 space-y-3 rounded-2xl border border-border bg-surface p-3 shadow-lg">
+            <div className="absolute end-2 top-full z-20 mt-1 max-h-[70dvh] w-72 max-w-[calc(100%-1rem)] space-y-3 overflow-y-auto rounded-2xl border border-border bg-surface p-3 shadow-lg">
               <div className="space-y-1">
                 <p className="eyebrow text-muted">Zoom</p>
                 <ReadingZoomControls
@@ -171,6 +171,7 @@ export function AttemptToolbar({
                 />
               </div>
               <ReadingA11ySettings
+                inline
                 policy={a11yPolicy}
                 fontScale={fontScale}
                 highContrast={highContrast}
@@ -277,7 +278,10 @@ export function ReadingA11ySettings({
   onFontScaleChange,
   onHighContrastChange,
   onScreenReaderHintsChange,
+  inline = false,
 }: {
+  /** Phone Tools menu: render the controls flat instead of a second dropdown that opens off-screen. */
+  inline?: boolean;
   policy: { fontScaleUserControl: boolean; highContrastMode: boolean; screenReaderOptimised: boolean } | null;
   fontScale: 90 | 100 | 110 | 125;
   highContrast: boolean;
@@ -291,21 +295,8 @@ export function ReadingA11ySettings({
     return null;
   }
 
-  return (
-    <details className="group relative inline-block">
-      <summary
-        className="inline-flex h-9 cursor-pointer list-none items-center gap-1.5 rounded-xl border border-border bg-background-light px-3 text-xs font-bold text-navy hover:border-border-hover focus:outline-none focus:ring-4 focus:ring-primary/15"
-        role="button"
-        aria-label="Accessibility settings"
-      >
-        <Settings className="h-4 w-4" aria-hidden />
-        A11y
-      </summary>
-      <div
-        className="absolute right-0 z-10 mt-2 w-72 space-y-3 rounded-2xl border border-border bg-surface p-3 text-sm shadow-lg"
-        role="dialog"
-        aria-label="Accessibility settings"
-      >
+  const controls = (
+    <>
         {policy.fontScaleUserControl ? (
           <div className="space-y-1">
             <p className="eyebrow text-muted">Font size</p>
@@ -355,6 +346,34 @@ export function ReadingA11ySettings({
           <Eye className="mr-1 inline h-3 w-3" aria-hidden />
           Settings are saved per paper. Changes here only affect this paper.
         </p>
+    </>
+  );
+
+  if (inline) {
+    return (
+      <div className="space-y-3 text-sm" role="group" aria-label="Accessibility settings">
+        <p className="eyebrow text-muted">Accessibility</p>
+        {controls}
+      </div>
+    );
+  }
+
+  return (
+    <details className="group relative inline-block">
+      <summary
+        className="inline-flex h-9 cursor-pointer list-none items-center gap-1.5 rounded-xl border border-border bg-background-light px-3 text-xs font-bold text-navy hover:border-border-hover focus:outline-none focus:ring-4 focus:ring-primary/15"
+        role="button"
+        aria-label="Accessibility settings"
+      >
+        <Settings className="h-4 w-4" aria-hidden />
+        A11y
+      </summary>
+      <div
+        className="absolute right-0 z-10 mt-2 w-72 space-y-3 rounded-2xl border border-border bg-surface p-3 text-sm shadow-lg"
+        role="dialog"
+        aria-label="Accessibility settings"
+      >
+        {controls}
       </div>
     </details>
   );
