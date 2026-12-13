@@ -990,9 +990,11 @@ public sealed class ReadingGradingService(
         {
             await db.SaveChangesAsync(ct);
         }
-        catch (DbUpdateConcurrencyException)
+        catch (DbUpdateException ex) when (ex is DbUpdateConcurrencyException
+            || ex.InnerException is Npgsql.PostgresException { SqlState: Npgsql.PostgresErrorCodes.UniqueViolation })
         {
-            // Another submit raced us to graded state. Reload the canonical
+            // Another submit raced us to graded state: it moved the row version, or it inserted the same error-bank row
+            // first (two of three simultaneous submits answered 500, rehearsal G2-06b, 13 Dec 2026). Reload the canonical
             // result the winner persisted instead of overwriting it.
             logger.LogInformation(
                 "Reading attempt {AttemptId} grade lost concurrency race; returning winner's stored result.",
@@ -1005,6 +1007,8 @@ public sealed class ReadingGradingService(
             {
                 return await BuildResultFromExistingAsync(winner, winnerRaw, ct);
             }
+            // A duplicate row with no graded winner means nothing of ours was saved: never report a result for it.
+            if (ex is not DbUpdateConcurrencyException) throw;
             // Winner not yet committed - rare. Fall through with our values.
         }
 
