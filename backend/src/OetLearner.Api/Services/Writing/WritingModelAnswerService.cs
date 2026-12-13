@@ -352,10 +352,6 @@ public sealed class WritingModelAnswerService(
             if (parsed is null || string.IsNullOrWhiteSpace(parsed.ModelAnswerText))
                 return Hold(answer, "model_answer_unreadable");
 
-            var words = WritingModelAnswerWordCounter.CountBodyWords(parsed.ModelAnswerText);
-            if (words < 180 || words > 200)
-                return Hold(answer, "model_answer_word_count_out_of_range");
-
             var grounding = WritingModelAnswerGroundingValidator.Validate(
                 parsed.ModelAnswerText,
                 report.Facts.Select(x => x.FactText).ToArray());
