@@ -213,6 +213,13 @@ export function AttemptToolbar({
           )}
         </div>
       </div>
+      {displayWarnings.length > 0 ? (
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-2xs font-semibold text-amber-700 sm:mt-3 sm:text-xs">
+          <AlertCircle className="h-4 w-4" aria-hidden="true" />
+          {displayWarnings.map((warning) => <span key={warning}>{warning}</span>)}
+        </div>
+      ) : null}
+    </section>
   );
 }
 
