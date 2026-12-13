@@ -49,7 +49,7 @@ public sealed class WritingPracticeSelectionService(LearnerDbContext db, TimePro
 
         var scenarios = await db.WritingScenarios.AsNoTracking()
             .Where(s => s.Status == "published"
-                        && s.Profession == request.Profession
+                        && s.Profession.ToLower() == request.Profession.ToLower()
                         && s.Difficulty >= minDifficulty
                         && s.Difficulty <= maxDifficulty)
             .Select(s => new { s.Id, s.LetterType, s.Difficulty })

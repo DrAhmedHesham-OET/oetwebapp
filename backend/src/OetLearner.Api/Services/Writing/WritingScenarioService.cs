@@ -564,7 +564,7 @@ public sealed class WritingScenarioService(
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, 100);
         var query = db.WritingScenarios.AsNoTracking().AsQueryable();
-        if (!string.IsNullOrWhiteSpace(profession)) query = query.Where(s => s.Profession == profession);
+        if (!string.IsNullOrWhiteSpace(profession)) query = query.Where(s => s.Profession.ToLower() == profession.ToLower());
         if (!string.IsNullOrWhiteSpace(letterType)) query = query.Where(s => s.LetterType == letterType);
         if (!string.IsNullOrWhiteSpace(status)) query = query.Where(s => s.Status == status);
         if (!string.IsNullOrWhiteSpace(search))

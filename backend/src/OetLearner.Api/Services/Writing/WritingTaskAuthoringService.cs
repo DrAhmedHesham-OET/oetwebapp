@@ -96,7 +96,7 @@ public sealed class WritingTaskAuthoringService(LearnerDbContext db, ILogger<Wri
 
         if (!string.IsNullOrWhiteSpace(profession))
         {
-            query = query.Where(s => s.Profession == profession);
+            query = query.Where(s => s.Profession.ToLower() == profession.ToLower());
         }
 
         if (!string.IsNullOrWhiteSpace(letterType))
@@ -380,7 +380,7 @@ public sealed class WritingTaskAuthoringService(LearnerDbContext db, ILogger<Wri
 
         var query = db.WritingScenarios.AsNoTracking().AsQueryable();
         if (!string.IsNullOrWhiteSpace(status)) query = query.Where(s => s.Status == status);
-        if (!string.IsNullOrWhiteSpace(profession)) query = query.Where(s => s.Profession == profession);
+        if (!string.IsNullOrWhiteSpace(profession)) query = query.Where(s => s.Profession.ToLower() == profession.ToLower());
 
         var total = await query.CountAsync(ct);
         var rows = await query

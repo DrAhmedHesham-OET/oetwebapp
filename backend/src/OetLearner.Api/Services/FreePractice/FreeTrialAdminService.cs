@@ -740,7 +740,7 @@ public sealed partial class FreeTrialAdminService(
             case FreePracticeSkills.Writing:
             {
                 var q = db.WritingScenarios.AsNoTracking().Where(s => s.Status == "published");
-                if (!string.IsNullOrWhiteSpace(profession) && profession != "all") q = q.Where(s => s.Profession == profession);
+                if (!string.IsNullOrWhiteSpace(profession) && profession != "all") q = q.Where(s => s.Profession.ToLower() == profession.ToLower());
                 if (term.Length > 0) q = q.Where(s => s.Title.ToLower().Contains(term));
                 return (await q.OrderBy(s => s.Title).Take(40).Select(s => new { s.Id, s.Title, s.Profession }).ToListAsync(ct))
                     .Select(s => new { contentId = s.Id.ToString("D"), title = s.Title, professionId = s.Profession });

@@ -158,7 +158,7 @@ public sealed class WritingAdminAnalyticsService : IWritingAdminAnalyticsService
         //    can both filter submissions and report task titles.
         var scenarioQuery = _db.WritingScenarios.AsNoTracking().AsQueryable();
         if (!string.IsNullOrWhiteSpace(profession))
-            scenarioQuery = scenarioQuery.Where(s => s.Profession == profession);
+            scenarioQuery = scenarioQuery.Where(s => s.Profession.ToLower() == profession.ToLower());
         if (!string.IsNullOrWhiteSpace(letterType))
             scenarioQuery = scenarioQuery.Where(s => s.LetterType == letterType);
 
@@ -369,7 +369,7 @@ public sealed class WritingAdminAnalyticsService : IWritingAdminAnalyticsService
         // Scope by scenario filters, then by submissions within the date window.
         var scenarioQuery = _db.WritingScenarios.AsNoTracking().AsQueryable();
         if (!string.IsNullOrWhiteSpace(profession))
-            scenarioQuery = scenarioQuery.Where(s => s.Profession == profession);
+            scenarioQuery = scenarioQuery.Where(s => s.Profession.ToLower() == profession.ToLower());
         if (!string.IsNullOrWhiteSpace(letterType))
             scenarioQuery = scenarioQuery.Where(s => s.LetterType == letterType);
         var inScopeScenarioIds = (await scenarioQuery.Select(s => s.Id).ToListAsync(ct)).ToHashSet();
