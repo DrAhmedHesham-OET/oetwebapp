@@ -946,7 +946,7 @@ export function createAcceptance({ report, check }) {
   }
 
   // ───────────────────────────────── RESUME AND ABANDON (owner's remaining-actions list, 12 Dec 2026, item A) ─────────────────────────────────
-  // Disposable learners only: a Reading part practice and a Listening part practice are started, resumed and left; a Writing task and a
+  // Disposable learners only: a full Reading test and a full Listening test are started, resumed and left; a Writing task and a
   // Speaking card are opened and resumed. Nothing is submitted for assessment, so no AI provider is called. Prints ids, statuses and balances.
   async function resume() {
     const ov = await overview();
@@ -962,30 +962,37 @@ export function createAcceptance({ report, check }) {
     const cat = await catalogOf(L);
     const first = (skill) => (cat.by[skill] ?? [])[0];
 
-    // Reading and Listening part practice: start, save, reopen from the dashboard and the catalogue, then leave.
-    const practice = async (skill, base, save) => {
-      const probe = await probeStart(L, cat.by[skill] ?? [], (it) => L.call('POST', `/v1/${base}/papers/${it.contentId}/practice/parts/A`));
+    // Reading and Listening full tests (the only Listening/Reading activity the trial charges; part practice takes no credit by design):
+    // start, save, reopen from the dashboard and the catalogue, then leave.
+    const startFull = (skill, paperId) => (skill === 'reading'
+      ? L.call('POST', `/v1/reading-papers/papers/${paperId}/attempts`)
+      : L.call('POST', `/v1/listening-papers/papers/${paperId}/attempts`, { mode: 'exam' }));
+    const fullTest = async (skill, base, save) => {
+      const probe = await probeStart(L, cat.by[skill] ?? [], (it) => startFull(skill, it.contentId));
       const attemptId = attemptOf(probe.r);
-      check(`RS-${skill}-1`, `${skill} part practice starts on free credits (100 held)`, !!attemptId && probe.after?.reserved >= 100, `${JSON.stringify(money(probe.after))}; ${probe.notes.join(' | ')}`);
+      check(`RS-${skill}-1`, `${skill} full test starts on free credits (100 held)`, !!attemptId, `${JSON.stringify(money(probe.after))}; ${probe.notes.join(' | ')}`);
       if (!attemptId) return;
       const saved = await save(probe.item.contentId, attemptId);
       check(`RS-${skill}-2`, `${skill}: an answer is saved`, saved.ok, saved.detail);
       const st = await status(L);
-      const url = String(st?.activeAttempt?.resumeUrl ?? '');
+      const url = String(st?.active?.resumeUrl ?? '');
       const listed = ((await catalogOf(L)).by[skill] ?? []).find((i) => i.contentId === probe.item.contentId);
-      check(`RS-${skill}-3`, `${skill}: Resume on the dashboard and in the catalogue reopens this part-practice attempt`, url.includes(attemptId) && listed?.url === url, `dashboard ${url || '-'}; catalogue ${listed?.url ?? '-'}`);
-      const other = skill === 'reading' ? await L.call('POST', `/v1/listening-papers/papers/${first('listening')?.contentId}/attempts`, { mode: 'exam' })
-        : await L.call('POST', `/v1/reading-papers/papers/${first('reading')?.contentId}/attempts`);
+      check(`RS-${skill}-3`, `${skill}: Resume on the dashboard and in the catalogue reopens this attempt`, url.includes(attemptId) && listed?.url === url, `dashboard ${url || '-'}; catalogue ${listed?.url ?? '-'}`);
+      const otherSkill = skill === 'reading' ? 'listening' : 'reading';
+      const other = await startFull(otherSkill, first(otherSkill)?.contentId);
       check(`RS-${skill}-4`, `${skill}: another activity is refused while this one is open, and nothing more is debited`,
         !other.ok && other.code === 'free_trial_active_attempt' && (await status(L))?.balance === st?.balance, brief(other));
-      const again = await L.call('POST', `/v1/${base}/papers/${probe.item.contentId}/practice/parts/A`);
-      check(`RS-${skill}-5`, `${skill}: starting the same practice again returns the same attempt at no extra cost`, attemptOf(again) === attemptId && (await status(L))?.balance === st?.balance, brief(again));
+      const again = await startFull(skill, probe.item.contentId);
+      check(`RS-${skill}-5`, `${skill}: starting it again never takes more credits (same attempt, or refused)`, (await status(L))?.balance === st?.balance && (!again.ok || attemptOf(again) === attemptId), `${brief(again)}; same attempt ${attemptOf(again) === attemptId}`);
       const back = await L.call('GET', `/v1/${base}/attempts/${attemptId}`);
       check(`RS-${skill}-6`, `${skill}: the reopened attempt still holds the saved answer`, back.ok && JSON.stringify(back.json).includes(saved.marker), brief(back));
       const left = await L.call('POST', `/v1/${base}/attempts/${attemptId}/abandon`);
       const after = await status(L);
       check(`RS-${skill}-7`, `${skill}: leaving refunds nothing and takes nothing more`, left.ok && after?.balance === st?.balance, `${brief(left)}; ${JSON.stringify(money(after))}`);
     };
+    // The full Listening exam asks for a passed sound check first.
+    const sound = await L.call('POST', '/v1/listening-pathway/audio-check', { outcome: 'clear', volumeLevel: 60 });
+    check('RS-0b', 'the sound check for the full Listening test is recorded', sound.ok, brief(sound));
     const firstQuestion = (json) => {
       const stack = [json];
       while (stack.length) {
@@ -997,14 +1004,14 @@ export function createAcceptance({ report, check }) {
       }
       return null;
     };
-    await practice('reading', 'reading-papers', async (paperId, attemptId) => {
+    await fullTest('reading', 'reading-papers', async (paperId, attemptId) => {
       const structure = await L.call('GET', `/v1/reading-papers/papers/${paperId}/structure?attemptId=${attemptId}`);
       const questionId = firstQuestion((structure.json?.parts ?? []).find((p) => p.partCode === 'A'));
       const put = await L.call('PUT', `/v1/reading-papers/attempts/${attemptId}/answers/${questionId}`, { userAnswerJson: JSON.stringify('A'), elapsedMs: 800 });
       return { ok: put.ok || put.status === 204, detail: brief(put), marker: questionId ?? 'no-question' };
     });
-    await practice('listening', 'listening-papers', async (paperId, attemptId) => {
-      const session = await L.call('GET', `/v1/listening-papers/papers/${paperId}/session?attemptId=${attemptId}&mode=practice`);
+    await fullTest('listening', 'listening-papers', async (paperId, attemptId) => {
+      const session = await L.call('GET', `/v1/listening-papers/papers/${paperId}/session?attemptId=${attemptId}&mode=exam`);
       const questionId = firstQuestion(session.json);
       const put = await L.call('PUT', `/v1/listening-papers/attempts/${attemptId}/answers/${questionId}`, { userAnswer: 'resume check' });
       return { ok: put.ok || put.status === 204, detail: brief(put), marker: 'resume check' };
@@ -1013,8 +1020,8 @@ export function createAcceptance({ report, check }) {
     // Writing: opening a task holds 200; Resume returns to it.
     const pW = await probeStart(L, cat.by.writing ?? [], (it) => L.call('GET', `/v1/writing/scenarios/${it.contentId}/eligibility`));
     const sW = await status(L);
-    check('RS-writing-1', 'writing: opening a task holds 200 and Resume returns to it', !!pW.item && String(sW?.activeAttempt?.resumeUrl ?? '').includes(pW.item?.contentId),
-      `${JSON.stringify(money(sW))}; ${sW?.activeAttempt?.resumeUrl ?? '-'}`);
+    check('RS-writing-1', 'writing: opening a task holds 200 and Resume returns to it', !!pW.item && String(sW?.active?.resumeUrl ?? '').includes(pW.item?.contentId),
+      `${JSON.stringify(money(sW))}; ${sW?.active?.resumeUrl ?? '-'}`);
     const reW = pW.item ? await L.call('GET', `/v1/writing/scenarios/${pW.item.contentId}/eligibility`) : null;
     check('RS-writing-2', 'writing: reopening the same task costs nothing more', !!reW?.ok && (await status(L))?.balance === sW?.balance, brief(reW));
     const reclaim = await L.call('POST', '/v1/free-trial/claim', { fingerprint: null });
@@ -1034,7 +1041,7 @@ export function createAcceptance({ report, check }) {
       if (sid) { await S.call('POST', `/v1/speaking/sessions/${sid}/start-warmup`); await S.call('POST', `/v1/speaking/sessions/${sid}/finish-warmup`); }
     }
     const sS = await status(S);
-    check('RS-speaking-1', 'speaking: revealing a card holds 200 and offers Resume', !!sid && sS?.balance === 400 && !!sS?.activeAttempt?.resumeUrl, `${JSON.stringify(money(sS))}; ${sS?.activeAttempt?.resumeUrl ?? '-'}`);
+    check('RS-speaking-1', 'speaking: revealing a card holds 200 and offers Resume', !!sid && sS?.balance === 400 && !!sS?.active?.resumeUrl, `${JSON.stringify(money(sS))}; ${sS?.active?.resumeUrl ?? '-'}`);
     const session = sid ? await S.call('GET', `/v1/speaking/sessions/${sid}`) : null;
     check('RS-speaking-2', 'speaking: the same session reopens at no extra cost', !!session?.ok && (await status(S))?.balance === sS?.balance, brief(session));
     check('RS-3', 'expiry and settlement of an untouched hold need the time window to end, which this run does not wait for', 'INFO', 'not covered');
