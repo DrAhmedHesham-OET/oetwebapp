@@ -106,6 +106,14 @@ fn is_allowed_origin(url: &Url, remote_base: &str) -> bool {
     false
 }
 
+/// WebView2 startup arguments (see the long note in run()). Every webview in the
+/// process MUST use the same set: WebView2 refuses to create a second webview whose
+/// environment options differ from the first one's, and wry then drops that window
+/// silently. 0.8.1 gave the splash the defaults and the main window these, so the
+/// main window never existed on Windows.
+#[cfg(windows)]
+const WEBVIEW2_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-gpu-compositing --disable-direct-composition-video-overlays --use-fake-ui-for-media-stream";
+
 /// Brand background shown before the first paint, instead of white.
 const BRAND_BG: Color = Color(0xee, 0xf4, 0xff, 0xff);
 const TRAY_TOOLTIP: &str = "OET with Dr. Hesham";
@@ -461,15 +469,21 @@ pub fn run() {
             // loads the live app HIDDEN on the brand background; the bridge calls
             // window_ready after the first paint and shell::reveal_main swaps them,
             // so the learner never sees a white page.
-            WebviewWindowBuilder::new(app, "splash", WebviewUrl::App("index.html".into()))
-                .title("OET with Dr. Hesham")
-                .inner_size(640.0, 520.0)
-                .resizable(false)
-                .decorations(false)
-                .center()
-                .background_color(BRAND_BG)
-                .initialization_script(splash_script(&remote_url))
-                .build()?;
+            #[cfg_attr(not(windows), allow(unused_mut))]
+            let mut splash =
+                WebviewWindowBuilder::new(app, "splash", WebviewUrl::App("index.html".into()))
+                    .title("OET with Dr. Hesham")
+                    .inner_size(640.0, 520.0)
+                    .resizable(false)
+                    .decorations(false)
+                    .center()
+                    .background_color(BRAND_BG)
+                    .initialization_script(splash_script(&remote_url));
+            #[cfg(windows)]
+            {
+                splash = splash.additional_browser_args(WEBVIEW2_ARGS);
+            }
+            splash.build()?;
 
             let guard_remote = remote_url.clone();
             let start_url: Url = remote_url
@@ -541,9 +555,7 @@ pub fn run() {
 
             #[cfg(windows)]
             {
-                builder = builder.additional_browser_args(
-                    "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-gpu-compositing --disable-direct-composition-video-overlays --use-fake-ui-for-media-stream",
-                );
+                builder = builder.additional_browser_args(WEBVIEW2_ARGS);
             }
 
             #[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
@@ -652,6 +664,13 @@ pub(crate) fn start_update_check(handle: &AppHandle) {
                             bytes.len()
                         ),
                         Err(e) => eprintln!("[oet-desktop] UPDATER-TEST: FAIL download/verify error: {e}"),
+                    }
+                } else if handle.get_webview_window("main").is_none() {
+                    // No page to drive the update (the main window failed to start):
+                    // install natively and restart, so a broken build can heal itself.
+                    eprintln!("[oet-desktop] no main window: installing {} natively", update.version);
+                    if update.download_and_install(|_, _| {}, || {}).await.is_ok() {
+                        handle.restart();
                     }
                 } else {
                     // Prompt-first (no silent install): signal the page that an

@@ -122,6 +122,13 @@ pub fn show_main(app: &AppHandle) {
 /// Shows the main window once (first paint, timeout or "Open anyway") and closes the splash.
 pub fn reveal_main(app: &AppHandle, reason: &str) {
     let state = app.state::<ShellState>();
+    if app.get_webview_window("main").is_none() {
+        // Never close the splash with nothing to show (that quits the app). Still
+        // check for updates: start_update_check installs natively when there is no page.
+        eprintln!("[oet-desktop] main window missing at reveal ({reason})");
+        crate::start_update_check(app);
+        return;
+    }
     if state.revealed.swap(true, Ordering::SeqCst) {
         return;
     }
