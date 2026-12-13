@@ -571,7 +571,7 @@ public partial class LearnerService
                         fawaterakAmount.GetString(),
                         System.Globalization.NumberStyles.Number,
                         System.Globalization.CultureInfo.InvariantCulture,
-                        out var parsed) ? parsed : null,
+                        out var parsedAmount) ? parsedAmount : null,
                     _ => null,
                 };
                 return (
