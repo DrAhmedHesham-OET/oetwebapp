@@ -228,7 +228,7 @@ public sealed class AiccWrModelAnswerStep(AiccWrStepSupport support, LearnerDbCo
         generation["exampleIds"] = ids;
 
         if (reply.Json is null)
-            return new AiccStepResult(false, null, "The model answer could not be read as JSON after the bounded repair. Resume the job to try again.", Retryable: false);
+            return new AiccStepResult(false, null, $"The model answer could not be read as JSON after the bounded repair. Resume the job to try again. {reply.Problems.FirstOrDefault()}", Retryable: false);
 
         using var doc = JsonDocument.Parse(reply.Json);
         var answer = Prop(doc.RootElement, "modelAnswer");

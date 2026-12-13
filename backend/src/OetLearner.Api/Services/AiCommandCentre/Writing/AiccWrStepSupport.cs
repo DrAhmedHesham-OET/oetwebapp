@@ -126,8 +126,47 @@ public sealed class AiccWrStepSupport(IAiccModelCaller caller, IAiccWrExampleSer
         }
         catch (JsonException)
         {
+            // Text or a second object after the reply: read the first complete object.
+            return FirstObject(completion[start..]);
+        }
+    }
+
+    private static string? FirstObject(string text)
+    {
+        try
+        {
+            var reader = new Utf8JsonReader(System.Text.Encoding.UTF8.GetBytes(text));
+            using var doc = JsonDocument.ParseValue(ref reader);
+            return doc.RootElement.GetRawText();
+        }
+        catch (JsonException)
+        {
             return null;
         }
+    }
+
+    /// <summary>Why a reply could not be read, for the repair request and the job's admin-only error: its length, the parser's own reason
+    /// and its two ends.</summary>
+    private static string Unreadable(string? completion)
+    {
+        var text = completion?.Trim() ?? string.Empty;
+        var reason = "it holds no JSON object";
+        var start = text.IndexOf('{');
+        if (start >= 0)
+        {
+            try
+            {
+                using var _ = JsonDocument.Parse(text[start..]);
+            }
+            catch (JsonException ex)
+            {
+                reason = ex.Message.Length <= 200 ? ex.Message : ex.Message[..200];
+            }
+        }
+
+        var head = text[..Math.Min(150, text.Length)];
+        var tail = text[Math.Max(0, text.Length - 150)..];
+        return $"The reply was not a single JSON object ({text.Length} characters; {reason}). It begins \"{head}\" and ends \"{tail}\".";
     }
 
     /// <summary>One model call that must return a JSON object satisfying <paramref name="check"/>. When it does not, the model is asked to repair
@@ -166,7 +205,7 @@ public sealed class AiccWrStepSupport(IAiccModelCaller caller, IAiccWrExampleSer
             json = ExtractJson(call.Completion);
             if (json is null)
             {
-                problems = ["The reply was not a single JSON object."];
+                problems = [Unreadable(call.Completion)];
             }
             else
             {
