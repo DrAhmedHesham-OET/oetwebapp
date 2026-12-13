@@ -52,11 +52,13 @@ function BillingPaymentReturnContent() {
   const [storedRefs, setStoredRefs] = useState<CheckoutReturnRef | null | undefined>(undefined);
   const quoteId = urlRefs.quoteId ?? storedRefs?.quoteId ?? null;
   const sessionId = urlRefs.sessionId ?? storedRefs?.sessionId ?? null;
+  // Signed return token: a payer with no learner session on this browser still reads this one order's status.
+  const returnToken = urlRefs.token ?? storedRefs?.token ?? null;
   const initialStatus = searchParams?.get('status') ?? null;
   // Whop Elements appends US spellings (succeeded/canceled) to the return URL.
   const cancelledHint = initialStatus === 'cancelled' || initialStatus === 'canceled';
-  const storageReady = storedRefs !== undefined || Boolean(urlRefs.quoteId || urlRefs.sessionId);
-  const missingReference = storageReady && !quoteId && !sessionId;
+  const storageReady = storedRefs !== undefined || Boolean(urlRefs.quoteId || urlRefs.sessionId || urlRefs.token);
+  const missingReference = storageReady && !quoteId && !sessionId && !returnToken;
   const [phase, setPhase] = useState<Phase>('polling');
   const [status, setStatus] = useState<BillingPaymentStatus | null>(null);
   const [pollAttempt, setPollAttempt] = useState(0);
@@ -69,7 +71,7 @@ function BillingPaymentReturnContent() {
 
   useEffect(() => {
     if (typeof window === 'undefined' || !storageReady) return;
-    if (!quoteId && !sessionId) return;
+    if (!quoteId && !sessionId && !returnToken) return;
     try {
       if (window.top && window.top !== window.self) {
         window.top.location.replace(buildPaymentReturnHref({
@@ -77,12 +79,13 @@ function BillingPaymentReturnContent() {
           gateway: searchParams?.get('gateway') ?? storedRefs?.gateway ?? 'fawaterak',
           quoteId,
           sessionId,
+          token: returnToken,
         }));
       }
     } catch {
       // Cross-origin parent — keep polling in this frame.
     }
-  }, [initialStatus, quoteId, searchParams, sessionId, storageReady, storedRefs?.gateway]);
+  }, [initialStatus, quoteId, returnToken, searchParams, sessionId, storageReady, storedRefs?.gateway]);
 
   useEffect(() => {
     if (!missingReference) return;
@@ -102,7 +105,7 @@ function BillingPaymentReturnContent() {
     setPhase('polling');
     const poll = async () => {
       try {
-        const result = await fetchBillingPaymentStatus({ quoteId, sessionId });
+        const result = await fetchBillingPaymentStatus({ quoteId, sessionId, token: returnToken });
         if (cancelled) return;
         setError(null);
         setStatus(result);
@@ -157,7 +160,7 @@ function BillingPaymentReturnContent() {
     return () => {
       cancelled = true;
     };
-  }, [missingReference, pollAttempt, quoteId, sessionId, storageReady, user?.userId]);
+  }, [missingReference, pollAttempt, quoteId, returnToken, sessionId, storageReady, user?.userId]);
 
   return (
     <PaymentReturnShell
