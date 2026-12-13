@@ -163,4 +163,131 @@
       getPlatform: () => meta.platform,
     },
   };
+
+  // ── Desktop feel (shell 0.8.0, plan 14 Dec 2026) ────────────────────────────
+  const REMOTE_ORIGIN = (() => {
+    try { return new URL(globalThis.__OET_REMOTE__ || '').origin; } catch (e) { return ''; }
+  })();
+  const onRemote = () => !!REMOTE_ORIGIN && window.location.origin === REMOTE_ORIGIN;
+  const shellUpdate = (report) => invoke('shell_update', { report: report || {} });
+
+  let startupDetail = null;
+  const startupListeners = [];
+  window.addEventListener('desktop:startup', (event) => {
+    startupDetail = event.detail || null;
+    startupListeners.splice(0).forEach((fn) => { try { fn(startupDetail); } catch (e) { /* ignore */ } });
+  });
+
+  window.desktopBridge.shell = {
+    update: shellUpdate,
+    // Calls back once with this launch's startup timing (now, or when it arrives).
+    onStartup: (listener) => {
+      if (startupDetail) { listener(startupDetail); return () => {}; }
+      startupListeners.push(listener);
+      return () => {
+        const i = startupListeners.indexOf(listener);
+        if (i >= 0) startupListeners.splice(i, 1);
+      };
+    },
+  };
+
+  if (onRemote()) {
+    // The main window loads hidden; tell the shell once this page has rendered.
+    // setTimeout, not requestAnimationFrame: a hidden window gets no animation frames.
+    let signalled = false;
+    const ready = () => {
+      if (signalled) return;
+      signalled = true;
+      setTimeout(() => { invoke('window_ready').catch(() => {}); }, 60);
+    };
+    window.addEventListener('load', ready, { once: true });
+    document.addEventListener('DOMContentLoaded', () => setTimeout(ready, 4000), { once: true });
+  }
+
+  // App update download progress on the taskbar / dock.
+  window.addEventListener('desktop:update-progress', (event) => {
+    const d = event.detail || {};
+    if (d.phase === 'downloading' && typeof d.progress === 'number') shellUpdate({ progress: d.progress }).catch(() => {});
+    else if (d.phase === 'ready' || d.phase === 'error') shellUpdate({ progress: -1 }).catch(() => {});
+  });
+
+  const el = (tag, style, text) => {
+    const node = document.createElement(tag);
+    node.setAttribute('style', style);
+    if (text) node.textContent = text;
+    return node;
+  };
+
+  // First click on the window's X: ask once whether to keep running in the tray.
+  window.addEventListener('desktop:close-choice', () => {
+    if (!document.body || document.getElementById('oet-close-choice')) return;
+    const overlay = el('div', 'position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:rgba(30,36,92,0.35);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;');
+    overlay.id = 'oet-close-choice';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('aria-labelledby', 'oet-close-choice-title');
+    const card = el('div', 'width:420px;max-width:90vw;padding:28px 28px 22px;border-radius:20px;background:#fff;color:#1e245c;box-shadow:0 28px 80px rgba(88,87,161,0.25);text-align:center;');
+    const title = el('h2', 'margin:0 0 10px;font-size:19px;font-weight:700;', 'Keep OET with Dr. Hesham running?');
+    title.id = 'oet-close-choice-title';
+    const body = el('p', 'margin:0 0 22px;font-size:14px;line-height:1.55;color:#66708f;', 'It can stay in the tray so reminders still reach you and it opens instantly. You can change this any time from the tray icon.');
+    const keep = el('button', 'display:block;width:100%;padding:12px 18px;border:0;border-radius:999px;font-size:14px;font-weight:600;color:#fff;cursor:pointer;background:linear-gradient(135deg,#7c3aed,#7b79ff);', 'Keep running in the tray');
+    const quit = el('button', 'display:block;width:100%;margin-top:10px;padding:10px 18px;border:0;border-radius:999px;font-size:14px;font-weight:600;color:#66708f;cursor:pointer;background:transparent;', 'Quit the app');
+    keep.type = 'button';
+    quit.type = 'button';
+    const answer = (keepRunning) => {
+      overlay.remove();
+      shellUpdate({ closeChoice: keepRunning }).catch(() => {});
+    };
+    keep.addEventListener('click', () => answer(true));
+    quit.addEventListener('click', () => answer(false));
+    overlay.addEventListener('keydown', (e) => { if (e.key === 'Escape') overlay.remove(); });
+    card.append(title, body, keep, quit);
+    overlay.append(card);
+    document.body.append(overlay);
+    keep.focus();
+  });
+
+  // Keyboard shortcuts. Module jumps and reload work only on hub pages, never
+  // inside a test, task or session, so a key press can never leave an exam.
+  const SAFE_PAGE = /^\/(dashboard|study-plan|listening|reading|writing|speaking|recalls|materials|progress|history|videos|webinars|mock-exams|settings(\/[a-z-]+)?)?\/?$/;
+  const JUMPS = { 1: '/listening', 2: '/reading', 3: '/writing', 4: '/speaking', d: '/dashboard' };
+  window.addEventListener('keydown', (e) => {
+    if (!onRemote() || e.defaultPrevented) return;
+    const mod = meta.platform === 'darwin' ? e.metaKey : e.ctrlKey;
+    if (e.key === 'F11' && !mod && !e.altKey && !e.shiftKey) {
+      e.preventDefault();
+      shellUpdate({ toggleFullscreen: true }).catch(() => {});
+      return;
+    }
+    if (!mod || e.altKey || e.shiftKey || !SAFE_PAGE.test(window.location.pathname)) return;
+    const t = e.target;
+    if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || ''))) return;
+    const key = String(e.key || '').toLowerCase();
+    if (JUMPS[key]) {
+      e.preventDefault();
+      if (window.location.pathname !== JUMPS[key]) window.location.assign(JUMPS[key]);
+    } else if (key === 'r') {
+      e.preventDefault();
+      window.location.reload();
+    }
+  });
+
+  // Network drops: say so, never reload (that could lose unsaved answers).
+  let offlineToast = null;
+  const toast = (text, sticky) => {
+    if (!document.body) return null;
+    const node = el('div', 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:2147483646;padding:10px 18px;border-radius:999px;background:#1e245c;color:#fff;font:500 13px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;box-shadow:0 12px 30px rgba(30,36,92,0.3);', text);
+    node.setAttribute('role', 'status');
+    document.body.append(node);
+    if (!sticky) setTimeout(() => node.remove(), 4000);
+    return node;
+  };
+  window.addEventListener('offline', () => {
+    if (!onRemote() || offlineToast) return;
+    offlineToast = toast("You're offline. Your work stays on this page - we'll reconnect automatically.", true);
+  });
+  window.addEventListener('online', () => {
+    if (!onRemote()) return;
+    if (offlineToast) { offlineToast.remove(); offlineToast = null; toast('Back online.'); }
+  });
 })();

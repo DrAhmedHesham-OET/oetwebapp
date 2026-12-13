@@ -1,11 +1,30 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "app-remote",
-  "description": "IPC granted to the live web app over HTTPS. The remote page is treated as semi-trusted (assume MITM/compromise risk), so it is granted ONLY the non-privileged runtime-info command, the sign-video-challenge attestation command, the update/reload controls, and the core baseline needed for IPC. sign-video-challenge is a DELIBERATE remote grant: it returns only an HMAC signature over a server-issued nonce (single-use, server-verified), so the page can never exfiltrate the build-time secret or mint reusable credentials. updater-check/updater-install/app-relaunch and hard-reload are also DELIBERATE grants for the in-app update UI + Reload button: the updater only pulls minisign-verified artifacts from the configured endpoint (a malicious page cannot substitute an unsigned payload), app-relaunch merely restarts the app, and hard-reload only clears the WebView cache and re-navigates to this same trusted origin — none exfiltrate data or widen the trust boundary. set-capture-protection is also a DELIBERATE grant (Video Library screen-recording protection): it only toggles OS-level screen-capture EXCLUSION (Windows SetWindowDisplayAffinity WDA_EXCLUDEFROMCAPTURE / macOS NSWindow.sharingType) on this app's OWN window and returns a bool — it reads/writes no data and can only HARDEN the window against capture, and on macOS (0.7.10+) it can only RE-ASSERT protection (the window is built content-protected and disable requests are refused), so a compromised page cannot lift it there. Window fullscreen for the macOS video player is granted separately, macOS-only, in app-remote-macos.json. The privileged commands (OS keyring secrets, offline cache, speaking-audio temp files, dropped-file probing, notifications, open-external) are deliberately NOT granted to the remote origin, nor by any other capability (dev-localhost included) — they stay registered in lib.rs only for future native re-enablement. Re-add the matching allow-* here only if a feature is moved to native desktop capture.",
+  "description": "IPC granted to the live web app over HTTPS. The remote page is treated as semi-trusted (assume MITM/compromise risk), so it is granted ONLY the non-privileged runtime-info command, the sign-video-challenge attestation command, the update/reload controls, and the core baseline needed for IPC. sign-video-challenge is a DELIBERATE remote grant: it returns only an HMAC signature over a server-issued nonce (single-use, server-verified), so the page can never exfiltrate the build-time secret or mint reusable credentials. updater-check/updater-install/app-relaunch and hard-reload are also DELIBERATE grants for the in-app update UI + Reload button: the updater only pulls minisign-verified artifacts from the configured endpoint (a malicious page cannot substitute an unsigned payload), app-relaunch merely restarts the app, and hard-reload only clears the WebView cache and re-navigates to this same trusted origin \u2014 none exfiltrate data or widen the trust boundary. set-capture-protection is also a DELIBERATE grant (Video Library screen-recording protection): it only toggles OS-level screen-capture EXCLUSION (Windows SetWindowDisplayAffinity WDA_EXCLUDEFROMCAPTURE / macOS NSWindow.sharingType) on this app's OWN window and returns a bool \u2014 it reads/writes no data and can only HARDEN the window against capture, and on macOS (0.7.10+) it can only RE-ASSERT protection (the window is built content-protected and disable requests are refused), so a compromised page cannot lift it there. Window fullscreen for the macOS video player is granted separately, macOS-only, in app-remote-macos.json. The privileged commands (OS keyring secrets, offline cache, speaking-audio temp files, dropped-file probing, notifications, open-external) are deliberately NOT granted to the remote origin, nor by any other capability (dev-localhost included) \u2014 they stay registered in lib.rs only for future native re-enablement. Re-add the matching allow-* here only if a feature is moved to native desktop capture. window-ready and shell-update are also DELIBERATE grants (desktop feel, 0.8.0): window-ready only shows this app's own already-built window; shell-update only records the current page path for the tray, sets this window's light/dark title bar, its taskbar progress and the tray unread count, toggles this window's fullscreen, saves the learner's own close-button choice, and shows a native notification (Rust caps it at 5 per 10 minutes and clips the text). None reads or returns data or widens the trust boundary.",
   "remote": {
-    "urls": ["https://app.oetwithdrhesham.co.uk"]
+    "urls": [
+      "https://app.oetwithdrhesham.co.uk"
+    ]
   },
-  "platforms": ["windows", "macOS", "linux"],
-  "windows": ["main"],
-  "permissions": ["core:default", "allow-runtime-info", "allow-sign-video-challenge", "allow-updater-check", "allow-updater-install", "allow-app-relaunch", "allow-hard-reload", "allow-set-capture-protection"]
+  "platforms": [
+    "windows",
+    "macOS",
+    "linux"
+  ],
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:default",
+    "allow-runtime-info",
+    "allow-sign-video-challenge",
+    "allow-updater-check",
+    "allow-updater-install",
+    "allow-app-relaunch",
+    "allow-hard-reload",
+    "allow-set-capture-protection",
+    "allow-window-ready",
+    "allow-shell-update"
+  ]
 }

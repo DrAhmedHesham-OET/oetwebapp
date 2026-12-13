@@ -131,6 +131,21 @@ declare global {
       setFullscreen: (enabled: boolean) => Promise<void>;
     };
     /**
+     * Desktop shell glue (shell >= 0.8.0). `update` reports the current page, theme and unread count and shows a
+     * native notification; `onStartup` reports this launch's time to first paint once. Optional; feature-detect.
+     */
+    shell?: {
+      update: (report: {
+        route?: string;
+        theme?: 'light' | 'dark';
+        unread?: number;
+        notify?: { title: string; body: string };
+      }) => Promise<void>;
+      onStartup: (
+        listener: (startup: { ms: number; reason: string; appVersion: string; platform: string }) => void,
+      ) => () => void;
+    };
+    /**
      * Native HMAC signer for app-only video playback (desktop shell >= 0.4.0).
      * Optional because v0.3 shells lack it — feature-detect before calling.
      * Signs "{nonce}|{videoId}|{userId}|tauri|v1" with a build-time secret that

@@ -1,8 +1,18 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Splash window (bundled assets)",
-  "platforms": ["windows", "macOS", "linux"],
-  "windows": ["main"],
-  "permissions": ["core:default"]
+  "description": "Bundled splash window (local assets only): core baseline, dragging its borderless window, and splash-continue, which only tells the shell the server answered / the learner chose Retry, Open anyway or Quit.",
+  "platforms": [
+    "windows",
+    "macOS",
+    "linux"
+  ],
+  "windows": [
+    "splash"
+  ],
+  "permissions": [
+    "core:default",
+    "core:window:allow-start-dragging",
+    "allow-splash-continue"
+  ]
 }

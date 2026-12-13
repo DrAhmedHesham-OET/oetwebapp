@@ -28,6 +28,9 @@ fn main() {
             "app_relaunch",
             "hard_reload",
             "set_capture_protection",
+            "splash_continue",
+            "window_ready",
+            "shell_update",
         ]),
     ))
     .expect("failed to run tauri-build")

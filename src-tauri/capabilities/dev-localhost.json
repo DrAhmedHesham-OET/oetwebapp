@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "dev-localhost",
-  "description": "Dev-only: the same minimal IPC surface as app-remote (runtime-info plus the signature-only, server-nonce-bound sign-video-challenge attestation command — the secret itself can never be exfiltrated), granted to the local Next.js dev server (http://localhost:3000) that `tauri dev` loads. The navigation guard in lib.rs only permits loopback origins in dev builds, and packaged builds ignore the OET_DESKTOP_WEB_URL / userData URL overrides (runtime.rs), so this never applies in a packaged app even though the capability is compiled in.",
+  "description": "Dev-only: the same minimal IPC surface as app-remote (runtime-info plus the signature-only, server-nonce-bound sign-video-challenge attestation command \u2014 the secret itself can never be exfiltrated), granted to the local Next.js dev server (http://localhost:3000) that `tauri dev` loads. The navigation guard in lib.rs only permits loopback origins in dev builds, and packaged builds ignore the OET_DESKTOP_WEB_URL / userData URL overrides (runtime.rs), so this never applies in a packaged app even though the capability is compiled in.",
   "remote": {
     "urls": [
       "http://localhost",
@@ -10,7 +10,19 @@
       "http://127.0.0.1:*"
     ]
   },
-  "platforms": ["windows", "macOS", "linux"],
-  "windows": ["main"],
-  "permissions": ["core:default", "allow-runtime-info", "allow-sign-video-challenge"]
+  "platforms": [
+    "windows",
+    "macOS",
+    "linux"
+  ],
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:default",
+    "allow-runtime-info",
+    "allow-sign-video-challenge",
+    "allow-window-ready",
+    "allow-shell-update"
+  ]
 }

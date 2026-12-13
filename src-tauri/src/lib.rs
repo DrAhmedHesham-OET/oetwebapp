@@ -10,11 +10,15 @@
 mod attestation;
 mod commands;
 mod runtime;
+mod shell;
 
-use tauri::menu::{MenuBuilder, MenuItemBuilder};
+use tauri::menu::{CheckMenuItem, CheckMenuItemBuilder, MenuBuilder, MenuItemBuilder, PredefinedMenuItem};
 use tauri::tray::TrayIconBuilder;
-use tauri::{AppHandle, Emitter, Manager, Url, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri::window::Color;
+use tauri::{AppHandle, Emitter, Manager, Url, WebviewUrl, WebviewWindowBuilder, WindowEvent, Wry};
+use tauri_plugin_autostart::ManagerExt as AutostartExt;
 use tauri_plugin_deep_link::DeepLinkExt;
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 use runtime::RuntimeState;
 
@@ -41,9 +45,9 @@ fn navigate_to_route(app: &AppHandle, route: &str) {
     if let (Some(base), Some(win)) = (renderer, app.get_webview_window("main")) {
         if let Ok(url) = format!("{base}{route}").parse() {
             let _ = win.navigate(url);
-            let _ = win.set_focus();
         }
     }
+    shell::show_main(app);
 }
 
 /// oet-prep://pair?code=X → /pair?code=X on the renderer origin.
@@ -102,13 +106,63 @@ fn is_allowed_origin(url: &Url, remote_base: &str) -> bool {
     false
 }
 
+/// Brand background shown before the first paint, instead of white.
+const BRAND_BG: Color = Color(0xee, 0xf4, 0xff, 0xff);
+const TRAY_TOOLTIP: &str = "OET with Dr. Hesham";
+
+/// Tray check items, kept so their ticks can follow the saved settings.
+struct TrayChecks {
+    autostart: CheckMenuItem<Wry>,
+    hotkey: CheckMenuItem<Wry>,
+    close_to_tray: CheckMenuItem<Wry>,
+}
+
+pub(crate) fn set_tray_unread(app: &AppHandle, unread: u32) {
+    if let Some(tray) = app.tray_by_id("main-tray") {
+        let tip = match unread {
+            0 => TRAY_TOOLTIP.to_string(),
+            1 => format!("{TRAY_TOOLTIP} - 1 unread notification"),
+            n => format!("{TRAY_TOOLTIP} - {n} unread notifications"),
+        };
+        let _ = tray.set_tooltip(Some(tip));
+    }
+}
+
+fn notify(app: &AppHandle, title: &str, body: &str) {
+    use tauri_plugin_notification::NotificationExt;
+    let _ = app.notification().builder().title(title).body(body).show();
+}
+
 fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
+    let settings = app.state::<shell::ShellState>().settings.lock().unwrap().clone();
+    let open = MenuItemBuilder::with_id("open", "Open OET with Dr. Hesham").build(app)?;
+    let resume = MenuItemBuilder::with_id("continue", "Continue where I left off").build(app)?;
     let dashboard = MenuItemBuilder::with_id("dashboard", "Dashboard").build(app)?;
     let study_plan = MenuItemBuilder::with_id("study-plan", "Study Plan").build(app)?;
+    let recalls = MenuItemBuilder::with_id("recalls", "Recalls").build(app)?;
+    let materials = MenuItemBuilder::with_id("materials", "Course Materials").build(app)?;
+    let updates = MenuItemBuilder::with_id("check-updates", "Check for updates").build(app)?;
+    let logs = MenuItemBuilder::with_id("open-logs", "Open support log folder").build(app)?;
+    let autostart = CheckMenuItemBuilder::with_id("toggle-autostart", "Open when I sign in to my computer")
+        .checked(app.autolaunch().is_enabled().unwrap_or(false))
+        .build(app)?;
+    let hotkey = CheckMenuItemBuilder::with_id(
+        "toggle-hotkey",
+        if cfg!(target_os = "macos") { "Shortcut Cmd+Shift+O opens the app" } else { "Shortcut Ctrl+Shift+O opens the app" },
+    )
+    .checked(settings.global_hotkey)
+    .build(app)?;
+    let close_to_tray = CheckMenuItemBuilder::with_id("toggle-close-to-tray", "Keep running in the tray when closed")
+        .checked(settings.close_to_tray.unwrap_or(false))
+        .build(app)?;
     let quit = MenuItemBuilder::with_id("quit", "Quit OET with Dr. Hesham").build(app)?;
     let menu = MenuBuilder::new(app)
-        .items(&[&dashboard, &study_plan, &quit])
+        .items(&[&open, &resume, &PredefinedMenuItem::separator(app)?])
+        .items(&[&dashboard, &study_plan, &recalls, &materials, &PredefinedMenuItem::separator(app)?])
+        .items(&[&autostart, &hotkey, &close_to_tray, &PredefinedMenuItem::separator(app)?])
+        .items(&[&updates, &logs, &PredefinedMenuItem::separator(app)?, &quit])
         .build()?;
+    app.manage(TrayChecks { autostart, hotkey, close_to_tray });
 
     TrayIconBuilder::with_id("main-tray")
         .icon(
@@ -116,16 +170,91 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
                 .expect("bundled icon missing")
                 .clone(),
         )
+        .tooltip(TRAY_TOOLTIP)
         .menu(&menu)
         .show_menu_on_left_click(true)
-        .on_menu_event(|app, event| match event.id().as_ref() {
-            "dashboard" => navigate_to_route(app, "/dashboard"),
-            "study-plan" => navigate_to_route(app, "/study-plan"),
-            "quit" => app.exit(0),
-            _ => {}
-        })
+        .on_menu_event(|app, event| on_tray_menu(app, event.id().as_ref()))
         .build(app)?;
     Ok(())
+}
+
+fn on_tray_menu(app: &AppHandle, id: &str) {
+    let state = app.state::<shell::ShellState>();
+    let checks = app.state::<TrayChecks>();
+    match id {
+        "open" => shell::show_main(app),
+        "continue" => {
+            let route = state.settings.lock().unwrap().last_route.clone();
+            navigate_to_route(app, route.as_deref().unwrap_or("/dashboard"));
+        }
+        "dashboard" => navigate_to_route(app, "/dashboard"),
+        "study-plan" => navigate_to_route(app, "/study-plan"),
+        "recalls" => navigate_to_route(app, "/recalls"),
+        "materials" => navigate_to_route(app, "/materials"),
+        "check-updates" => check_updates_from_tray(app),
+        "open-logs" => {
+            if let Ok(dir) = app.path().app_data_dir() {
+                let logs = dir.join("logs");
+                let _ = std::fs::create_dir_all(&logs);
+                let _ = tauri_plugin_opener::open_path(logs, None::<&str>);
+            }
+        }
+        "toggle-autostart" => {
+            let manager = app.autolaunch();
+            let on = !manager.is_enabled().unwrap_or(false);
+            let _ = if on { manager.enable() } else { manager.disable() };
+            let _ = checks.autostart.set_checked(manager.is_enabled().unwrap_or(false));
+        }
+        "toggle-hotkey" => {
+            let on = {
+                let mut settings = state.settings.lock().unwrap();
+                settings.global_hotkey = !settings.global_hotkey;
+                settings.global_hotkey
+            };
+            state.save();
+            let _ = if on {
+                app.global_shortcut().register(shell::HOTKEY)
+            } else {
+                app.global_shortcut().unregister(shell::HOTKEY)
+            };
+            let _ = checks.hotkey.set_checked(on);
+        }
+        "toggle-close-to-tray" => {
+            let on = {
+                let mut settings = state.settings.lock().unwrap();
+                let on = !settings.close_to_tray.unwrap_or(false);
+                settings.close_to_tray = Some(on);
+                on
+            };
+            state.save();
+            let _ = checks.close_to_tray.set_checked(on);
+        }
+        "quit" => {
+            state.save();
+            app.exit(0);
+        }
+        _ => {}
+    }
+}
+
+fn check_updates_from_tray(app: &AppHandle) {
+    use tauri_plugin_updater::UpdaterExt;
+    let handle = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let result = match handle.updater() {
+            Ok(updater) => updater.check().await.map_err(|e| e.to_string()),
+            Err(e) => Err(e.to_string()),
+        };
+        match result {
+            Ok(Some(update)) => notify(
+                &handle,
+                "An update is ready",
+                &format!("Version {} installs automatically the next time you open the app.", update.version),
+            ),
+            Ok(None) => notify(&handle, "You're up to date", &format!("Version {} is the latest.", env!("CARGO_PKG_VERSION"))),
+            Err(_) => notify(&handle, "Couldn't check for updates", "Please check your internet connection and try again."),
+        }
+    });
 }
 
 /// macOS-only native application menu. Restores the standard menu bar so that
@@ -194,10 +323,7 @@ pub fn run() {
     let app = tauri::Builder::default()
         // single-instance must be the first plugin registered.
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
-            if let Some(win) = app.get_webview_window("main") {
-                let _ = win.unminimize();
-                let _ = win.set_focus();
-            }
+            shell::show_main(app);
             for arg in argv {
                 if arg.starts_with("oet-prep://") {
                     handle_deep_link_url(app, &arg);
@@ -208,6 +334,32 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
+        // Size and position only: visibility and maximise are applied by shell::reveal_main,
+        // so a hidden main window is never shown (or maximised) before its first paint.
+        .plugin(
+            tauri_plugin_window_state::Builder::default()
+                .with_state_flags(
+                    tauri_plugin_window_state::StateFlags::all()
+                        - tauri_plugin_window_state::StateFlags::VISIBLE
+                        - tauri_plugin_window_state::StateFlags::MAXIMIZED
+                        - tauri_plugin_window_state::StateFlags::FULLSCREEN,
+                )
+                .with_denylist(&["splash"])
+                .build(),
+        )
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            None,
+        ))
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(|app, _shortcut, event| {
+                    if event.state == ShortcutState::Pressed {
+                        shell::show_main(app);
+                    }
+                })
+                .build(),
+        )
         .manage(RuntimeState::default())
         .manage(commands::SpeakingAudioState::default())
         .invoke_handler(tauri::generate_handler![
@@ -234,8 +386,24 @@ pub fn run() {
             commands::app_relaunch,
             commands::hard_reload,
             commands::set_capture_protection,
+            shell::splash_continue,
+            shell::window_ready,
+            shell::shell_update,
         ])
         .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                match window.label() {
+                    "main" => {
+                        if shell::on_close_requested(window.app_handle()) {
+                            api.prevent_close();
+                        }
+                    }
+                    // Alt+F4 / Cmd+Q on the splash before the app appeared: quit, so a
+                    // hidden main window is never left running with no way back.
+                    "splash" if !shell::is_revealed(window.app_handle()) => window.app_handle().exit(0),
+                    _ => {}
+                }
+            }
             if matches!(
                 event,
                 WindowEvent::Focused(_) | WindowEvent::Resized(_) | WindowEvent::Moved(_)
@@ -272,6 +440,8 @@ pub fn run() {
                 }));
             }
 
+            app.manage(shell::ShellState::load(&user_data));
+
             // Resolve the remote URLs (bundled config, overridable by env).
             let resource_dir = app
                 .path()
@@ -286,15 +456,34 @@ pub fn run() {
                 *state.agent_gateway_url.lock().unwrap() = config.agent_gateway_base_url.clone();
             }
 
-            // The window starts on the bundled splash (index.html), which probes
-            // the remote and navigates to it (or shows an offline/retry screen).
+            // A small bundled splash (index.html) appears at once and probes the
+            // server (or shows the offline/retry screen). Meanwhile the main window
+            // loads the live app HIDDEN on the brand background; the bridge calls
+            // window_ready after the first paint and shell::reveal_main swaps them,
+            // so the learner never sees a white page.
+            WebviewWindowBuilder::new(app, "splash", WebviewUrl::App("index.html".into()))
+                .title("OET with Dr. Hesham")
+                .inner_size(640.0, 520.0)
+                .resizable(false)
+                .decorations(false)
+                .center()
+                .background_color(BRAND_BG)
+                .initialization_script(splash_script(&remote_url))
+                .build()?;
+
             let guard_remote = remote_url.clone();
+            let start_url: Url = remote_url
+                .parse()
+                .map_err(|e| format!("invalid remote url {remote_url}: {e}"))?;
             #[cfg_attr(not(windows), allow(unused_mut))]
             let mut builder =
-                WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+                WebviewWindowBuilder::new(app, "main", WebviewUrl::External(start_url))
                     .title("OET with Dr. Hesham")
                     .inner_size(1440.0, 980.0)
                     .min_inner_size(1200.0, 800.0)
+                    .visible(false)
+                    .background_color(BRAND_BG)
+                    .zoom_hotkeys_enabled(true)
                     .initialization_script(bridge_script(&remote_url))
                     .on_navigation(move |url| {
                         if is_allowed_origin(url, &guard_remote) {
@@ -357,10 +546,17 @@ pub fn run() {
                 );
             }
 
+            #[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
             let window = builder.build()?;
             #[cfg(target_os = "macos")]
             disable_picture_in_picture(&window);
-            let _ = window.show();
+
+            shell::start_splash_watchdog(&handle);
+
+            if handle.state::<shell::ShellState>().settings.lock().unwrap().global_hotkey {
+                // Another app may own the shortcut already; the app works without it.
+                let _ = handle.global_shortcut().register(shell::HOTKEY);
+            }
 
             // Deep links arriving while the app runs (macOS open-url & runtime registration).
             {
@@ -391,89 +587,96 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             setup_app_menu(&handle)?;
 
-            // Auto-update check (production updater config lives in
-            // tauri.conf.json; OET_UPDATER_URL overrides for testing).
-            {
-                use tauri_plugin_updater::UpdaterExt;
-                let handle = handle.clone();
-                tauri::async_runtime::spawn(async move {
-                    let builder = match std::env::var("OET_UPDATER_URL") {
-                        Ok(url) => match url.parse() {
-                            Ok(parsed) => match handle.updater_builder().endpoints(vec![parsed]) {
-                                Ok(b) => b,
-                                Err(e) => return eprintln!("[oet-desktop] updater endpoints error: {e}"),
-                            },
-                            Err(e) => return eprintln!("[oet-desktop] updater url parse error: {e}"),
-                        },
-                        Err(_) => handle.updater_builder(),
-                    };
-                    let updater = match builder.build() {
-                        Ok(u) => u,
-                        Err(e) => return eprintln!("[oet-desktop] updater build error: {e}"),
-                    };
-                    // OET_UPDATER_TEST=1 downloads + verifies the minisign
-                    // signature but stops before the NSIS install (so the
-                    // round-trip can be proven without mutating the system).
-                    let test_mode = std::env::var("OET_UPDATER_TEST").as_deref() == Ok("1");
-                    match updater.check().await {
-                        Ok(Some(update)) => {
-                            eprintln!(
-                                "[oet-desktop] update available: {} -> {}",
-                                update.current_version, update.version
-                            );
-                            if test_mode {
-                                let downloaded = std::sync::atomic::AtomicUsize::new(0);
-                                match update
-                                    .download(
-                                        |chunk, total| {
-                                            let prev = downloaded.fetch_add(chunk, std::sync::atomic::Ordering::Relaxed);
-                                            // Log roughly every 10 MB to avoid per-chunk spam.
-                                            if prev / 10_485_760 != (prev + chunk) / 10_485_760 {
-                                                eprintln!("[oet-desktop] update download: {}/{total:?}", prev + chunk);
-                                            }
-                                        },
-                                        || eprintln!("[oet-desktop] UPDATER-TEST: download+verify finished (signature valid)"),
-                                    )
-                                    .await
-                                {
-                                    Ok(bytes) => eprintln!(
-                                        "[oet-desktop] UPDATER-TEST: PASS — downloaded+verified {} bytes (install skipped)",
-                                        bytes.len()
-                                    ),
-                                    Err(e) => eprintln!("[oet-desktop] UPDATER-TEST: FAIL download/verify error: {e}"),
-                                }
-                            } else {
-                                // Prompt-first (no silent install): signal the page that an
-                                // update exists. The in-app UI (Check-for-updates dialog and,
-                                // when the server gate forces it, the forced-update overlay)
-                                // drives the actual download+install via the updater_* commands.
-                                if let Some(win) = handle.get_webview_window("main") {
-                                    let detail = serde_json::json!({
-                                        "phase": "available",
-                                        "version": update.version,
-                                        "currentVersion": update.current_version,
-                                        "notes": update.body,
-                                    });
-                                    if let Ok(detail_str) = serde_json::to_string(&detail) {
-                                        let _ = win.eval(format!(
-                                            "window.dispatchEvent(new CustomEvent('desktop:update-available', {{ detail: {detail_str} }}))"
-                                        ));
-                                    }
-                                }
-                            }
-                        }
-                        Ok(None) => eprintln!("[oet-desktop] updater: no update available"),
-                        Err(e) => eprintln!("[oet-desktop] updater check error: {e}"),
-                    }
-                });
-            }
-
             Ok(())
         })
         .build(tauri::generate_context!())
         .expect("error while building OET with Dr. Hesham desktop");
 
-    app.run(|_handle, _event| {});
+    app.run(|_handle, _event| {
+        // macOS: clicking the Dock icon while the window is hidden in the tray brings it back.
+        #[cfg(target_os = "macos")]
+        if let tauri::RunEvent::Reopen { .. } = _event {
+            shell::show_main(_handle);
+        }
+    });
+}
+
+/// Startup update check (production updater config lives in tauri.conf.json;
+/// OET_UPDATER_URL overrides for testing). Runs once the main window is shown,
+/// so the page is there to receive the "update available" event.
+pub(crate) fn start_update_check(handle: &AppHandle) {
+    use tauri_plugin_updater::UpdaterExt;
+    let handle = handle.clone();
+    tauri::async_runtime::spawn(async move {
+        let builder = match std::env::var("OET_UPDATER_URL") {
+            Ok(url) => match url.parse() {
+                Ok(parsed) => match handle.updater_builder().endpoints(vec![parsed]) {
+                    Ok(b) => b,
+                    Err(e) => return eprintln!("[oet-desktop] updater endpoints error: {e}"),
+                },
+                Err(e) => return eprintln!("[oet-desktop] updater url parse error: {e}"),
+            },
+            Err(_) => handle.updater_builder(),
+        };
+        let updater = match builder.build() {
+            Ok(u) => u,
+            Err(e) => return eprintln!("[oet-desktop] updater build error: {e}"),
+        };
+        // OET_UPDATER_TEST=1 downloads + verifies the minisign
+        // signature but stops before the NSIS install (so the
+        // round-trip can be proven without mutating the system).
+        let test_mode = std::env::var("OET_UPDATER_TEST").as_deref() == Ok("1");
+        match updater.check().await {
+            Ok(Some(update)) => {
+                eprintln!(
+                    "[oet-desktop] update available: {} -> {}",
+                    update.current_version, update.version
+                );
+                if test_mode {
+                    let downloaded = std::sync::atomic::AtomicUsize::new(0);
+                    match update
+                        .download(
+                            |chunk, total| {
+                                let prev = downloaded.fetch_add(chunk, std::sync::atomic::Ordering::Relaxed);
+                                // Log roughly every 10 MB to avoid per-chunk spam.
+                                if prev / 10_485_760 != (prev + chunk) / 10_485_760 {
+                                    eprintln!("[oet-desktop] update download: {}/{total:?}", prev + chunk);
+                                }
+                            },
+                            || eprintln!("[oet-desktop] UPDATER-TEST: download+verify finished (signature valid)"),
+                        )
+                        .await
+                    {
+                        Ok(bytes) => eprintln!(
+                            "[oet-desktop] UPDATER-TEST: PASS — downloaded+verified {} bytes (install skipped)",
+                            bytes.len()
+                        ),
+                        Err(e) => eprintln!("[oet-desktop] UPDATER-TEST: FAIL download/verify error: {e}"),
+                    }
+                } else {
+                    // Prompt-first (no silent install): signal the page that an
+                    // update exists. The in-app UI (Check-for-updates dialog and,
+                    // when the server gate forces it, the forced-update overlay)
+                    // drives the actual download+install via the updater_* commands.
+                    if let Some(win) = handle.get_webview_window("main") {
+                        let detail = serde_json::json!({
+                            "phase": "available",
+                            "version": update.version,
+                            "currentVersion": update.current_version,
+                            "notes": update.body,
+                        });
+                        if let Ok(detail_str) = serde_json::to_string(&detail) {
+                            let _ = win.eval(format!(
+                                "window.dispatchEvent(new CustomEvent('desktop:update-available', {{ detail: {detail_str} }}))"
+                            ));
+                        }
+                    }
+                }
+            }
+            Ok(None) => eprintln!("[oet-desktop] updater: no update available"),
+            Err(e) => eprintln!("[oet-desktop] updater check error: {e}"),
+        }
+    });
 }
 
 /// wry turns WKWebView picture-in-picture ON for every webview (private KVC key
@@ -500,6 +703,21 @@ fn disable_picture_in_picture(window: &tauri::WebviewWindow) {
             let _: () = msg_send![preferences, setValue: no, forKey: key];
         }
     });
+}
+
+/// Globals the bundled splash reads: platform, remote URL and app version.
+fn splash_script(remote_url: &str) -> String {
+    let platform = match std::env::consts::OS {
+        "windows" => "win32",
+        "macos" => "darwin",
+        other => other,
+    };
+    let remote_literal = serde_json::to_string(remote_url).unwrap_or_else(|_| "\"\"".into());
+    format!(
+        "globalThis.__OET_DESKTOP__ = {{ platform: '{platform}', tauri: '{}' }};\nglobalThis.__OET_REMOTE__ = {remote_literal};\nglobalThis.__OET_VERSION__ = '{}';\n",
+        tauri::VERSION,
+        env!("CARGO_PKG_VERSION")
+    )
 }
 
 fn bridge_script(remote_url: &str) -> String {

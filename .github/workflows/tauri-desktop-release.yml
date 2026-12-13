@@ -59,6 +59,11 @@ on:
         required: false
         type: boolean
         default: false
+      check_only:
+        description: 'Build check only: compile the desktop shell on Windows + macOS and publish NOTHING (no installer, no updater feed)'
+        required: false
+        type: boolean
+        default: false
   # Called by release-all.yml ("cut all app releases"); always a signed, feed-publishing run.
   workflow_call:
     inputs:
@@ -84,8 +89,34 @@ env:
   NODE_VERSION: '26'
 
 jobs:
+  # Build-only check (owner choice 14 Dec 2026): proves the Rust shell compiles on
+  # both platforms before a real release. Publishes nothing; never runs a test.
+  check:
+    name: Compile check (${{ matrix.os }})
+    if: ${{ inputs.check_only == true }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - name: Enable Git long paths
+        if: runner.os == 'Windows'
+        run: git config --system core.longpaths true
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - name: Compile the desktop shell (release profile, no bundle)
+        shell: bash
+        working-directory: src-tauri
+        run: cargo build --release
+
   build:
     name: ${{ matrix.platform.name }}
+    if: ${{ inputs.check_only != true }}
     strategy:
       fail-fast: false
       matrix:
@@ -472,7 +503,7 @@ jobs:
     # Run on tag push even if a build leg failed (e.g. macOS), as long as the
     # run wasn't cancelled. The Windows installer is required (the latest.json
     # step fails if its artifact is missing); the macOS dmg is best-effort.
-    if: ${{ !cancelled() && (github.event_name == 'push' || inputs.allow_unsigned != true) }}
+    if: ${{ !cancelled() && inputs.check_only != true && (github.event_name == 'push' || inputs.allow_unsigned != true) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

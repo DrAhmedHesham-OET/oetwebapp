@@ -12,9 +12,11 @@ only the compiled Rust core plus a tiny splash/offline screen.
 
 ```
 oet-desktop (Rust core)
- ├─ WebviewWindow "main"
- │   ├─ loads bundled splash (src-tauri/splash/) → probes reachability
- │   └─ navigates to https://app.oetwithdrhesham.co.uk (the live web app)
+ ├─ WebviewWindow "splash" (640×520, borderless; 0.8.0+)
+ │   └─ bundled splash (src-tauri/splash/) → probes reachability, offline/retry/quit
+ ├─ WebviewWindow "main" (built hidden on the brand background; 0.8.0+)
+ │   ├─ loads https://app.oetwithdrhesham.co.uk directly, in parallel with the probe
+ │   └─ bridge calls window_ready after first paint → shown, splash closed (25 s fallback)
  ├─ navigation guard  → HTTPS + trusted origin + Bunny embed hosts; other links → system browser
  ├─ initialization_script → injects window.desktopBridge (inject/desktop-bridge.js)
  ├─ tray (Dashboard / Study Plan / Quit) · deep link (oet-prep://) · single-instance
@@ -36,6 +38,25 @@ oet-desktop (Rust core)
   to a stricter Safari 15.0 floor — see `docs/APPLE_COMPATIBILITY_MATRIX.md`.
 - No sidecars, no local SQLite, no bundled Node/.NET → near-instant cold start
   and a small installer (Rust shell only).
+
+## Desktop feel (0.8.0, plan 14 Dec 2026)
+
+- **No white flash:** splash window first, main window revealed only after the live app painted (`src/shell.rs`).
+- **Window size/position remembered** (`tauri-plugin-window-state`; visible/maximised/fullscreen are applied by the shell, never
+  by the plugin, so a hidden window is never shown early). Settings live in `<app_data>/desktop-settings.json`.
+- **Close button:** the first X asks once (in-page dialog from the bridge) "keep running in the tray?"; the answer is saved and
+  changeable from the tray. A second X while the question is open quits.
+- **Tray:** Open, Continue where I left off (last page this run), Dashboard, Study Plan, Recalls, Course Materials, launch at
+  login (`tauri-plugin-autostart`, off by default), Ctrl/Cmd+Shift+O global shortcut (`tauri-plugin-global-shortcut`), keep
+  running when closed, Check for updates, Open support log folder, Quit. Tooltip shows the unread count; macOS also badges the Dock.
+- **Shortcuts (bridge):** Ctrl/Cmd+1-4 Listening/Reading/Writing/Speaking, Ctrl/Cmd+D Dashboard, Ctrl/Cmd+R reload — on hub
+  pages only, never inside a test or task. F11 fullscreen. Ctrl/Cmd +/-/0 zoom (native).
+- **Reminders:** `DesktopShellBridge` (web) polls `GET /v1/me/desktop/nudges` while the app runs and shows native notifications
+  for new unread notifications and the streak reminder, only while the window is in the background. Admin switch
+  `desktop.nudges_enabled` (default OFF) and the other `desktop.*` tunables; the learner's own push switch and quiet hours apply.
+- **Network drops:** a toast says so; the page is never reloaded automatically (unsaved answers).
+- **Startup timing:** one `desktop_startup` analytics event (time to first paint, version, OS).
+- **Compile check:** `tauri-desktop-release.yml` with `check_only=true` compiles Windows + macOS and publishes nothing.
 
 ## Bridge
 

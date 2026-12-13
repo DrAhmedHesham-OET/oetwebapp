@@ -27,6 +27,23 @@
 
   let probing = false;
   let lastDiagnostics = '';
+  let offlineShown = false;
+
+  // Desktop 0.8.0: the splash is its own small window and the app loads hidden
+  // in the main window. Tell the shell what happened instead of navigating here.
+  function tellShell(reason) {
+    const t = window.__TAURI_INTERNALS__;
+    if (t && typeof t.invoke === 'function') {
+      return t.invoke('splash_continue', { reason: reason }).catch(function () {});
+    }
+    return Promise.resolve();
+  }
+
+  const version = document.getElementById('app-version');
+  if (version && globalThis.__OET_VERSION__) version.textContent = 'Version ' + globalThis.__OET_VERSION__;
+  document.querySelectorAll('[data-quit]').forEach(function (btn) {
+    btn.addEventListener('click', function () { tellShell('quit'); });
+  });
 
   function showLoading(message) {
     if (status) status.textContent = message || 'Connecting…';
@@ -36,6 +53,8 @@
   }
 
   function showOffline(reason) {
+    offlineShown = true;
+    tellShell('offline');
     if (loading) loading.hidden = true;
     if (offline) offline.hidden = false;
     if (unsupported) unsupported.hidden = true;
@@ -44,6 +63,7 @@
   }
 
   function showUnsupported(reason) {
+    tellShell('offline');
     if (loading) loading.hidden = true;
     if (offline) offline.hidden = true;
     if (unsupported) unsupported.hidden = false;
@@ -137,8 +157,9 @@
         // network failure rejects — exactly the reachability signal we need.
         await fetch(PROBE_URL, { method: 'GET', cache: 'no-store', mode: 'no-cors', signal: controller.signal });
         clearTimeout(timer);
-        showLoading('Loading OET with Dr. Hesham…');
-        window.location.replace(REMOTE);
+        showLoading('Loading your dashboard…');
+        probing = false;
+        tellShell(offlineShown ? 'retry' : 'reachable');
         return;
       } catch (err) {
         clearTimeout(timer);
@@ -192,8 +213,8 @@
   // /api/health) while the app itself loads fine.
   if (openAnyway) {
     openAnyway.addEventListener('click', () => {
-      showLoading('Loading OET with Dr. Hesham…');
-      window.location.replace(REMOTE);
+      showLoading('Loading your dashboard…');
+      tellShell('open-anyway');
     });
   }
   if (copyDiagnostics) {

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-splash-continue"
+description = "Enables the splash_continue command without any pre-configured scope."
+commands.allow = ["splash_continue"]
+
+[[permission]]
+identifier = "deny-splash-continue"
+description = "Denies the splash_continue command without any pre-configured scope."
+commands.deny = ["splash_continue"]

@@ -3582,6 +3582,7 @@ app.MapProfessionCatalogEndpoints();
 app.MapPublicSupportEndpoints();
 app.MapAnalyticsEndpoints();
 app.MapNotificationEndpoints();
+app.MapDesktopNudgeEndpoints();
 app.MapLearnerEndpoints();
 app.MapStudyPlanTemplateAdminEndpoints();
 app.MapBillingRegionEndpoints();

@@ -11,6 +11,10 @@ const DesktopAutoUpdater = dynamic(
   () => import('./DesktopAutoUpdater').then((module) => module.DesktopAutoUpdater),
   { ssr: false },
 );
+const DesktopShellBridge = dynamic(
+  () => import('./DesktopShellBridge').then((module) => module.DesktopShellBridge),
+  { ssr: false },
+);
 const MobileAutoUpdater = dynamic(
   () => import('./MobileAutoUpdater').then((module) => module.MobileAutoUpdater),
   { ssr: false },
@@ -33,7 +37,14 @@ export function RuntimeShellBridges() {
   return (
     <>
       <ShellControls />
-      {runtimeKind === 'desktop' ? <DesktopAutoUpdater /> : <MobileAutoUpdater />}
+      {runtimeKind === 'desktop' ? (
+        <>
+          <DesktopAutoUpdater />
+          <DesktopShellBridge />
+        </>
+      ) : (
+        <MobileAutoUpdater />
+      )}
       <ForcedUpdateOverlay />
     </>
   );

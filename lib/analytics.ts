@@ -344,6 +344,8 @@ const TRACKED_EVENTS = [
   // Incident hotfix 11 Dec 2026: redacted diagnostics only (route, error code, status), never a token or credential.
   'free_trial_claim_failed',
   'free_trial_catalog_failed',
+  // Desktop app (plan 14 Dec 2026): time from launch to the first painted page, app version and OS. No personal data.
+  'desktop_startup',
 ] as const;
 
 export type AnalyticsEvent = typeof TRACKED_EVENTS[number];

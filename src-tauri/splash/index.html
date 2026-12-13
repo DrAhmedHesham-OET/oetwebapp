@@ -247,6 +247,17 @@
     100% { transform: translateX(360%); }
   }
 
+  .version {
+    position: fixed;
+    right: 16px;
+    bottom: 12px;
+    margin: 0;
+    font-size: 11px;
+    color: var(--muted);
+    opacity: 0.8;
+    z-index: 2;
+  }
+
   .status {
     margin: 18px 0 0;
     font-size: 14px;
@@ -376,6 +387,16 @@
     outline-offset: 3px;
   }
 
+  /* The splash is a small 640x520 window (0.8.0): keep the offline card inside it. */
+  @media (max-height: 600px) {
+    .card { padding: 30px 32px 22px; }
+    .offline-badge { margin-bottom: 14px; }
+    .offline-detail { margin-bottom: 18px; }
+    .link-btn { margin-top: 8px; }
+    .logo-wrap { margin-bottom: 28px; }
+    .logo { width: 320px; }
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .shape,
     .logo-wrap::before,
@@ -400,7 +421,7 @@
 </style>
 </head>
 <body>
-  <div class="scene">
+  <div class="scene" data-tauri-drag-region>
     <div class="shape blob blob-1" aria-hidden="true"></div>
     <div class="shape blob blob-2" aria-hidden="true"></div>
     <div class="shape blob blob-3" aria-hidden="true"></div>
@@ -414,7 +435,7 @@
           <img class="logo" src="assets/brand-mark.png" alt="OET with Dr Ahmed Hesham" width="400" height="200" />
         </div>
         <div class="progress" aria-hidden="true"></div>
-        <p id="status" class="status" role="status" aria-live="polite">Connecting&hellip;</p>
+        <p id="status" class="status" role="status" aria-live="polite">Starting&hellip;</p>
       </div>
     </div>
 
@@ -431,6 +452,7 @@
         <button id="retry" type="button" class="retry-btn">Retry</button>
         <button id="open-anyway" type="button" class="link-btn">Open anyway</button>
         <button id="copy-diagnostics" type="button" class="link-btn">Copy details for support</button>
+        <button type="button" class="link-btn" data-quit>Quit</button>
       </div>
     </div>
 
@@ -453,9 +475,11 @@
         <p id="unsupported-detail" class="offline-detail" aria-live="polite"></p>
         <button id="recheck" type="button" class="retry-btn">Check again</button>
         <button id="continue-anyway" type="button" class="link-btn">Continue anyway</button>
+        <button type="button" class="link-btn" data-quit>Quit</button>
       </div>
     </div>
   </div>
+  <p id="app-version" class="version" aria-hidden="true"></p>
 <script src="splash.js"></script>
 </body>
 </html>
