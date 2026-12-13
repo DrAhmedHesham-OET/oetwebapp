@@ -1915,14 +1915,17 @@ public static class ReadingLearnerEndpoints
             if (asset.ValueKind != JsonValueKind.Object) return null;
             if (!asset.TryGetProperty("part", out var part) || part.ValueKind != JsonValueKind.String) return null;
             if (!asset.TryGetProperty("downloadPath", out var path) || path.ValueKind != JsonValueKind.String) return null;
-            var partCode = part.GetString()?.Trim().ToUpperInvariant();
+            var partCode = part.GetString();
             var downloadPath = path.GetString();
-            if (string.IsNullOrWhiteSpace(partCode) || string.IsNullOrWhiteSpace(downloadPath)) return null;
+            if (string.IsNullOrWhiteSpace(downloadPath)) return null;
+            // The player matches the part tab on the exact bare code ("A"), so a
+            // stored entry only counts when it matches the same way. Anything else
+            // (lowercase, "Part A", "A1") would leave the pane blank in the player.
             return partCode is "A" or "B" or "C" ? partCode : null;
         }
 
         var kept = new List<JsonElement>();
-        var served = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var served = new HashSet<string>(StringComparer.Ordinal);
         if (stored.ValueKind == JsonValueKind.Array)
         {
             foreach (var asset in stored.EnumerateArray())
