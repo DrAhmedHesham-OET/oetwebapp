@@ -441,7 +441,7 @@ function CentreBody({
             </Link>
           ) : undefined}
         >
-          You have a free activity in progress. Submit or abandon it before starting the next one (open until {formatLocal(status.active.activeUntil)}).
+          You have a free activity in progress. Submit it before starting the next one (open until {formatLocal(status.active.activeUntil)}).
         </InlineAlert>
       ) : null}
 

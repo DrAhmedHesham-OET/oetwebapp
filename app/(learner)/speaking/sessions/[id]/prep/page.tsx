@@ -16,7 +16,6 @@ import { useParams, useRouter } from 'next/navigation';
 import { ArrowRight, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { PrepCountdown } from '@/components/domain/speaking/PrepCountdown';
-import { EndSpeakingSessionButton } from '@/components/domain/speaking/EndSpeakingSession';
 import { SpeakingRoleCard, roleCardPropsFrom } from '@/components/domain/speaking-role-card';
 import {
   getSpeakingSession,
@@ -155,14 +154,6 @@ export default function SpeakingSessionPrepPage() {
             {transitioning ? <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden /> : <ArrowRight className="mr-2 h-4 w-4" aria-hidden />}
             Start speaking now
           </Button>
-          {session.mode === 'ai_self_practice' && !session.mockSetId ? (
-            <EndSpeakingSessionButton
-              target={{ kind: 'practice', id: session.sessionId }}
-              onEnded={() => router.push('/speaking')}
-              label="Abandon attempt"
-              className="w-full"
-            />
-          ) : null}
         </div>
       </div>
     </div>

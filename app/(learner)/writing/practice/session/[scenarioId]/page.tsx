@@ -26,7 +26,6 @@ import {
   isInsufficientCreditsError,
   readInsufficientCreditsMessage,
 } from '@/components/domain/InsufficientCreditsModal';
-import { AbandonAttemptButton } from '@/components/domain/AbandonAttemptButton';
 import { paperAttemptHref } from '@/components/domain/writing/paper/paper-utils';
 import { listActiveWritingPaperAttempts } from '@/lib/writing/paper-api';
 import {
@@ -37,7 +36,6 @@ import {
 import { loadStoredSession } from '@/lib/auth-storage';
 import { fetchWritingEntitlement } from '@/lib/api/writing-practice';
 import {
-  abandonWritingAttempt,
   checkWritingScenarioEligibility,
   createWritingSubmission,
   getWritingDraftV2,
@@ -540,20 +538,6 @@ export default function WritingPracticeSessionPage() {
     }
   }, [canSubmit, sendLetter, openGrading, showSubmitFailure]);
 
-  const abandonAttempt = async () => {
-    // Stop autosaving first, so a late save cannot bring the deleted draft back.
-    discardDraft();
-    try {
-      await abandonWritingAttempt(scenarioId, mode);
-      setSubmitted(true);
-      routerRef.current.replace('/writing');
-    } catch (err) {
-      setError(toCandidateSafeWritingErrorMessage(err, 'Could not abandon this attempt. Please try again.'));
-      // Keeps the letter and starts saving it again.
-      setBaseline({ text: contentRef.current, wordCount: wordCountRef.current, serverText: null, version: null });
-    }
-  };
-
   const confirmSubmit = () => {
     setConfirmSubmitOpen(false);
     void submitManually();
@@ -881,23 +865,16 @@ export default function WritingPracticeSessionPage() {
           </section>
         </div>
 
-        {baseline !== null && !submitted && !submitting && phase !== 'completed' ? (
-          <div className="flex justify-end">
-            <AbandonAttemptButton
-              onConfirm={abandonAttempt}
-              description="Your draft is deleted and nothing is marked. Credits used to start this task are not returned; opening the same task again starts a fresh letter without a new charge. If you only want a pause, just leave the page and come back."
-            />
-          </div>
-        ) : null}
-
-        <SubmitBar
-          canSubmit={canSubmit}
-          submitLabel={t('writing.practice.session.submit')}
-          onSubmit={() => setConfirmSubmitOpen(true)}
-          loading={submitting || timeUp === 'sending'}
-          helperText={helperText}
-          pointerOnly
-        />
+        {timeUp === 'waiting' ? null : (
+          <SubmitBar
+            canSubmit={canSubmit}
+            submitLabel={t('writing.practice.session.submit')}
+            onSubmit={() => setConfirmSubmitOpen(true)}
+            loading={submitting || timeUp === 'sending'}
+            helperText={helperText}
+            pointerOnly
+          />
+        )}
       </div>
 
       <SubmitForGradingDialog

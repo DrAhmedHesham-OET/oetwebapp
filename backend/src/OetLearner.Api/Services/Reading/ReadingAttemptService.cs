@@ -336,7 +336,7 @@ public sealed class ReadingAttemptService(
                     && a.Mode == ReadingAttemptMode.Exam, ct);
             if (openCount > 0)
                 throw new InvalidOperationException(
-                    "You have another Reading attempt in progress. Submit or abandon it first.");
+                    "You have another Reading attempt in progress. Submit it first.");
         }
 
         // Gate 4: per-paper attempt cap + cooldown. Skipped for practice

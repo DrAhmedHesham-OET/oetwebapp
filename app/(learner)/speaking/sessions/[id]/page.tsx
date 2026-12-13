@@ -27,7 +27,6 @@ import { cn } from '@/lib/utils';
 import { SpeakingRoleCard, roleCardPropsFrom } from '@/components/domain/speaking-role-card';
 import { ExamConversationPanel } from '@/components/domain/speaking/ExamConversationPanel';
 import { SpeakingRulesConsent } from '@/components/domain/speaking/SpeakingRulesConsent';
-import { EndSpeakingSessionButton } from '@/components/domain/speaking/EndSpeakingSession';
 import { RECORDING_UPLOAD_FAILED } from '@/hooks/useSpeakingSessionRecorder';
 import {
   endSpeakingSession,
@@ -370,14 +369,6 @@ export default function SpeakingSessionRecordingPage() {
             {ending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden /> : null}
             {ending ? 'Submitting…' : retryUpload ? 'Retry upload' : 'Finish & submit'}
           </Button>
-          {session.mode === 'ai_self_practice' && !session.mockSetId && !ending ? (
-            <EndSpeakingSessionButton
-              target={{ kind: 'practice', id: session.sessionId }}
-              onEnded={() => { endedRef.current = true; router.push('/speaking'); }}
-              label="Abandon attempt"
-              className="w-full"
-            />
-          ) : null}
         </div>
       </div>
 

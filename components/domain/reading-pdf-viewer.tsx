@@ -359,7 +359,7 @@ export function ReadingPdfViewer({
       </div>
       {error ? <p className="p-4 text-sm text-danger-strong">{error}</p> : null}
       {loading ? <p className="p-4 text-sm text-muted">Loading document…</p> : null}
-      <div ref={viewportRef} className="max-h-[72vh] space-y-4 overflow-auto bg-background-light p-4">
+      <div ref={viewportRef} className="max-h-[72vh] min-h-0 flex-auto space-y-4 overflow-auto bg-background-light p-4">
         {pages.map((page) => {
           const availableWidth = viewportWidth > 0 ? Math.max(0, viewportWidth - 32) : 0;
           const baseScale = availableWidth > 0 ? Math.min(1, availableWidth / page.width) : 1;

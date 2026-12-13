@@ -432,7 +432,7 @@ public sealed class SpeakingLiveAdmissionService(
                 // "Resume current session" / "End current session" instead of a dead end.
                 throw ApiException.Conflict(
                     "speaking_live_session_active",
-                    "You already have a Speaking session in progress. Resume it, or end it, before starting another.",
+                    "You already have a Speaking session in progress. Resume it and finish it before starting another.",
                     [new ApiFieldError(SpeakingLiveSessionActive.BlockingField, other.SubjectKind, other.SubjectId)]);
             }
 

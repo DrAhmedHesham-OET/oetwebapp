@@ -1,7 +1,7 @@
 'use client';
 
 import { OET_LR_RAW_MAX } from '@/lib/scoring';
-import { Suspense, use, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Suspense, use, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -31,7 +31,6 @@ import { ApiError } from '@/lib/api';
 import { useTimer } from '@/hooks/useTimer';
 import { fetchAuthorizedObjectUrl } from '@/lib/api';
 import { readErrorMessage } from '@/lib/read-error-message';
-import { AbandonAttemptButton } from '@/components/domain/AbandonAttemptButton';
 import { ContentLockedNotice, isContentLockedError, readContentLockedMessage } from '@/components/domain/ContentLockedNotice';
 import { PartANotesDocument } from '@/components/domain/listening/PartANotesDocument';
 import { BCQuestionRenderer } from '@/components/domain/listening/BCQuestionRenderer';
@@ -53,7 +52,6 @@ import {
   saveListeningAnswer,
   startListeningAttempt,
   submitListeningAttempt,
-  abandonListeningAttempt,
   type ListeningAttemptDto,
   type ListeningSessionDto,
   type ListeningSessionMode,
@@ -595,16 +593,6 @@ function ListeningPaperPlayerContent({ params }: { params: Promise<{ paperId: st
     }
   }, [attempt, examCentreSittingId, flushPendingAnswers, mockAttemptId, mockSectionId, router, submitting]);
 
-  const abandon = useCallback(async () => {
-    if (!attempt) return;
-    try {
-      await abandonListeningAttempt(attempt.attemptId);
-      router.push('/listening');
-    } catch (err) {
-      setError(readErrorMessage(err, 'Could not abandon this attempt.'));
-    }
-  }, [attempt, router]);
-
   // Single forward advance — shared by the Next button and the timer's
   // onExpire. Flushes the leaving section's answers, calls the server-side
   // one-way cursor, then either moves to the next section or submits (on C2).
@@ -723,7 +711,6 @@ function ListeningPaperPlayerContent({ params }: { params: Promise<{ paperId: st
               activeLabel={activeSubSection?.label ?? ''}
               submitting={submitting}
               onSubmit={() => setShowExamSubmitConfirm(true)}
-              abandonControl={!mockAttemptId && !examCentreSittingId ? <AbandonAttemptButton onConfirm={abandon} /> : null}
             />
 
             <SectionProgress subSections={subSections} currentIndex={currentIndex} />
@@ -758,7 +745,6 @@ function ListeningPaperPlayerContent({ params }: { params: Promise<{ paperId: st
                 saveState={saveState}
                 answeredCount={answeredCount}
                 totalQuestions={totalQuestions}
-                onSubmit={() => setShowExamSubmitConfirm(true)}
               />
             ) : null}
 
@@ -909,7 +895,6 @@ function ExamToolbar({
   activeLabel,
   submitting,
   onSubmit,
-  abandonControl,
 }: {
   answeredCount: number;
   totalQuestions: number;
@@ -919,7 +904,6 @@ function ExamToolbar({
   activeLabel: string;
   submitting: boolean;
   onSubmit: () => void;
-  abandonControl?: ReactNode;
 }) {
   return (
     <section className="rounded-[20px] border border-border bg-surface p-4 shadow-sm" aria-label="Attempt status">
@@ -934,7 +918,6 @@ function ExamToolbar({
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <SaveStatus state={saveState} />
-          {abandonControl}
           <Button
             variant="primary"
             onClick={onSubmit}
@@ -1058,7 +1041,6 @@ function ActiveSubSectionPanel({
   saveState,
   answeredCount,
   totalQuestions,
-  onSubmit,
   questionNavigationQuestions,
   pendingQuestionId,
   onPendingQuestionChange,
@@ -1093,7 +1075,6 @@ function ActiveSubSectionPanel({
   saveState: SaveState;
   answeredCount: number;
   totalQuestions: number;
-  onSubmit: () => void;
   /** Part C keeps C1/C2 audio sequential but exposes one Q31–Q42 workspace. */
   questionNavigationQuestions?: ListeningSessionQuestionDto[];
   /** Card to open on after a jump crossed an extract boundary into this sub-section. */
@@ -1240,7 +1221,6 @@ function ActiveSubSectionPanel({
         answeredCount={answeredCount}
         totalQuestions={totalQuestions}
         attemptSecondsRemaining={remaining}
-        onSubmit={onSubmit}
       />
 
       <section className="rounded-[20px] border border-border bg-surface p-5 shadow-sm" aria-label={`Questions for ${subSection.label}`}>
@@ -1413,25 +1393,18 @@ function ActiveSubSectionPanel({
                 <ArrowRight className="ml-1.5 h-4 w-4" aria-hidden="true" />
               </Button>
             ) : (
+              isLastSection ? null : (
               <Button
                 variant="primary"
                 onClick={requestAdvance}
                 loading={advancing}
                 disabled={audioFailure}
-                aria-label={isLastSection ? 'Submit attempt' : 'Advance to next sub-section'}
+                aria-label="Advance to next sub-section"
               >
-                {isLastSection ? (
-                  <>
-                    <Send className="mr-1.5 h-4 w-4" aria-hidden="true" />
-                    Submit Exam
-                  </>
-                ) : (
-                  <>
-                    <ArrowRight className="mr-1.5 h-4 w-4" aria-hidden="true" />
-                    Next Sub-section
-                  </>
-                )}
+                <ArrowRight className="mr-1.5 h-4 w-4" aria-hidden="true" />
+                Next Sub-section
               </Button>
+              )
             )}
           </div>
         </div>
@@ -1495,7 +1468,6 @@ function SubSectionAudio({
   answeredCount,
   totalQuestions,
   attemptSecondsRemaining,
-  onSubmit,
 }: {
   attemptId: string;
   subSection: ListeningExamSubSection;
@@ -1517,7 +1489,6 @@ function SubSectionAudio({
   answeredCount: number;
   totalQuestions: number;
   attemptSecondsRemaining: number | null;
-  onSubmit: () => void;
 }) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const [resolvedSrc, setResolvedSrc] = useState<string | null>(
@@ -1743,8 +1714,6 @@ function SubSectionAudio({
         attemptSecondsRemaining={attemptSecondsRemaining}
         onTogglePlayPause={handleTogglePlayPause}
         onScrub={() => {}}
-        onSubmit={onSubmit}
-        submitDisabled={audioFailure || Boolean(audioError)}
       />
 
       {needsUserPlay && !audioError ? (

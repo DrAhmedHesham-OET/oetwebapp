@@ -92,9 +92,11 @@ export function ListeningReviewBanner({
         <span className="rounded-xl bg-warning/20 px-3 py-2 font-mono text-lg font-black text-warning-strong">
           {formatReviewSeconds(secondsRemaining)}
         </span>
+        {isLastSection ? null : (
         <Button size="sm" onClick={onNext} className="gap-1">
-          {isLastSection ? 'Finish & Submit' : 'Next'} <ChevronRight className="h-4 w-4" />
+          Next <ChevronRight className="h-4 w-4" />
         </Button>
+        )}
       </div>
     </div>
   );

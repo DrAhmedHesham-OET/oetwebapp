@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react';
 import { AlertCircle, Clock, Eye, Loader2, Play, RotateCcw, Save, Send, Settings, ZoomIn, ZoomOut } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -22,7 +21,6 @@ export function AttemptToolbar({
   showSubmitPartA,
   showCopyPasteNotice = false,
   lockingPartA,
-  abandonControl,
   onZoomChange,
   onSubmit,
   onSubmitPartA,
@@ -51,7 +49,6 @@ export function AttemptToolbar({
   /** Owner decision 13 Dec 2026: the R10.5 copy/paste notice is practice-only; the exam and live routes never show it. */
   showCopyPasteNotice?: boolean;
   lockingPartA: boolean;
-  abandonControl?: ReactNode;
   onZoomChange: (next: number) => void;
   onSubmit: () => void;
   onSubmitPartA: () => void;
@@ -136,7 +133,7 @@ export function AttemptToolbar({
         <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-3">
           <SaveStatus state={saveState} compact />
 
-          {/* Desktop keeps zoom, accessibility and abandon inline, as before. */}
+          {/* Desktop keeps zoom and accessibility inline, as before. */}
           <div className="hidden items-center gap-3 xl:flex">
             <ReadingZoomControls zoomLevel={zoomLevel} onZoomChange={onZoomChange} />
             <ReadingA11ySettings
@@ -148,7 +145,6 @@ export function AttemptToolbar({
               onHighContrastChange={onHighContrastChange}
               onScreenReaderHintsChange={onScreenReaderHintsChange}
             />
-            {abandonControl}
           </div>
 
           {/* Phones get one compact menu instead of a row of controls. */}
@@ -180,7 +176,6 @@ export function AttemptToolbar({
                 onHighContrastChange={onHighContrastChange}
                 onScreenReaderHintsChange={onScreenReaderHintsChange}
               />
-              {abandonControl}
             </div>
           </details>
 

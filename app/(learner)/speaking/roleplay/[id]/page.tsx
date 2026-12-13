@@ -307,7 +307,6 @@ export default function RoleCardPreview() {
                   <SpeakingSessionConflict
                     blocking={conflict.blocking}
                     message={conflict.message}
-                    onEnded={() => setConflict(null)}
                   />
                 ) : null}
                 <SpeakingRulesConsent freeSample={isFreeCard} onStart={handleStart} />

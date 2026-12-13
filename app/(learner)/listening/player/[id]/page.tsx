@@ -8,7 +8,6 @@ import { AlertCircle, ArrowLeft, ArrowRight, CheckCircle2, Loader2, Lock, Volume
 import { cn } from '@/lib/utils';
 import { AppShell } from '@/components/layout/app-shell';
 import { useFocusExitGuard } from '@/components/layout/focus-exit';
-import { AbandonAttemptButton } from '@/components/domain/AbandonAttemptButton';
 import { InlineAlert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/modal';
@@ -16,7 +15,6 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { analytics } from '@/lib/analytics';
 import { getSurfaceMotion, prefersReducedMotion } from '@/lib/motion';
 import {
-  abandonListeningAttempt,
   getListeningSession,
   heartbeatListeningAttempt,
   recordListeningIntegrityEvent,
@@ -2232,21 +2230,6 @@ function PlayerContent() {
               submitDisabled={audioValidityHeld}
             />
 
-            {attempt && !mockAttemptId && !audioValidityHeld ? (
-              <div className="flex justify-end">
-                <AbandonAttemptButton
-                  onConfirm={async () => {
-                    try {
-                      await abandonListeningAttempt(attempt.attemptId);
-                      router.push('/listening');
-                    } catch (err) {
-                      setIntegrityWarning(err instanceof Error ? err.message : 'Could not abandon this attempt.');
-                    }
-                  }}
-                />
-              </div>
-            ) : null}
-
             {session.modePolicy.screenReaderOptimised ? (
               <p
                 data-testid="listening-screen-reader-status"
@@ -2588,20 +2571,18 @@ function PlayerContent() {
                                             <ArrowRight className="ml-1.5 h-4 w-4" aria-hidden="true" />
                                           </Button>
                                         ) : (
+                                          isLastSection ? null : (
                                           <Button
                                             variant="primary"
                                             onClick={() => {
-                                              if (isLastSection) {
-                                                setShowSubmitConfirm(true);
-                                              } else {
-                                                setShowNextConfirm(true);
-                                              }
+                                              setShowNextConfirm(true);
                                             }}
                                             disabled={isAdvancingPhase}
                                           >
-                                            {isLastSection ? 'Finish & Submit' : 'Next Section'}
+                                            Next Section
                                             <ArrowRight className="ml-1.5 h-4 w-4" aria-hidden="true" />
                                           </Button>
+                                          )
                                         )}
                                       </div>
                                     </div>
@@ -2629,7 +2610,8 @@ function PlayerContent() {
                       ? 'Part C — Extract 2 (Q37–Q42). Extract 1 is locked and cannot be reopened. Moving between these questions does not restart the audio.'
                   : 'Audio plays once per section and cannot be paused, scrubbed, or replayed. When it ends, confirm the irreversible boundary before the next section opens.'}
               </p>
-              {shouldSlicePartB && phase === 'audio' && partBQuestionAudioEnded && !audioValidityHeld ? (
+              {shouldSlicePartB && phase === 'audio' && partBQuestionAudioEnded && !audioValidityHeld
+                && !(isLastSection && currentPartBQuestionIndex + 1 >= (sectionGroups?.B?.length ?? 0)) ? (
                 <Button
                   variant="primary"
                   onClick={() => setShowNextConfirm(true)}

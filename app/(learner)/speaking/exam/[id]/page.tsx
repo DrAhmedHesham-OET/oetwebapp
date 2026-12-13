@@ -557,10 +557,6 @@ export default function SpeakingExamPage() {
             <SpeakingSessionConflict
               blocking={conflict.blocking}
               message={conflict.message}
-              onEnded={() => {
-                setConflict(null);
-                setWaitHalted(false);
-              }}
             />
           ) : null}
           {exam.consentAccepted || introConsentAccepted ? (

@@ -9,8 +9,7 @@ import { InlineAlert } from '@/components/ui/alert';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Modal } from '@/components/ui/modal';
 import { useReadingAnnotations } from '@/hooks/use-reading-annotations';
-import { abandonReadingAttempt, getReadingAttempt, getReadingPaperAnnotations, getReadingStructureLearner, lockReadingPartA, resumeReadingBreak, saveReadingAnswer, startReadingAttempt, submitReadingAttempt, createReadingPaperAnnotation, deleteReadingPaperAnnotation, clearReadingPaperAnnotations, type ReadingPaperAnnotationDto, type ReadingLearnerStructureDto, type ReadingPartCode, type ReadingQuestionLearnerDto } from '@/lib/reading-authoring-api';
-import { AbandonAttemptButton } from '@/components/domain/AbandonAttemptButton';
+import { getReadingAttempt, getReadingPaperAnnotations, getReadingStructureLearner, lockReadingPartA, resumeReadingBreak, saveReadingAnswer, startReadingAttempt, submitReadingAttempt, createReadingPaperAnnotation, deleteReadingPaperAnnotation, clearReadingPaperAnnotations, type ReadingPaperAnnotationDto, type ReadingLearnerStructureDto, type ReadingPartCode, type ReadingQuestionLearnerDto } from '@/lib/reading-authoring-api';
 import { ContentLockedNotice, isContentLockedError, readContentLockedMessage } from '@/components/domain/ContentLockedNotice';
 import { completeMockSection } from '@/lib/api';
 import { readErrorMessage } from '@/lib/read-error-message';
@@ -1036,16 +1035,6 @@ function ReadingPaperPlayerContent({ params }: { params: Promise<{ paperId: stri
     void submit();
   }, [attempt, partBCWindowEnded, submit]);
 
-  const abandon = async () => {
-    if (!attempt) return;
-    try {
-      await abandonReadingAttempt(attempt.attemptId);
-      router.push('/reading');
-    } catch (err) {
-      setError(readErrorMessage(err, 'Could not abandon this attempt.'));
-    }
-  };
-
   const reloadPdfAnnotations = useCallback(async () => {
     setPdfAnnotations(await getReadingPaperAnnotations(paperId));
   }, [paperId]);
@@ -1138,7 +1127,7 @@ function ReadingPaperPlayerContent({ params }: { params: Promise<{ paperId: stri
               </Button>
             )}
           >
-            You have a Reading attempt in progress on another paper. Resume it to submit or abandon it.
+            You have a Reading attempt in progress on another paper. Resume it and submit it before starting another.
           </InlineAlert>
         ) : null}
 
@@ -1186,9 +1175,6 @@ function ReadingPaperPlayerContent({ params }: { params: Promise<{ paperId: stri
               showSubmitPartA={canSubmitPartAEarly}
               showCopyPasteNotice={isSubsetPracticeMode(attempt.mode)}
               lockingPartA={lockingPartA}
-              abandonControl={attempt.status === 'InProgress' && !mockAttemptId && !examCentreSittingId
-                ? <AbandonAttemptButton onConfirm={abandon} />
-                : null}
               onZoomChange={setZoomLevel}
               onSubmit={() => setShowConfirm(true)}
               onSubmitPartA={() => setShowSubmitPartAConfirm(true)}

@@ -178,6 +178,8 @@ export function PartBody({
         onDeleteAnnotation={onDeletePdfAnnotation}
         onClearAsset={onClearPdfAsset}
         onClearPaper={onClearPdfPaper}
+        // Fits under the sticky timer card, so the card never has to cover the top of the text.
+        className="xl:flex xl:max-h-[max(22rem,calc(var(--app-viewport-height,100dvh)-15rem))] xl:flex-col"
       />
 
       <section
@@ -186,7 +188,7 @@ export function PartBody({
         // (the PDF viewer already caps and scrolls itself) and the sticky attempt
         // header stays put above both. Below xl the panes stack and the page
         // scrolls as one column, which is the safer model for tablet keyboards.
-        className="rounded-[20px] border border-border bg-surface p-5 shadow-sm xl:flex xl:max-h-[72vh] xl:flex-col"
+        className="rounded-[20px] border border-border bg-surface p-5 shadow-sm xl:flex xl:max-h-[max(22rem,calc(var(--app-viewport-height,100dvh)-15rem))] xl:flex-col"
         aria-label={`Questions for Part ${part.partCode}`}
       >
         <div className="mb-4 flex shrink-0 flex-col gap-3">

@@ -30,7 +30,6 @@ import { analytics } from '@/lib/analytics';
 import { InlineAlert } from '@/components/ui/alert';
 import { LearnerPageHero, LearnerSurfaceSectionHeader } from '@/components/domain';
 import { WritingMyWorkList } from '@/components/domain/writing/WritingMyWorkList';
-import { EndSpeakingSessionButton } from '@/components/domain/speaking/EndSpeakingSession';
 import { cn } from '@/lib/utils';
 import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
 
@@ -121,7 +120,6 @@ function SubmissionHistoryInner() {
   const subtestFilter = writingOnly ? 'writing' : speakingOnly ? 'speaking' : undefined;
   const [submissions, setSubmissions] = useState<Submission[]>([]);
   const [attempts, setAttempts] = useState<LearnerAttemptHistoryItem[] | null>(null);
-  const [attemptsReloadKey, setAttemptsReloadKey] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   // Writing view only: drafts + V2 submissions (my-work). null = not loaded yet or failed.
@@ -150,7 +148,7 @@ function SubmissionHistoryInner() {
     fetchMyAttemptHistory(100, subtestFilter)
       .then((items) => setAttempts(items))
       .catch(() => setAttempts([]));
-  }, [subtestFilter, attemptsReloadKey]);
+  }, [subtestFilter]);
 
   // Defensive only — the server-side subtest filter above is what actually
   // keeps this correct once either list exceeds its page/limit size.
@@ -279,12 +277,6 @@ function SubmissionHistoryInner() {
                             {attempt.status === 'in_progress' ? 'Resume' : 'Review'}
                           </Link>
                         </Button>
-                        {attempt.status === 'in_progress' && attempt.endKind && attempt.endId ? (
-                          <EndSpeakingSessionButton
-                            target={{ kind: attempt.endKind, id: attempt.endId }}
-                            onEnded={() => setAttemptsReloadKey((key) => key + 1)}
-                          />
-                        ) : null}
                       </div>
                     )}
                   </MotionItem>

@@ -223,7 +223,6 @@ export default function SpeakingWarmupPage() {
           <SpeakingSessionConflict
             blocking={conflict.blocking}
             message={conflict.message}
-            onEnded={() => setConflict(null)}
           />
         ) : null}
 
