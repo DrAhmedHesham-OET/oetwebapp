@@ -66,19 +66,27 @@ for (const id of paperIds) {
   }
 }
 
-if (materialTitles.length) {
-  for (let page = 1; page <= 60; page += 1) {
-    const list = await get(`materials page ${page}`, `/v1/admin/materials/files?pageSize=100&page=${page}`);
-    const found = list.items ?? [];
-    for (const m of found) {
-      if (!materialTitles.includes(String(m.title).trim().toLowerCase()) || !m.mediaAssetId || evidence.files[m.mediaAssetId]) continue;
-      const r = await request(`material ${m.mediaAssetId}`, `/v1/media/${m.mediaAssetId}/content`);
-      if (r) evidence.files[m.mediaAssetId] = { role: 'material', title: m.title, folder: m.folderName ?? m.folderPath ?? m.folderId, data: Buffer.from(await r.arrayBuffer()).toString('base64') };
-      await sleep(800);
+// Folder-path substrings (for example a whole answer-key folder), matched case-insensitively.
+const materialFolders = (process.env.MATERIAL_FOLDERS || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+if (materialTitles.length || materialFolders.length) {
+  const wanted = [];
+  const walk = (nodes, path) => {
+    for (const f of nodes ?? []) {
+      const here = `${path}/${f.name}`;
+      for (const m of f.files ?? []) {
+        if (materialTitles.includes(String(m.title).trim().toLowerCase()) || materialFolders.some((x) => here.toLowerCase().includes(x))) wanted.push({ ...m, folder: here });
+      }
+      walk(f.folders, here);
     }
-    if (found.length < 100) break;
+  };
+  walk(await get('material folders', '/v1/admin/materials/folders'), '');
+  for (const m of wanted.slice(0, 120)) {
+    if (!m.mediaAssetId || evidence.files[m.mediaAssetId]) continue;
+    const r = await request(`material ${m.mediaAssetId}`, `/v1/media/${m.mediaAssetId}/content`);
+    if (r) evidence.files[m.mediaAssetId] = { role: 'material', title: m.title, folder: m.folder, data: Buffer.from(await r.arrayBuffer()).toString('base64') };
+    await sleep(800);
   }
-  console.log(`materials captured=${Object.values(evidence.files).filter((f) => f.role === 'material').length}`);
+  console.log(`materials matched=${wanted.length} captured=${Object.values(evidence.files).filter((f) => f.role === 'material').length}`);
 }
 
 const key = randomBytes(32);

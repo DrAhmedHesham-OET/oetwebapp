@@ -17,6 +17,10 @@ on:
         description: 'comma-separated exact Course Materials file titles (official source books) to capture'
         required: false
         default: ''
+      material_folders:
+        description: 'comma-separated folder-path substrings; every file inside a matching folder is captured'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -39,6 +43,7 @@ jobs:
           QA_EVIDENCE_PUBLIC_KEY: ${{ github.event.inputs.evidence_public_key }}
           PAPER_IDS: ${{ github.event.inputs.paper_ids }}
           MATERIAL_TITLES: ${{ github.event.inputs.material_titles }}
+          MATERIAL_FOLDERS: ${{ github.event.inputs.material_folders }}
           OET_ADMIN_EMAIL: ${{ secrets.OET_ADMIN_EMAIL }}
           OET_ADMIN_PASSWORD: ${{ secrets.OET_ADMIN_PASSWORD }}
         run: node scripts/qa/reading-closeout.mjs
