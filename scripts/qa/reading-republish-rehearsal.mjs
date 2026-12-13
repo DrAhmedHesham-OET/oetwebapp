@@ -285,7 +285,7 @@ export async function main() {
       lane.attemptId = start.json.attemptId ?? start.json.AttemptId;
       lane.creditsAfterStart = await balances(lane);
       check('A2', `${lane.key}: start debited at most the normal Reading test credit`,
-        lane.credits ? true : (lane.creditsBefore?.readingTestsRemaining ?? 0) - (lane.creditsAfterStart?.readingTestsRemaining ?? 0) <= 1,
+        (lane.creditsBefore?.readingTestsRemaining ?? 0) - (lane.creditsAfterStart?.readingTestsRemaining ?? 0) <= 1,
         `readingTestsRemaining ${lane.creditsBefore?.readingTestsRemaining} -> ${lane.creditsAfterStart?.readingTestsRemaining}; changed: ${diffKeys(lane.creditsBefore, lane.creditsAfterStart).join(',') || 'none'}`);
 
       lane.expected = new Map(); // questionId -> 'correct' | 'incorrect' | 'unanswered'
