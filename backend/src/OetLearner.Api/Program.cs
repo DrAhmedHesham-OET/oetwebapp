@@ -1715,6 +1715,8 @@ builder.Services.AddHttpClient<OetLearner.Api.Services.Billing.Gateways.WhopGate
     client.Timeout = TimeSpan.FromSeconds(30);
     client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "OetWithDrHesham/1.0");
 });
+// Signed, short-lived tokens for the hosted-checkout return page (a guest payer's browser has no learner session).
+builder.Services.AddSingleton<OetLearner.Api.Services.Billing.IPaymentReturnTokenService, OetLearner.Api.Services.Billing.PaymentReturnTokenService>();
 builder.Services.AddHttpClient<OetLearner.Api.Services.Billing.Gateways.FawaterakGateway>(client =>
 {
     client.DefaultRequestVersion = System.Net.HttpVersion.Version11;
