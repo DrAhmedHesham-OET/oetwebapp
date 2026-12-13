@@ -1433,7 +1433,9 @@ async function vetDiagnose() {
     check('VD0', `job ${jobId}: ${result.error ?? result.job?.status}`, result.error ? 'INFO' : 'PASS');
   }
   // Where each Claude Max account stands: usage against its own windows, and when a spent one resets.
+  await adminTry('/v1/admin/ai/pipelines/overview'); // the account list is filled only when the overview refreshes it
   const pool = await adminTry('/v1/admin/ai/pipelines/accounts');
+  if (pool?.error) say(`    accounts: ${pool.error}`);
   const claude = (pool?.accounts ?? []).filter((a) => /claude/i.test(a.providerCode));
   report.data.maxAccounts = claude;
   for (const a of claude) {
