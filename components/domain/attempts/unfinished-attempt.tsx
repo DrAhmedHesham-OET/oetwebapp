@@ -40,6 +40,13 @@ import { readErrorMessage } from '@/lib/read-error-message';
 
 export type UnfinishedSkill = 'reading' | 'listening' | 'writing' | 'speaking';
 
+const OPEN_THING: Record<UnfinishedSkill, string> = {
+  reading: 'Open paper',
+  listening: 'Open paper',
+  writing: 'Open case',
+  speaking: 'Open session',
+};
+
 const SKILL_LABEL: Record<UnfinishedSkill, string> = {
   reading: 'Reading',
   listening: 'Listening',
@@ -361,7 +368,7 @@ export function UnfinishedAttemptDialog({ attempt, onClose, onSettled }: Unfinis
     >
       <div className="space-y-4" data-testid={`unfinished-attempt-${attempt.skill}`}>
         <div className="rounded-2xl border border-border bg-background-light px-4 py-3">
-          <p className="eyebrow text-muted">{attempt.skill === 'writing' ? 'Open case' : 'Open paper'}</p>
+          <p className="eyebrow text-muted">{OPEN_THING[attempt.skill]}</p>
           <p className="mt-0.5 text-base font-bold text-navy" dir="ltr">{attempt.examName}</p>
           <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-semibold text-muted">
             {remainingLabel ? (
@@ -385,7 +392,7 @@ export function UnfinishedAttemptDialog({ attempt, onClose, onSettled }: Unfinis
         </div>
 
         <p className="text-sm leading-6 text-muted">
-          Only one {label} exam attempt can run at a time. Resume the one above, or close it, before starting another.
+          Only one {label} attempt can be open at a time. Resume it, or close it, before starting another.
         </p>
 
         {error ? <InlineAlert variant="error">{error}</InlineAlert> : null}
