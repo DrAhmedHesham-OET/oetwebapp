@@ -70,9 +70,10 @@ public abstract class AiccRdStepBase(IAiccRdSourceService source, IAiccModelCall
     {
         for (var call = 1; call <= 2; call++)
         {
+            // Unique per run, attempt and call: the gateway refuses a repeated (resource, version), so a retried or resumed step must not reuse one.
             var reply = await caller.CallAsync(new AiccModelCallRequest(purpose, ctx.Job.AgentId, AiccSkills.Reading, null, null, null, role,
                 cfg.Provider, cfg.Model, cfg.Effort, prompt, ctx.Job.CreatedBy, $"rd:{ctx.Job.Id}:{role}", ctx.Job.Id, ctx.Step.Id,
-                CallNumber: call, UserCachePrefixChars: cachePrefix), ct);
+                CallNumber: ctx.Job.Version * 100 + ctx.Step.AttemptCount * 10 + call, UserCachePrefixChars: cachePrefix), ct);
             if (read(reply) is { } value) return value;
         }
 
