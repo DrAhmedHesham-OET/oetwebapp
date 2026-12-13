@@ -20,6 +20,7 @@ export function AttemptToolbar({
   displayWarnings,
   submitting,
   showSubmitPartA,
+  showCopyPasteNotice = false,
   lockingPartA,
   abandonControl,
   onZoomChange,
@@ -47,6 +48,8 @@ export function AttemptToolbar({
   submitting: boolean;
   /** Owner request 2026-08-29 — early "Submit Part A" affordance. */
   showSubmitPartA: boolean;
+  /** Owner decision 13 Dec 2026: the R10.5 copy/paste notice is practice-only; the exam and live routes never show it. */
+  showCopyPasteNotice?: boolean;
   lockingPartA: boolean;
   abandonControl?: ReactNode;
   onZoomChange: (next: number) => void;
@@ -123,7 +126,7 @@ export function AttemptToolbar({
           {/* 2026-05-27 audit fix — Reading rule R10.5: copy/paste in Part A
               is unreliable across exam centres. Show a one-time advisory chip
               while the candidate is on Part A. */}
-          {activePart === 'A' && !partALocked ? (
+          {showCopyPasteNotice && activePart === 'A' && !partALocked ? (
             <Badge variant="info" data-testid="reading-part-a-copy-paste-warning">
               Copy/paste may be unavailable. Type directly (R10.5)
             </Badge>
@@ -159,11 +162,6 @@ export function AttemptToolbar({
               Tools
             </summary>
             <div className="absolute end-0 z-20 mt-2 w-64 space-y-3 rounded-2xl border border-border bg-surface p-3 shadow-lg">
-              {activePart === 'A' && !partALocked ? (
-                <p className="rounded-lg bg-background-light p-2 text-3xs font-semibold leading-4 text-muted">
-                  Copy/paste may be unavailable in Part A. Type directly (R10.5).
-                </p>
-              ) : null}
               <div className="space-y-1">
                 <p className="eyebrow text-muted">Zoom</p>
                 <ReadingZoomControls
