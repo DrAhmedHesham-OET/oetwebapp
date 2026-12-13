@@ -13,6 +13,10 @@ on:
         description: 'comma-separated Reading paper ids whose record, structure, validation, audit and PDFs are also captured'
         required: false
         default: ''
+      material_titles:
+        description: 'comma-separated exact Course Materials file titles (official source books) to capture'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -34,6 +38,7 @@ jobs:
         env:
           QA_EVIDENCE_PUBLIC_KEY: ${{ github.event.inputs.evidence_public_key }}
           PAPER_IDS: ${{ github.event.inputs.paper_ids }}
+          MATERIAL_TITLES: ${{ github.event.inputs.material_titles }}
           OET_ADMIN_EMAIL: ${{ secrets.OET_ADMIN_EMAIL }}
           OET_ADMIN_PASSWORD: ${{ secrets.OET_ADMIN_PASSWORD }}
         run: node scripts/qa/reading-closeout.mjs

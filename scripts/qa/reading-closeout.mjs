@@ -11,6 +11,8 @@ const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
 const publicKey = Buffer.from((process.env.QA_EVIDENCE_PUBLIC_KEY || '').trim(), 'base64').toString('utf8');
 if (!publicKey.includes('PUBLIC KEY')) { console.log('QA_EVIDENCE_PUBLIC_KEY is missing'); process.exit(2); }
 const paperIds = (process.env.PAPER_IDS || '').split(',').map((s) => s.trim()).filter(Boolean);
+// Course Materials titles (official source books with their printed keys), matched exactly, case-insensitive.
+const materialTitles = (process.env.MATERIAL_TITLES || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
 
 // ONE sign-in for the whole run: a second admin sign-in revokes the first session.
 const session = await fetch(`${API}/v1/auth/sign-in`, {
@@ -62,6 +64,21 @@ for (const id of paperIds) {
     if (r) evidence.files[media] = { paperId: id, role: a.role, part: a.part, title: a.title, name: a.media?.originalFilename, data: Buffer.from(await r.arrayBuffer()).toString('base64') };
     await sleep(800);
   }
+}
+
+if (materialTitles.length) {
+  for (let page = 1; page <= 60; page += 1) {
+    const list = await get(`materials page ${page}`, `/v1/admin/materials/files?pageSize=100&page=${page}`);
+    const found = list.items ?? [];
+    for (const m of found) {
+      if (!materialTitles.includes(String(m.title).trim().toLowerCase()) || !m.mediaAssetId || evidence.files[m.mediaAssetId]) continue;
+      const r = await request(`material ${m.mediaAssetId}`, `/v1/media/${m.mediaAssetId}/content`);
+      if (r) evidence.files[m.mediaAssetId] = { role: 'material', title: m.title, folder: m.folderName ?? m.folderPath ?? m.folderId, data: Buffer.from(await r.arrayBuffer()).toString('base64') };
+      await sleep(800);
+    }
+    if (found.length < 100) break;
+  }
+  console.log(`materials captured=${Object.values(evidence.files).filter((f) => f.role === 'material').length}`);
 }
 
 const key = randomBytes(32);
