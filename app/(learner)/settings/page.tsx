@@ -18,9 +18,12 @@ import {
   Target,
   Trash2,
   User,
+  Vibrate,
   Volume2,
   Wifi,
 } from 'lucide-react';
+import { Capacitor } from '@capacitor/core';
+import { isHapticsEnabled, setHapticsEnabled } from '@/lib/mobile/haptics';
 import { AuthContext } from '@/contexts/auth-context';
 import { analytics } from '@/lib/analytics';
 import { fetchSettingsData, fetchUserProfile, updateSettingsSection } from '@/lib/api';
@@ -87,6 +90,7 @@ const settingsGroups: SettingGroup[] = [
       { id: 'accessibility', title: 'Accessibility', description: 'Text size, contrast, reduced motion and keyboard hints', icon: Accessibility, type: 'link', href: '/settings/accessibility' },
       { id: 'audio', title: 'Audio Preferences', description: 'Playback speed and listening defaults', icon: Volume2, type: 'link', href: '/settings/audio' },
       { id: 'low-bandwidth', title: 'Performance options', description: 'Low-bandwidth mode reduces data use on slower connections', icon: Wifi, type: 'toggle' },
+      { id: 'vibration', title: 'Vibration', description: 'A light vibration when you tap buttons and finish activities (this device only)', icon: Vibrate, type: 'toggle' },
     ],
   },
   {
@@ -139,7 +143,14 @@ export default function Settings() {
   const lowBandwidthEnabled = toggleOverride?.userId === queryUserId
     ? toggleOverride.value
     : serverLowBandwidth;
-  const toggles: Record<string, boolean> = { 'low-bandwidth': lowBandwidthEnabled };
+  // Vibration only exists in the phone apps and is stored on the device, not the account.
+  const [isNativeApp, setIsNativeApp] = useState(false);
+  const [vibrationOn, setVibrationOn] = useState(true);
+  useEffect(() => {
+    setIsNativeApp(Capacitor.isNativePlatform());
+    setVibrationOn(isHapticsEnabled());
+  }, []);
+  const toggles: Record<string, boolean> = { 'low-bandwidth': lowBandwidthEnabled, vibration: vibrationOn };
   const profileName = profileQuery.data?.displayName ?? '';
   const profileEmail = profileQuery.data?.email ?? '';
   const loading = queriesEnabled && (settingsQuery.isPending || profileQuery.isPending);
@@ -152,6 +163,14 @@ export default function Settings() {
 
   const handleToggle = async (id: string) => {
     const nextValue = !toggles[id];
+    if (id === 'vibration') {
+      setHapticsEnabled(nextValue);
+      setVibrationOn(nextValue);
+      setSaveError(null);
+      setSaveState('saved');
+      analytics.track('content_view', { page: 'settings', setting: id, value: String(nextValue) });
+      return;
+    }
     setToggleOverride({ userId: queryUserId, value: nextValue });
     setSavingId(id);
     setSaveState('saving');
@@ -193,7 +212,7 @@ export default function Settings() {
         <MotionSection key={group.title} delayIndex={groupIndex} className="space-y-3">
           <LearnerSurfaceSectionHeader title={group.title} />
           <Card padding="none" className="divide-y divide-border overflow-hidden">
-            {group.items.map((item) => {
+            {group.items.filter((item) => item.id !== 'vibration' || isNativeApp).map((item) => {
               const Icon = item.icon;
               const isDanger = item.id === 'danger-zone';
               const rowClass = 'group flex min-h-16 items-center gap-4 px-4 py-4 transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary sm:px-5';

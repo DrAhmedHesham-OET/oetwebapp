@@ -179,6 +179,13 @@
       // HTTP error such as a 502/503 during a deploy). This page lives on the
       // LOCAL origin, so window.location.reload() would only reload this page:
       // recovery must navigate to the remote app again.
+      // The native splash waits for the app to hide it (capacitor.config.ts); the app never
+      // loaded, so hide it here instead of leaving the learner on the logo until the safety cap.
+      try {
+        var splash = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.SplashScreen;
+        if (splash) splash.hide();
+      } catch (e) { /* best effort */ }
+
       var APP_URL = 'https://app.oetwithdrhesham.co.uk';
       var AUTO_RETRY_DELAYS_MS = [2000, 5000, 10000];
       var RETRY_KEY = 'oet-error-retries';

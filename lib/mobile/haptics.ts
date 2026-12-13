@@ -15,8 +15,27 @@ function loadHapticsModule() {
   return hapticsModulePromise;
 }
 
+/** Device-local choice from Settings > Accessibility > Vibration. On unless the learner turned it off. */
+const HAPTICS_PREF_KEY = 'oet.haptics';
+
+export function isHapticsEnabled(): boolean {
+  try {
+    return window.localStorage.getItem(HAPTICS_PREF_KEY) !== 'off';
+  } catch {
+    return true;
+  }
+}
+
+export function setHapticsEnabled(enabled: boolean) {
+  try {
+    window.localStorage.setItem(HAPTICS_PREF_KEY, enabled ? 'on' : 'off');
+  } catch {
+    // Storage unavailable: the default (on) applies.
+  }
+}
+
 async function runHapticAction(action: (haptics: NativeHapticsModule['Haptics']) => Promise<void>) {
-  if (!Capacitor.isNativePlatform()) {
+  if (!Capacitor.isNativePlatform() || !isHapticsEnabled()) {
     return;
   }
 

@@ -49,8 +49,13 @@ const config: CapacitorConfig = {
       resizeOnFullScreen: true,
     },
     SplashScreen: {
-      launchShowDuration: 300,
+      // The app loads from the live site, so a 300 ms timer hid the splash long before the page
+      // arrived and learners saw a blank screen. lib/mobile/runtime.ts now hides it as soon as the
+      // app has hydrated; this duration is only the safety cap if that call never comes
+      // (capacitor-web/error.html also hides it when the first load fails).
+      launchShowDuration: 6000,
       launchAutoHide: true,
+      launchFadeOutDuration: 250,
       showSpinner: false,
       backgroundColor: '#f7f5ef',
     },

@@ -39,6 +39,9 @@ function loadStatusBarModule(): Promise<StatusBarModule> {
   return statusBarModulePromise;
 }
 
+/** How long after a back press at the root a second press exits the app. */
+const EXIT_CONFIRM_WINDOW_MS = 2000;
+
 export interface MobileRuntimeHandlers {
   onResume?: () => void;
   onPause?: () => void;
@@ -570,7 +573,10 @@ export async function initializeMobileRuntime(handlers: MobileRuntimeHandlers = 
   try {
     await Promise.allSettled([
       syncNativeChrome(),
-      loadSplashScreenModule().then(({ SplashScreen }) => SplashScreen.hide()),
+      // capacitor.config.ts keeps the native splash up (safety cap launchShowDuration) until this
+      // call, so the learner goes from the logo straight to the hydrated app with no blank frame.
+      // fadeOutDuration is iOS only; Android 12+ uses launchFadeOutDuration from the config.
+      loadSplashScreenModule().then(({ SplashScreen }) => SplashScreen.hide({ fadeOutDuration: 250 })),
     ]);
   } catch {
     // Ignore shell setup failures in unsupported environments.
@@ -622,9 +628,30 @@ export async function initializeMobileRuntime(handlers: MobileRuntimeHandlers = 
 
   try {
     const { App } = await currentAppModulePromise;
+    let exitArmedAt = 0;
     const backButtonListener = await App.addListener('backButton', async ({ canGoBack }) => {
+      // An open modal or drawer closes first, the way native apps behave. Modal/Drawer close on
+      // Escape (components/ui/modal.tsx useOverlayLifecycle), so send one to the document.
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) {
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        return;
+      }
+
       if (canGoBack && window.history.length > 1) {
         window.history.back();
+        return;
+      }
+
+      // Nothing left to go back to: a second press within 2 s exits, so one stray press
+      // no longer throws the learner out of the app.
+      if (Date.now() - exitArmedAt > EXIT_CONFIRM_WINDOW_MS) {
+        exitArmedAt = Date.now();
+        try {
+          const { toast } = await import('@/components/ui/toaster');
+          toast('Press back again to exit', { duration: EXIT_CONFIRM_WINDOW_MS });
+        } catch {
+          // Toast is best effort; the second press still exits.
+        }
         return;
       }
 
