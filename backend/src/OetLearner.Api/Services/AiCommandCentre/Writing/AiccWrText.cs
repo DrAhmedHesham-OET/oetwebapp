@@ -105,7 +105,7 @@ public static class AiccWrQuantities
 
     private static readonly Regex NumericDate = new(@"(?<![\d/.])(?<d>\d{1,2})[/.](?<m>\d{1,2})[/.](?<y>\d{4}|\d{2})(?![\d/])", Opts, Timeout);
 
-    private static readonly Regex TimeOfDay = new(@"\b\d{1,2}(?::\d{2})?\s*(?:am|pm)\b|\b\d{1,2}:\d{2}\b", Opts, Timeout);
+    private static readonly Regex TimeOfDay = new(@"\b\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm)\b|\b\d{1,2}:\d{2}\b", Opts, Timeout);
 
     private const string UnitPattern =
         @"(?:mmol/l|mg/dl|g/l|mmhg|mcg|µg|μg|mg|ug|kg|ml|cm|mm|bpm|kpa|iu|units?|°\s?c|°\s?f|g|%)";
@@ -238,6 +238,8 @@ public static class AiccWrQuantities
         try
         {
             foreach (Match m in Digits.Matches(stripped)) set.Add(NormaliseNumber(m.Value));
+            // A note's "vomited twice" states the figure 2. Case-note reading only: a letter's "twice daily" is nothing to prove.
+            if (includeWords && includeOne && Regex.IsMatch(stripped, @"\btwice\b", Opts, Timeout)) set.Add("2");
             if (includeWords)
             {
                 foreach (Match m in Words.Matches(stripped))

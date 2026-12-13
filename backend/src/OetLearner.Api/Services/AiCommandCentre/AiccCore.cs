@@ -47,6 +47,8 @@ public sealed record AiccActor(string Id, string Name, string Role)
 public static class AiccFindingCategories
 {
     public const string ClinicalError = "clinical_error";
+    /// <summary>A word-count or paragraph-length note: information only (WA-08), so it never uses up the low-comment limit.</summary>
+    public const string LengthGuide = "length_guide";
     public const string WrongAnswerKey = "wrong_answer_key";
     public const string HiddenFactLeak = "hidden_fact_leak";
     public const string UnsupportedClinicalFact = "unsupported_clinical_fact";

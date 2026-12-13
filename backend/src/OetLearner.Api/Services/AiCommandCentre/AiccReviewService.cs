@@ -914,10 +914,13 @@ public sealed class AiccReviewService(
 
         await db.SaveChangesAsync(ct);
 
-        var openSeverities = await db.AiccFindings.AsNoTracking()
-            .Where(f => f.AssetVersionId == version.Id && f.Status == AiccFindingStatuses.Open).Select(f => f.Severity).ToListAsync(ct);
+        var open = await db.AiccFindings.AsNoTracking()
+            .Where(f => f.AssetVersionId == version.Id && f.Status == AiccFindingStatuses.Open).Select(f => new { f.Severity, f.Category }).ToListAsync(ct);
+        var openSeverities = open.Select(f => f.Severity).ToList();
+        // Length notes are information (WA-08): they are shown at approval and never use up the low-comment limit.
+        var lengthNotes = open.Count(f => f.Severity == AiccSeverities.Low && f.Category == AiccFindingCategories.LengthGuide);
         var maxLoops = policyLoops ?? Tunables.AiccReviewMaxCorrectionLoops.Value;
-        var verdict = AiccReviewVerdicts.Compute(openSeverities, degraded, run.Round, maxLoops, Tunables.AiccReviewMinorFindingsLimit.Value);
+        var verdict = AiccReviewVerdicts.Compute(openSeverities, degraded, run.Round, maxLoops, Tunables.AiccReviewMinorFindingsLimit.Value + lengthNotes);
         reasons.AddRange(verdict.Reasons);
 
         var cost = await ledger.SumRunCostAsync(run.Id, ct);

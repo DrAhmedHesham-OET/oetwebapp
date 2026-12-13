@@ -419,7 +419,7 @@ public static class AiccWrAnalyser
                     var isAlso = string.Equals(connector, "also", StringComparison.OrdinalIgnoreCase);
                     var m = isAlso
                         ? ConnectiveAlso.Match(s.Text)
-                        : Regex.Match(s.Text, @"\b" + Regex.Escape(connector) + @"\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RxTimeout);
+                        : Regex.Match(s.Text, (connector.Equals("so", StringComparison.OrdinalIgnoreCase) ? @"(?<!\b(?:do|does|did|done|doing|if|or)\s)" : "") + @"\b" + Regex.Escape(connector) + @"\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RxTimeout);
                     if (!m.Success) continue;
                     var shown = isAlso ? "also" : m.Value;
                     issues.Add(Issue(AiccSeverities.Low, "house_style", anchor, shown, House,
@@ -452,9 +452,9 @@ public static class AiccWrAnalyser
             var quote = Clip(letter.Sentences[first].Text, 160);
             // A length guide is a style signal, never an error: it stays Low and never blocks.
             if (role == AiccWrConstants.RoleIntroduction && words > maxIntro)
-                issues.Add(Issue(AiccSeverities.Low, "house_style", anchor, quote, House, $"The introduction is {words} words; the house guide is about {maxIntro}. This is a style signal only, not an error."));
+                issues.Add(Issue(AiccSeverities.Low, AiccFindingCategories.LengthGuide, anchor, quote, House, $"The introduction is {words} words; the house guide is about {maxIntro}. This is a style signal only, not an error."));
             else if (words > maxParagraph)
-                issues.Add(Issue(AiccSeverities.Low, "house_style", anchor, quote, House, $"This paragraph is {words} words; the house guide is about {maxParagraph}. This is a style signal only, not an error."));
+                issues.Add(Issue(AiccSeverities.Low, AiccFindingCategories.LengthGuide, anchor, quote, House, $"This paragraph is {words} words; the house guide is about {maxParagraph}. This is a style signal only, not an error."));
         }
 
         CheckFullNameRepeat(c, letter, issues);
@@ -478,7 +478,7 @@ public static class AiccWrAnalyser
         if (AiccWrWordCount.SeverityFor(count.BodyWords) is { } severity)
         {
             var far = severity == AiccSeverities.High;
-            issues.Add(Issue(severity, far ? "rule_violation" : "house_style", "modelAnswer.sentences[0].text", "", House,
+            issues.Add(Issue(severity, far ? "rule_violation" : AiccFindingCategories.LengthGuide, "modelAnswer.sentences[0].text", "", House,
                 $"The letter body is {count.BodyWords} words by the platform convention ({AiccWrWordCount.ConventionText}); the target is {count.Min} to {count.Max}."
                 + (far ? " That is far outside the band, so the version is blocked before any paid review." : "")));
         }
