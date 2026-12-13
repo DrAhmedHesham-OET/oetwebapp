@@ -43,12 +43,12 @@ public static class AiccWrWordCount
         return new AiccWrWordCountReport(words, min, max, words >= min && words <= max, delta, ConventionText);
     }
 
-    /// <summary>Severity of a count: null inside the band, medium outside it, high beyond the hard tolerance.</summary>
+    /// <summary>Severity of a count: null inside the band, and Low outside it. WA-08 (owner decision, 13 Dec 2026): the band is the
+    /// target, not a rule, so an out-of-band body is reported as information and never blocks a version or a clean pass.</summary>
     public static string? SeverityFor(int words)
     {
         var report = Report(words);
-        if (report.WithinBand) return null;
-        return Math.Abs(report.Delta) > Tunables.AiccWrWordHardTolerance.Value ? AiccSeverities.High : AiccSeverities.Medium;
+        return report.WithinBand ? null : AiccSeverities.Low;
     }
 
     /// <summary>The body length by BOTH counters (the plain whitespace count and the platform gate's own count, which counts a hyphenated word more strictly) and how
@@ -286,3 +286,4 @@ public static class AiccWrQuantities
         return set;
     }
 }
+
