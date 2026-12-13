@@ -820,6 +820,14 @@ public partial class LearnerService
         var purchaseTarget = quoteResponse.Items.FirstOrDefault()?.Code ?? quoteEntity.PlanCode ?? request.PriceId;
         await EnsureCheckoutGatewayAsync(gatewayLabel, cancellationToken);
 
+        await using var orderLock = await LockOrderCheckoutAsync(quoteEntity.Id, cancellationToken);
+        if (orderLock is not null)
+        {
+            // Another request may have opened (or paid) this order while we waited for the lock.
+            await db.Entry(quoteEntity).ReloadAsync(cancellationToken);
+            EnsureQuoteIsFulfillable(quoteEntity, DateTimeOffset.UtcNow);
+        }
+
         // Every online gateway is open on every ads order (owner, 2 Dec 2026, final payment fixes). A gateway that cannot take the order
         // currency charges the amount LOCKED on the order at a fresh live rate (the same figure the page showed before payment); with no
         // live rate it refuses instead of charging a guessed amount.
@@ -919,7 +927,7 @@ public partial class LearnerService
                 "We couldn't start your payment right now. Please try again in a moment or choose another payment method.",
                 retryable: true);
         }
-        catch (HttpRequestException)
+        catch (Exception ex) when (ex is HttpRequestException || (ex is TaskCanceledException && !cancellationToken.IsCancellationRequested))
         {
             throw ApiException.ServiceUnavailable(
                 "payment_gateway_error",
@@ -1088,6 +1096,44 @@ public partial class LearnerService
         return record is null
             ? null
             : JsonSupport.Deserialize<Dictionary<string, object?>>(record.ResponseJson, new Dictionary<string, object?>());
+    }
+
+    /// <summary>
+    /// One checkout at a time per order: concurrent clicks and retries wait here and then reuse the checkout the first one opened,
+    /// instead of creating a second provider invoice. A session-level advisory lock, because the provider call sits between saves.
+    /// </summary>
+    private async Task<IAsyncDisposable?> LockOrderCheckoutAsync(string quoteId, CancellationToken cancellationToken)
+    {
+        if (!db.Database.IsNpgsql()) return null;
+        var key = $"checkout-create:{quoteId}";
+        await db.Database.OpenConnectionAsync(cancellationToken);
+        try
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_lock(hashtextextended({key}, 0));", cancellationToken);
+        }
+        catch
+        {
+            await db.Database.CloseConnectionAsync();
+            throw;
+        }
+
+        return new OrderCheckoutLock(db, key);
+    }
+
+    private sealed class OrderCheckoutLock(LearnerDbContext context, string key) : IAsyncDisposable
+    {
+        public async ValueTask DisposeAsync()
+        {
+            try
+            {
+                await context.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_unlock(hashtextextended({key}, 0));");
+            }
+            finally
+            {
+                // Returning the connection to the pool resets the session, which releases the lock even if the unlock failed.
+                await context.Database.CloseConnectionAsync();
+            }
+        }
     }
 
     private sealed record PaymentIdempotencyReservation(bool ShouldProcess, Dictionary<string, object?>? CachedResponse);

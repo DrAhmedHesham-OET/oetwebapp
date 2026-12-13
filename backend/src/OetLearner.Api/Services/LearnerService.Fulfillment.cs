@@ -1116,6 +1116,13 @@ public partial class LearnerService : IOfflineOrderFulfilment
             return;
         }
 
+        // A failed or expired callback for an earlier attempt must not cancel the order while a newer checkout is open on it.
+        if (!string.IsNullOrWhiteSpace(quote.CheckoutSessionId)
+            && !string.Equals(quote.CheckoutSessionId, transaction.GatewayTransactionId, StringComparison.Ordinal))
+        {
+            return;
+        }
+
         quote.Status = BillingQuoteStatus.Cancelled;
         quote.CheckoutSessionId ??= transaction.GatewayTransactionId;
 

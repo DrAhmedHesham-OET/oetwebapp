@@ -483,6 +483,19 @@ public partial class LearnerService
                 return MapWebhookRetryResult(webhookEvent);
             }
 
+            // One paid order grants access once: a callback and a status poll for the same order are applied one after the other.
+            if (db.Database.IsNpgsql() && !string.IsNullOrWhiteSpace(paymentTransaction.QuoteId))
+            {
+                var orderKey = $"checkout-apply:{paymentTransaction.QuoteId}";
+                await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({orderKey}, 0));", ct);
+                await db.Entry(paymentTransaction).ReloadAsync(ct);
+                // A status poll may already hold the quote from before the lock; its "already completed" state is what stops a second grant.
+                foreach (var entry in db.ChangeTracker.Entries<BillingQuote>().Where(x => x.Entity.Id == paymentTransaction.QuoteId).ToList())
+                {
+                    await entry.ReloadAsync(ct);
+                }
+            }
+
             var targetStatus = string.IsNullOrWhiteSpace(normalizedStatus)
                 ? paymentTransaction.Status
                 : normalizedStatus.Trim().ToLowerInvariant();

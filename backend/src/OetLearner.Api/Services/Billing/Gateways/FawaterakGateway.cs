@@ -674,12 +674,14 @@ public sealed class FawaterakGateway : IPaymentGateway
 
         // Only a paid-webhook signature (transactionHashKey) can claim payment; failed/cancel webhooks use hashKey.
         var claimsPaid = paidHash.Length > 0 && statusRaw.Equals("paid", StringComparison.OrdinalIgnoreCase);
+        // By status only: another callback that carries hashKey (a pending one, say) is not a failure. Fawaterak sends
+        // exactly CANCELED or EXPIRED, and "failed"; a cancel callback with no status is recognised by its referenceId.
         var failed = !claimsPaid
-            && (otherHash.Length > 0
-                || statusRaw.Equals("expired", StringComparison.OrdinalIgnoreCase)
+            && (statusRaw.Equals("expired", StringComparison.OrdinalIgnoreCase)
                 || statusRaw.Equals("cancelled", StringComparison.OrdinalIgnoreCase)
                 || statusRaw.Equals("canceled", StringComparison.OrdinalIgnoreCase)
-                || statusRaw.Equals("failed", StringComparison.OrdinalIgnoreCase));
+                || statusRaw.Equals("failed", StringComparison.OrdinalIgnoreCase)
+                || (statusRaw.Length == 0 && otherHash.Length > 0 && referenceId.Length > 0));
 
         var succeeded = claimsPaid;
         var apiVerification = "skipped";
