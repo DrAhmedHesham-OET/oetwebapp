@@ -1,0 +1,116 @@
+{
+ "generated": "2026-12-13",
+ "note": "Reviewed Source Evidence & Reasoning panels for held Reading questions, written from the original question-paper pages and checked a second time against them. Applied through PUT /v1/admin/reading/reasoning/questions/{id}; an override is used only where the item names it (passage is an image, or the answer is read off a graph).",
+ "items": [
+  {
+   "questionId": "4f5c269dd5dd46f99c8ae5a73699af54",
+   "paperId": "b01009742ca141cdafae8a54a4dcb4c5",
+   "paper": "Very Difficult Reading Exams 15 — Eczema / Dermatitis",
+   "number": 20,
+   "part": "A",
+   "expectedKey": "\"5 J cm2 UVA\"",
+   "sourceReference": "Text C, Photopatch testing, the sentence on the recommended dose",
+   "sourceEvidence": "It is recommended that allergens be subjected to 5 J cm² UVA and a reading to be taken after 2 days.",
+   "meaning": "The writer gives the recommended practice for photopatch testing: expose the allergens to a set dose of ultraviolet A light, then take a reading two days later.",
+   "whyCorrect": "The sentence to be completed repeats the wording 'allergens be subjected to', so the gap needs whatever the allergens are exposed to. Text C completes it with '5 J cm² UVA', which gives the amount, the unit and the type of light in one short phrase of words and numbers. The '2 days' later in the same sentence is the time before the reading, so it does not belong in the gap.",
+   "whyNotOthers": "",
+   "overrideOn": []
+  },
+  {
+   "questionId": "e1d83b2196fd46b898a7d89bae5f3b32",
+   "paperId": "44e58008f91e4a14828696ec06f4d86d",
+   "paper": "Anna Hartford 3 — Vaccines and Immunisation",
+   "number": 10,
+   "part": "A",
+   "expectedKey": "\"1932\"",
+   "sourceReference": "Text B, graph of diphtheria notification rate and vaccine use in Australia",
+   "sourceEvidence": "Diphtheria notification rate and vaccine use, Australia, 1917–2010 … 1932 ▪ Diphtheria vaccination",
+   "meaning": "The graph shows how often diphtheria was notified in Australia over many years, and it marks 1932 as the point when diphtheria vaccination was introduced.",
+   "whyCorrect": "The question asks when the diphtheria vaccination was first used in Australia. The graph in Text B is about Australia, and an arrow labelled '1932' with 'Diphtheria vaccination' marks its introduction on the timeline. The only other arrow, labelled '1953' with 'DTP vaccination', comes later, so it does not answer a question about the first use.",
+   "whyNotOthers": "",
+   "overrideOn": [
+    "quote_not_in_source"
+   ]
+  },
+  {
+   "questionId": "05f73ba110a2478ca35f1dc43ab48b66",
+   "paperId": "c923296171034cae88c497c4939ee94f",
+   "paper": "Anna Hartford 2 — Vision Impairment",
+   "number": 5,
+   "part": "A",
+   "expectedKey": "\"B\"",
+   "sourceReference": "Text B, figure 'Prevalence of long-term eye conditions, 2011–12'",
+   "sourceEvidence": "Figure: Prevalence of long-term eye conditions, 2011–12 … Males … Females",
+   "meaning": "Text B is a bar chart showing what percentage of people in each age group had long-term eye conditions in 2011–12, with separate bars for males and females.",
+   "whyCorrect": "The question asks where to find the rates of eye conditions in males and females. 'Prevalence' means how common something is, which matches 'rates', and the chart shows 'Males' and 'Females' separately. This makes Text B the source of the information.",
+   "whyNotOthers": "Text A also gives figures about visual impairment, but they are worldwide totals and proportions by income setting and age, with nothing comparing males with females.",
+   "overrideOn": [
+    "quote_not_in_source"
+   ]
+  },
+  {
+   "questionId": "0ccb5255d8bd474080f20d8d5c47aba0",
+   "paperId": "c923296171034cae88c497c4939ee94f",
+   "paper": "Anna Hartford 2 — Vision Impairment",
+   "number": 6,
+   "part": "B",
+   "expectedKey": "\"A\"",
+   "sourceReference": "Extract 6, chart 'Approach to the management of hyperglycemia'",
+   "sourceEvidence": "more stringent … less stringent … Disease duration newly diagnosed long-standing … Life expectancy long short",
+   "meaning": "The chart shows which patient and disease features call for stricter or more relaxed control of blood glucose. A recent diagnosis and a long life expectancy sit at the stricter end, while long-standing disease and a short life expectancy sit at the more relaxed end.",
+   "whyCorrect": "The chart does not mention age, so the link has to be inferred. Someone diagnosed young has 'newly diagnosed' disease at that point and would normally have a 'long' life expectancy. Both features sit at the 'more stringent' end, which supports more aggressive management in patients diagnosed at a younger age.",
+   "whyNotOthers": "B is tempting because vascular disease sounds like a reason to act harder, but the chart moves towards 'less stringent' as established vascular complications become severe. C misreads the side bracket: 'Potentially modifiable' only groups features that can change and does not call for stricter control.",
+   "overrideOn": [
+    "quote_not_in_source"
+   ]
+  },
+  {
+   "questionId": "5422ff3e859f4a058a96df0aca57b30b",
+   "paperId": "c2a3a45d67d34ab1915f420a9a7a9ac2",
+   "paper": "Atlas Practice Series 04 — Managing diabetic foot ulcers",
+   "number": 13,
+   "part": "A",
+   "expectedKey": "\"ischemic and neuroischemic\"",
+   "sourceReference": "Text A, 'Assessing a diabetic foot ulcer', table row 'Callus/necrosis'",
+   "sourceEvidence": "Neuropathic Ischaemic Neuroischaemic … Callus/necrosis … necrosis (dead tissue) common … prone to necrosis",
+   "meaning": "The table compares three types of diabetic foot ulcer. Dead tissue is common in the ischaemic type and the neuroischaemic type is prone to it, whereas the entry for the neuropathic type describes callus.",
+   "whyCorrect": "The question asks which two types often show signs of necrosis. In the 'Callus/necrosis' row, 'necrosis (dead tissue) common' is in the Ischaemic column and 'prone to necrosis' is in the Neuroischaemic column, so those two headings answer it: ischaemic and neuroischaemic.",
+   "whyNotOthers": "",
+   "overrideOn": []
+  },
+  {
+   "questionId": "166608d684314827bb7c5e9048bc13ac",
+   "paperId": "dca80cd281f54e8cb0544e821141dbd6",
+   "paper": "Atlas Practice Series 02 — Paracetamol overdose",
+   "number": 18,
+   "part": "A",
+   "expectedKey": "\"100\"",
+   "sourceReference": "Text C - Paracetamol poisoning: emergency treatment of poisoning (text and graph)",
+   "sourceEvidence": "Patients whose plasma-paracetamol concentrations are above the normal treatment line should be treated with acetylcysteine by intravenous infusion",
+   "meaning": "A paracetamol level is judged against a line on the graph for the number of hours since the overdose. If it is above the normal treatment line, the patient should be given acetylcysteine.",
+   "whyCorrect": "A patient who is not high-risk is assessed with the normal treatment line. On the Text C graph, go up from 8 hours to that line and across to the concentration scale: it meets 100 mg/litre, so a level above this needs treatment. The lower high-risk line, at about 50 mg/litre at 8 hours, does not apply to this patient.",
+   "whyNotOthers": "",
+   "overrideOn": [
+    "quote_not_in_source",
+    "answer_not_in_evidence"
+   ]
+  },
+  {
+   "questionId": "40fd6a6d07354c238ef39e7231df936b",
+   "paperId": "dca80cd281f54e8cb0544e821141dbd6",
+   "paper": "Atlas Practice Series 02 — Paracetamol overdose",
+   "number": 19,
+   "part": "A",
+   "expectedKey": "\"12\"",
+   "sourceReference": "Text C - Paracetamol poisoning: emergency treatment of poisoning (text and graph)",
+   "sourceEvidence": "Patients on enzyme-inducing drugs (e.g. carbamazepine, phenobarbital, phenytoin, primidone, rifampicin and St John’s wort) or who are malnourished (e.g. in anorexia, in alcoholism, or those who are HIV positive) should be treated with acetylcysteine if their plasma-paracetamol concentration is above the high-risk treatment line.",
+   "meaning": "Patients taking enzyme-inducing drugs, or who are malnourished, are at high risk. They are judged against the lower line on the graph and treated if their level is above it.",
+   "whyCorrect": "The patient in this sentence is high-risk, so the high-risk treatment line applies. On the Text C graph, find 25 mg/litre on the concentration scale and follow it across to that line: they meet at 12 hours after the overdose, so the missing figure is 12.",
+   "whyNotOthers": "",
+   "overrideOn": [
+    "quote_not_in_source",
+    "answer_not_in_evidence"
+   ]
+  }
+ ]
+}
