@@ -9,6 +9,7 @@ import { getSurfaceMotion, motionTokens, prefersReducedMotion } from '@/lib/moti
 import { triggerImpactHaptic } from '@/lib/mobile/haptics';
 import { useEnabledModules } from '@/hooks/use-enabled-modules';
 import { isActive, mobileNavItems, type NavItem } from './sidebar';
+import { isExamOrLiveRoute } from './learner-dashboard-route-policy';
 
 /** Mobile bottom navigation (hidden at lg+). Split out of sidebar.tsx. */
 export function BottomNav({ className, items = mobileNavItems }: { className?: string; items?: NavItem[] }) {
@@ -31,6 +32,11 @@ export function BottomNav({ className, items = mobileNavItems }: { className?: s
     { 3: 'grid-cols-3', 4: 'grid-cols-4', 5: 'grid-cols-5', 6: 'grid-cols-6', 7: 'grid-cols-7' }[
       Math.min(7, Math.max(3, visibleItems.length))
     ] ?? 'grid-cols-7';
+
+  // Owner P0 13 Dec 2026: no bottom navigation over a timed attempt. It is the
+  // bar that covered the last line of the question on a phone, and the exam
+  // shell has its own controls. Desktop is unaffected: this nav is lg:hidden.
+  if (isExamOrLiveRoute(pathname)) return null;
 
   return (
     <motion.nav
