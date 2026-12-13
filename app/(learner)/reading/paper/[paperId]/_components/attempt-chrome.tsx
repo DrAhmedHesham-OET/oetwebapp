@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { AlertCircle, Clock, Eye, Loader2, Play, RotateCcw, Save, Send, Settings, ZoomIn, ZoomOut } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -87,7 +88,7 @@ export function AttemptToolbar({
           <div className="flex min-w-0 items-center gap-1.5 rounded-lg bg-background-light px-2 py-1.5 sm:gap-2 sm:rounded-xl sm:px-3 sm:py-2">
             <Clock className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
             <span className="eyebrow truncate text-muted">
-              Untimed<span className="hidden lg:inline"> Practice — no timer</span>
+              Untimed<span className="hidden xl:inline"> Practice — no timer</span>
             </span>
           </div>
         ) : (
@@ -99,26 +100,26 @@ export function AttemptToolbar({
             aria-label={`${timerLabel}, ${formatCountdown(secondsLeft)} remaining`}
           >
             <Clock className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-            <span className="eyebrow hidden truncate text-muted lg:inline">{timerLabel}</span>
+            <span className="eyebrow hidden truncate text-muted xl:inline">{timerLabel}</span>
             <span className="font-mono text-sm font-bold tabular-nums text-navy sm:text-base" data-testid="reading-countdown">
               {formatCountdown(secondsLeft)}
             </span>
-            <span className="hidden rounded-md bg-surface px-1.5 py-0.5 text-3xs font-bold uppercase tracking-wide text-muted lg:inline" aria-hidden="true">
+            <span className="hidden rounded-md bg-surface px-1.5 py-0.5 text-3xs font-bold uppercase tracking-wide text-muted xl:inline" aria-hidden="true">
               {shortLabel}
             </span>
           </div>
         )}
 
         <span
-          className="shrink-0 whitespace-nowrap text-2xs font-semibold text-muted lg:text-sm"
+          className="shrink-0 whitespace-nowrap text-2xs font-semibold text-muted xl:text-sm"
           aria-label={`${answeredCount} of ${totalQuestions} questions answered`}
         >
           {answeredCount}/{totalQuestions}
-          <span className="hidden lg:inline"> answered</span>
+          <span className="hidden xl:inline"> answered</span>
         </span>
 
         {/* Status badges keep their wording only where there is room for it. */}
-        <div className="hidden flex-wrap items-center gap-3 lg:flex">
+        <div className="hidden flex-wrap items-center gap-3 xl:flex">
           {partALocked ? <Badge variant="warning">Part A locked</Badge> : null}
           {breakPending ? <Badge variant="info">B/C paused</Badge> : null}
           {paperExpired ? <Badge variant="danger">Time expired</Badge> : null}
@@ -136,7 +137,7 @@ export function AttemptToolbar({
           <SaveStatus state={saveState} compact />
 
           {/* Desktop keeps zoom, accessibility and abandon inline, as before. */}
-          <div className="hidden items-center gap-3 lg:flex">
+          <div className="hidden items-center gap-3 xl:flex">
             <ReadingZoomControls zoomLevel={zoomLevel} onZoomChange={onZoomChange} />
             <ReadingA11ySettings
               policy={a11yPolicy}
@@ -151,7 +152,7 @@ export function AttemptToolbar({
           </div>
 
           {/* Phones get one compact menu instead of a row of controls. */}
-          <details className="group lg:hidden" data-testid="reading-tools-menu">
+          <details className="group xl:hidden" data-testid="reading-tools-menu">
             <summary
               className="inline-flex h-9 cursor-pointer list-none items-center gap-1.5 rounded-xl border border-border bg-background-light px-2.5 text-xs font-bold text-navy focus:outline-none focus:ring-4 focus:ring-primary/15"
               role="button"
@@ -197,8 +198,8 @@ export function AttemptToolbar({
               data-testid="reading-submit-part-a"
             >
               <Send className="h-4 w-4" aria-hidden="true" />
-              <span className="hidden lg:inline">Submit Part A</span>
-              <span className="lg:hidden">Part A</span>
+              <span className="hidden xl:inline">Submit Part A</span>
+              <span className="xl:hidden">Part A</span>
             </Button>
           ) : (
             <Button
