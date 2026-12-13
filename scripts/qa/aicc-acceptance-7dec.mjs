@@ -1210,7 +1210,16 @@ async function vetEdit() {
     const newest = await newestVersion(asset.id);
     const { content } = await versionContent(newest.id);
     // { show } reads the newest letter into the encrypted evidence and saves nothing.
-    if (list.every((e) => e.show)) { report.data.vetEdit[c.id] = { versionId: newest.id, content }; check('VE1', `${c.id}: ${newest.id} read; nothing saved`, 'INFO'); return; }
+    if (list.every((e) => e.show)) {
+      report.data.vetEdit[c.id] = { versionId: newest.id, content };
+      // Ids, states and times only: who made each version and who started each review.
+      const who = (x) => (String(x ?? '').startsWith('auth_') ? String(x).slice(0, 17) : x ? 'other' : '-');
+      for (const v of [...((await admin.get(`${AICC}/assets/${asset.id}`)).versions ?? [])].sort((a, b) => a.versionNumber - b.versionNumber).slice(-8)) {
+        const runs = (await admin.get(`${AICC}/versions/${v.id}/reviews`)).runs ?? [];
+        say(`    ${c.id} v${v.versionNumber} ${v.id.slice(0, 8)} ${v.status} by ${who(v.author)} ${String(v.createdAt).slice(11, 19)} from ${String(v.parentVersionId ?? '-').slice(0, 8)}; reviews: ${runs.map((r) => `${r.id.slice(0, 8)} ${r.status}/${r.result ?? '-'} r${r.round} by ${who(r.startedBy)} ${String(r.startedAt).slice(11, 19)}`).join(' | ') || 'none'}`);
+      }
+      check('VE1', `${c.id}: ${newest.id} read; nothing saved`, 'INFO'); return;
+    }
     const sentences = answerSentences(content);
     for (const [i, e] of list.entries()) {
       // { old, next } replaces text inside the one sentence that holds it; { remove: old } drops that sentence; { after: old, text } adds one beside it.
