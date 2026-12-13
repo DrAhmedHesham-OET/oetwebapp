@@ -269,10 +269,17 @@ function ReadingPaperPlayerContent({ params }: { params: Promise<{ paperId: stri
     const readWarnings = () => {
       if (typeof window === 'undefined') return;
       const next: string[] = [];
-      if (window.screen.width < 1024 || window.screen.height < 600) {
-        next.push('Display below 1024 x 600');
+      // Phones and tablets are supported (owner P0, 13 Dec 2026). The old
+      // 1024 x 600 screen check fired on every phone and read as a block, so
+      // warn only when the viewport is genuinely too small for a question.
+      const viewportWidth = window.innerWidth;
+      const viewportHeight = window.innerHeight;
+      if (viewportWidth < 360 || viewportHeight < 480) {
+        next.push(`Screen below 360 x 480 (${viewportWidth} x ${viewportHeight})`);
       }
-      if (window.devicePixelRatio > 3) {
+      // The zoom advisory is for desktops, where browser zoom misaligns the
+      // timer. Phone screens report 3x and higher natively, so skip them.
+      if (window.devicePixelRatio > 3 && viewportWidth >= 1024) {
         next.push(`Display scale or browser zoom ${Math.round(window.devicePixelRatio * 100)}%`);
       }
       setDisplayWarnings(next);
@@ -1122,10 +1129,6 @@ function ReadingPaperPlayerContent({ params }: { params: Promise<{ paperId: stri
             You&rsquo;re taking this section as part of a mock. Submitting will mark this section complete and return you to the mock dashboard.
           </InlineAlert>
         ) : null}
-        <div className="md:hidden">
-          <InlineAlert variant="warning">Full Reading exam mode is designed for a tablet or desktop-sized screen.</InlineAlert>
-        </div>
-
         {!attempt && structure.openAttempt && structure.openAttempt.paperId !== paperId ? (
           <InlineAlert
             variant="info"
