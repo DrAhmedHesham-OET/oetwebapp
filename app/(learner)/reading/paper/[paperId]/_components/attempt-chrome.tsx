@@ -77,7 +77,7 @@ export function AttemptToolbar({
       // Sticky attempt header (owner brief 11 Dec 2026; compacted for phones
       // 13 Dec 2026, owner P0): the countdown stays in view while the panes
       // scroll, and on a phone the bar is one compact row so it never eats the
-      // screen. From sm: upwards the full control row is unchanged.
+      // screen. From xl: (1280) upwards the full control row is unchanged; 1024-1279 keeps the compact row.
       className="sticky top-0 z-30 rounded-2xl border border-border bg-surface/95 p-2 shadow-sm backdrop-blur sm:rounded-[20px] sm:p-4"
       aria-label="Attempt status"
       data-testid="reading-attempt-toolbar"
