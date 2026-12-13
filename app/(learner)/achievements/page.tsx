@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Trophy, Flame, Star, Zap, Lock, ShieldCheck } from 'lucide-react';
+import { Trophy, Flame, Star, Zap, Lock, ShieldCheck, Share2 } from 'lucide-react';
 import { LearnerPageHero, LearnerSurfaceSectionHeader } from '@/components/domain';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -17,6 +17,7 @@ import { LearnerFreshnessIndicator } from '@/components/domain/learner-freshness
 import { LearnerSkeleton } from '@/components/domain/learner-skeletons';
 import { fetchXP, fetchStreak, fetchAchievements, applyStreakFreeze } from '@/lib/api';
 import { analytics } from '@/lib/analytics';
+import { canShare, shareStreak } from '@/lib/mobile/share';
 
 type XPData = { totalXP: number; weeklyXP: number; monthlyXP: number; level: number; nextLevelXP: number; currentLevelXP: number };
 type StreakData = { currentStreak: number; longestStreak: number; lastActiveDate: string | null; streakFreezesAvailable: number };
@@ -54,6 +55,8 @@ function categoryLabel(category: string) {
 export default function AchievementsPage() {
   const [xp, setXp] = useState<XPData | null>(null);
   const [streak, setStreak] = useState<StreakData | null>(null);
+  const [shareAvailable, setShareAvailable] = useState(false);
+  useEffect(() => { void canShare().then(setShareAvailable); }, []);
   const [achievements, setAchievements] = useState<Achievement[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -164,6 +167,20 @@ export default function AchievementsPage() {
               </div>
               <div className="text-3xl font-bold tabular-nums text-navy">{streak ? <CountUp value={streak.currentStreak} /> : '–'} <span className="text-base font-normal text-muted">days</span></div>
               <div className="mt-1 text-xs tabular-nums text-muted">Best: {streak?.longestStreak ?? 0} days</div>
+              {shareAvailable && streak && streak.currentStreak > 0 && (
+                <div className="mt-3">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      void shareStreak(streak.currentStreak).then((r) => analytics.track('content_view', { page: 'achievements', action: 'share_streak', shared: String(r.shared) }));
+                    }}
+                  >
+                    <Share2 className="h-4 w-4" aria-hidden="true" />
+                    Share streak
+                  </Button>
+                </div>
+              )}
               {streak && streak.streakFreezesAvailable > 0 && (
                 <div className="mt-3">
                   <Button

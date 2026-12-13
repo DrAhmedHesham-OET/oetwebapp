@@ -46,6 +46,12 @@
                 <data android:scheme="oet-prep" android:host="open" />
             </intent-filter>
 
+            <!-- Long-press app-icon shortcuts (owner mobile plan 14 Dec 2026). Each opens an https app link that
+                 lib/mobile/deep-link-handler.ts routes like any other app link. -->
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+
         </activity>
 
         <provider

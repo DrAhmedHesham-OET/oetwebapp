@@ -94,10 +94,20 @@ export async function shareAchievement(achievementTitle: string): Promise<ShareR
   });
 }
 
+export async function shareStreak(days: number): Promise<ShareResult> {
+  return triggerShare({
+    title: 'My OET study streak',
+    text: `${days} day${days === 1 ? '' : 's'} in a row of OET practice with OET with Dr Ahmed Hesham!`,
+    url: 'https://app.oetwithdrhesham.co.uk',
+    dialogTitle: 'Share your streak',
+  });
+}
+
+/** `score` is the 0-500 scaled score (lib/scoring.ts), never a percentage. */
 export async function shareScore(subtest: string, score: number): Promise<ShareResult> {
   return triggerShare({
     title: 'OET with Dr Ahmed Hesham Score',
-    text: `I scored ${score}% on ${subtest} practice with OET with Dr Ahmed Hesham!`,
+    text: `I scored ${score}/500 on ${subtest} practice with OET with Dr Ahmed Hesham!`,
     url: 'https://app.oetwithdrhesham.co.uk',
     dialogTitle: 'Share Score',
   });

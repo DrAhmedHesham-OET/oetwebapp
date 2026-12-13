@@ -49,6 +49,7 @@ import { fetchMyActiveAccess } from '@/lib/api/access-activations';
 import { fetchStudyPlanSummary } from '@/lib/api/study-plan';
 import { queryKeys } from '@/lib/query/hooks';
 import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
+import { ResumeWritingBanner } from '@/components/domain/writing/ResumeWritingBanner';
 import type { SubTest } from '@/lib/mock-data';
 import type { LearnerSurfaceCardModel } from '@/lib/learner-surface';
 
@@ -351,6 +352,10 @@ export default function Dashboard() {
           {activeAccessBlock}
         </>
       )}
+
+      {/* "Continue where you left off": the Writing hub's own resume pointer (unsaved draft or retryable letter). It renders
+          nothing when there is nothing to resume (owner mobile plan 14 Dec 2026, Phase 4). */}
+      {supplementalQueriesEnabled ? <ResumeWritingBanner /> : null}
 
       {/* A held Full / Crash bundle that can be upgraded: one button per next tier, the server prices the difference. */}
       <BundleUpgradeActions userId={queryUserId} enabled={supplementalQueriesEnabled} />

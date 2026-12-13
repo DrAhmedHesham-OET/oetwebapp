@@ -20,6 +20,12 @@ export interface PushNotificationHandlers {
   onRegistrationError?: (error: unknown) => void;
   onNotificationReceived?: (notification: PushNotificationData) => void;
   onNotificationActionPerformed?: (notification: PushNotificationData) => void;
+  /**
+   * Called before the OS permission dialog is shown for the first time. Resolve true to show it now, false to skip it.
+   * Lets the app ask after sign-in rather than on the very first launch, when a learner has no reason to say yes yet.
+   * Not called when permission was already granted or denied.
+   */
+  beforePermissionPrompt?: () => Promise<boolean>;
 }
 
 // ── Lazy Module Loading ─────────────────────────────────────────
@@ -103,7 +109,13 @@ export async function registerPushNotifications(
   try {
     const { PushNotifications } = await loadPushModule();
 
-    const permission = await PushNotifications.requestPermissions();
+    let permission = await PushNotifications.checkPermissions();
+    if (permission.receive === 'prompt' || permission.receive === 'prompt-with-rationale') {
+      if (handlers.beforePermissionPrompt && !(await handlers.beforePermissionPrompt())) {
+        return () => undefined;
+      }
+      permission = await PushNotifications.requestPermissions();
+    }
     if (permission.receive !== 'granted') {
       return () => undefined;
     }

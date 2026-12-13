@@ -4,4 +4,12 @@
     <string name="title_activity_main">OET with Dr Ahmed Hesham</string>
     <string name="package_name">com.oetwithdrhesham.app</string>
     <string name="custom_url_scheme">com.oetwithdrhesham.app</string>
+    <string name="shortcut_continue_short">Continue</string>
+    <string name="shortcut_continue_long">Continue learning</string>
+    <string name="shortcut_recalls_short">Recalls</string>
+    <string name="shortcut_recalls_long">Listening Recalls</string>
+    <string name="shortcut_speaking_short">Speaking</string>
+    <string name="shortcut_speaking_long">Speaking practice</string>
+    <string name="shortcut_progress_short">My results</string>
+    <string name="shortcut_progress_long">My results and progress</string>
 </resources>

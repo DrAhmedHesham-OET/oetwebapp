@@ -1854,6 +1854,8 @@ builder.Services.AddScoped<OetLearner.Api.Services.Planner.IStudyPlanAvailabilit
 builder.Services.AddScoped<OetLearner.Api.Services.Planner.IPlanPersonalizer,
     OetLearner.Api.Services.Planner.RuleBasedPlanPersonalizer>();
 builder.Services.AddHostedService<OetLearner.Api.Services.Planner.StudyPlanReminderWorker>();
+// Streak-at-risk evening reminder (owner mobile plan 14 Dec 2026; notify.streak_reminder_* tunables).
+builder.Services.AddHostedService<OetLearner.Api.Services.Performance.StreakReminderWorker>();
 builder.Services.AddScoped<VocabularyService>();
 // 2026-05-27 audit fix — Grammar + Remediation backend APIs (previously missing).
 builder.Services.AddScoped<OetLearner.Api.Services.Grammar.IGrammarRulebookService, OetLearner.Api.Services.Grammar.GrammarRulebookService>();

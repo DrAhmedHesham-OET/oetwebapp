@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="continue"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_continue_short"
+        android:shortcutLongLabel="@string/shortcut_continue_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.oetwithdrhesham.app"
+            android:targetClass="com.oetwithdrhesham.app.MainActivity"
+            android:data="https://app.oetwithdrhesham.co.uk/dashboard" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="recalls"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_recalls_short"
+        android:shortcutLongLabel="@string/shortcut_recalls_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.oetwithdrhesham.app"
+            android:targetClass="com.oetwithdrhesham.app.MainActivity"
+            android:data="https://app.oetwithdrhesham.co.uk/recalls" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="speaking"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_speaking_short"
+        android:shortcutLongLabel="@string/shortcut_speaking_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.oetwithdrhesham.app"
+            android:targetClass="com.oetwithdrhesham.app.MainActivity"
+            android:data="https://app.oetwithdrhesham.co.uk/speaking" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="progress"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_progress_short"
+        android:shortcutLongLabel="@string/shortcut_progress_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.oetwithdrhesham.app"
+            android:targetClass="com.oetwithdrhesham.app.MainActivity"
+            android:data="https://app.oetwithdrhesham.co.uk/progress" />
+    </shortcut>
+</shortcuts>

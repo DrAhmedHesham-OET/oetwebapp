@@ -313,6 +313,7 @@ public static class NotificationCatalog
             NotificationEventKey.LearnerReviewReworkRequested => $"/submissions/{ReadToken(tokens, "attemptId", string.Empty)}",
             NotificationEventKey.LearnerStudyPlanRegenerated => "/study-plan",
             NotificationEventKey.LearnerStudyPlanDueReminder => "/study-plan",
+            NotificationEventKey.LearnerStreakReminder => "/dashboard",
             NotificationEventKey.LearnerCompanionReminder => "/notifications",
             NotificationEventKey.LearnerCompanionWeeklyProgress => "/study-plan",
             NotificationEventKey.LearnerCompanionPositiveMoment => "/achievements",

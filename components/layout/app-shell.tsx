@@ -4,6 +4,7 @@ import { Suspense, type ReactNode, useContext, useEffect, useState } from 'react
 import { motion } from 'motion/react';
 import { AuthGuard } from '@/components/auth/auth-guard';
 import { EmailVerificationBanner } from '@/components/domain/email-verification-banner';
+import { OfflineBanner } from '@/components/layout/offline-banner';
 import { AuthContext, AuthProvider } from '@/contexts/auth-context';
 import type { UserRole } from '@/lib/types/auth';
 import { cn } from '@/lib/utils';
@@ -204,6 +205,7 @@ export function AppShell({
           >
             <ScrollReset />
             <EmailVerificationBanner />
+            <OfflineBanner />
             {children}
           </motion.main>
         </div>

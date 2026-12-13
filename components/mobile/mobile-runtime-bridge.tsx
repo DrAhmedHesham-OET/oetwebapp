@@ -306,8 +306,19 @@ export function MobileRuntimeBridge() {
         return;
       }
 
-      // Push notification registration
-      const pushCleanup = await registerPushNotifications({
+      // Push notification registration. Not awaited: on a first launch it waits for sign-in before asking
+      // permission, and the deep-link handler below (which completes native Google/Apple sign-in) must not
+      // wait behind it.
+      void registerPushNotifications({
+        // First-time permission is asked once the learner is signed in, not on the launch / sign-in screen.
+        beforePermissionPrompt: async () => {
+          while (!cancelled) {
+            const state = authStateRef.current;
+            if (!state.loading && state.isAuthenticated) return true;
+            await new Promise((resolve) => window.setTimeout(resolve, 1000));
+          }
+          return false;
+        },
         onRegistration: async (token) => {
           console.debug('[push] Registered with token:', token.value.slice(0, 8) + '...');
           lastNativePushTokenRef.current = token.value;
@@ -352,8 +363,10 @@ export function MobileRuntimeBridge() {
             router.push(route);
           }
         },
+      }).then((pushCleanup) => {
+        if (cancelled) pushCleanup();
+        else cleanupFns.push(pushCleanup);
       });
-      cleanupFns.push(pushCleanup);
 
       if (cancelled) {
         cleanupFns.forEach((fn) => fn());
