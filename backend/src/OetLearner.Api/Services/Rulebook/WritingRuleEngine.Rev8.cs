@@ -1334,7 +1334,7 @@ public sealed partial class WritingRuleEngine
     // and meloxicam, gabapentin and lead rest were started.") was flagged on
     // the list's comma (Veterinary draft, final acceptance audit 8 Dec 2026).
     private static readonly Regex ResultsCommaSpliceRe = new(
-        @"\b(?:was|were)\s+(?:(?!\.\s)(?:,(?=\d)|[^;,\n])){1,60}?,\s*(?:the\s+)?(?!which\b|that\b|who\b|whom\b|whose\b|because\b|although\b|though\b|since\b|while\b|when\b|if\b|unless\b|until\b|but\b|and\b|or\b|with\b|despite\b|as\b)[A-Za-z][A-Za-z\- ]{1,38}?\s+(?:was|were)\b",
+        @"\b(?:was|were)\s+(?:(?!\.\s)(?:,(?=\d)|[^;,\n])){1,60}?(?<comma>,)\s*(?:the\s+)?(?!which\b|that\b|who\b|whom\b|whose\b|because\b|although\b|though\b|since\b|while\b|when\b|if\b|unless\b|until\b|but\b|and\b|or\b|with\b|despite\b|as\b)[A-Za-z][A-Za-z\- ]{1,38}?\s+(?:was|were)\b",
         RegexOptions.IgnoreCase);
 
     // "A was x, B was y and C was z" is a correct series of three clauses, not a
@@ -1344,13 +1344,24 @@ public sealed partial class WritingRuleEngine
         @"\G(?:(?!\.\s)[^;\n])*?\band\s+[A-Za-z][A-Za-z\- ]{0,38}?\s+(?:was|were)\b",
         RegexOptions.IgnoreCase);
 
+    // "After X was ..., Y was ..." is a subordinate clause and its main clause, not a splice (Veterinary case
+    // VET-05, 13 Dec 2026). Only the comma that closes a sentence-opening subordinate clause is excused.
+    private static readonly Regex ResultsLeadingSubordinateRe = new(
+        @"(?:\A|[.!?]\s+|\n)\s*(?:after|before|when|once|if|although|though|even though|because|since|while|whilst|until|as|whereas)\b(?:(?![.!?]\s)[^,;\n])*\z",
+        RegexOptions.IgnoreCase);
+
     private static IEnumerable<LintFinding> DetectResultsCommaSplice(OetRule rule, WritingLintInput input, LetterStructure s)
     {
         if (s.Body.Length == 0) yield break;
         var bodyOffset = BodyOffset(s);
-        foreach (Match m in ResultsCommaSpliceRe.Matches(s.Body))
+        for (var m = ResultsCommaSpliceRe.Match(s.Body); m.Success;)
         {
-            if (ResultsSeriesCloseRe.IsMatch(s.Body, m.Index + m.Length)) continue;
+            if (ResultsLeadingSubordinateRe.IsMatch(s.Body[..m.Index]))
+            {
+                m = ResultsCommaSpliceRe.Match(s.Body, m.Groups["comma"].Index + 1);
+                continue;
+            }
+            if (ResultsSeriesCloseRe.IsMatch(s.Body, m.Index + m.Length)) { m = m.NextMatch(); continue; }
             yield return new LintFinding(rule.Id, ModeSeverity(input, RuleSeverity.Major),
                 "Two independent result clauses are joined only by a comma (comma splice). Use \"and\" between the two linked values, or split into short sentences.",
                 Quote: m.Value.Trim().Length > 90 ? m.Value.Trim()[..90] + "…" : m.Value.Trim(),
