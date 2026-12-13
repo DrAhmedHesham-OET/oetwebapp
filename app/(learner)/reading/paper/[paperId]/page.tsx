@@ -1184,6 +1184,7 @@ function ReadingPaperPlayerContent({ params }: { params: Promise<{ paperId: stri
               displayWarnings={displayWarnings}
               submitting={submitting}
               showSubmitPartA={canSubmitPartAEarly}
+              showCopyPasteNotice={isSubsetPracticeMode(attempt.mode)}
               lockingPartA={lockingPartA}
               abandonControl={attempt.status === 'InProgress' && !mockAttemptId && !examCentreSittingId
                 ? <AbandonAttemptButton onConfirm={abandon} />
