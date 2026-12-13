@@ -336,21 +336,21 @@ jobs:
         run: echo "day=$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v4
         id: mount-cache
-        if: ${{ false }}
+        if: ${{ github.event_name != 'pull_request' && !inputs.benchmark }}
         with:
-          path: .build-cache
-          key: web-mounts-${{ runner.os }}-${{ runner.arch }}-node22-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json', '.npmrc', 'Dockerfile', 'next.config.ts') }}-${{ steps.cache-day.outputs.day }}
+          path: .build-cache/pnpm
+          key: pnpm-only-web-mounts-${{ runner.os }}-${{ runner.arch }}-node22-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json', '.npmrc', 'Dockerfile', 'next.config.ts') }}-${{ steps.cache-day.outputs.day }}
           restore-keys: |
-            web-mounts-${{ runner.os }}-${{ runner.arch }}-node22-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json', '.npmrc', 'Dockerfile', 'next.config.ts') }}-
+            pnpm-only-web-mounts-${{ runner.os }}-${{ runner.arch }}-node22-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json', '.npmrc', 'Dockerfile', 'next.config.ts') }}-
       - uses: reproducible-containers/buildkit-cache-dance@4b2444fec0c0fb9dbf175a96c094720a692ef810
-        if: ${{ false }}
+        if: ${{ github.event_name != 'pull_request' && !inputs.benchmark }}
         with:
           cache-source: .build-cache/pnpm
           cache-target: /root/.local/share/pnpm/store
           scratch-dir: .buildkit-pnpm
           skip-extraction: ${{ steps.mount-cache.outputs.cache-hit == 'true' }}
       - uses: reproducible-containers/buildkit-cache-dance@4b2444fec0c0fb9dbf175a96c094720a692ef810
-        if: ${{ false }}
+        if: ${{ github.event_name != 'pull_request' && !inputs.benchmark }}
         with:
           cache-source: .build-cache/next
           cache-target: /app/.next/cache
@@ -383,7 +383,7 @@ jobs:
           cache-from: ${{ !inputs.benchmark && 'type=gha,scope=web' || '' }}
           cache-to: ${{ github.event_name != 'pull_request' && !inputs.benchmark && 'type=gha,mode=max,scope=web' || '' }}
       - name: Export Next cache directly
-        if: ${{ false }}
+        if: ${{ github.event_name != 'pull_request' && !inputs.benchmark }}
         shell: bash
         run: |
           set -euo pipefail
