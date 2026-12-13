@@ -83,6 +83,26 @@ public static class ReadingLearnerEndpoints
                         }
 
                         var pinnedPolicy = await policyService.ResolveForUserAsync(userId, ct);
+
+                        // Owner P0 13 Dec 2026: a stored revision copy written before
+                        // the question-paper PDFs were attached carries an empty
+                        // document list, and the player then has nothing to render
+                        // (blank Part A pane, no document request). The frozen copy
+                        // protects the QUESTIONS and the ANSWERS; the booklet is the
+                        // paper's own document. So when the stored list is empty,
+                        // serve the live ready documents for this paper instead.
+                        // Nothing changes when the stored copy carries its documents.
+                        var pinnedAssets = view.Value.QuestionPaperAssets;
+                        object questionPaperAssets = pinnedAssets;
+                        if (pinnedAssets.ValueKind == JsonValueKind.Array && pinnedAssets.GetArrayLength() == 0)
+                        {
+                            var liveDocuments = await ReadingLearnerView.BuildAsync(db, paperId, ct);
+                            if (liveDocuments.QuestionPaperAssets.Count > 0)
+                            {
+                                questionPaperAssets = liveDocuments.QuestionPaperAssets;
+                            }
+                        }
+
                         return Results.Ok(new
                         {
                             paper = new
@@ -92,7 +112,7 @@ public static class ReadingLearnerEndpoints
                                 pinnedPaper.Slug,
                                 pinnedPaper.SubtestCode,
                                 allowPaperReadingMode = pinnedPolicy.AllowPaperReadingMode,
-                                questionPaperAssets = view.Value.QuestionPaperAssets,
+                                questionPaperAssets,
                                 policy = new
                                 {
                                     fontScaleUserControl = pinnedPolicy.FontScaleUserControl,
