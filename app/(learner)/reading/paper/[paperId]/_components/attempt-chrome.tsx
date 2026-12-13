@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react';
 import { AlertCircle, Clock, Eye, Loader2, Play, RotateCcw, Save, Send, Settings, ZoomIn, ZoomOut } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
