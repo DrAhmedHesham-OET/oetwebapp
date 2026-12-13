@@ -25,7 +25,11 @@ export const BENIGN_SAVE_REJECTIONS = new Set([
 ]);
 
 export function isBenignLockedSave(error: unknown): boolean {
-  return error instanceof ApiError && BENIGN_SAVE_REJECTIONS.has(error.code ?? '');
+  // The Reading fetch helper throws a plain Error carrying the server body in `detail`; ApiError carries `code` itself.
+  const code = error instanceof ApiError
+    ? error.code
+    : (error as { detail?: { code?: string } } | null)?.detail?.code;
+  return BENIGN_SAVE_REJECTIONS.has(code ?? '');
 }
 
 export type ReadingSectionCode = 'B1' | 'B2' | 'B3' | 'B4' | 'B5' | 'B6' | 'C1' | 'C2';

@@ -103,7 +103,9 @@ public sealed record ReadingRevisionExportPaperRevision(
     DateTimeOffset? SnapshotCapturedAt,
     bool? SnapshotMatchesCurrentRows,
     int? CurrentQuestionCount,
-    string? CurrentRowsSha256);
+    string? CurrentRowsSha256,
+    // Null for a copy of the revision as published; otherwise why it is not proof of what was served.
+    string? SnapshotCaptureBasis);
 
 /// <summary>How many attempts are pinned to a revision, by status. Counts only; no learner is identified.</summary>
 public sealed record ReadingRevisionExportAttemptCount(
@@ -399,7 +401,8 @@ public sealed class ReadingRevisionExportService(
                     currentSnapshot?.CreatedAt,
                     matches,
                     currentCount,
-                    currentDigest));
+                    currentDigest,
+                    currentSnapshot is null ? null : CaptureBasisOf(currentSnapshot.Json)));
 
                 foreach (var retired in paperSnapshots.Where(s =>
                              !string.Equals(s.RevisionId, paper.PublishedRevisionId, StringComparison.Ordinal)))
@@ -417,7 +420,8 @@ public sealed class ReadingRevisionExportService(
                         retired.CreatedAt,
                         SnapshotMatchesCurrentRows: null,
                         CurrentQuestionCount: null,
-                        CurrentRowsSha256: null));
+                        CurrentRowsSha256: null,
+                        CaptureBasisOf(retired.Json)));
                 }
             }
 
@@ -542,6 +546,21 @@ public sealed class ReadingRevisionExportService(
                 list.Add(item.GetString() ?? string.Empty);
             }
             return list;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static string? CaptureBasisOf(string snapshotJson)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(snapshotJson);
+            return doc.RootElement.TryGetProperty("captureBasis", out var basis) && basis.ValueKind == JsonValueKind.String
+                ? basis.GetString()
+                : null;
         }
         catch (JsonException)
         {

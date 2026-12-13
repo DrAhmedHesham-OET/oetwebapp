@@ -4,7 +4,8 @@ name: reading-correction-dryrun
 # (AGENTS.md "Reading attempts on a republished paper"). Manual dispatch only: never add a push, pull_request or schedule
 # trigger. The dry run changes nothing: its endpoint has no apply path. Rows come from the temporary secrets QA_RPA_ROWS_1..3.
 # Phases safety / backfill-preview / apply-preview are read-only; backfill-apply writes ONLY stored revision copies (owner decisions
-# of 10 Dec 2026, scripts/qa/reading-gates.mjs). Phase apply runs the guarded apply only with confirm_g4=yes (owner written G4 approval in chat, 11 Dec 2026).
+# of 10 Dec 2026, scripts/qa/reading-gates.mjs). Phase apply runs the guarded apply only with confirm_g4=yes and g4_ref, the reference of THAT run's written owner approval.
+# capture_paper_ids (13 Dec 2026): for backfill phases, papers whose current rows are stored labelled as not proven as served.
 on:
   workflow_dispatch:
     inputs:
@@ -15,11 +16,19 @@ on:
         default: dryrun
         options: [dryrun, hidden-check, unpublish-sample1, safety, backfill-preview, backfill-apply, apply-preview, apply, clear-ref]
       confirm_g4:
-        description: 'yes = the owner approved G4 in chat (11 Dec 2026); only the apply phase reads it'
+        description: 'yes = the owner approved this apply in writing; only the apply phase reads it'
         required: false
         default: 'no'
         type: choice
         options: ['no', 'yes']
+      g4_ref:
+        description: 'approval reference for this apply, e.g. OWNER-G4-CHAT-YYYY-MM-DD'
+        required: false
+        default: ''
+      capture_paper_ids:
+        description: 'backfill phases only: comma-separated paper ids to capture from current rows'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -43,6 +52,8 @@ jobs:
           QA_RPA_ROWS_2: ${{ secrets.QA_RPA_ROWS_2 }}
           QA_RPA_ROWS_3: ${{ secrets.QA_RPA_ROWS_3 }}
           QA_CONFIRM_G4: ${{ github.event.inputs.confirm_g4 }}
+          QA_G4_REF: ${{ github.event.inputs.g4_ref }}
+          QA_CAPTURE_PAPER_IDS: ${{ github.event.inputs.capture_paper_ids }}
           QA_RPA_HIDDEN_IDS: ${{ secrets.QA_RPA_HIDDEN_IDS }}
           OET_ADMIN_EMAIL: ${{ secrets.OET_ADMIN_EMAIL }}
           OET_ADMIN_PASSWORD: ${{ secrets.OET_ADMIN_PASSWORD }}

@@ -815,14 +815,18 @@ function ReadingPaperPlayerContent({ params }: { params: Promise<{ paperId: stri
     setError(null);
     try {
       Object.values(saveTimers.current).forEach(clearTimeout);
+      // A save already on the wire must land first: it could overwrite the final value or arrive after grading.
+      await Promise.allSettled([...inFlightSaves.current]);
+      // Read the locks now, not from before the wait: a window can close while it runs.
+      const currentTiming = timingState.current;
       const lockedQuestionIds: string[] = [];
       const answersToFlush = Object.entries(answers).filter(([questionId]) => {
         if (!dirtyQuestionIds.current.has(questionId)) return false;
         const questionPart = questionPartById.get(questionId);
-        if ((questionPart === 'A' && partALocked)
-          || ((questionPart === 'B' || questionPart === 'C') && breakPending)
-          || partBCWindowEnded
-          || paperExpired) {
+        if ((questionPart === 'A' && currentTiming.partALocked)
+          || ((questionPart === 'B' || questionPart === 'C') && currentTiming.breakPending)
+          || currentTiming.partBCWindowEnded
+          || currentTiming.paperExpired) {
           lockedQuestionIds.push(questionId);
           return false;
         }
@@ -914,7 +918,7 @@ function ReadingPaperPlayerContent({ params }: { params: Promise<{ paperId: stri
     } finally {
       setSubmitting(false);
     }
-  }, [answers, attempt, breakPending, examCentreSittingId, mockAttemptId, mockSectionId, paperId, paperExpired, partALocked, partBCWindowEnded, questionPartById, router, submitting]);
+  }, [answers, attempt, breakPending, examCentreSittingId, mockAttemptId, mockSectionId, paperId, questionPartById, router, submitting]);
 
   /**
    * Ends Part A at the candidate's request. Everything downstream — the locked
@@ -1107,7 +1111,8 @@ function ReadingPaperPlayerContent({ params }: { params: Promise<{ paperId: stri
             Choose the Highlighter, then drag across the page. Click a highlight to remove it.
           </p>
         ) : null}
-        {error ? <InlineAlert variant="error">{error}</InlineAlert> : null}
+        {/* Once an attempt is open the error sits in the sticky toolbar, where a scrolled candidate still sees it. */}
+        {error && !attempt ? <InlineAlert variant="error">{error}</InlineAlert> : null}
         {timingNotice ? <InlineAlert variant="warning">{timingNotice}</InlineAlert> : null}
         {examCentreSittingId ? (
           <InlineAlert variant="info">
@@ -1171,6 +1176,8 @@ function ReadingPaperPlayerContent({ params }: { params: Promise<{ paperId: stri
               breakPending={breakPending}
               zoomLevel={zoomLevel}
               displayWarnings={displayWarnings}
+              error={error}
+              onDismissError={() => setError(null)}
               submitting={submitting}
               showSubmitPartA={canSubmitPartAEarly}
               showCopyPasteNotice={isSubsetPracticeMode(attempt.mode)}
@@ -1218,8 +1225,12 @@ function ReadingPaperPlayerContent({ params }: { params: Promise<{ paperId: stri
               />
             ) : null}
 
+            {/* In-app zoom reflows: laid out narrower (or wider), then scaled back to full width, so nothing is clipped. */}
             {!breakPending && !showPartTransition && displayedPartForRender ? (
-              <div className="origin-top" style={{ transform: 'scale(var(--reading-player-scale))', transformOrigin: 'top center' }}>
+              <div
+                className="origin-top-left rtl:origin-top-right"
+                style={{ width: 'calc(100% / var(--reading-player-scale))', transform: 'scale(var(--reading-player-scale))' }}
+              >
                 <PartBody
                   paperId={paperId}
                   part={displayedPartForRender}
@@ -1229,8 +1240,9 @@ function ReadingPaperPlayerContent({ params }: { params: Promise<{ paperId: stri
                   flagged={flagged}
                   activeQuestionId={activeQuestionId}
                   eliminatedChoices={eliminatedChoices}
-                  locked={attemptInputsLocked || (displayedCurrentPart?.partCode === 'A' && partALocked)}
+                  locked={submitting || attemptInputsLocked || (displayedCurrentPart?.partCode === 'A' && partALocked)}
                   assetKey={displayedCurrentPart?.partCode ?? 'A'}
+                  fitZoom={zoomLevel / 100}
                   onCreatePdfAnnotation={handleCreatePdfAnnotation}
                   onDeletePdfAnnotation={handleDeletePdfAnnotation}
                   onClearPdfAsset={handleClearPdfAsset}

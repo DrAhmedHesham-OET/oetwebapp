@@ -534,6 +534,26 @@ public sealed class ReadingAttemptService(
         {
             await db.SaveChangesAsync(ct);
         }
+        catch (DbUpdateException ex) when (ex.InnerException is Npgsql.PostgresException { SqlState: Npgsql.PostgresErrorCodes.UniqueViolation })
+        {
+            // Double click: the first request's exam attempt is already open. It normally shares this request's Free Practice
+            // key, so nothing is released. An older open attempt (multiple-attempts policy, or a click across the key's
+            // 30-second boundary) has another key: this request's own units are then given back.
+            if (promoKey is not null && freePractice is not null)
+            {
+                var openedAt = await db.ReadingAttempts.AsNoTracking()
+                    .Where(a => a.UserId == userId && a.PaperId == paperId && a.Mode == ReadingAttemptMode.Exam
+                        && a.Status == ReadingAttemptStatus.InProgress)
+                    .Select(a => (DateTimeOffset?)a.StartedAt)
+                    .FirstOrDefaultAsync(ct);
+                if (openedAt is DateTimeOffset opened && promoKey != FreePracticeKeys.Reading(
+                        userId, paperId, mode.ToString().ToLowerInvariant(), scopeJson, opened))
+                {
+                    await freePractice.ReleaseAsync(promoKey, "attempt_create_failed", CancellationToken.None);
+                }
+            }
+            throw new InvalidOperationException("You have another Reading attempt in progress. Submit it first.");
+        }
         catch when (promoKey is not null && freePractice is not null)
         {
             // The attempt never became usable: give the free attempt back (never touches a finished or abandoned one).
@@ -762,6 +782,10 @@ public sealed class ReadingAttemptService(
         //   3. UPDATE uses ExecuteUpdateAsync (SET col = col + @delta) so
         //      the accumulator is incremented by the database, not by EF
         //      change-tracking after a read.
+        // One transaction: when the attempt is submitted while this save is in flight, the guarded bump below matches
+        // nothing and the answer write is rolled back with it. (A failed INSERT only rolls back to EF's savepoint.)
+        await using var transaction = relational ? await db.Database.BeginTransactionAsync(ct) : null;
+
         var existingRow = await db.ReadingAnswers
             .Where(a => a.ReadingAttemptId == attemptId && a.ReadingQuestionId == questionId)
             .Select(a => new { a.Id, a.UserAnswerJson, a.Confidence })
@@ -896,9 +920,8 @@ public sealed class ReadingAttemptService(
         // retry then re-applied the TotalElapsedMs delta). The bump is now one targeted UPDATE
         // (RowVersion = RowVersion + 1) that does not depend on the RowVersion read earlier, so
         // concurrent autosaves commute. It is guarded on Status = InProgress: if the attempt was
-        // submitted / expired while this save was in flight, the bump touches nothing and the
-        // save is reported as rejected (the late answer row is the same hazard the tracked bump
-        // had; it never counts, the attempt is already graded).
+        // submitted / expired while this save was in flight, the bump touches nothing, the
+        // transaction rolls the answer back and the save is reported as rejected.
         // The EF in-memory provider (unit tests) has no ExecuteUpdate, so it keeps the tracked
         // bump, saved below, exactly as before.
         if (relational)
@@ -941,6 +964,7 @@ public sealed class ReadingAttemptService(
         }
 
         await db.SaveChangesAsync(ct);
+        if (transaction is not null) await transaction.CommitAsync(ct);
     }
 
     /// <summary>Hard cap on the per-attempt annotations payload (UTF-8 bytes).
@@ -1105,6 +1129,8 @@ public sealed class ReadingAttemptService(
 
         var result = await grader.GradeAttemptAsync(attemptId, ct);
 
+        // Re-read: a lost grading race clears the change tracker and leaves the instance above stale.
+        attempt = await db.ReadingAttempts.AsNoTracking().FirstAsync(a => a.Id == attemptId, ct);
         EnsureAttemptNotOnAdminReviewHold(attempt);
 
         // Wave 2 — best-effort: fulfil any open assignment that targets this
@@ -1661,7 +1687,8 @@ public sealed class ReadingAttemptService(
             .ToList();
         if (stale.Count == 0) return 0;
 
-        var expiredCount = 0;
+        // Only what was really saved is graded below: a skipped attempt is still in progress.
+        var savedIds = new List<string>(stale.Count);
         foreach (var a in stale)
         {
             a.Status = policy.OnExpirySubmitPolicy == "auto_submit_graded"
@@ -1673,7 +1700,7 @@ public sealed class ReadingAttemptService(
             try
             {
                 await db.SaveChangesAsync(ct);
-                expiredCount++;
+                savedIds.Add(a.Id);
             }
             catch (DbUpdateConcurrencyException)
             {
@@ -1690,16 +1717,16 @@ public sealed class ReadingAttemptService(
         // If we chose auto_submit_graded, grade each expired attempt now.
         if (policy.OnExpirySubmitPolicy == "auto_submit_graded")
         {
-            foreach (var a in stale.Where(a => a.Status == ReadingAttemptStatus.Expired))
+            foreach (var id in savedIds)
             {
-                try { await grader.GradeAttemptAsync(a.Id, ct); }
+                try { await grader.GradeAttemptAsync(id, ct); }
                 catch (Exception ex)
                 {
-                    logger.LogWarning(ex, "Failed to grade auto-expired attempt {AttemptId}.", a.Id);
+                    logger.LogWarning(ex, "Failed to grade auto-expired attempt {AttemptId}.", id);
                 }
             }
         }
-        return expiredCount;
+        return savedIds.Count;
     }
 
     private static string CreatePolicySnapshot(

@@ -112,6 +112,7 @@ export function PartBody({
   paperId,
   part,
   assetKey,
+  fitZoom,
   questionPaperAssets,
   pdfAnnotations,
   answers,
@@ -131,6 +132,7 @@ export function PartBody({
   paperId: string;
   part: ReadingLearnerStructureDto['parts'][number];
   assetKey: string;
+  fitZoom: number;
   questionPaperAssets: NonNullable<ReadingLearnerStructureDto['paper']['questionPaperAssets']>;
   pdfAnnotations: ReadingPaperAnnotationDto[];
   answers: Record<string, string>;
@@ -172,6 +174,7 @@ export function PartBody({
       <ReadingPdfViewer
         paperId={paperId}
         partCode={assetKey}
+        fitZoom={fitZoom}
         assets={questionPaperAssets}
         annotations={pdfAnnotations}
         onCreateAnnotation={onCreatePdfAnnotation}
@@ -179,7 +182,8 @@ export function PartBody({
         onClearAsset={onClearPdfAsset}
         onClearPaper={onClearPdfPaper}
         // Fits under the sticky timer card, so the card never has to cover the top of the text.
-        className="xl:flex xl:max-h-[max(22rem,calc(var(--app-viewport-height,100dvh)-15rem))] xl:flex-col"
+        // Divided by the in-app zoom, which scales the pane afterwards.
+        className="xl:flex xl:max-h-[max(18rem,calc((var(--app-viewport-height,100dvh)_-_15rem)_/_var(--reading-player-scale,1)))] xl:flex-col"
       />
 
       <section
@@ -188,7 +192,7 @@ export function PartBody({
         // (the PDF viewer already caps and scrolls itself) and the sticky attempt
         // header stays put above both. Below xl the panes stack and the page
         // scrolls as one column, which is the safer model for tablet keyboards.
-        className="rounded-[20px] border border-border bg-surface p-5 shadow-sm xl:flex xl:max-h-[max(22rem,calc(var(--app-viewport-height,100dvh)-15rem))] xl:flex-col"
+        className="rounded-[20px] border border-border bg-surface p-5 shadow-sm xl:flex xl:max-h-[max(18rem,calc((var(--app-viewport-height,100dvh)_-_15rem)_/_var(--reading-player-scale,1)))] xl:flex-col"
         aria-label={`Questions for Part ${part.partCode}`}
       >
         <div className="mb-4 flex shrink-0 flex-col gap-3">

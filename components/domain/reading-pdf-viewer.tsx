@@ -39,6 +39,11 @@ export interface ReadingPdfViewerProps {
   onClearPaper?: () => Promise<void>;
   className?: string;
   /**
+   * Scale a parent applies to this viewer with a CSS transform (the Reading player's in-app zoom). The page is fitted
+   * to the width the pane has after that scale, so zooming enlarges the paper instead of refitting it to the pane.
+   */
+  fitZoom?: number;
+  /**
    * Noun used in the "no document attached" empty state. Defaults to
    * "Reading paper"; the Listening module passes "Listening paper" so the
    * shared viewer reads correctly in both contexts.
@@ -85,6 +90,7 @@ export function ReadingPdfViewer({
   onClearAsset,
   onClearPaper,
   className,
+  fitZoom = 1,
   documentNoun = 'Reading paper',
 }: ReadingPdfViewerProps) {
   const asset = useMemo(() => {
@@ -238,7 +244,7 @@ export function ReadingPdfViewer({
         // and getBoundingClientRect() pointer math are unaffected.
         const dpr = Math.min(typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1, 3);
         const availableWidth = viewportWidth > 0 ? Math.max(0, viewportWidth - 32) : 0;
-        const baseScale = availableWidth > 0 ? Math.min(1, availableWidth / info.width) : 1;
+        const baseScale = availableWidth > 0 ? Math.min(1, (availableWidth * fitZoom) / info.width) : 1;
         const fitScale = (zoom / 100) * baseScale;
         const viewport = page.getViewport({ scale: fitScale * dpr });
         const ctx = canvas.getContext('2d');
@@ -252,7 +258,7 @@ export function ReadingPdfViewer({
     }
     void renderPages();
     return () => { cancelled = true; };
-  }, [asset, assetKind, pages, viewportWidth, zoom]);
+  }, [asset, assetKind, pages, viewportWidth, zoom, fitZoom]);
 
   const pushCreate = useCallback(async (pageNumber: number, kind: ReadingPaperAnnotationKind, geometryJson: unknown) => {
     if (!asset || readOnly || !onCreateAnnotation) return;
@@ -359,10 +365,11 @@ export function ReadingPdfViewer({
       </div>
       {error ? <p className="p-4 text-sm text-danger-strong">{error}</p> : null}
       {loading ? <p className="p-4 text-sm text-muted">Loading document…</p> : null}
-      <div ref={viewportRef} className="max-h-[72vh] min-h-0 flex-auto space-y-4 overflow-auto bg-background-light p-4">
+      {/* Shorter below xl, so a landscape phone or tablet can still scroll the page past the document. */}
+      <div ref={viewportRef} className="max-h-[60dvh] min-h-0 flex-auto space-y-4 overflow-auto bg-background-light p-4 xl:max-h-[72vh]">
         {pages.map((page) => {
           const availableWidth = viewportWidth > 0 ? Math.max(0, viewportWidth - 32) : 0;
-          const baseScale = availableWidth > 0 ? Math.min(1, availableWidth / page.width) : 1;
+          const baseScale = availableWidth > 0 ? Math.min(1, (availableWidth * fitZoom) / page.width) : 1;
           const fitScale = (zoom / 100) * baseScale;
           const width = page.width * fitScale;
           const height = page.height * fitScale;
@@ -370,10 +377,11 @@ export function ReadingPdfViewer({
           return (
             <div
               key={page.pageNumber}
-              className={cn('relative mx-auto bg-white shadow', tool === 'Hand' && PAN_SURFACE_CLASS, tool === 'Text' && !readOnly && 'cursor-crosshair touch-none select-none')}
+              // Hand tool: touch is left to the browser (touch-auto), so a swipe scrolls and a pinch zooms.
+              className={cn('relative mx-auto bg-white shadow', tool === 'Hand' && [PAN_SURFACE_CLASS, 'touch-auto'], tool === 'Text' && !readOnly && 'cursor-crosshair touch-none select-none')}
               style={{ width, height }}
               onPointerDown={(event) => {
-                if (tool === 'Hand') { pan.onPointerDown(event); return; }
+                if (tool === 'Hand') { if (event.pointerType !== 'touch') pan.onPointerDown(event); return; }
                 if (readOnly) return;
                 const point = normalizedPoint(event);
                 // Clicking a highlight with the Highlighter removes it (Undo brings it back).

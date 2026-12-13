@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
@@ -378,7 +379,8 @@ public static class ReadingTutorAdminEndpoints
 
             // ── Safe coverage of the published papers' stored revision copies (gate G1) ─────────────────────────
             // dryRun (the default) reports what would be written; applying also needs the typed confirmation. A paper whose
-            // rows cannot be proved unchanged since it was published is reported unsafe and left alone: nothing is invented.
+            // rows cannot be proved unchanged since it was published is reported unsafe and left alone: nothing is invented,
+            // unless capture_current_rows_paper_ids names it (its current rows are then stored, labelled as not proven).
             Write(group.MapPost("/revision-snapshots/backfill", async (
                 ReadingSnapshotBackfillRequest body,
                 HttpContext http,
@@ -388,7 +390,7 @@ public static class ReadingTutorAdminEndpoints
                 var dryRun = body?.DryRun ?? true;
                 if (!dryRun && !string.Equals(body?.Confirm?.Trim(), "BACKFILL READING SNAPSHOTS", StringComparison.Ordinal))
                     return new ApiErrorResult(400, "reading_snapshot_backfill_confirmation_required", "Type \"BACKFILL READING SNAPSHOTS\" to confirm; nothing was changed.");
-                var result = await ReadingSnapshotBackfill.RunAsync(db, body?.PaperIds, dryRun, CurrentUserId(http), ct);
+                var result = await ReadingSnapshotBackfill.RunAsync(db, body?.PaperIds, body?.CaptureCurrentRowsPaperIds, dryRun, CurrentUserId(http), ct);
                 return Results.Json(result, RevisionExportJson);
             }), isAdmin);
 
@@ -533,4 +535,8 @@ public static class ReadingTutorAdminEndpoints
 }
 
 /// <summary>Body of POST /v1/admin/reading/revision-snapshots/backfill: dryRun defaults to true; applying needs the typed confirmation.</summary>
-public sealed record ReadingSnapshotBackfillRequest(IReadOnlyList<string>? PaperIds, bool? DryRun, string? Confirm);
+public sealed record ReadingSnapshotBackfillRequest(
+    IReadOnlyList<string>? PaperIds,
+    bool? DryRun,
+    string? Confirm,
+    [property: JsonPropertyName("capture_current_rows_paper_ids")] IReadOnlyList<string>? CaptureCurrentRowsPaperIds);

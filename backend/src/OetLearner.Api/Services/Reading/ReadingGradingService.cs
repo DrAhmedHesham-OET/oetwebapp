@@ -167,6 +167,26 @@ public sealed class ReadingGradingService(
         scoreConversion ?? new AssessmentScoreConversionService(db);
     public async Task<ReadingGradingResult> GradeAttemptAsync(string attemptId, CancellationToken ct)
     {
+        for (var retry = 0; ; retry++)
+        {
+            try
+            {
+                return await GradeAttemptOnceAsync(attemptId, ct);
+            }
+            catch (DbUpdateException ex) when (retry < 2 && (ex is DbUpdateConcurrencyException
+                || ex.InnerException is Npgsql.PostgresException { SqlState: Npgsql.PostgresErrorCodes.UniqueViolation }))
+            {
+                // Another submit or an autosave got there first, so nothing of ours was saved. Start again from the stored
+                // rows: that returns the winner's result, or grades the newer answers (two of three simultaneous submits
+                // answered 500, rehearsal G2-06b, 13 Dec 2026).
+                logger.LogInformation("Reading attempt {AttemptId} grade lost a concurrency race; retrying.", attemptId);
+                db.ChangeTracker.Clear();
+            }
+        }
+    }
+
+    private async Task<ReadingGradingResult> GradeAttemptOnceAsync(string attemptId, CancellationToken ct)
+    {
         var attempt = await db.ReadingAttempts
             .Include(a => a.Answers)
             .FirstOrDefaultAsync(a => a.Id == attemptId, ct)
@@ -183,6 +203,10 @@ public sealed class ReadingGradingService(
                 return await BuildResultFromExistingAsync(attempt, existingRaw, ct);
             }
         }
+
+        // Abandoned between the caller's own check and this read: never turned into a result.
+        if (attempt.Status == ReadingAttemptStatus.Abandoned)
+            throw new InvalidOperationException("This attempt was abandoned and cannot be submitted.");
 
         return await GradeAndPersistAsync(attempt, "ReadingAttemptGraded", ct, keyCorrection: null);
     }
@@ -823,7 +847,10 @@ public sealed class ReadingGradingService(
                 });
             }
             raw += pts;
-            if (isCorrect) correctCount++; else incorrectCount++;
+            // Typed and then cleared counts as unanswered, not incorrect.
+            if (isCorrect) correctCount++;
+            else if (ReadingReviewProjection.IsAnswered(answer.UserAnswerJson)) incorrectCount++;
+            else unanswered++;
             details.Add(new(q.Id, gradingQuestion.QuestionType.ToString(), isCorrect, pts, gradingQuestion.Points, answer.MissReason));
         }
 
@@ -874,10 +901,6 @@ public sealed class ReadingGradingService(
             && conversion.ConvertedScore.HasValue
             && !string.IsNullOrWhiteSpace(conversion.TableVersionKey)
             && conversion.Passed.HasValue;
-        if (hasApprovedConversion && conversion.TableId is not null && conversion.IsAvailable)
-        {
-            await _scoreConversion.MarkUsedAsync(conversion.TableId, ct);
-        }
         attempt.ScoreConversionTableId = hasApprovedConversion ? conversion.TableId : null;
         attempt.ScoreConversionTableVersionKey = hasApprovedConversion ? conversion.TableVersionKey : null;
         attempt.ScoreConversionGrade = hasApprovedConversion ? conversion.Grade : null;
@@ -986,30 +1009,13 @@ public sealed class ReadingGradingService(
             });
         }
 
-        try
+        await db.SaveChangesAsync(ct);
+
+        // Only after the protected save: MarkUsedAsync saves this same context, so calling it earlier committed a
+        // half-marked attempt.
+        if (hasApprovedConversion && conversion.TableId is not null && conversion.IsAvailable)
         {
-            await db.SaveChangesAsync(ct);
-        }
-        catch (DbUpdateException ex) when (ex is DbUpdateConcurrencyException
-            || ex.InnerException is Npgsql.PostgresException { SqlState: Npgsql.PostgresErrorCodes.UniqueViolation })
-        {
-            // Another submit raced us to graded state: it moved the row version, or it inserted the same error-bank row
-            // first (two of three simultaneous submits answered 500, rehearsal G2-06b, 13 Dec 2026). Reload the canonical
-            // result the winner persisted instead of overwriting it.
-            logger.LogInformation(
-                "Reading attempt {AttemptId} grade lost concurrency race; returning winner's stored result.",
-                attempt.Id);
-            db.ChangeTracker.Clear();
-            var winner = await db.ReadingAttempts.AsNoTracking()
-                .FirstOrDefaultAsync(a => a.Id == attempt.Id, ct)
-                ?? throw new InvalidOperationException("Attempt vanished after concurrency conflict.");
-            if (winner.RawScore is int winnerRaw)
-            {
-                return await BuildResultFromExistingAsync(winner, winnerRaw, ct);
-            }
-            // A duplicate row with no graded winner means nothing of ours was saved: never report a result for it.
-            if (ex is not DbUpdateConcurrencyException) throw;
-            // Winner not yet committed - rare. Fall through with our values.
+            await _scoreConversion.MarkUsedAsync(conversion.TableId, ct);
         }
 
         // A graded result just landed: mark the stored readiness mirror stale so every surface rebuilds from it now.
@@ -1926,6 +1932,9 @@ public sealed class ReadingGradingService(
                 continue;
             }
 
+            // A cleared answer is unanswered, the same as no answer row: it neither seeds nor bumps the Error Bank.
+            if (!ReadingReviewProjection.IsAnswered(ans.UserAnswerJson)) continue;
+
             if (entry is null)
             {
                 entry = new ReadingErrorBankEntry
@@ -2006,7 +2015,8 @@ public sealed class ReadingGradingService(
             var ok = a.IsCorrect ?? false;
             if (isInvalid) invalid++;
             else if (ok) correct++;
-            else wrong++;
+            else if (ReadingReviewProjection.IsAnswered(a.UserAnswerJson)) wrong++;
+            else unans++;
             details.Add(new(q.Id, q.QuestionType.ToString(), ok, a.PointsEarned, q.Points, a.MissReason, isInvalid));
         }
 

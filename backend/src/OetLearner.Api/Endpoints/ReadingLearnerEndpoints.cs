@@ -1531,7 +1531,7 @@ public static class ReadingLearnerEndpoints
 
         // The stored, validated "Source Evidence & Reasoning" (never generated here: a candidate view calls no model).
         var reasoning = await ReadingReasoningReader.LoadCurrentAsync(
-            db, scoped.Select(x => (x.Question, x.Part.PartCode.ToString())), ct);
+            db, scoped.Select(x => (x.Question, x.Part.PartCode.ToString())), ct, pinned: pinnedParts is not null);
 
         var items = scoped
             .Select(x =>
@@ -1782,6 +1782,10 @@ public static class ReadingLearnerEndpoints
             // below the exact stored copy of the revision the attempt was answered on?
             revisionMoved = reviewPin.Moved,
             contentPinned = pinnedParts is not null,
+            // Set when that stored copy is a later capture of the paper's rows, not proven to be what was served.
+            contentCapturedOn = pinnedParts is not null && reviewPin.Snapshot is { CaptureBasis: not null } capture
+                ? capture.CapturedAt
+                : (DateTimeOffset?)null,
             attempt = new
             {
                 attempt.Id,

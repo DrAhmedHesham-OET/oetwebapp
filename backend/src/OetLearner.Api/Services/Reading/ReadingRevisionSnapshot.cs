@@ -25,6 +25,10 @@ public static class ReadingRevisionSnapshot
     /// <summary>The <c>ContentRevisions.State</c> value that marks an answer-key snapshot.</summary>
     public const string State = "reading_answer_keys";
 
+    /// <summary>The label of a copy taken from the current rows of a paper that may have changed since it was published
+    /// (<see cref="ReadingSnapshotBackfill"/>): it is not proven to be what learners were served.</summary>
+    public const string BasisCapturedUnproven = "captured_current_rows_not_proven_as_served";
+
     private const string Kind = "reading_answer_keys";
     private const int SchemaVersion = 1;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -49,13 +53,15 @@ public static class ReadingRevisionSnapshot
         string? ReadingSectionId = null,
         string? ReadingTextId = null);
 
-    /// <summary>The stored keys of one revision, plus (when it was captured with them) the learner-facing view of that revision.</summary>
+    /// <summary>The stored keys of one revision, plus (when it was captured with them) the learner-facing view of that revision.
+    /// <see cref="CaptureBasis"/> is null for a copy that is the revision as published.</summary>
     public sealed record Keys(
         string PaperId,
         string RevisionId,
         DateTimeOffset CapturedAt,
         IReadOnlyList<Entry> Questions,
-        string? ViewJson = null);
+        string? ViewJson = null,
+        string? CaptureBasis = null);
 
     private sealed record Document(
         int Schema,
@@ -64,7 +70,8 @@ public static class ReadingRevisionSnapshot
         string RevisionId,
         DateTimeOffset CapturedAt,
         List<Entry> Questions,
-        string? ViewJson = null);
+        string? ViewJson = null,
+        string? CaptureBasis = null);
 
     /// <summary>
     /// Adds (does not save) the key snapshot of <paramref name="revisionId"/> from the paper's CURRENT question rows. Does
@@ -77,7 +84,8 @@ public static class ReadingRevisionSnapshot
         string revisionId,
         string actorId,
         DateTimeOffset now,
-        CancellationToken ct)
+        CancellationToken ct,
+        string? captureBasis = null)
     {
         if (string.IsNullOrWhiteSpace(revisionId) || revisionId.Length > 64) return false;
 
@@ -102,9 +110,11 @@ public static class ReadingRevisionSnapshot
             ContentItemId = paperId,
             RevisionNumber = number,
             State = State,
-            ChangeNote = $"Answer keys of published Reading revision ({entries.Count} questions).",
+            ChangeNote = captureBasis is null
+                ? $"Answer keys of published Reading revision ({entries.Count} questions)."
+                : $"Current rows captured on {now:yyyy-MM-dd}; not proven as served ({entries.Count} questions).",
             SnapshotJson = JsonSerializer.Serialize(
-                new Document(SchemaVersion, Kind, paperId, revisionId, now, entries, viewJson),
+                new Document(SchemaVersion, Kind, paperId, revisionId, now, entries, viewJson, captureBasis),
                 Json),
             CreatedBy = actorId.Length > 128 ? actorId[..128] : actorId,
             CreatedAt = now,
@@ -191,6 +201,8 @@ public static class ReadingRevisionSnapshot
         if (row is null) return "no_snapshot";
         var keys = await ReadAsync(db, paperId, revisionId, ct);
         if (keys is null) return "snapshot_unreadable";
+        // A labelled capture was complete when it was saved and must stay what was saved on that date: never rewritten.
+        if (keys.CaptureBasis is not null) return null;
         var current = await LoadCurrentAsync(db, paperId, ct);
         if (!SameKeys(keys.Questions, current)) return "current_rows_differ_from_stored_keys";
         var viewJson = await TryBuildViewAsync(db, paperId, ct);
@@ -252,7 +264,8 @@ public static class ReadingRevisionSnapshot
                 }
             }
 
-            return new Keys(document.PaperId, document.RevisionId, document.CapturedAt, document.Questions, document.ViewJson);
+            return new Keys(document.PaperId, document.RevisionId, document.CapturedAt, document.Questions, document.ViewJson,
+                document.CaptureBasis);
         }
         catch (JsonException)
         {

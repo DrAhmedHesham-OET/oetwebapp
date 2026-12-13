@@ -9,6 +9,7 @@ import { AnswerComparisonCard } from '@/components/domain/results/answer-compari
 import { ReportAnswerControl } from '@/components/domain/results/report-answer-control';
 import { ResultsScorePanel } from '@/components/domain/results/results-score-panel';
 import { SourceEvidenceReasoning } from '@/components/domain/results/source-evidence-reasoning';
+import { formatDate } from '@/lib/domain/datetime';
 import { formatAnswerValue } from '@/lib/results/format-answer';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -241,6 +242,14 @@ function ReadingPaperResultsContent({ params }: { params: Promise<{ paperId: str
               <InlineAlert variant="info" data-testid="reading-revision-moved-notice">
                 This paper was updated after you took it. Your marks are unchanged, but the question wording and answers shown
                 below are from the updated paper, so they may differ from what you saw.
+              </InlineAlert>
+            ) : null}
+
+            {review.contentCapturedOn ? (
+              <InlineAlert variant="info" data-testid="reading-captured-copy-notice">
+                This paper was updated after you took it. Your marks are unchanged. The questions and answers shown below are
+                a copy saved on {formatDate(review.contentCapturedOn)}, just before the update, and may not be exactly what
+                you saw.
               </InlineAlert>
             ) : null}
 

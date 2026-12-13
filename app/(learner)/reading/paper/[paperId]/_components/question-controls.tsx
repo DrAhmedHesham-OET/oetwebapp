@@ -207,6 +207,17 @@ export function MatchingControl({
   );
 }
 
+/** Phone keyboards type curly apostrophes, which strict marking does not match. Keeps the caret where it was. */
+function withPlainApostrophes(input: HTMLInputElement): string {
+  const value = input.value.replace(/[\u2018\u2019]/g, "'");
+  if (value !== input.value) {
+    const { selectionStart, selectionEnd } = input;
+    input.value = value;
+    input.setSelectionRange(selectionStart, selectionEnd);
+  }
+  return value;
+}
+
 export function TextAnswerControl({
   current,
   locked,
@@ -218,11 +229,15 @@ export function TextAnswerControl({
 }) {
   return (
     <input
-      className="min-h-11 w-full rounded-lg border border-border bg-background-light px-3 py-2 text-base text-navy outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20 disabled:cursor-not-allowed disabled:opacity-70 sm:text-sm"
+      // scroll-mt keeps a focused field clear of the sticky attempt bar; 16px below xl stops iOS zooming on focus.
+      className="min-h-11 w-full scroll-mt-20 rounded-lg border border-border bg-background-light px-3 py-2 text-base text-navy outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20 disabled:cursor-not-allowed disabled:opacity-70 xl:text-sm"
       placeholder="Type your answer"
+      autoCorrect="off"
+      autoCapitalize="none"
+      spellCheck={false}
       disabled={locked}
       value={typeof current === 'string' ? current : ''}
-      onChange={(event) => onChange(event.target.value)}
+      onChange={(event) => onChange(withPlainApostrophes(event.currentTarget))}
     />
   );
 }
@@ -264,7 +279,11 @@ export function LabeledTextAnswerControl({
             label={field.label || `Answer ${index + 1}`}
             value={value}
             disabled={locked}
-            onChange={(event) => update(key, event.target.value)}
+            className="scroll-mt-20 sm:text-base xl:text-sm"
+            autoCorrect="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            onChange={(event) => update(key, withPlainApostrophes(event.currentTarget))}
             placeholder={`Type ${field.label || `answer ${index + 1}`}...`}
           />
         );

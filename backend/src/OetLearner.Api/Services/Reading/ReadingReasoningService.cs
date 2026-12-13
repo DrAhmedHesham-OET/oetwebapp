@@ -1517,11 +1517,15 @@ public static class ReadingReasoningReader
     /// <summary>
     /// The validated row for each question as it is now. A row written for another version of the question (different
     /// type, stem, options or key) never matches, so a changed key can never show a stale rationale.
+    /// With <paramref name="pinned"/> the questions are a stored older revision, whose rows the worker has since replaced:
+    /// the latest row that was ever validated for exactly that version counts, unless an administrator withdrew or
+    /// rewrote it (then nothing is shown, never an earlier one).
     /// </summary>
     public static async Task<Dictionary<string, ReadingReasoningView>> LoadCurrentAsync(
         LearnerDbContext db,
         IEnumerable<(ReadingQuestion Question, string PartCode)> questions,
-        CancellationToken ct)
+        CancellationToken ct,
+        bool pinned = false)
     {
         var list = questions.ToList();
         var result = new Dictionary<string, ReadingReasoningView>(StringComparer.Ordinal);
@@ -1529,7 +1533,9 @@ public static class ReadingReasoningReader
 
         var ids = list.Select(q => q.Question.Id).ToList();
         var rows = await db.ReadingQuestionReasonings.AsNoTracking()
-            .Where(r => ids.Contains(r.ReadingQuestionId) && r.Status == ReadingReasoningStatus.Validated)
+            .Where(r => ids.Contains(r.ReadingQuestionId)
+                && (r.Status == ReadingReasoningStatus.Validated
+                    || (pinned && r.Status == ReadingReasoningStatus.Superseded && r.ValidatedAt != null)))
             .ToListAsync(ct);
         if (rows.Count == 0) return result;
 
@@ -1542,6 +1548,12 @@ public static class ReadingReasoningReader
                 .OrderByDescending(r => r.ContentVersion)
                 .FirstOrDefault();
             if (match is null) continue;
+            // "admin_edit" and "admin_regenerate" are the only reasons a person gives.
+            if (match.Status == ReadingReasoningStatus.Superseded
+                && match.StatusReason?.StartsWith("admin_", StringComparison.Ordinal) == true)
+            {
+                continue;
+            }
 
             // Defence in depth: a row that still carries a rule id or an advisory / AI-generated label (written before the
             // generator was told not to) or a letter-spaced quotation is never shown; the worker writes it again.

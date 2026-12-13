@@ -55,11 +55,15 @@ async function safety() {
 }
 
 async function backfill(dryRun) {
-  const r = await call('POST', '/v1/admin/reading/revision-snapshots/backfill', dryRun ? { dryRun: true } : { dryRun: false, confirm: 'BACKFILL READING SNAPSHOTS' });
+  // Papers whose old revision cannot be proven: their CURRENT rows are stored, labelled "captured, not proven as served" (13 Dec 2026).
+  const capture = (process.env.QA_CAPTURE_PAPER_IDS ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+  const body = { dryRun, ...(dryRun ? {} : { confirm: 'BACKFILL READING SNAPSHOTS' }), ...(capture.length ? { capture_current_rows_paper_ids: capture } : {}) };
+  const r = await call('POST', '/v1/admin/reading/revision-snapshots/backfill', body);
   if (!r.ok) { check('G1', 'snapshot backfill call', 'BLOCKED', `HTTP ${r.status} ${r.json?.code ?? ''}`); return; }
   const d = r.json;
   const counts = `papers=${d.papers} create=${d.to_create} upgrade=${d.to_upgrade} complete=${d.already_complete} unsafe=${d.unsafe} applied=${d.applied}`;
   check('G1', dryRun ? 'Backfill preview (writes nothing)' : 'Backfill applied (stored copies only)', true, counts);
+  if (capture.length) for (const x of (d.rows ?? []).filter((y) => capture.includes(y.paper_id))) console.log(`  capture ${x.paper_id} action=${x.action} revision=${x.revision_id} ${x.reason ?? ''}`);
   const unsafe = (d.rows ?? []).filter((x) => x.action === 'unsafe');
   const by = {};
   for (const x of unsafe) by[x.reason] = (by[x.reason] ?? 0) + 1;
@@ -89,9 +93,10 @@ async function applyPreview() {
 // G4 (owner, in chat, 11 Dec 2026: "I approve G4, apply the 766 corrections"). Runs ONLY when the dispatcher passes confirm_g4=yes.
 // Switches the guarded apply ON with the written approval reference, previews, applies exactly the previewed plan to the papers
 // that have no open attempt (the apply service refuses anything else), then switches the apply OFF again. Prints ids, states and counts.
-const G4_REF = 'OWNER-G4-CHAT-2026-12-11';
+// Each run needs its own written approval: the dispatcher passes its reference (QA_G4_REF); there is no standing default.
+const G4_REF = (process.env.QA_G4_REF ?? '').trim();
 async function applyG4() {
-  if ((process.env.QA_CONFIRM_G4 ?? '').trim() !== 'yes') { check('G4', 'Production apply', 'BLOCKED', 'confirm_g4=yes not passed'); return; }
+  if ((process.env.QA_CONFIRM_G4 ?? '').trim() !== 'yes' || !G4_REF) { check('G4', 'Production apply', 'BLOCKED', 'confirm_g4=yes and g4_ref are required'); return; }
   const parts = [1, 2, 3].map((i) => process.env[`QA_RPA_ROWS_${i}`] ?? '').join('');
   if (!parts) { check('G4', 'proposal rows available', 'BLOCKED', 'QA_RPA_ROWS_* secrets are missing'); return; }
   const { rows } = JSON.parse(gunzipSync(Buffer.from(parts, 'base64')).toString('utf8'));

@@ -1,4 +1,6 @@
+import { useEffect, useRef } from 'react';
 import { AlertCircle, Clock, Eye, Loader2, Play, RotateCcw, Save, Send, Settings, ZoomIn, ZoomOut } from 'lucide-react';
+import { InlineAlert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -17,6 +19,8 @@ export function AttemptToolbar({
   breakPending,
   zoomLevel,
   displayWarnings,
+  error,
+  onDismissError,
   submitting,
   showSubmitPartA,
   showCopyPasteNotice = false,
@@ -43,6 +47,9 @@ export function AttemptToolbar({
   breakPending: boolean;
   zoomLevel: number;
   displayWarnings: string[];
+  /** Save or submit failure, shown inside the sticky bar so it stays on screen. */
+  error: string | null;
+  onDismissError: () => void;
   submitting: boolean;
   /** Owner request 2026-08-29 — early "Submit Part A" affordance. */
   showSubmitPartA: boolean;
@@ -68,106 +75,86 @@ export function AttemptToolbar({
   // One source of truth for the countdown, its label and the untimed rule.
   const timer = attemptTimerView({ attempt, activePart, nowMs, breakPending });
   const { secondsLeft, timerLabel, shortLabel } = timer;
+  const toolsMenu = useRef<HTMLDetailsElement>(null);
+
+  useEffect(() => {
+    const closeOnOutsideTap = (event: PointerEvent) => {
+      const menu = toolsMenu.current;
+      if (menu?.open && !menu.contains(event.target as Node)) menu.open = false;
+    };
+    document.addEventListener('pointerdown', closeOnOutsideTap);
+    return () => document.removeEventListener('pointerdown', closeOnOutsideTap);
+  }, []);
 
   return (
-    <section
-      // Sticky attempt header (owner brief 11 Dec 2026; compacted for phones
-      // 13 Dec 2026, owner P0): the countdown stays in view while the panes
-      // scroll, and on a phone the bar is one compact row so it never eats the
-      // screen. From xl: (1280) upwards the full control row is unchanged; 1024-1279 keeps the compact row.
-      className="sticky top-0 z-30 rounded-2xl border border-border bg-surface/95 p-2 shadow-sm backdrop-blur sm:rounded-[20px] sm:p-4"
-      aria-label="Attempt status"
-      data-testid="reading-attempt-toolbar"
-      data-sticky="true"
-    >
-      <div className="flex items-center gap-2 sm:gap-3">
-        {timer.isUntimed ? (
-          <div className="flex min-w-0 items-center gap-1.5 rounded-lg bg-background-light px-2 py-1.5 sm:gap-2 sm:rounded-xl sm:px-3 sm:py-2">
-            <Clock className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-            <span className="eyebrow truncate text-muted">
-              Untimed<span className="hidden xl:inline"> Practice — no timer</span>
-            </span>
-          </div>
-        ) : (
-          <div
-            className="flex min-w-0 items-center gap-1.5 rounded-lg bg-background-light px-2 py-1.5 sm:gap-2 sm:rounded-xl sm:px-3 sm:py-2"
-            role="timer"
-            aria-live="polite"
-            aria-atomic="true"
-            aria-label={`${timerLabel}, ${formatCountdown(secondsLeft)} remaining`}
-          >
-            <Clock className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-            <span className="eyebrow hidden truncate text-muted xl:inline">{timerLabel}</span>
-            <span className="font-mono text-sm font-bold tabular-nums text-navy sm:text-base" data-testid="reading-countdown">
-              {formatCountdown(secondsLeft)}
-            </span>
-            <span className="hidden rounded-md bg-surface px-1.5 py-0.5 text-3xs font-bold uppercase tracking-wide text-muted xl:inline" aria-hidden="true">
-              {shortLabel}
-            </span>
-          </div>
-        )}
-
-        <span
-          className="shrink-0 whitespace-nowrap text-2xs font-semibold text-muted xl:text-sm"
-          aria-label={`${answeredCount} of ${totalQuestions} questions answered`}
-        >
-          {answeredCount}/{totalQuestions}
-          <span className="hidden xl:inline"> answered</span>
-        </span>
-
-        {/* Status badges keep their wording only where there is room for it. */}
-        <div className="hidden flex-wrap items-center gap-3 xl:flex">
-          {partALocked ? <Badge variant="warning">Part A locked</Badge> : null}
-          {breakPending ? <Badge variant="info">B/C paused</Badge> : null}
-          {paperExpired ? <Badge variant="danger">Time expired</Badge> : null}
-          {/* 2026-05-27 audit fix — Reading rule R10.5: copy/paste in Part A
-              is unreliable across exam centres. Show a one-time advisory chip
-              while the candidate is on Part A. */}
-          {showCopyPasteNotice && activePart === 'A' && !partALocked ? (
-            <Badge variant="info" data-testid="reading-part-a-copy-paste-warning">
-              Copy/paste may be unavailable. Type directly (R10.5)
-            </Badge>
-          ) : null}
-        </div>
-
-        <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-3">
-          <SaveStatus state={saveState} compact />
-
-          {/* Desktop keeps zoom and accessibility inline, as before. */}
-          <div className="hidden items-center gap-3 xl:flex">
-            <ReadingZoomControls zoomLevel={zoomLevel} onZoomChange={onZoomChange} />
-            <ReadingA11ySettings
-              policy={a11yPolicy}
-              fontScale={fontScale}
-              highContrast={highContrast}
-              screenReaderHints={screenReaderHints}
-              onFontScaleChange={onFontScaleChange}
-              onHighContrastChange={onHighContrastChange}
-              onScreenReaderHintsChange={onScreenReaderHintsChange}
-            />
-          </div>
-
-          {/* Phones get one compact menu instead of a row of controls. */}
-          <details className="group xl:hidden" data-testid="reading-tools-menu">
-            <summary
-              className="inline-flex h-9 cursor-pointer list-none items-center gap-1.5 rounded-xl border border-border bg-background-light px-2.5 text-xs font-bold text-navy focus:outline-none focus:ring-4 focus:ring-primary/15"
-              role="button"
-              aria-label="Zoom, accessibility and attempt tools"
+    <>
+      <section
+        // Sticky attempt header (owner brief 11 Dec 2026; compacted for phones
+        // 13 Dec 2026, owner P0): the countdown stays in view while the panes
+        // scroll, and on a phone the bar is one compact row so it never eats the
+        // screen. From xl: (1280) upwards the full control row is unchanged; 1024-1279 keeps the compact row.
+        className="sticky top-0 z-30 rounded-2xl border border-border bg-surface/95 p-2 shadow-sm backdrop-blur sm:rounded-[20px] xl:p-4"
+        aria-label="Attempt status"
+        data-testid="reading-attempt-toolbar"
+        data-sticky="true"
+      >
+        <div className="flex items-center gap-2 sm:gap-3">
+          {timer.isUntimed ? (
+            <div className="flex min-w-0 items-center gap-1.5 rounded-lg bg-background-light px-2 py-1.5 sm:gap-2 sm:rounded-xl sm:px-3 sm:py-2">
+              <Clock className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+              <span className="eyebrow truncate text-muted">
+                Untimed<span className="hidden xl:inline"> Practice — no timer</span>
+              </span>
+            </div>
+          ) : (
+            <div
+              className="flex min-w-0 items-center gap-1.5 rounded-lg bg-background-light px-2 py-1.5 sm:gap-2 sm:rounded-xl sm:px-3 sm:py-2"
+              role="timer"
+              aria-live="polite"
+              aria-atomic="true"
+              aria-label={`${timerLabel}, ${formatCountdown(secondsLeft)} remaining`}
             >
-              <Settings className="h-4 w-4" aria-hidden="true" />
-              Tools
-            </summary>
-            <div className="absolute end-2 top-full z-20 mt-1 max-h-[70dvh] w-72 max-w-[calc(100%-1rem)] space-y-3 overflow-y-auto rounded-2xl border border-border bg-surface p-3 shadow-lg">
-              <div className="space-y-1">
-                <p className="eyebrow text-muted">Zoom</p>
-                <ReadingZoomControls
-                  zoomLevel={zoomLevel}
-                  onZoomChange={onZoomChange}
-                  hintId="reading-zoom-hint-mobile"
-                />
-              </div>
+              <Clock className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+              <span className="eyebrow hidden truncate text-muted xl:inline">{timerLabel}</span>
+              <span className="font-mono text-sm font-bold tabular-nums text-navy sm:text-base" data-testid="reading-countdown">
+                {formatCountdown(secondsLeft)}
+              </span>
+              <span className="hidden rounded-md bg-surface px-1.5 py-0.5 text-3xs font-bold uppercase tracking-wide text-muted xl:inline" aria-hidden="true">
+                {shortLabel}
+              </span>
+            </div>
+          )}
+
+          <span
+            className="shrink-0 whitespace-nowrap text-2xs font-semibold text-muted xl:text-sm"
+            aria-label={`${answeredCount} of ${totalQuestions} questions answered`}
+          >
+            {answeredCount}/{totalQuestions}
+            <span className="hidden xl:inline"> answered</span>
+          </span>
+
+          {/* Status badges keep their wording only where there is room for it. */}
+          <div className="hidden flex-wrap items-center gap-3 xl:flex">
+            {partALocked ? <Badge variant="warning">Part A locked</Badge> : null}
+            {breakPending ? <Badge variant="info">B/C paused</Badge> : null}
+            {paperExpired ? <Badge variant="danger">Time expired</Badge> : null}
+            {/* 2026-05-27 audit fix — Reading rule R10.5: copy/paste in Part A
+                is unreliable across exam centres. Show a one-time advisory chip
+                while the candidate is on Part A. */}
+            {showCopyPasteNotice && activePart === 'A' && !partALocked ? (
+              <Badge variant="info" data-testid="reading-part-a-copy-paste-warning">
+                Copy/paste may be unavailable. Type directly (R10.5)
+              </Badge>
+            ) : null}
+          </div>
+
+          <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-3">
+            <SaveStatus state={saveState} compact />
+
+            {/* Desktop keeps zoom and accessibility inline, as before. */}
+            <div className="hidden items-center gap-3 xl:flex">
+              <ReadingZoomControls zoomLevel={zoomLevel} onZoomChange={onZoomChange} />
               <ReadingA11ySettings
-                inline
                 policy={a11yPolicy}
                 fontScale={fontScale}
                 highContrast={highContrast}
@@ -177,48 +164,84 @@ export function AttemptToolbar({
                 onScreenReaderHintsChange={onScreenReaderHintsChange}
               />
             </div>
-          </details>
 
-          {/* One submit button per exam stage: Part A submits Part A, every
-              later stage submits the attempt. Both are never shown together. */}
-          {showSubmitPartA ? (
-            <Button
-              variant="secondary"
-              size="sm"
-              className="h-9"
-              onClick={onSubmitPartA}
-              loading={lockingPartA}
-              disabled={lockingPartA || submitting}
-              aria-label="Submit Part A and start the break"
-              data-testid="reading-submit-part-a"
-            >
-              <Send className="h-4 w-4" aria-hidden="true" />
-              <span className="hidden xl:inline">Submit Part A</span>
-              <span className="xl:hidden">Part A</span>
-            </Button>
-          ) : (
-            <Button
-              variant="primary"
-              size="sm"
-              className="h-9"
-              onClick={onSubmit}
-              loading={submitting}
-              disabled={breakPending || paperExpired}
-              aria-label="Submit attempt for grading"
-            >
-              <Send className="h-4 w-4" aria-hidden="true" />
-              Submit
-            </Button>
-          )}
+            {/* Phones get one compact menu instead of a row of controls. */}
+            <details ref={toolsMenu} className="group xl:hidden" data-testid="reading-tools-menu">
+              <summary
+                className="inline-flex h-9 cursor-pointer list-none items-center gap-1.5 rounded-xl border border-border bg-background-light px-2.5 text-xs font-bold text-navy focus:outline-none focus:ring-4 focus:ring-primary/15"
+                role="button"
+                aria-label="Zoom, accessibility and attempt tools"
+              >
+                <Settings className="h-4 w-4" aria-hidden="true" />
+                Tools
+              </summary>
+              <div className="absolute end-2 top-full z-20 mt-1 max-h-[calc(var(--app-viewport-height,100dvh)-12rem)] w-72 max-w-[calc(100%-1rem)] space-y-3 overflow-y-auto rounded-2xl border border-border bg-surface p-3 shadow-lg">
+                <div className="space-y-1">
+                  <p className="eyebrow text-muted">Zoom</p>
+                  <ReadingZoomControls
+                    zoomLevel={zoomLevel}
+                    onZoomChange={onZoomChange}
+                    hintId="reading-zoom-hint-mobile"
+                  />
+                </div>
+                <ReadingA11ySettings
+                  inline
+                  policy={a11yPolicy}
+                  fontScale={fontScale}
+                  highContrast={highContrast}
+                  screenReaderHints={screenReaderHints}
+                  onFontScaleChange={onFontScaleChange}
+                  onHighContrastChange={onHighContrastChange}
+                  onScreenReaderHintsChange={onScreenReaderHintsChange}
+                />
+              </div>
+            </details>
+
+            {/* One submit button per exam stage: Part A submits Part A, every
+                later stage submits the attempt. Both are never shown together. */}
+            {showSubmitPartA ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                className="h-9"
+                onClick={onSubmitPartA}
+                loading={lockingPartA}
+                disabled={lockingPartA || submitting}
+                aria-label="Submit Part A and start the break"
+                data-testid="reading-submit-part-a"
+              >
+                <Send className="h-4 w-4" aria-hidden="true" />
+                <span className="hidden xl:inline">Submit Part A</span>
+                <span className="xl:hidden">Part A</span>
+              </Button>
+            ) : (
+              <Button
+                variant="primary"
+                size="sm"
+                className="h-9"
+                onClick={onSubmit}
+                loading={submitting}
+                disabled={breakPending || paperExpired}
+                aria-label="Submit attempt for grading"
+              >
+                <Send className="h-4 w-4" aria-hidden="true" />
+                Submit
+              </Button>
+            )}
+          </div>
         </div>
-      </div>
+        {error ? (
+          <InlineAlert variant="error" className="mt-2 py-2" dismissible onDismiss={onDismissError}>{error}</InlineAlert>
+        ) : null}
+      </section>
+      {/* Outside the pinned bar: on a landscape phone it would otherwise eat the screen. */}
       {displayWarnings.length > 0 ? (
-        <div className="mt-2 flex flex-wrap items-center gap-2 text-2xs font-semibold text-amber-700 sm:mt-3 sm:text-xs">
+        <div className="flex flex-wrap items-center gap-2 text-2xs font-semibold text-amber-700 sm:text-xs">
           <AlertCircle className="h-4 w-4" aria-hidden="true" />
           {displayWarnings.map((warning) => <span key={warning}>{warning}</span>)}
         </div>
       ) : null}
-    </section>
+    </>
   );
 }
 

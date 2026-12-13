@@ -414,7 +414,8 @@ public sealed class ReadingTutorService(
                 if (answer is null) unanswered++;
                 else if (isInvalid) { invalid++; invalidCount++; }
                 else if (answer.IsCorrect == true) { correct++; rawScore += answer.PointsEarned; }
-                else incorrect++;
+                else if (ReadingReviewProjection.IsAnswered(answer.UserAnswerJson)) incorrect++;
+                else unanswered++; // typed and then cleared
 
                 if (answer?.FlaggedForReview == true) flagged.Add(q.Id);
 

@@ -572,6 +572,8 @@ export interface ReadingAttemptReviewDto {
   revisionMoved?: boolean;
   /** True when the review below is the stored copy of the revision the attempt was answered on. */
   contentPinned?: boolean;
+  /** Set when that copy was saved later from the paper's rows, so it may not be exactly what the learner saw. */
+  contentCapturedOn?: string | null;
   attempt: {
     id: string;
     paperId: string;
