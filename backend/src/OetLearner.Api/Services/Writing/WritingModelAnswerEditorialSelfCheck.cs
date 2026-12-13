@@ -445,6 +445,12 @@ public static class WritingModelAnswerEditorialSelfCheck
                 var result = WritingModelAnswerGroundingValidator.Validate(Letter("On 5 August 2026, Mrs Lowe's weight was 84 kg."), ["05/08/26 Dietetic assessment", "Weight 84 kg; BMI 28"]);
                 return (result.UnmappedSentences.Count > 0, result.UnmappedSentences.Count == 0 ? "grounded" : string.Join(" | ", result.UnmappedSentences));
             });
+        yield return new("T15", "A plain-English X-ray result is grounded in 'no pulmonary oedema on chest radiographs'", "grounding", false,
+            () =>
+            {
+                var result = WritingModelAnswerGroundingValidator.Validate(Letter("Her chest X-rays showed no fluid in the lungs."), ["No pulmonary oedema on chest radiographs."]);
+                return (result.UnmappedSentences.Count > 0, result.UnmappedSentences.Count == 0 ? "grounded" : string.Join(" | ", result.UnmappedSentences));
+            });
         yield return new("T15", "A temperature in Fahrenheit carries its unit", "numerical_values_have_units", false,
             () =>
             {

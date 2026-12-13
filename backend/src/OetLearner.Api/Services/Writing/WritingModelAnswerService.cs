@@ -100,6 +100,9 @@ public static class WritingModelAnswerGroundingValidator
         (@"\bEMG\b", "electromyography"),
         (@"\bNCS\b", "nerve conduction study"),
         (@"\bPTSD\b", "post-traumatic stress disorder"),
+        // A letter to a patient or pet owner says these in plain English (Veterinary case VET-01, 13 Dec 2026).
+        (@"\bradiographs?\b", "x-rays"),
+        (@"\bpulmonary oedema\b", "fluid in the lungs"),
         // Morphology and frequency shorthand: the source writes the noun or the
         // slash form, the letter writes the verb or the adverb.
         (@"\bsmoker\b", "smokes smoking"),
