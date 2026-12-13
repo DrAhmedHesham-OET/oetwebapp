@@ -38,6 +38,7 @@ import { ListeningAudioTransport } from '@/components/domain/listening/player/Li
 import { TechReadinessCheck } from '@/components/domain/listening/TechReadinessCheck';
 import { QuestionPaperPdfViewer, type ReadingPdfAsset } from '@/components/domain/reading-pdf-viewer';
 import { completeMockSection } from '@/lib/api';
+import { useUnfinishedAttemptGate } from '@/components/domain/attempts/unfinished-attempt';
 import { buildTechReadinessProbe } from '@/lib/listening/tech-readiness-probe';
 import { getCachedAudioUrl } from '@/lib/listening/audio-prebuffer';
 import { listeningV2Api } from '@/lib/listening/v2-api';
@@ -159,6 +160,12 @@ function ListeningPaperPlayerContent({ params }: { params: Promise<{ paperId: st
   const search = useSearchParams();
   const router = useRouter();
   const resumeAttemptId = search?.get('attemptId') ?? '';
+  // One modal for every subtest: what is open, how long is left, and what to do about it.
+  const {
+    check: checkUnfinishedAttempt,
+    handleStartError: handleUnfinishedStartError,
+    dialog: unfinishedAttemptDialog,
+  } = useUnfinishedAttemptGate('listening');
   const mode = normalizeExamMode(search?.get('mode'));
   // Mocks V2 — when this player is launched as a section of a mock attempt the
   // launch route carries these so submission can write the score back.
@@ -354,6 +361,8 @@ function ListeningPaperPlayerContent({ params }: { params: Promise<{ paperId: st
   const isFreeSample = session?.isFreeSample === true || session?.paper.isFreeSample === true;
 
   const start = useCallback(async () => {
+    // An attempt already open on another Listening paper: show it and let the learner act on it.
+    if (!(await checkUnfinishedAttempt({ excludeKey: paperId }))) return;
     const readiness = techReadiness;
     if (!isFreeSample && !readiness?.audioOk) {
       setError('Complete the audio readiness check before starting this strict Listening attempt.');
@@ -415,13 +424,13 @@ function ListeningPaperPlayerContent({ params }: { params: Promise<{ paperId: st
     } catch (err) {
       if (isContentLockedError(err)) {
         setContentLockedMessage(readContentLockedMessage(err));
-      } else {
+      } else if (!(await handleUnfinishedStartError(err, { excludeKey: paperId }))) {
         setError(readErrorMessage(err, 'Could not start Listening attempt.'));
       }
     } finally {
       setStarting(false);
     }
-  }, [isFreeSample, mockAttemptId, mockSectionId, mode, paperId, resumeAttemptId, router, search, syncServerClock, techReadiness]);
+  }, [checkUnfinishedAttempt, handleUnfinishedStartError, isFreeSample, mockAttemptId, mockSectionId, mode, paperId, resumeAttemptId, router, search, syncServerClock, techReadiness]);
 
   const persistAnswer = useCallback(async (
     questionId: string,
@@ -780,6 +789,7 @@ function ListeningPaperPlayerContent({ params }: { params: Promise<{ paperId: st
           </>
         )}
       </main>
+      {unfinishedAttemptDialog}
     </>
   );
 }
@@ -1946,4 +1956,4 @@ function handleAudioPlaybackError(error: unknown, onVisibleError: (message: stri
     return;
   }
   onVisibleError('Audio could not start. Check your device output, then reload the page.');
-}
+            }
