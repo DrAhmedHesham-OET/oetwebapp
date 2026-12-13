@@ -33,19 +33,22 @@ public sealed class FawaterakGateway : IPaymentGateway
     private readonly IRuntimeSettingsProvider _runtimeSettings;
     private readonly IFxRateService? _fx;
     private readonly ILogger<FawaterakGateway>? _logger;
+    private readonly IPaymentReturnTokenService? _returnTokens;
 
     public FawaterakGateway(
         HttpClient http,
         IOptions<BillingOptions> billing,
         IRuntimeSettingsProvider runtimeSettings,
         IFxRateService? fx = null,
-        ILogger<FawaterakGateway>? logger = null)
+        ILogger<FawaterakGateway>? logger = null,
+        IPaymentReturnTokenService? returnTokens = null)
     {
         _http = http;
         _billing = billing;
         _runtimeSettings = runtimeSettings;
         _fx = fx;
         _logger = logger;
+        _returnTokens = returnTokens;
     }
 
     public async Task<PaymentIntentResult> CreatePaymentIntentAsync(CreatePaymentIntentRequest request, CancellationToken ct)
@@ -93,9 +96,9 @@ public sealed class FawaterakGateway : IPaymentGateway
             },
             ["redirectionUrls"] = new Dictionary<string, string?>
             {
-                ["successUrl"] = BuildLearnerReturnUrl(request.SuccessUrl ?? opts.SuccessUrl, "success", quoteId),
-                ["failUrl"] = BuildLearnerReturnUrl(request.CancelUrl ?? opts.FailUrl, "cancelled", quoteId),
-                ["pendingUrl"] = BuildLearnerReturnUrl(request.SuccessUrl ?? opts.PendingUrl ?? opts.SuccessUrl, "pending", quoteId),
+                ["successUrl"] = BuildLearnerReturnUrl(request.SuccessUrl ?? opts.SuccessUrl, "success", quoteId, IssueReturnToken(quoteId)),
+                ["failUrl"] = BuildLearnerReturnUrl(request.CancelUrl ?? opts.FailUrl, "cancelled", quoteId, IssueReturnToken(quoteId)),
+                ["pendingUrl"] = BuildLearnerReturnUrl(request.SuccessUrl ?? opts.PendingUrl ?? opts.SuccessUrl, "pending", quoteId, IssueReturnToken(quoteId)),
             },
             ["cartItems"] = new object[]
             {
@@ -267,8 +270,18 @@ public sealed class FawaterakGateway : IPaymentGateway
             GatewayObjectId: invoiceId);
     }
 
-    /// <summary>Provider-side invoice status used to reconcile missed callbacks.</summary>
-    public sealed record FawaterakInvoiceStatus(string InvoiceId, bool Paid, string? PaidAt, string? RawStatus);
+    /// <summary>
+    /// Provider-side invoice status used to reconcile missed callbacks. <see cref="Amount"/> and <see cref="Currency"/> are what
+    /// Fawaterak's own record says it collected, when that record carries them; a paid claim is only granted when they equal the
+    /// amount we quoted.
+    /// </summary>
+    public sealed record FawaterakInvoiceStatus(
+        string InvoiceId,
+        bool Paid,
+        string? PaidAt,
+        string? RawStatus,
+        decimal? Amount = null,
+        string? Currency = null);
 
     /// <summary>
     /// Server-to-server invoice lookup (GET /api/v2/getInvoiceData/{id}). Returns null
@@ -327,20 +340,47 @@ public sealed class FawaterakGateway : IPaymentGateway
                 return null;
             }
 
-            var paidRaw = ReadString(data, "paid");
-            var status = ReadString(data, "invoice_status")
-                ?? ReadString(data, "payment_status")
-                ?? ReadString(data, "status");
-            var paidAt = ReadString(data, "paid_at");
-            var paid = paidRaw is "1" or "true"
-                || (status?.Equals("paid", StringComparison.OrdinalIgnoreCase) ?? false);
-            return new FawaterakInvoiceStatus(invoiceId, paid, paidAt, status);
+            return ReadV2InvoiceStatus(invoiceId, data);
         }
         catch (Exception ex) when (ex is JsonException or HttpRequestException or InvalidOperationException or TaskCanceledException)
         {
             _logger?.LogWarning(ex, "Fawaterak getInvoiceData verification failed for invoice {InvoiceId}", invoiceId);
             return null;
         }
+    }
+
+    /// <summary>
+    /// Reads one v2 <c>getInvoiceData</c> body: paid flag, paid time, and the total/currency Fawaterak says it collected.
+    /// Internal so the paid-claim amount guard can be unit-tested against the provider's real response shape.
+    /// </summary>
+    internal static FawaterakInvoiceStatus? ReadV2InvoiceStatus(string invoiceId, JsonElement data)
+    {
+        var paidRaw = ReadString(data, "paid");
+        var status = ReadString(data, "invoice_status")
+            ?? ReadString(data, "payment_status")
+            ?? ReadString(data, "status");
+        var paidAt = ReadString(data, "paid_at");
+        var paid = paidRaw is "1" or "true"
+            || (status?.Equals("paid", StringComparison.OrdinalIgnoreCase) ?? false);
+
+        var amount = ReadDecimal(data, "total")
+            ?? ReadDecimal(data, "cartTotal")
+            ?? ReadDecimal(data, "invoice_total")
+            ?? ReadDecimal(data, "amount");
+        var currency = ReadString(data, "currency") ?? ReadString(data, "invoice_currency");
+        if (data.TryGetProperty("financial_breakdown", out var breakdown) && breakdown.ValueKind == JsonValueKind.Object)
+        {
+            amount ??= ReadDecimal(breakdown, "original_amount");
+            currency ??= ReadString(breakdown, "original_currency");
+        }
+
+        return new FawaterakInvoiceStatus(
+            invoiceId,
+            paid,
+            paidAt,
+            status,
+            amount,
+            string.IsNullOrWhiteSpace(currency) ? null : currency.Trim().ToUpperInvariant());
     }
 
     // ───────────────────────── API v3 (OAuth client credentials) ─────────────────────────
@@ -496,10 +536,10 @@ public sealed class FawaterakGateway : IPaymentGateway
             },
             ["redirectionUrls"] = new Dictionary<string, string?>
             {
-                ["successUrl"] = BuildLearnerReturnUrl(request.SuccessUrl ?? opts.SuccessUrl, "success", quoteId),
-                ["failUrl"] = BuildLearnerReturnUrl(request.CancelUrl ?? opts.FailUrl, "cancelled", quoteId),
-                ["pendingUrl"] = BuildLearnerReturnUrl(request.SuccessUrl ?? opts.PendingUrl ?? opts.SuccessUrl, "pending", quoteId),
-                ["backUrl"] = BuildLearnerReturnUrl(request.CancelUrl ?? opts.FailUrl, "cancelled", quoteId),
+                ["successUrl"] = BuildLearnerReturnUrl(request.SuccessUrl ?? opts.SuccessUrl, "success", quoteId, IssueReturnToken(quoteId)),
+                ["failUrl"] = BuildLearnerReturnUrl(request.CancelUrl ?? opts.FailUrl, "cancelled", quoteId, IssueReturnToken(quoteId)),
+                ["pendingUrl"] = BuildLearnerReturnUrl(request.SuccessUrl ?? opts.PendingUrl ?? opts.SuccessUrl, "pending", quoteId, IssueReturnToken(quoteId)),
+                ["backUrl"] = BuildLearnerReturnUrl(request.CancelUrl ?? opts.FailUrl, "cancelled", quoteId, IssueReturnToken(quoteId)),
             },
         };
 
@@ -578,19 +618,23 @@ public sealed class FawaterakGateway : IPaymentGateway
                 return new FawaterakInvoiceStatus(intentKey, false, paidAt, "amount_unverifiable");
             }
 
-            var matches = AmountMatches(expected.Value, ReadDecimal(data, "total"), ReadString(data, "currency"));
+            var reportedAmount = ReadDecimal(data, "total");
+            var reportedCurrency = ReadString(data, "currency");
+            var matches = AmountMatches(expected.Value, reportedAmount, reportedCurrency);
             if (!matches && data.TryGetProperty("financial_breakdown", out var fb) && fb.ValueKind == JsonValueKind.Object)
             {
-                matches = AmountMatches(expected.Value, ReadDecimal(fb, "original_amount"), ReadString(fb, "original_currency"));
+                reportedAmount = ReadDecimal(fb, "original_amount") ?? reportedAmount;
+                reportedCurrency = ReadString(fb, "original_currency") ?? reportedCurrency;
+                matches = AmountMatches(expected.Value, reportedAmount, reportedCurrency);
             }
 
             if (!matches)
             {
                 _logger?.LogWarning("Fawaterak v3 transaction {IntentKey} paid total does not match the amount charged; not granting.", intentKey);
-                return new FawaterakInvoiceStatus(intentKey, false, paidAt, "amount_mismatch");
+                return new FawaterakInvoiceStatus(intentKey, false, paidAt, "amount_mismatch", reportedAmount, NormalizeCurrency(reportedCurrency));
             }
 
-            return new FawaterakInvoiceStatus(intentKey, true, paidAt, statusText);
+            return new FawaterakInvoiceStatus(intentKey, true, paidAt, statusText, reportedAmount, NormalizeCurrency(reportedCurrency));
         }
         catch (Exception ex) when (ex is JsonException or HttpRequestException or InvalidOperationException or TaskCanceledException or PaymentGatewayApiException)
         {
@@ -647,6 +691,15 @@ public sealed class FawaterakGateway : IPaymentGateway
            && decimal.Round(total.Value, 2) == decimal.Round(expected.Amount, 2)
            && string.Equals(currency.Trim(), expected.Currency, StringComparison.OrdinalIgnoreCase);
 
+    private static string? NormalizeCurrency(string? currency)
+        => string.IsNullOrWhiteSpace(currency) ? null : currency.Trim().ToUpperInvariant();
+
+    private static decimal? ReadAmount(IReadOnlyDictionary<string, string> fields, params string[] keys)
+    {
+        var raw = First(fields, keys);
+        return decimal.TryParse(raw, NumberStyles.Number, CultureInfo.InvariantCulture, out var value) ? value : null;
+    }
+
     private static decimal? ReadDecimal(JsonElement element, string name)
     {
         var raw = ReadString(element, name);
@@ -657,6 +710,8 @@ public sealed class FawaterakGateway : IPaymentGateway
     {
         var transactionKey = First(fields, "transaction_key", "transactionKey") ?? string.Empty;
         var transactionId = First(fields, "transaction_id", "transactionId") ?? string.Empty;
+        // A v3-shaped payload can still describe a v2-created invoice: Fawaterak sends the invoice id alongside its transaction key.
+        var invoiceId = First(fields, "invoice_id", "invoiceId") ?? string.Empty;
         var paymentMethod = First(fields, "payment_method", "paymentMethod") ?? string.Empty;
         var statusRaw = First(fields, "status") ?? string.Empty;
         var quoteId = NormalizeQuotePayload(First(fields, "pay_load", "payLoad", "payload"));
@@ -685,39 +740,121 @@ public sealed class FawaterakGateway : IPaymentGateway
 
         var succeeded = claimsPaid;
         var apiVerification = "skipped";
+        var settledGatewayId = transactionKey;
+        decimal? verifiedAmount = null;
+        string? verifiedCurrency = null;
         if (claimsPaid)
         {
+            // The v3 record resolves a v3 transaction. A v2-created invoice's key is a v2 invoice key, not a v3 intent_key, so
+            // that lookup finds nothing; the payload names the v2 invoice, so that record is read as the fallback. Neither path
+            // ever grants on the signature alone (it carries no amount we can trust).
             var provider = await GetV3TransactionStatusAsync(transactionKey, opts, ct);
-            if (provider is null)
-            {
-                // Unconfirmed: never grant on the signature alone for v3 (it carries no amount we can trust). The poll or sweep completes it.
-                apiVerification = "unavailable";
-                succeeded = false;
-            }
-            else if (provider.Paid)
-            {
-                apiVerification = "confirmed";
-            }
-            else
-            {
-                apiVerification = provider.RawStatus is "amount_mismatch" or "amount_unverifiable" ? provider.RawStatus : "not_paid";
-                succeeded = false;
-            }
+            var needsInvoiceFallback = provider is not { Paid: true }
+                && provider?.RawStatus is not ("amount_mismatch" or "amount_unverifiable");
+            var invoice = needsInvoiceFallback && IsV2InvoiceId(invoiceId)
+                ? await GetInvoiceStatusAsync(invoiceId, ct)
+                : null;
+
+            var verdict = ClassifyPaidClaim(
+                transactionKey,
+                invoiceId,
+                ReadAmount(fields, "paidAmount", "paid_amount"),
+                First(fields, "paidCurrency", "paid_currency"),
+                provider,
+                invoice);
+            succeeded = verdict.Grant;
+            apiVerification = verdict.ApiVerification;
+            settledGatewayId = verdict.SettledGatewayId;
+            verifiedAmount = verdict.VerifiedAmount;
+            verifiedCurrency = verdict.VerifiedCurrency;
         }
 
-        // Event id carries the status so a pending event can never shadow the later paid event of the same transaction.
+        // Event id carries the status so a pending event can never shadow the later paid event of the same transaction. A
+        // settlement confirmed from the v2 invoice record is its own event: the earlier delivery of the same paid claim was
+        // stored as pending under the plain id, and without the suffix a replay could never settle it.
         var statusKey = claimsPaid ? "paid" : failed ? "failed" : string.IsNullOrWhiteSpace(statusRaw) ? "pending" : statusRaw.ToLowerInvariant();
         var eventId = $"fawaterak-v3-{(string.IsNullOrWhiteSpace(transactionId) ? transactionKey : transactionId)}-{statusKey}";
+        if (apiVerification == "confirmed_v2_invoice")
+        {
+            eventId += "-v2invoice";
+        }
+
         return new WebhookProcessResult(
             EventId: eventId,
             EventType: succeeded ? "payment.succeeded" : failed ? "payment.failed" : "payment.pending",
             Processed: true,
             Error: null,
-            GatewayTransactionId: transactionKey,
+            // A v2 invoice settlement is recorded under the v2 invoice id, which is the id the v2 checkout stored on the
+            // payment transaction; the v3 transaction key would not resolve that order.
+            GatewayTransactionId: settledGatewayId,
             NormalizedStatus: succeeded ? "completed" : failed ? "failed" : "pending",
-            SafePayloadJson: JsonSerializer.Serialize(new { transactionKey, transactionId, quoteId, paymentMethod, status = statusRaw, apiVerification, api = "v3" }),
+            SafePayloadJson: JsonSerializer.Serialize(new
+            {
+                transactionKey,
+                transactionId,
+                invoiceId,
+                quoteId,
+                paymentMethod,
+                status = statusRaw,
+                apiVerification,
+                verifiedPaidAmount = verifiedAmount,
+                verifiedPaidCurrency = verifiedCurrency,
+                api = "v3",
+            }),
             EventCategory: PaymentWebhookCategories.Payment,
-            GatewayObjectId: transactionKey);
+            GatewayObjectId: settledGatewayId);
+    }
+
+    /// <summary>What a signed paid claim turned out to be, after the v3 lookup and the v2 invoice fallback.</summary>
+    internal sealed record PaidClaimVerdict(
+        bool Grant,
+        string ApiVerification,
+        string SettledGatewayId,
+        decimal? VerifiedAmount,
+        string? VerifiedCurrency);
+
+    /// <summary>
+    /// Decides a signed v3-shaped paid claim from the two provider records. The v3 record is authoritative when it resolves the
+    /// transaction. When it cannot (a v2-created invoice) or says the order is not paid, the v2 invoice record decides, and the
+    /// claim is granted only when that record says paid AND the amount and currency Fawaterak collected equal the ones the
+    /// webhook claims. An explicit v3 amount conflict never falls back, and an unverifiable amount never grants.
+    /// </summary>
+    internal static PaidClaimVerdict ClassifyPaidClaim(
+        string transactionKey,
+        string invoiceIdFromPayload,
+        decimal? claimedAmount,
+        string? claimedCurrency,
+        FawaterakInvoiceStatus? v3Provider,
+        FawaterakInvoiceStatus? v2Invoice)
+    {
+        if (v3Provider is { Paid: true })
+        {
+            return new PaidClaimVerdict(true, "confirmed", transactionKey, v3Provider.Amount, v3Provider.Currency);
+        }
+
+        if (v3Provider?.RawStatus is not ("amount_mismatch" or "amount_unverifiable") && v2Invoice is { Paid: true })
+        {
+            if (!IsV2InvoiceId(invoiceIdFromPayload)
+                || v2Invoice.Amount is null
+                || string.IsNullOrWhiteSpace(v2Invoice.Currency)
+                || claimedAmount is null
+                || string.IsNullOrWhiteSpace(claimedCurrency))
+            {
+                return new PaidClaimVerdict(false, "amount_unverifiable", transactionKey, null, null);
+            }
+
+            if (!AmountMatches((v2Invoice.Amount.Value, v2Invoice.Currency!), claimedAmount.Value, claimedCurrency))
+            {
+                return new PaidClaimVerdict(false, "amount_mismatch", transactionKey, null, null);
+            }
+
+            return new PaidClaimVerdict(true, "confirmed_v2_invoice", v2Invoice.InvoiceId, v2Invoice.Amount, v2Invoice.Currency);
+        }
+
+        var reason = v3Provider?.RawStatus is "amount_mismatch" or "amount_unverifiable"
+            ? v3Provider.RawStatus!
+            : v3Provider is null ? "unavailable" : "not_paid";
+        return new PaidClaimVerdict(false, reason, transactionKey, null, null);
     }
 
     public Task<RefundResult> ProcessRefundAsync(string transactionId, decimal amount, string currency, string reason, string idempotencyKey, CancellationToken ct)
@@ -842,10 +979,18 @@ public sealed class FawaterakGateway : IPaymentGateway
         => url?.Replace("{CHECKOUT_SESSION_ID}", string.Empty, StringComparison.Ordinal);
 
     /// <summary>
+    /// A short-lived token for the return page: the payer's browser may have no learner session, so the page cannot read the
+    /// order through the signed-in endpoint. The token resolves exactly one quote and is only accepted by the public status
+    /// read for that quote.
+    /// </summary>
+    private string? IssueReturnToken(string quoteId)
+        => _returnTokens?.Issue(quoteId);
+
+    /// <summary>
     /// Fawaterak must land on payment-return with a pollable quote/session.
     /// Browser redirects never mark paid; they only carry lookup ids.
     /// </summary>
-    internal static string BuildLearnerReturnUrl(string? candidate, string status, string quoteId)
+    internal static string BuildLearnerReturnUrl(string? candidate, string status, string quoteId, string? returnToken = null)
     {
         var cleaned = StripStripeSessionPlaceholder(candidate)?.Trim();
         var builder = TryCreateUriBuilder(cleaned) ?? new UriBuilder("https://app.oetwithdrhesham.co.uk/billing/payment-return");
@@ -860,7 +1005,8 @@ public sealed class FawaterakGateway : IPaymentGateway
                 || string.Equals(pair.Key, "status", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(pair.Key, "gateway", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(pair.Key, "quote", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(pair.Key, "quoteId", StringComparison.OrdinalIgnoreCase))
+                || string.Equals(pair.Key, "quoteId", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(pair.Key, "prt", StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
@@ -876,6 +1022,10 @@ public sealed class FawaterakGateway : IPaymentGateway
         next["gateway"] = PaymentGatewayNames.Fawaterak;
         next["quote"] = quoteId;
         next["session"] = quoteId;
+        if (!string.IsNullOrWhiteSpace(returnToken))
+        {
+            next["prt"] = returnToken;
+        }
         builder.Query = string.Empty;
         return QueryHelpers.AddQueryString(builder.Uri.GetLeftPart(UriPartial.Path), next);
     }

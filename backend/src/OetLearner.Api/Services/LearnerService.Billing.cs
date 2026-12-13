@@ -560,6 +560,27 @@ public partial class LearnerService
             var root = doc.RootElement;
             if (root.ValueKind != JsonValueKind.Object) return (null, null);
 
+            // Fawaterak: only the amount the gateway confirmed against Fawaterak's own record is read here (never the raw
+            // webhook claim), so a paid order is bound to the amount we quoted for it.
+            if (root.TryGetProperty("verifiedPaidAmount", out var fawaterakAmount))
+            {
+                var amount = fawaterakAmount.ValueKind switch
+                {
+                    JsonValueKind.Number => fawaterakAmount.TryGetDecimal(out var number) ? number : (decimal?)null,
+                    JsonValueKind.String => decimal.TryParse(
+                        fawaterakAmount.GetString(),
+                        System.Globalization.NumberStyles.Number,
+                        System.Globalization.CultureInfo.InvariantCulture,
+                        out var parsedAmount) ? parsedAmount : null,
+                    _ => null,
+                };
+                return (
+                    amount,
+                    root.TryGetProperty("verifiedPaidCurrency", out var fawaterakCurrency) && fawaterakCurrency.ValueKind == JsonValueKind.String
+                        ? fawaterakCurrency.GetString()
+                        : null);
+            }
+
             if (root.TryGetProperty("data", out var data)
                 && data.ValueKind == JsonValueKind.Object
                 && data.TryGetProperty("object", out var stripeObject)

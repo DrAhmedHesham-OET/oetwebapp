@@ -29,6 +29,27 @@ public static class LearnerEndpoints
         // values (Sentry DSN, Soketi public key, VAPID public key, platform URLs)
         // from the DB at runtime instead of build-time NEXT_PUBLIC_* bundle values.
         publicV1.MapPublicRuntimeConfig();
+        // Hosted-checkout return page. The browser that comes back from the gateway may hold no learner session, so the page
+        // cannot read the order through the signed-in endpoint. The signed prt token names exactly one quote, so this read can
+        // only ever return that order's status - never another learner's - and it expires by itself.
+        publicV1.MapGet("/billing/payment-status", async (
+            [FromQuery] string? token,
+            LearnerService service,
+            IPaymentReturnTokenService returnTokens,
+            CancellationToken ct) =>
+        {
+            var quoteId = returnTokens.Read(token);
+            if (quoteId is null)
+            {
+                return Results.NotFound(new
+                {
+                    code = "payment_status_link_invalid",
+                    message = "This payment status link is no longer valid. Open Billing to check your order.",
+                });
+            }
+
+            return Results.Ok(await service.GetBillingPaymentStatusForQuoteAsync(quoteId, ct));
+        });
         app.MapGet("/v1/billing/ai-packages", async (HttpContext http, LearnerService service) =>
         {
             // Package copy is admin-editable; no WebView or CDN may hold a stale list.
