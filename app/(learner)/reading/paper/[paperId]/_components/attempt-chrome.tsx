@@ -71,41 +71,52 @@ export function AttemptToolbar({
 
   return (
     <section
-      // Sticky attempt header (owner brief 11 Dec 2026): the countdown stays in
-      // view while the text and question panes scroll. `top-0` pins it to the
-      // learner main scrollport, which starts below the shell header, so the
-      // clock never slides under the navigation. The solid backdrop keeps
-      // scrolled text from showing through the clock.
-      className="sticky top-0 z-30 rounded-[20px] border border-border bg-surface/95 p-3 shadow-sm backdrop-blur sm:p-4"
+      // Sticky attempt header (owner brief 11 Dec 2026; compacted for phones
+      // 13 Dec 2026, owner P0): the countdown stays in view while the panes
+      // scroll, and on a phone the bar is one compact row so it never eats the
+      // screen. From sm: upwards the full control row is unchanged.
+      className="sticky top-0 z-30 rounded-2xl border border-border bg-surface/95 p-2 shadow-sm backdrop-blur sm:rounded-[20px] sm:p-4"
       aria-label="Attempt status"
       data-testid="reading-attempt-toolbar"
       data-sticky="true"
     >
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex flex-wrap items-center gap-3">
-          {timer.isUntimed ? (
-            <div className="flex items-center gap-2 rounded-xl bg-background-light px-3 py-2">
-              <Clock className="h-4 w-4 text-primary" aria-hidden="true" />
-              <span className="eyebrow text-muted">Untimed Practice — no timer</span>
-            </div>
-          ) : (
-            <div
-              className="flex items-center gap-2 rounded-xl bg-background-light px-3 py-2"
-              role="timer"
-              aria-live="polite"
-              aria-atomic="true"
-              aria-label={`${timerLabel}, ${formatCountdown(secondsLeft)} remaining`}
-            >
-              <Clock className="h-4 w-4 text-primary" aria-hidden="true" />
-              <span className="eyebrow text-muted">{timerLabel}</span>
-              <span className="font-mono text-base font-bold tabular-nums text-navy" data-testid="reading-countdown">
-                {formatCountdown(secondsLeft)}
-              </span>
-              <span className="hidden rounded-md bg-surface px-1.5 py-0.5 text-3xs font-bold uppercase tracking-wide text-muted sm:inline" aria-hidden="true">
-                {shortLabel}
-              </span>
-            </div>
-          )}
+      <div className="flex items-center gap-2 sm:gap-3">
+        {timer.isUntimed ? (
+          <div className="flex min-w-0 items-center gap-1.5 rounded-lg bg-background-light px-2 py-1.5 sm:gap-2 sm:rounded-xl sm:px-3 sm:py-2">
+            <Clock className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+            <span className="eyebrow truncate text-muted">
+              Untimed<span className="hidden sm:inline"> Practice — no timer</span>
+            </span>
+          </div>
+        ) : (
+          <div
+            className="flex min-w-0 items-center gap-1.5 rounded-lg bg-background-light px-2 py-1.5 sm:gap-2 sm:rounded-xl sm:px-3 sm:py-2"
+            role="timer"
+            aria-live="polite"
+            aria-atomic="true"
+            aria-label={`${timerLabel}, ${formatCountdown(secondsLeft)} remaining`}
+          >
+            <Clock className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+            <span className="eyebrow hidden truncate text-muted sm:inline">{timerLabel}</span>
+            <span className="font-mono text-sm font-bold tabular-nums text-navy sm:text-base" data-testid="reading-countdown">
+              {formatCountdown(secondsLeft)}
+            </span>
+            <span className="hidden rounded-md bg-surface px-1.5 py-0.5 text-3xs font-bold uppercase tracking-wide text-muted sm:inline" aria-hidden="true">
+              {shortLabel}
+            </span>
+          </div>
+        )}
+
+        <span
+          className="shrink-0 text-2xs font-semibold text-muted sm:text-sm"
+          aria-label={`${answeredCount} of ${totalQuestions} questions answered`}
+        >
+          {answeredCount}/{totalQuestions}
+          <span className="hidden sm:inline"> answered</span>
+        </span>
+
+        {/* Status badges keep their wording only where there is room for it. */}
+        <div className="hidden flex-wrap items-center gap-3 sm:flex">
           {partALocked ? <Badge variant="warning">Part A locked</Badge> : null}
           {breakPending ? <Badge variant="info">B/C paused</Badge> : null}
           {paperExpired ? <Badge variant="danger">Time expired</Badge> : null}
@@ -117,27 +128,65 @@ export function AttemptToolbar({
               Copy/paste may be unavailable. Type directly (R10.5)
             </Badge>
           ) : null}
-          <span className="text-sm font-semibold text-muted" aria-label={`${answeredCount} of ${totalQuestions} questions answered`}>
-            {answeredCount}/{totalQuestions} answered
-          </span>
         </div>
 
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-          <ReadingZoomControls zoomLevel={zoomLevel} onZoomChange={onZoomChange} />
-          <ReadingA11ySettings
-            policy={a11yPolicy}
-            fontScale={fontScale}
-            highContrast={highContrast}
-            screenReaderHints={screenReaderHints}
-            onFontScaleChange={onFontScaleChange}
-            onHighContrastChange={onHighContrastChange}
-            onScreenReaderHintsChange={onScreenReaderHintsChange}
-          />
-          <SaveStatus state={saveState} />
-          {abandonControl}
+        <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-3">
+          <SaveStatus state={saveState} compact />
+
+          {/* Desktop keeps zoom, accessibility and abandon inline, as before. */}
+          <div className="hidden items-center gap-3 sm:flex">
+            <ReadingZoomControls zoomLevel={zoomLevel} onZoomChange={onZoomChange} />
+            <ReadingA11ySettings
+              policy={a11yPolicy}
+              fontScale={fontScale}
+              highContrast={highContrast}
+              screenReaderHints={screenReaderHints}
+              onFontScaleChange={onFontScaleChange}
+              onHighContrastChange={onHighContrastChange}
+              onScreenReaderHintsChange={onScreenReaderHintsChange}
+            />
+            {abandonControl}
+          </div>
+
+          {/* Phones get one compact menu instead of a row of controls. */}
+          <details className="group relative sm:hidden" data-testid="reading-tools-menu">
+            <summary
+              className="inline-flex h-9 cursor-pointer list-none items-center gap-1.5 rounded-xl border border-border bg-background-light px-2.5 text-xs font-bold text-navy focus:outline-none focus:ring-4 focus:ring-primary/15"
+              role="button"
+              aria-label="Zoom, accessibility and attempt tools"
+            >
+              <Settings className="h-4 w-4" aria-hidden="true" />
+              Tools
+            </summary>
+            <div className="absolute end-0 z-20 mt-2 w-64 space-y-3 rounded-2xl border border-border bg-surface p-3 shadow-lg">
+              <div className="space-y-1">
+                <p className="eyebrow text-muted">Zoom</p>
+                <ReadingZoomControls
+                  zoomLevel={zoomLevel}
+                  onZoomChange={onZoomChange}
+                  hintId="reading-zoom-hint-mobile"
+                />
+              </div>
+              <ReadingA11ySettings
+                policy={a11yPolicy}
+                fontScale={fontScale}
+                highContrast={highContrast}
+                screenReaderHints={screenReaderHints}
+                onFontScaleChange={onFontScaleChange}
+                onHighContrastChange={onHighContrastChange}
+                onScreenReaderHintsChange={onScreenReaderHintsChange}
+              />
+              {abandonControl}
+            </div>
+          </details>
+
+          {/* One submit button per exam stage: Part A submits Part A, every
+              later stage submits the attempt. Both are never shown together. */}
           {showSubmitPartA ? (
             <Button
               variant="secondary"
+              size="sm"
+              className="h-9"
               onClick={onSubmitPartA}
               loading={lockingPartA}
               disabled={lockingPartA || submitting}
@@ -145,26 +194,38 @@ export function AttemptToolbar({
               data-testid="reading-submit-part-a"
             >
               <Send className="h-4 w-4" aria-hidden="true" />
-              Submit Part A
+              <span className="hidden sm:inline">Submit Part A</span>
+              <span className="sm:hidden">Part A</span>
             </Button>
-          ) : null}
-          <Button variant="primary" onClick={onSubmit} loading={submitting} disabled={breakPending || paperExpired} aria-label="Submit attempt for grading">
-            <Send className="h-4 w-4" aria-hidden="true" />
-            Submit
-          </Button>
+          ) : (
+            <Button
+              variant="primary"
+              size="sm"
+              className="h-9"
+              onClick={onSubmit}
+              loading={submitting}
+              disabled={breakPending || paperExpired}
+              aria-label="Submit attempt for grading"
+            >
+              <Send className="h-4 w-4" aria-hidden="true" />
+              Submit
+            </Button>
+          )}
         </div>
       </div>
-      {displayWarnings.length > 0 ? (
-        <div className="mt-3 flex flex-wrap items-center gap-2 text-xs font-semibold text-amber-700">
-          <AlertCircle className="h-4 w-4" aria-hidden="true" />
-          {displayWarnings.map((warning) => <span key={warning}>{warning}</span>)}
-        </div>
-      ) : null}
-    </section>
   );
 }
 
-export function ReadingZoomControls({ zoomLevel, onZoomChange }: { zoomLevel: number; onZoomChange: (next: number) => void }) {
+export function ReadingZoomControls({
+  zoomLevel,
+  onZoomChange,
+  hintId = 'reading-zoom-hint',
+}: {
+  zoomLevel: number;
+  onZoomChange: (next: number) => void;
+  /** Unique id for the screen-reader hint, so the phone menu can render a second copy. */
+  hintId?: string;
+}) {
   const changeZoom = (next: number) => onZoomChange(Math.min(125, Math.max(80, next)));
   const hint = 'Use the in-app zoom; browser Ctrl+/- may misalign the timer.';
 
@@ -172,7 +233,7 @@ export function ReadingZoomControls({ zoomLevel, onZoomChange }: { zoomLevel: nu
     <div
       className="inline-flex items-center gap-1 rounded-xl border border-border bg-background-light p-1"
       aria-label="Reading zoom controls"
-      aria-describedby="reading-zoom-hint"
+      aria-describedby={hintId}
       title={hint}
     >
       <Button variant="ghost" size="sm" className="h-9 w-9 px-0" onClick={() => changeZoom(zoomLevel - 5)} aria-label="Zoom out" title="Zoom out">
@@ -185,7 +246,7 @@ export function ReadingZoomControls({ zoomLevel, onZoomChange }: { zoomLevel: nu
       <Button variant="ghost" size="sm" className="h-9 w-9 px-0" onClick={() => changeZoom(100)} aria-label="Reset zoom" title="Reset zoom">
         <RotateCcw className="h-4 w-4" aria-hidden="true" />
       </Button>
-      <span id="reading-zoom-hint" className="sr-only">
+      <span id={hintId} className="sr-only">
         {hint}
       </span>
     </div>
@@ -337,7 +398,7 @@ export function ReadingPartTransitionScreen({ minutes, onContinue }: { minutes: 
   );
 }
 
-export function SaveStatus({ state }: { state: SaveState }) {
+export function SaveStatus({ state, compact = false }: { state: SaveState; compact?: boolean }) {
   const label = {
     idle: 'Autosave ready',
     saving: 'Saving...',
@@ -358,7 +419,7 @@ export function SaveStatus({ state }: { state: SaveState }) {
       aria-live="polite"
     >
       <Icon className={cn('h-4 w-4', state === 'saving' && 'motion-safe:animate-spin')} aria-hidden="true" />
-      {label}
+      <span className={compact ? 'sr-only sm:not-sr-only' : undefined}>{label}</span>
     </span>
   );
 }
