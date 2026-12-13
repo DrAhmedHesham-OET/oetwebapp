@@ -117,7 +117,7 @@ public sealed partial class WritingRuleEngine
         RegexOptions.IgnoreCase);
 
     private static readonly Regex SaG1IrregularPastRe = new(
-        @"\b(?:began|became|brought|bought|came|caught|chose|drank|drove|ate|fell|felt|fought|found|forgot|gave|got|grew|heard|held|hurt|kept|knew|led|lost|made|meant|met|paid|quit|ran|rose|said|sat|saw|sent|slept|sought|spent|spoke|stood|struck|swam|took|taught|told|thought|threw|understood|underwent|went|woke|won|wore|wrote|bled|broke|withdrew|arose|undertook|overcame|forgave|froze|hid|shook|stuck|tore|wept|swore|sank|rang|sold|dealt|fled|drew|flew|rode|sang|stole|swept|swung|laid|built|burnt|learnt|knelt|leapt|bent|lent|forbade|awoke)\b",
+        @"\b(?:began|became|brought|bought|came|caught|chose|drank|drove|ate|fell|felt|fought|found|forgot|gave|got|grew|heard|held|hurt|kept|knew|led|lost|made|meant|met|paid|quit|ran|rose|said|sat|saw|sent|slept|sought|spent|spoke|stood|struck|swam|took|taught|told|thought|threw|understood|underwent|went|woke|won|wore|wrote|bled|broke|withdrew|arose|undertook|overcame|forgave|froze|hid|shook|stuck|tore|wept|swore|sank|rang|sold|dealt|fled|drew|flew|rode|sang|stole|swept|swung|laid|built|burnt|learnt|knelt|leapt|bent|lent|forbade|awoke|withheld|upheld|withstood)\b",
         RegexOptions.IgnoreCase);
 
     // Irregular past forms that double as nouns count only in a verb frame

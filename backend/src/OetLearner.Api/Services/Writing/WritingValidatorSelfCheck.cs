@@ -76,6 +76,7 @@ public static class WritingValidatorSelfCheck
         new("Correct English", "QA 5 Dec: 'Presented with knee pain, Mx Lee was admitted.' is a complete sentence", "Mx Lee admitted with knee pain", "Presented with knee pain, Mx Lee was admitted to the ward.", "sentence_fragment", false),
         new("Correct English", "QA 5 Dec: 'Mrs Jones (aged 78) jogs every morning.' is a complete sentence (bracket before the verb)", "Jogs daily", "Mrs Jones (aged 78) jogs every morning.", "sentence_fragment", false),
         new("Correct English", "13 Dec: '... consents to referral' is a complete sentence", "Owner consents to referral", "His owner, Ms Clarke, consents to referral despite concerns about anaesthetic risk.", "sentence_fragment", false),
+        new("Correct English", "13 Dec: '... withheld the last two doses' is a complete sentence", "Owner withheld last 2 insulin doses", "His owner, Mr Reed, withheld the last two insulin doses.", "sentence_fragment", false),
         new("Correct English", "QA 5 Dec: a bare noun phrase is still a fragment", "Asthma since childhood", "Mrs Jones has asthma. Poorly controlled asthma since childhood.", "sentence_fragment", true),
         new("Correct English", "QA 5 Dec: a titled name with a bracket and no verb is still a fragment", "Poor sleep", "Mrs Jones has poor sleep. Mx Lee (aged 55) with poor sleep.", "sentence_fragment", true),
         // Production QA (7 Dec 2026, Pharmacy inhaler letter): one medicine added to another is not a two-item list.
