@@ -1,0 +1,47 @@
+name: Mobile dependency lock refresh
+
+# Manual only. Refreshes pnpm-lock.yaml for a package.json change (new Capacitor plugin) on a GitHub runner, because
+# the owner's workstation runs no installs (AGENTS.md compute rule). It installs nothing into an image, builds nothing,
+# runs no test and pushes nothing: the refreshed lock file is uploaded as an artifact for the agent to commit.
+on:
+  workflow_dispatch:
+    inputs:
+      packages:
+        description: 'Space-separated packages to add (e.g. "@capawesome/capacitor-badge@^7"). Blank = refresh only.'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  lock:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - name: Add packages / refresh lock file only
+        env:
+          PACKAGES: ${{ inputs.packages }}
+        run: |
+          if [ -n "$PACKAGES" ]; then
+            # Only scoped/plain npm package specs; anything else is refused.
+            for p in $PACKAGES; do
+              echo "$p" | grep -Eq '^(@[a-z0-9._-]+/)?[a-z0-9._-]+(@[A-Za-z0-9.^~<>=*|-]+)?$' || { echo "refused: $p"; exit 1; }
+            done
+            pnpm add $PACKAGES --lockfile-only --ignore-scripts
+          else
+            pnpm install --lockfile-only --ignore-scripts
+          fi
+          git diff --stat -- package.json pnpm-lock.yaml
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pnpm-lock
+          path: |
+            package.json
+            pnpm-lock.yaml
+          retention-days: 1
