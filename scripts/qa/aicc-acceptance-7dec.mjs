@@ -147,7 +147,7 @@ async function learnerSession(email, password, deviceId) {
     for (let attempt = 0; ; attempt += 1) {
       const result = await fetch(`${API_URL}${path}`, {
         method, headers: { ...headers, ...extraHeaders },
-        body: payload === undefined ? undefined : JSON.stringify(payload), signal: AbortSignal.timeout(90_000),
+        body: payload === undefined ? undefined : JSON.stringify(payload), signal: AbortSignal.timeout(125_000), // above the edge limit: the server answers first
       });
       if (result.status === 401 && !renewed) { renewed = true; await signIn(); continue; }
       if (result.status === 429 && attempt < 8) { await sleep(15_000); continue; }
@@ -1537,7 +1537,12 @@ async function factoryMax() {
     if (effort && !EFFORT_LEVELS.includes(effort)) { check('FM', `unknown effort ${effort}`, 'BLOCKED'); return; }
     let id = pointer.bundleId;
     // One tiny real call proves the account is signed in and takes this model and effort (the admin model probe).
-    const probe = await admin.post(`/v1/admin/ai/pipelines/accounts/${MAX_PROVIDER}/probe-model`, { model: config.model, effort: effort || null }).catch((error) => ({ error: message(error) }));
+    // The sidecar answers one request at a time, so a probe can wait behind a running grade: try for about ten minutes.
+    let probe;
+    for (let attempt = 0; attempt < 5 && probe?.accepted !== true; attempt += 1) {
+      if (attempt) await sleep(30_000);
+      probe = await admin.post(`/v1/admin/ai/pipelines/accounts/${MAX_PROVIDER}/probe-model`, { model: config.model, effort: effort || null }).catch((error) => ({ error: message(error) }));
+    }
     out.probe = probe;
     check('FM0', `${MAX_PROVIDER} probe at ${effort || 'default'} effort: ${probe.error ?? `${probe.status} served ${probe.servedModel ?? '-'} in ${probe.durationMs ?? '?'} ms ${probe.accepted ? '' : probe.message ?? ''}`}`, probe.accepted === true);
     if (probe.accepted !== true) return;
