@@ -1547,7 +1547,8 @@ async function factoryMax() {
     check('FM0', `${MAX_PROVIDER} probe at ${effort || 'default'} effort: ${probe.error ?? `${probe.status} served ${probe.servedModel ?? '-'} in ${probe.durationMs ?? '?'} ms ${probe.accepted ? '' : probe.message ?? ''}`}`, probe.accepted === true);
     if (probe.accepted !== true) return;
     if (config.provider !== MAX_PROVIDER || (effort && config.effort !== effort)) {
-      id = await useBundle(bundle, `Claude Max${effort ? ' ' + effort : ''} (owner, 12 Dec 2026)`, onMax(config, effort), onMax(policy, effort),
+      id = await useBundle(bundle, `Claude Max${effort ? ' ' + effort : ''} (owner, 12 Dec 2026)`, // the extra key keeps this from colliding with yesterday's slot 1 bundle: only a new bundle can move the draft pointer
+        { ...onMax(config, effort), primarySlotSince: '13 Dec 2026' }, onMax(policy, effort),
         'Temporary copy of the live bundle on the Claude Max subscription while the paid API has no credit (owner in chat, 12 Dec 2026).', pointer.environment);
     }
     const added = [];
