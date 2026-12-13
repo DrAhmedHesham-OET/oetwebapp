@@ -1209,6 +1209,8 @@ async function vetEdit() {
     if (!list?.length) return;
     const newest = await newestVersion(asset.id);
     const { content } = await versionContent(newest.id);
+    // { show } reads the newest letter into the encrypted evidence and saves nothing.
+    if (list.every((e) => e.show)) { report.data.vetEdit[c.id] = { versionId: newest.id, content }; check('VE1', `${c.id}: ${newest.id} read; nothing saved`, 'INFO'); return; }
     const sentences = answerSentences(content);
     for (const [i, e] of list.entries()) {
       // { old, next } replaces text inside the one sentence that holds it; { remove: old } drops that sentence; { after: old, text } adds one beside it.
