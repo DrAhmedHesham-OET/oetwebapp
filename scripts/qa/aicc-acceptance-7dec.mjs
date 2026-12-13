@@ -1480,7 +1480,7 @@ async function vetDiagnose() {
 // effort, and the two Command Centre provider lists extended) | restore:<original bundle id>:<list keys joined by +> (the live bundle set back to the
 // original content and the provider removed from the lists it was added to). Creating a bundle moves the draft pointer to it, so only a staging
 // pointer needs a promote.
-const MAX_PROVIDER = 'writing-claude-sub-2'; // the second account: long calls must not hold up live grading on the first
+const MAX_PROVIDER = 'writing-claude-sub'; // slot 1 is the primary account everywhere (owner, 13 Dec 2026); slot 2 is secondary only
 const isMax = (p) => String(p ?? '').startsWith('writing-claude-sub');
 const PROVIDER_LISTS = ['aicc.review.allowed_providers', 'aicc.billing.authorised_providers'];
 const FACTORY = 'writing_generator';
@@ -1553,6 +1553,10 @@ async function factoryMax() {
       added.push(key);
     }
     if (Number(rows[CALL_TIMEOUT_KEY]?.effectiveValue) < 1500) await setTunable(CALL_TIMEOUT_KEY, '1500');
+    // Owner, 13 Dec 2026: the second account is never the primary. Spreading would give it first turns, so it stays off.
+    await setTunable('ai.pool.spread_concurrent', 'false');
+    const spread = (await tunableRows(['ai.pool.spread_concurrent']))['ai.pool.spread_concurrent']?.effectiveValue;
+    check('FM3', `spread simultaneous work across accounts is now ${spread}`, String(spread).toLowerCase() === 'false');
     const after = await factoryPointer();
     const live = JSON.parse((await factoryBundle(after.pointer.bundleId)).modelConfigJson || '{}');
     out.after = { bundleId: after.pointer.bundleId, bundleNumber: after.pointer.bundleNumber, config: live, added };
