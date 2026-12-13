@@ -1419,7 +1419,8 @@ public sealed class WritingTaskModelAnswerService(
 
         var rulePackHash = ruleEngine.RulePackFingerprint(profession);
         var rulebookVersion = ruleEngine.RulebookVersion(profession);
-        var deterministicOk = wordCountOk && grounding.IsGrounded && findings.Count == 0;
+        // WA-08 (owner decision, 13 Dec 2026): body length no longer takes part in the gate.
+        var deterministicOk = grounding.IsGrounded && findings.Count == 0;
 
         WritingModelAnswerSemanticResult? semantic = null;
         if (includeSemantic && deterministicOk)
@@ -1445,8 +1446,8 @@ public sealed class WritingTaskModelAnswerService(
             }
         }
 
-        string? hold = !wordCountOk ? "model_answer_word_count_out_of_range"
-            : !grounding.IsGrounded ? "model_answer_unmapped_sentence"
+        // WA-08 (owner decision, 13 Dec 2026): the count is reported (BodyWordCount, WordCountOk), never a hold.
+        string? hold = !grounding.IsGrounded ? "model_answer_unmapped_sentence"
             : findings.Count > 0 ? "model_answer_rule_violations"
             : semantic is { Unavailable: true } ? "model_answer_semantic_validator_unavailable"
             : semantic is { Passed: false } ? "model_answer_semantic_violations"
@@ -1674,8 +1675,7 @@ public sealed class WritingTaskModelAnswerService(
         WritingModelAnswerValidationReport report)
     {
         var sb = new StringBuilder();
-        if (!report.WordCountOk)
-            sb.AppendLine($"- Body word count is {report.BodyWordCount}; it must be 180-200 (introduction to closure inclusive).");
+        // WA-08: the body count is information for the reviewer, never a repair instruction.
         foreach (var s in report.UnmappedSentences)
             sb.AppendLine($"- Sentence not traceable to the case notes (rewrite it from case-note facts only or remove it): \"{s}\"");
         foreach (var f in report.DeterministicFindings)
