@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { MessageSquare } from 'lucide-react';
 import { canAccessAiAssistant } from '@/lib/ai-assistant/permissions';
+import { isExamOrLiveRoute } from '@/components/layout/learner-dashboard-route-policy';
 import type { UserRole } from '@/lib/types/auth';
 import { AiAssistantPanel } from './AiAssistantPanel';
 import { SamiAvatar } from './SamiAvatar';
@@ -50,6 +51,9 @@ export function AiAssistantWidget({ role, hasNotification = false }: AiAssistant
   if (!canAccessAiAssistant(role)) return null;
   // Sami's own page already is the full chat, and the launcher would sit on top of its composer.
   if (pathname && COMPANION_ROUTE.test(pathname)) return null;
+  // Owner P0 13 Dec 2026: Sami never floats over a timed attempt. The launcher
+  // sat on the exam controls and on the question text on a phone.
+  if (isExamOrLiveRoute(pathname)) return null;
 
   // Learners meet Sami; the staff assistants keep their own, neutral launcher.
   const isLearner = role === 'learner';
