@@ -1,0 +1,46 @@
+name: reading-closeout
+
+# Owner order 13 Dec 2026 (close every outstanding Reading item): READ-ONLY capture of the live Reading state for the closeout
+# (AGENTS.md "Reading attempts on a republished paper", scoped exception). Manual dispatch only: never add a push, pull_request or
+# schedule trigger. The export holds answer keys, so the output is encrypted for the dispatcher and kept one day.
+on:
+  workflow_dispatch:
+    inputs:
+      evidence_public_key:
+        description: 'Base64 of the PEM public key the evidence file is encrypted for'
+        required: true
+      paper_ids:
+        description: 'comma-separated Reading paper ids whose record, structure, validation, audit and PDFs are also captured'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: writing-qa-admin-singleton
+  cancel-in-progress: false
+
+jobs:
+  state:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - name: Capture the live Reading state (read-only)
+        env:
+          QA_EVIDENCE_PUBLIC_KEY: ${{ github.event.inputs.evidence_public_key }}
+          PAPER_IDS: ${{ github.event.inputs.paper_ids }}
+          OET_ADMIN_EMAIL: ${{ secrets.OET_ADMIN_EMAIL }}
+          OET_ADMIN_PASSWORD: ${{ secrets.OET_ADMIN_PASSWORD }}
+        run: node scripts/qa/reading-closeout.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reading-closeout-evidence
+          path: reading-closeout-evidence.enc.json
+          retention-days: 1
+          if-no-files-found: ignore
