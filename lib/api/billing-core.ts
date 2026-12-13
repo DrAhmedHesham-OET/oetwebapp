@@ -313,11 +313,17 @@ export async function createBillingCheckoutSession(input: {
 export async function fetchBillingPaymentStatus(input: {
   quoteId?: string | null;
   sessionId?: string | null;
+  token?: string | null;
 }): Promise<BillingPaymentStatus> {
   const params = new URLSearchParams();
   if (input.quoteId) params.set('quoteId', input.quoteId);
   if (input.sessionId) params.set('sessionId', input.sessionId);
-  const response = await apiRequest<ApiRecord>(`/v1/billing/payment-status?${params.toString()}`);
+  // A payer who returns without a learner session reads their own order through the signed return token: the token
+  // names exactly one quote, so this endpoint can only ever answer for that order.
+  const path = input.token
+    ? `/v1/public/billing/payment-status?${new URLSearchParams({ token: input.token }).toString()}`
+    : `/v1/billing/payment-status?${params.toString()}`;
+  const response = await apiRequest<ApiRecord>(path);
   return {
     status: String(response.status ?? 'pending'),
     quoteId: toNullableString(response.quoteId),
@@ -605,4 +611,4 @@ function toBillingStatus(value: string | null | undefined): Invoice['status'] {
   if (normalized === 'pending') return 'Pending';
   if (normalized === 'failed') return 'Failed';
   return 'Paid';
-}
+    }
