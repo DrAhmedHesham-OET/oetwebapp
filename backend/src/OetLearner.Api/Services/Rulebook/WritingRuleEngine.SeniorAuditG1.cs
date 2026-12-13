@@ -236,6 +236,8 @@ public sealed partial class WritingRuleEngine
         "decides", "consumes", "snores", "urinates", "sweats", "faints", "collapses", "trembles", "shakes",
         "limps", "wheezes", "breathes", "requests", "seeks", "sustains", "obtains", "maintains", "retains",
         "contributes", "correlates", "coincides",
+        // VET-05, 13 Dec 2026: "His owner, Ms Clarke, consents to referral ..." was reported as a fragment.
+        "consents",
     };
 
     // Regular "-ed" forms are finite unless they are the first word, a fixed
