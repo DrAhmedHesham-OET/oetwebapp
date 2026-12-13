@@ -1212,6 +1212,8 @@ async function vetEdit() {
     const sentences = answerSentences(content);
     for (const [i, e] of list.entries()) {
       // { old, next } replaces text inside the one sentence that holds it; { remove: old } drops that sentence; { after: old, text } adds one beside it.
+      // { note } records why in the version's private record and leaves the letter alone: a fresh version the checks can run on again.
+      if (e.note) { const g = (content._generation ??= {}); g.notes = [...(g.notes ?? []), e.note]; continue; }
       const needle = e.old ?? e.remove ?? e.after;
       const at = sentences.map((s, n) => [s, n]).filter(([s]) => s.text.includes(needle));
       if (at.length !== 1) { check('VE1', `${c.id}: edit ${i + 1} matches ${at.length} sentences; nothing was saved`, 'BLOCKED'); return; }
@@ -1429,6 +1431,14 @@ async function vetDiagnose() {
   for (const jobId of VERSION_ID.startsWith('cancel:') ? VERSION_ID.slice(7).split('+').filter(Boolean) : []) {
     const result = await admin.post(`${AICC}/jobs/${jobId}/cancel`, {}).catch((error) => ({ error: message(error) }));
     check('VD0', `job ${jobId}: ${result.error ?? result.job?.status}`, result.error ? 'INFO' : 'PASS');
+  }
+  // Where each Claude Max account stands: usage against its own windows, and when a spent one resets.
+  const pool = await adminTry('/v1/admin/ai/pipelines/accounts');
+  const claude = (pool?.accounts ?? []).filter((a) => /claude/i.test(a.providerCode));
+  report.data.maxAccounts = claude;
+  for (const a of claude) {
+    const windows = (a.windows ?? []).map((w) => `${w.label} ${w.usedPct ?? '?'}% resets ${w.resetsAt ?? '-'}`).join('; ');
+    say(`    account ${a.providerCode} ${a.standing} | ${windows} | last quota error ${a.lastQuotaErrorAt ?? '-'} ${a.lastQuotaErrorKind ?? ''} cooldown until ${a.cooldownUntil ?? '-'}`);
   }
   const end = Date.now();
   const start = end - 5 * 3_600_000;

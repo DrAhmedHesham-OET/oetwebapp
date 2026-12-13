@@ -1337,12 +1337,20 @@ public sealed partial class WritingRuleEngine
         @"\b(?:was|were)\s+(?:(?!\.\s)(?:,(?=\d)|[^;,\n])){1,60}?,\s*(?:the\s+)?(?!which\b|that\b|who\b|whom\b|whose\b|because\b|although\b|though\b|since\b|while\b|when\b|if\b|unless\b|until\b|but\b|and\b|or\b|with\b|despite\b|as\b)[A-Za-z][A-Za-z\- ]{1,38}?\s+(?:was|were)\b",
         RegexOptions.IgnoreCase);
 
+    // "A was x, B was y and C was z" is a correct series of three clauses, not a
+    // splice (Veterinary case VET-02, 13 Dec 2026): a later "and <subject> was"
+    // in the same sentence closes the series.
+    private static readonly Regex ResultsSeriesCloseRe = new(
+        @"\G(?:(?!\.\s)[^;\n])*?\band\s+[A-Za-z][A-Za-z\- ]{0,38}?\s+(?:was|were)\b",
+        RegexOptions.IgnoreCase);
+
     private static IEnumerable<LintFinding> DetectResultsCommaSplice(OetRule rule, WritingLintInput input, LetterStructure s)
     {
         if (s.Body.Length == 0) yield break;
         var bodyOffset = BodyOffset(s);
         foreach (Match m in ResultsCommaSpliceRe.Matches(s.Body))
         {
+            if (ResultsSeriesCloseRe.IsMatch(s.Body, m.Index + m.Length)) continue;
             yield return new LintFinding(rule.Id, ModeSeverity(input, RuleSeverity.Major),
                 "Two independent result clauses are joined only by a comma (comma splice). Use \"and\" between the two linked values, or split into short sentences.",
                 Quote: m.Value.Trim().Length > 90 ? m.Value.Trim()[..90] + "…" : m.Value.Trim(),
