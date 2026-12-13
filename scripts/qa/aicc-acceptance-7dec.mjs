@@ -1225,6 +1225,8 @@ async function vetEdit() {
     for (const [i, e] of list.entries()) {
       // { old, next } replaces text inside the one sentence that holds it; { remove: old } drops that sentence; { after: old, text } adds one beside it.
       // { note } records why in the version's private record and leaves the letter alone: a fresh version the checks can run on again.
+      // { sentences } replaces the whole body; each entry carries its paragraph, role, text and case-note line numbers.
+      if (e.sentences) { sentences.splice(0, sentences.length, ...e.sentences.map((x, n) => ({ id: `S${n + 1}`, ...x }))); continue; }
       if (e.note) { const g = (content._generation ??= {}); g.notes = [...(g.notes ?? []), e.note]; continue; }
       const needle = e.old ?? e.remove ?? e.after;
       const at = sentences.map((s, n) => [s, n]).filter(([s]) => s.text.includes(needle));
