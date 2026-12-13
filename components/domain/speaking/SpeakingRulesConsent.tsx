@@ -9,6 +9,7 @@
  */
 import { useEffect, useId, useState } from 'react';
 import { ClipboardList, Loader2, Play } from 'lucide-react';
+import { UnfinishedAttemptHandledError } from '@/components/domain/attempts/unfinished-attempt';
 import { Button } from '@/components/ui/button';
 import { apiClient } from '@/lib/api';
 
@@ -74,6 +75,12 @@ export function SpeakingRulesConsent({
     try {
       await onStart();
     } catch (caught) {
+      // The shared unfinished-attempt modal already explains a refused start;
+      // it is not an inline error, and the button must stay usable after it closes.
+      if (caught instanceof UnfinishedAttemptHandledError) {
+        setBusy(false);
+        return;
+      }
       setError(caught instanceof Error && caught.message ? caught.message : 'Could not start. Please try again.');
       setBusy(false);
       return;
