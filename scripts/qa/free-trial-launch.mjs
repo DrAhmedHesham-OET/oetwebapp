@@ -331,7 +331,7 @@ export async function main() {
     if (PHASES.has('free-trial-catalogue-report')) await catalogueReport(admin);
     if (PHASES.has('free-trial-catalogue-3333')) await catalogue3333(admin);
     // Owner brief 10 Dec 2026 (final launch confirmation): security acceptance, QA window, matrix, activation, emergency pause.
-    const wantsAcceptance = ['security', 'window', 'accept', 'activate', 'pause', 'matrix', 'evidence', 'diagnose', 'speaking-audit', 'claim-off', 'claim-on', 'route', 'profession-sync'].some((p) => PHASES.has(`free-trial-${p}`));
+    const wantsAcceptance = ['security', 'window', 'accept', 'activate', 'pause', 'matrix', 'evidence', 'diagnose', 'speaking-audit', 'claim-off', 'claim-on', 'route', 'profession-sync', 'resume'].some((p) => PHASES.has(`free-trial-${p}`));
     if (wantsAcceptance) {
       const { createAcceptance } = await import('./free-trial-acceptance.mjs');
       const acceptance = createAcceptance({ report, check });
