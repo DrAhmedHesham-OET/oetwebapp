@@ -54,7 +54,7 @@ public sealed class PaymentReturnTokenService : IPaymentReturnTokenService
         try
         {
             var quoteId = Protector.Unprotect(token.Trim(), out _);
-            return quoteId.length is > 0 and <= MaxQuoteIdLength ? quoteId : null;
+            return quoteId.Length is > 0 and <= MaxQuoteIdLength ? quoteId : null;
         }
         catch (Exception ex) when (ex is CryptographicException or FormatException)
         {
