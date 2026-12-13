@@ -107,23 +107,60 @@ public partial class LearnerService
         // with the provider (server-to-server) and complete through the same
         // idempotent fulfilment a genuine webhook uses. Best-effort — failures fall
         // through to the normal read; the frontend keeps polling either way.
-        if (transaction is not null
-            && !string.Equals(transaction.Status, "completed", StringComparison.OrdinalIgnoreCase)
-            && !string.IsNullOrWhiteSpace(transaction.GatewayTransactionId))
-        {
-            var recoveredLive = string.Equals(transaction.Gateway, PaymentGatewayNames.Fawaterak, StringComparison.OrdinalIgnoreCase)
-                ? await TryReconcilePendingFawaterakPaymentAsync(transaction, cancellationToken)
-                : await TryReconcilePendingPaymentLiveAsync(transaction, cancellationToken);
+        transaction = await RecoverPendingPaymentAsync(quote, transaction, cancellationToken);
 
-            if (recoveredLive)
-            {
-                transaction = await db.PaymentTransactions.AsNoTracking()
-                    .Where(x => x.LearnerUserId == userId && (x.QuoteId == quote.Id || x.GatewayTransactionId == quote.CheckoutSessionId))
-                    .OrderByDescending(x => x.UpdatedAt)
-                    .FirstOrDefaultAsync(cancellationToken);
-            }
+        return await BuildBillingPaymentStatusAsync(quote, transaction, userId, cancellationToken);
+    }
+
+    /// <summary>
+    /// The same payment status resolved from a quote id alone, for the signed return-page token
+    /// (<see cref="IPaymentReturnTokenService"/>): a payer whose browser has no learner session still has to see their own order
+    /// settle. The token is the only way in - it names exactly one quote, so no other learner's order is reachable.
+    /// </summary>
+    public async Task<BillingPaymentStatusResponse> GetBillingPaymentStatusForQuoteAsync(string quoteId, CancellationToken cancellationToken)
+    {
+        var quote = await db.BillingQuotes.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Id == quoteId, cancellationToken)
+            ?? throw ApiException.NotFound("billing_payment_not_found", "Payment status was not found for this checkout.");
+
+        var transaction = await FindLatestTransactionAsync(quote, cancellationToken);
+        transaction = await RecoverPendingPaymentAsync(quote, transaction, cancellationToken);
+
+        return await BuildBillingPaymentStatusAsync(quote, transaction, quote.UserId, cancellationToken);
+    }
+
+    private Task<PaymentTransaction?> FindLatestTransactionAsync(BillingQuote quote, CancellationToken cancellationToken)
+        => db.PaymentTransactions.AsNoTracking()
+            .Where(x => x.LearnerUserId == quote.UserId && (x.QuoteId == quote.Id || x.GatewayTransactionId == quote.CheckoutSessionId))
+            .OrderByDescending(x => x.UpdatedAt)
+            .FirstOrDefaultAsync(cancellationToken);
+
+    private async Task<PaymentTransaction?> RecoverPendingPaymentAsync(
+        BillingQuote quote,
+        PaymentTransaction? transaction,
+        CancellationToken cancellationToken)
+    {
+        if (transaction is null
+            || string.Equals(transaction.Status, "completed", StringComparison.OrdinalIgnoreCase)
+            || string.IsNullOrWhiteSpace(transaction.GatewayTransactionId))
+        {
+            return transaction;
         }
 
+        var recoveredLive = string.Equals(transaction.Gateway, PaymentGatewayNames.Fawaterak, StringComparison.OrdinalIgnoreCase)
+            ? await TryReconcilePendingFawaterakPaymentAsync(transaction, cancellationToken)
+            : await TryReconcilePendingPaymentLiveAsync(transaction, cancellationToken);
+
+        return recoveredLive ? await FindLatestTransactionAsync(quote, cancellationToken) : transaction;
+    }
+
+    private async Task<BillingPaymentStatusResponse> BuildBillingPaymentStatusAsync(
+        BillingQuote quote,
+        PaymentTransaction? transaction,
+        string userId,
+        CancellationToken cancellationToken)
+    {
+        await EnsureUserAsync(userId, cancellationToken);
         var quoteResponse = DeserializeQuoteResponse(quote);
         var invoice = await db.Invoices.AsNoTracking()
             .Where(x => x.UserId == userId && (x.QuoteId == quote.Id || x.CheckoutSessionId == quote.CheckoutSessionId))
