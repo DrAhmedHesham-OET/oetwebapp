@@ -345,6 +345,10 @@ public static class AiccWrEvidenceMap
         ("refer", new[] { "refer" }),
     ];
 
+    private static readonly System.Text.RegularExpressions.Regex Enclosure = new(
+        @"^\s*(?:I\s+(?:have\s+)?(?:enclosed?|attach(?:ed)?)|(?:please\s+find\s+)?(?:enclosed|attached))\b",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
     private static readonly string[] RequestMarkers = ["request", "grateful", "please", "kindly", "refer", "would appreciate", "could you", "ask you"];
 
     private static IReadOnlySet<string> ConceptsOf(string text)
@@ -360,6 +364,8 @@ public static class AiccWrEvidenceMap
             .ToList();
         var closure = letter.Sentences.Select((s, i) => (s, i))
             .Where(x => x.s.ParagraphRole == AiccWrConstants.RoleRequest)
+            // "I have enclosed his examination notes ... and treatment chart" asks for nothing (VET-05, 13 Dec 2026).
+            .Where(x => !Enclosure.IsMatch(x.s.Text))
             .ToList();
         if (intro.Count == 0 || closure.Count == 0) return;
 
