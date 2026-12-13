@@ -830,8 +830,10 @@ public sealed partial class WritingRuleEngine(IRulebookLoader loader, ILogger<Wr
 
         if (input.IsModelAnswer)
         {
-            yield return new LintFinding(rule.Id, RuleSeverity.Critical,
-                $"Model Answer body is {count} word(s); it must be {min}–{max} words (introduction to closure, body only).");
+            // WA-08 (owner decision, 13 Dec 2026): the 180-200 band is the target for a Model Answer too, not a rule.
+            // A letter that needs more words to carry the facts the reader requires is reported, never blocked.
+            yield return new LintFinding(rule.Id, RuleSeverity.Info,
+                $"Model Answer body is {count} word(s) (guide: about {min}–{max} words, introduction to closure, body only). This is information only: length alone never blocks approval and never deducts.");
             yield break;
         }
         // WA-08 (owner rule W-04, 1 Dec 2026): for a candidate the count and the guide are information only;
