@@ -1862,7 +1862,7 @@ public sealed partial class WritingRuleEngine(IRulebookLoader loader, ILogger<Wr
     private static IEnumerable<LintFinding> DetectForDurationRequiresPresentPerfect(OetRule rule, WritingLintInput input, LetterStructure s)
     {
         var re = new Regex(
-            @"\b(she|he|they)\s+had\s+([a-z ]+?)\s+for\s+(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+(years?|months?|weeks?|days?)\b",
+            @"\b(she|he|they)\s+had\s+(?!(?:been|had)\b)([a-z ]+?)\s+for\s+(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+(years?|months?|weeks?|days?)\b",
             RegexOptions.IgnoreCase);
         foreach (Match m in re.Matches(s.Body))
         {
