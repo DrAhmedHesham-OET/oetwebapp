@@ -1013,6 +1013,11 @@ public sealed class AnthropicProvider(
                 WritingSubscriptionProviderDefaults.LaneHeaderName,
                 WritingSubscriptionProviderDefaults.LanePriorityValue);
         }
+        if (request.CallBudget is { } budget && WritingSubscriptionProviderDefaults.IsMarkerKey(apiKey))
+        {
+            client.DefaultRequestHeaders.TryAddWithoutValidation(
+                "x-oet-timeout-ms", ((long)budget.TotalMilliseconds).ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
         // OpenCode Go re-hosts Anthropic-protocol models behind its own gateway, which expects the same
         // identity headers as its chat path (a User-Agent and the pseudonymised x-opencode-session) and
         // accepts the key as a bearer token too. Without them the live check's raw calls passed while the

@@ -969,6 +969,7 @@ public sealed class AiGatewayService(
                             ? (OetLearner.Api.Services.AiPipeline.AiPipelineEffort.Normalise(request.ThinkingEffort) ?? GradingEffort)
                             : request.ThinkingEffort,
                         LanePriority = request.LanePriority,
+                        CallBudget = request.CallBudget,
                         FeatureCode = featureCode,
                         UserCachePrefixChars = userCachePrefixChars,
                         DisablePromptCache = request.DisablePromptCache,
@@ -2848,6 +2849,11 @@ public sealed record AiGatewayRequest
     /// </summary>
     public bool LanePriority { get; init; }
 
+    /// <summary>How long ONE provider call may run when it needs more than the subscription sidecar's own limit (the AI
+    /// Command Centre at a deep effort). Sent only to a keyless sidecar, as <c>x-oet-timeout-ms</c>. Null = the sidecar's
+    /// default, which grading keeps.</summary>
+    public TimeSpan? CallBudget { get; init; }
+
     /// <summary>
     /// Grading calls only: how many leading characters of <see cref="UserInput"/> are identical for every candidate on the same
     /// task (the Writing scenario, rules and case notes; the Speaking card), so the Anthropic adapter can mark that part for the
@@ -3119,6 +3125,9 @@ public sealed class AiProviderRequest
     /// <summary>See <see cref="AiGatewayRequest.LanePriority"/>. Adapters send <c>x-oet-lane: priority</c> to a keyless
     /// subscription sidecar only; every other provider never sees it.</summary>
     public bool LanePriority { get; init; }
+
+    /// <summary>See <see cref="AiGatewayRequest.CallBudget"/>.</summary>
+    public TimeSpan? CallBudget { get; init; }
 
     /// <summary>The canonical feature code of the gateway call this request belongs to (<see cref="AiGatewayRequest.FeatureCode"/>).
     /// Read only by the Anthropic adapter's prompt-cache controls and never sent to a provider. Null for a direct provider call,

@@ -145,7 +145,7 @@ function buildPrompt(body) {
  * `servedModel` is the model the CLI really used (it reports it per model in `modelUsage`): a model the
  * subscription silently substituted shows up there instead of the requested id.
  */
-async function runAttempt({ model, effort, prompt, signal }) {
+async function runAttempt({ model, effort, prompt, signal, timeoutMs, maxTokens }) {
   const args = [
     '-p',
     '--output-format', 'json',
@@ -157,13 +157,18 @@ async function runAttempt({ model, effort, prompt, signal }) {
   ];
 
   const result = await runCli('claude', args, {
-    timeoutMs: TIMEOUT_MS,
+    timeoutMs: Math.max(timeoutMs || 0, TIMEOUT_MS),
     input: prompt,
     // Aborted when the backend gives up on the request: the CLI is killed, not left running.
     signal,
     // cwd is always /tmp, so an auto-memory dir would be ONE store shared by every learner
     // and by Writing and Speaking alike.
-    env: { CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' },
+    // A long call also lifts the CLI's own request timeout and output-token default.
+    env: {
+      CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
+      ...(timeoutMs && { API_TIMEOUT_MS: String(timeoutMs) }),
+      ...(timeoutMs && maxTokens > 0 && { CLAUDE_CODE_MAX_OUTPUT_TOKENS: String(maxTokens) }),
+    },
   });
 
   const events = parseJsonLines(result.stdout);
@@ -196,7 +201,7 @@ async function runAttempt({ model, effort, prompt, signal }) {
   return { text, inputTokens, outputTokens, effort, servedModel };
 }
 
-async function complete(body, { signal, lane } = {}) {
+async function complete(body, { signal, lane, timeoutMs } = {}) {
   return mutex.run(async () => {
     const model = typeof body.model === 'string' && body.model ? body.model : MODEL;
     const chat = isChat(body);
@@ -206,12 +211,14 @@ async function complete(body, { signal, lane } = {}) {
     // sidecar grade at one depth. A request that carries none runs at the container's pinned effort.
     const effortToUse = requestedEffort(body) || EFFORT;
 
-    let out = await runAttempt({ model, effort: effortToUse, prompt, signal });
+    const limits = { timeoutMs, maxTokens: Number(body.max_tokens) || 0 };
+    let out = await runAttempt({ model, effort: effortToUse, prompt, signal, ...limits });
     let usedEffort = effortToUse;
     // Max reasoning can spend the whole budget and answer nothing; for EVERY call - grading included -
     // retry once at the safe effort rather than fail the grade on an empty answer. The fallback is
     // reported to the backend (x-oet-effort-fallback), so it is never invisible.
-    if (!out.text.trim() && effortToUse !== SAFE_EFFORT) {
+    // A long call asked for its depth on purpose: it fails instead of being quietly answered at a lower one.
+    if (!out.text.trim() && effortToUse !== SAFE_EFFORT && !timeoutMs) {
       out = await runAttempt({ model, effort: SAFE_EFFORT, prompt, signal });
       usedEffort = SAFE_EFFORT;
     }
@@ -235,7 +242,7 @@ async function complete(body, { signal, lane } = {}) {
       // Set ONLY when the call fell back: the shared shell turns it into the x-oet-effort-fallback header.
       ...(usedEffort !== effortToUse ? { oet_effort_fallback: usedEffort } : {}),
     };
-  }, { signal, lane });
+  }, { signal, lane, waitMs: timeoutMs });
 }
 
 // Live streaming of an INTERACTIVE assistant turn (owner directive 12 Oct 2026). Taken only when the

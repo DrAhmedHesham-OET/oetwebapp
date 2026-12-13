@@ -23,6 +23,14 @@ function readAccessToken(req) {
   return value;
 }
 
+// A caller that needs longer than the engine's default limit for ONE call (the AI Command Centre at a deep effort)
+// says so per request; grading sends nothing and keeps the default. Trusted like `x-oet-lane`.
+const MAX_CALL_TIMEOUT_MS = 3600000;
+function readCallTimeout(req) {
+  const value = Number(req.headers['x-oet-timeout-ms']);
+  return Number.isInteger(value) && value > 0 ? Math.min(value, MAX_CALL_TIMEOUT_MS) : null;
+}
+
 function readBody(req) {
   return new Promise((resolve, reject) => {
     let size = 0;
@@ -183,7 +191,7 @@ export function createSidecarServer({ engineName, onCompletion, onStream, onUsag
             return;
           }
         }
-        const body = await onCompletion(parsed, { signal: abort.signal, lane: requestLane, accessToken });
+        const body = await onCompletion(parsed, { signal: abort.signal, lane: requestLane, accessToken, timeoutMs: readCallTimeout(req) });
         // An engine may name the credential that served the call (`oet_credential`) or the effort it fell
         // back to (`oet_effort_fallback`); they travel as response headers so the OpenAI-shaped body stays
         // exactly what the backend parser expects.

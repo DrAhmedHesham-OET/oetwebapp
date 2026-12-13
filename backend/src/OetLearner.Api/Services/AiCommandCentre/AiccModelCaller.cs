@@ -288,6 +288,8 @@ public sealed class AiccModelCaller(
                 UserCachePrefixChars = r.UserCachePrefixChars,
                 DisablePromptCache = AiccRoutingOverride.PromptCacheDisabled,
                 Batch = batch,
+                // A minute more than this call's own limit, so ours ends first and the sidecar error is never retried as a 5xx.
+                CallBudget = batch is null ? TimeSpan.FromSeconds(Tunables.AiccReviewCallTimeoutSeconds.Value + 60) : null,
             }, cts.Token);
 
             var provider = string.IsNullOrWhiteSpace(result.ResolvedProvider) ? r.Provider : result.ResolvedProvider;

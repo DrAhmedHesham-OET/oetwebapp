@@ -600,3 +600,12 @@ nothing is skipped. Code: `Services/Writing/WritingGradePriority.cs`.
 - **Known limits (accepted):** the sweep orders the 500 oldest due rows; the in-process gate is per process
   like before; the Speaking reviewer and the optional canon LLM detection (`writing.canon.detect.v1`, not
   pinned to Max) do not carry the lane. Public marketing copy may advertise the priority only once this is live.
+
+## Longer limit for one call (13 Dec 2026)
+
+The Claude sidecar kills a CLI run after `WRITING_CLI_TIMEOUT_MS` (5 minutes), and runs one call per account at a time. A deep-effort
+generation needs longer (owner: run the Veterinary Model Answers at `xhigh`; every call died at 5 minutes and the API repeated it).
+A caller may now send `x-oet-timeout-ms` (at most 60 minutes): that call may run and wait in the lane that long, gets the same CLI
+request timeout and output-token allowance, and fails rather than falling back to a lower effort. Only the AI Command Centre sends it
+(`aicc.review.call_timeout_seconds` + 60 s, admin range 30 to 3600 s, inside the 30-minute provider HTTP client ceiling). Grading sends
+nothing and keeps 5 minutes. The sidecar images are built on the previously running sidecar images so the CLI versions do not move.

@@ -100,8 +100,8 @@ public static partial class Tunables
 
     public static readonly Tunable<int> AiccReviewCallTimeoutSeconds = Int(
         "aicc.review.call_timeout_seconds", AreaAiCommandCentre, "Time one reviewer call may take",
-        "A reviewer call that has not answered after this long is cancelled and counted as a failed reviewer (the fallback model, when the bundle names one, is tried next only if 'Ask before a reviewer's fallback model is used' is off or you approved the fallback for that review).",
-        240, 30, 900, "seconds");
+        "A reviewer call that has not answered after this long is cancelled and counted as a failed reviewer (the fallback model, when the bundle names one, is tried next only if 'Ask before a reviewer's fallback model is used' is off or you approved the fallback for that review). On a Claude subscription account the same time is allowed by its server; keep it under the provider HTTP client ceiling (AI core).",
+        240, 30, 3600, "seconds");
 
     public static readonly Tunable<int> AiccReviewStaleMinutes = Int(
         "aicc.review.stale_minutes", AreaAiCommandCentre, "Stop a stuck review after",

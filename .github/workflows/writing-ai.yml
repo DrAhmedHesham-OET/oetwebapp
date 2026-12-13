@@ -25,11 +25,10 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  CLAUDE_IMAGE: ghcr.io/${{ github.repository }}-writing-claude:${{ github.sha }}
-  CODEX_IMAGE: ghcr.io/${{ github.repository }}-writing-codex:${{ github.sha }}
-  # Base image carrying the verified claude + codex CLIs. Pin to a known-good
-  # agent-console tag; bump deliberately.
-  AGENT_CONSOLE_IMAGE: ghcr.io/${{ github.repository }}-agent-console:latest
+  # Base = the sidecar images production runs (build of 28953de91), so a sidecar change never moves the claude / codex CLI
+  # versions. Since the repository transfer there is no agent-console image under the new owner. Bump deliberately.
+  CLAUDE_BASE_IMAGE: ghcr.io/jerryboganda/oetwebapp-writing-claude:28953de912b20ae90d3b5a4d105694ec1ffd0a7b
+  CODEX_BASE_IMAGE: ghcr.io/jerryboganda/oetwebapp-writing-codex:28953de912b20ae90d3b5a4d105694ec1ffd0a7b
   # Sidecar default Codex model (owner 2026-10-02: GPT-6.1 Sol High). The backend always sends the
   # model; this is the fallback default, set in writing-ai.env by the deploy step below.
   WRITING_CODEX_MODEL: gpt-6.1-sol
@@ -38,6 +37,15 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
+      # ghcr.io/<owner>/<repo> in lowercase: registries refuse capitals and the owner name has them.
+      - name: Image names
+        run: |
+          repo="ghcr.io/${GITHUB_REPOSITORY,,}"
+          {
+            echo "IMAGE_REPO=$repo"
+            echo "CLAUDE_IMAGE=$repo-writing-claude:$GITHUB_SHA"
+            echo "CODEX_IMAGE=$repo-writing-codex:$GITHUB_SHA"
+          } >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
@@ -58,10 +66,10 @@ jobs:
           load: ${{ github.ref != 'refs/heads/main' }}
           provenance: false
           build-args: |
-            AGENT_CONSOLE_IMAGE=${{ env.AGENT_CONSOLE_IMAGE }}
+            AGENT_CONSOLE_IMAGE=${{ env.CLAUDE_BASE_IMAGE }}
           tags: |
             ${{ env.CLAUDE_IMAGE }}
-            ghcr.io/${{ github.repository }}-writing-claude:latest
+            ${{ env.IMAGE_REPO }}-writing-claude:latest
           cache-from: type=gha,scope=writing-claude
           cache-to: type=gha,mode=max,scope=writing-claude
       - name: Build & push Codex sidecar
@@ -73,10 +81,10 @@ jobs:
           load: ${{ github.ref != 'refs/heads/main' }}
           provenance: false
           build-args: |
-            AGENT_CONSOLE_IMAGE=${{ env.AGENT_CONSOLE_IMAGE }}
+            AGENT_CONSOLE_IMAGE=${{ env.CODEX_BASE_IMAGE }}
           tags: |
             ${{ env.CODEX_IMAGE }}
-            ghcr.io/${{ github.repository }}-writing-codex:latest
+            ${{ env.IMAGE_REPO }}-writing-codex:latest
           cache-from: type=gha,scope=writing-codex
           cache-to: type=gha,mode=max,scope=writing-codex
       - name: Check built Codex CLI arguments without AI calls
@@ -107,6 +115,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      # ghcr.io/<owner>/<repo> in lowercase: registries refuse capitals and the owner name has them.
+      - name: Image names
+        run: |
+          repo="ghcr.io/${GITHUB_REPOSITORY,,}"
+          {
+            echo "IMAGE_REPO=$repo"
+            echo "CLAUDE_IMAGE=$repo-writing-claude:$GITHUB_SHA"
+            echo "CODEX_IMAGE=$repo-writing-codex:$GITHUB_SHA"
+          } >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
       - name: Pull and health-gate exact-SHA Writing sidecars
         env:

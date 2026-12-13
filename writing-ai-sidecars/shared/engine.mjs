@@ -171,7 +171,7 @@ export class Mutex {
   }
 
   /** `lane` is 'priority' for a priority-lane job; anything else is standard. */
-  run(fn, { signal, lane } = {}) {
+  run(fn, { signal, lane, waitMs } = {}) {
     if (signal?.aborted) return Promise.reject(signal.reason);
     if (this.#running < this.concurrency) return this.#start(fn);
     if (this.full) return Promise.reject(new LaneBusyError(`lane queue full (${this.maxQueue} waiting)`));
@@ -187,7 +187,9 @@ export class Mutex {
         resolve(this.#start(fn));
       };
       const onAbort = () => leave(signal.reason);
-      const timer = setTimeout(() => leave(new LaneBusyError(`waited ${this.queueWaitMs}ms for the lane`)), this.queueWaitMs);
+      // A long call (its own budget, x-oet-timeout-ms) may wait as long as it is allowed to run.
+      const wait = Math.max(waitMs || 0, this.queueWaitMs);
+      const timer = setTimeout(() => leave(new LaneBusyError(`waited ${wait}ms for the lane`)), wait);
       const waiter = { start, priority: lane === 'priority', at: performance.now() };
       signal?.addEventListener('abort', onAbort, { once: true });
       this.#waiting.add(waiter);

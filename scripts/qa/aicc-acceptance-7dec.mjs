@@ -1119,6 +1119,8 @@ async function vetAnswer() {
     check('VG0', `job ${jobId}: ${result.error ?? result.job?.status}`, result.error ? 'INFO' : 'PASS');
   }
   await eachVetCase('VG', async (c, asset) => {
+    // version_id=VET-02+VET-04 limits the run to those cases (to prove one call before paying for all).
+    if (VERSION_ID && !VERSION_ID.split('+').includes(c.id)) return;
     const newest = await newestVersion(asset.id);
     const { content } = await versionContent(newest.id);
     if (answerText(content)) {
@@ -1134,7 +1136,7 @@ async function vetAnswer() {
     if (job?.id) started.push({ id: c.id, jobId: job.id });
   });
   const open = new Set(started);
-  const deadline = Date.now() + 35 * 60_000;
+  const deadline = Date.now() + 150 * 60_000; // a 25-minute call limit, up to three attempts a case
   while (open.size && Date.now() < deadline) {
     await sleep(20_000);
     for (const s of [...open]) {
@@ -1154,7 +1156,7 @@ async function vetAnswer() {
       check('VG2', `${s.id}: job ${s.jobId} ${detail.job.status}; version ${versionId ?? '-'} ${out.versionStatus ?? ''}; ${words(answer)} words; cost ${usd(detail.spentUsd)}`, detail.job.status === 'completed' && Boolean(answer));
     }
   }
-  for (const s of open) check('VG2', `${s.id}: job ${s.jobId} was still running after 35 minutes`, 'BLOCKED');
+  for (const s of open) check('VG2', `${s.id}: job ${s.jobId} was still running after 150 minutes`, 'BLOCKED');
 }
 
 async function vetReview() {
@@ -1180,7 +1182,7 @@ async function vetReview() {
     started.push({ id: c.id, versionId: newest.id, runId: run.id });
   });
   const open = new Set(started);
-  const deadline = Date.now() + 40 * 60_000;
+  const deadline = Date.now() + 150 * 60_000;
   while (open.size && Date.now() < deadline) {
     for (const s of [...open]) {
       const view = await adminTry(`${AICC}/versions/${s.versionId}/reviews`);
@@ -1196,7 +1198,7 @@ async function vetReview() {
     }
     if (open.size) await sleep(20_000);
   }
-  for (const s of open) check('VR3', `${s.id}: review ${s.runId} was still running after 40 minutes`, 'BLOCKED');
+  for (const s of open) check('VR3', `${s.id}: review ${s.runId} was still running after 150 minutes`, 'BLOCKED');
 }
 
 async function vetEdit() {
@@ -1461,7 +1463,8 @@ async function vetDiagnose() {
 // effort, and the two Command Centre provider lists extended) | restore:<original bundle id>:<list keys joined by +> (the live bundle set back to the
 // original content and the provider removed from the lists it was added to). Creating a bundle moves the draft pointer to it, so only a staging
 // pointer needs a promote.
-const MAX_PROVIDER = 'writing-claude-sub';
+const MAX_PROVIDER = 'writing-claude-sub-2'; // the second account: long calls must not hold up live grading on the first
+const isMax = (p) => String(p ?? '').startsWith('writing-claude-sub');
 const PROVIDER_LISTS = ['aicc.review.allowed_providers', 'aicc.billing.authorised_providers'];
 const FACTORY = 'writing_generator';
 const EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'];
@@ -1472,7 +1475,7 @@ function onMax(node, effort) {
   if (Array.isArray(node)) return node.map((n) => onMax(n, effort));
   if (!node || typeof node !== 'object') return node;
   const out = Object.fromEntries(Object.entries(node).map(([k, v]) => [k, onMax(v, effort)]));
-  if (out.provider === 'anthropic' || out.provider === MAX_PROVIDER) {
+  if (out.provider === 'anthropic' || isMax(out.provider)) {
     out.provider = MAX_PROVIDER;
     if (effort) out.effort = effort;
   }
@@ -1516,6 +1519,11 @@ async function factoryMax() {
     const effort = args[0] ?? '';
     if (effort && !EFFORT_LEVELS.includes(effort)) { check('FM', `unknown effort ${effort}`, 'BLOCKED'); return; }
     let id = pointer.bundleId;
+    // One tiny real call proves the account is signed in and takes this model and effort (the admin model probe).
+    const probe = await admin.post(`/v1/admin/ai/pipelines/accounts/${MAX_PROVIDER}/probe-model`, { model: config.model, effort: effort || null }).catch((error) => ({ error: message(error) }));
+    out.probe = probe;
+    check('FM0', `${MAX_PROVIDER} probe at ${effort || 'default'} effort: ${probe.error ?? `${probe.status} served ${probe.servedModel ?? '-'} in ${probe.durationMs ?? '?'} ms ${probe.accepted ? '' : probe.message ?? ''}`}`, probe.accepted === true);
+    if (probe.accepted !== true) return;
     if (config.provider !== MAX_PROVIDER || (effort && config.effort !== effort)) {
       id = await useBundle(bundle, `Claude Max${effort ? ' ' + effort : ''} (owner, 12 Dec 2026)`, onMax(config, effort), onMax(policy, effort),
         'Temporary copy of the live bundle on the Claude Max subscription while the paid API has no credit (owner in chat, 12 Dec 2026).', pointer.environment);
@@ -1527,7 +1535,7 @@ async function factoryMax() {
       await setTunable(key, [...list, MAX_PROVIDER].join(','));
       added.push(key);
     }
-    if (Number(rows[CALL_TIMEOUT_KEY]?.effectiveValue) < 600) await setTunable(CALL_TIMEOUT_KEY, '600');
+    if (Number(rows[CALL_TIMEOUT_KEY]?.effectiveValue) < 1500) await setTunable(CALL_TIMEOUT_KEY, '1500');
     const after = await factoryPointer();
     const live = JSON.parse((await factoryBundle(after.pointer.bundleId)).modelConfigJson || '{}');
     out.after = { bundleId: after.pointer.bundleId, bundleNumber: after.pointer.bundleNumber, config: live, added };
@@ -1540,7 +1548,7 @@ async function factoryMax() {
   if (mode === 'restore') {
     const [originalId, lists, timeoutStored] = args;
     await setTunable(CALL_TIMEOUT_KEY, timeoutStored ?? '');
-    if (config.provider === MAX_PROVIDER) {
+    if (isMax(config.provider)) {
       const original = await factoryBundle(originalId);
       const restored = { ...JSON.parse(original.modelConfigJson || '{}'), restoredAfterMaxRun: '12 Dec 2026' };
       await useBundle(original, `Restored: same as bundle ${original.summary.number}`, restored, JSON.parse(original.reviewPolicyJson || '{}'),
@@ -1548,7 +1556,7 @@ async function factoryMax() {
     }
     const remove = csvList(String(lists ?? '').replace(/\+/g, ','));
     for (const key of PROVIDER_LISTS.filter((k) => remove.includes(k))) {
-      await setTunable(key, csvList(rows[key]?.effectiveValue).filter((p) => p !== MAX_PROVIDER).join(','));
+      await setTunable(key, csvList(rows[key]?.effectiveValue).filter((p) => !isMax(p)).join(','));
     }
     const after = await factoryPointer();
     const live = JSON.parse((await factoryBundle(after.pointer.bundleId)).modelConfigJson || '{}');
