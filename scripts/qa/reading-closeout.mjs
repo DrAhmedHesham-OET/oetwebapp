@@ -43,6 +43,9 @@ const items = tunables.__error ? [] : (tunables.items ?? tunables.tunables ?? tu
 evidence.tunables = (Array.isArray(items) ? items : []).filter((x) => String(x.key).startsWith('reading.'));
 evidence.coverage = await get('reasoning coverage', '/v1/admin/reading/reasoning/coverage?flaggedOnly=true');
 evidence.export = await get('revision export', '/v1/admin/reading/revision-export');
+evidence.policy = await get('reading policy', '/v1/admin/reading-policy');
+evidence.scoreTables = await get('score tables', '/v1/admin/assessment-governance/score-tables?assessment=reading');
+evidence.releaseStatus = await get('release status', '/v1/admin/assessment-governance/release-status?assessment=reading');
 
 for (const id of paperIds) {
   const paper = await get(`paper ${id}`, `/v1/admin/papers/${id}`);
@@ -72,5 +75,7 @@ const s = evidence.safety ?? {};
 console.log(`export questions=${evidence.export?.questions?.length ?? 'ERR'} revisions=${evidence.export?.paper_revisions?.length ?? 'ERR'}`);
 console.log(`safety published=${s.published_reading_papers} withSnapshot=${s.published_with_current_snapshot} inProgress=${s.in_progress_attempts} onMoved=${s.in_progress_on_moved_revision} held=${s.held_attempts} autoRemark=${s.automatic_remarking?.effective_enabled}`);
 console.log(`papers captured=${Object.keys(evidence.papers).length} files=${Object.keys(evidence.files).length} bytes=${data.length}`);
+const table = Array.isArray(evidence.scoreTables) ? evidence.scoreTables : [];
+console.log(`policy normalisation=${evidence.policy?.shortAnswerNormalisation} onExpiry=${evidence.policy?.onExpirySubmitPolicy} scoreTables=${table.length}`);
 for (const p of problems) console.log(`PROBLEM ${p}`);
 process.exitCode = evidence.export?.questions ? 0 : 1;
