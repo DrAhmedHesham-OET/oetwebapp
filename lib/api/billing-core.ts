@@ -611,4 +611,4 @@ function toBillingStatus(value: string | null | undefined): Invoice['status'] {
   if (normalized === 'pending') return 'Pending';
   if (normalized === 'failed') return 'Failed';
   return 'Paid';
-    }
+}
