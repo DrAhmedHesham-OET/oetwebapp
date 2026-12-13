@@ -193,4 +193,14 @@ public static partial class Tunables
         "aicc.routing.allow_provider_fallback", AreaAiCommandCentre, "Let a failed call move to its fallback provider",
         "Off (the shipped default) = a Speaking, simulation or Foundations call that fails on its first provider stops there with the error; the fallback provider named in the bundle is not tried. On = the fallback is tried, and the ledger marks the call as served by a fallback, with the provider that failed and why. Reviewer fallbacks keep their own approval setting (Ask before a reviewer's fallback model is used).",
         false);
+
+    public static readonly Tunable<string> AiccReadingSolverProvider = Text(
+        "aicc.reading.solver_provider", AreaAiCommandCentre, "Reading Factory: provider of the no-key solver",
+        "Provider code that answers a new Reading paper without seeing its key. It must be a different model family from the writer and never a Claude provider, and it must be on the allowed providers list. Default gemini-text.",
+        "gemini-text");
+
+    public static readonly Tunable<string> AiccReadingSolverModel = Text(
+        "aicc.reading.solver_model", AreaAiCommandCentre, "Reading Factory: model of the no-key solver",
+        "Model id used on the solver provider. Default gemini-3.5-flash.",
+        "gemini-3.5-flash");
 }

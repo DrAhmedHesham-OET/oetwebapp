@@ -2160,6 +2160,7 @@ OetLearner.Api.Services.AiCommandCentre.Library.AiccLibraryServiceCollectionExte
 OetLearner.Api.Services.AiCommandCentre.Knowledge.AiccKnowledgeServiceCollectionExtensions.AddAiccKnowledge(builder.Services);
 OetLearner.Api.Services.AiCommandCentre.Writing.AiccWrServiceCollectionExtensions.AddAiccWriting(builder.Services);
 OetLearner.Api.Services.AiCommandCentre.Speaking.AiccSpeakingServiceCollectionExtensions.AddAiccSpeaking(builder.Services);
+OetLearner.Api.Services.AiCommandCentre.ReadingFactory.AiccRdServiceCollectionExtensions.AddAiccReading(builder.Services);
 // Promotional-credit protection (owner directive 2026-10-09): demotes/drops the paid API grading hop
 // while the operator-entered credit grant runs low, with the AI-budget alert ladder on the balance.
 builder.Services.AddScoped<OetLearner.Api.Services.AiPipeline.IAiCreditGuard,

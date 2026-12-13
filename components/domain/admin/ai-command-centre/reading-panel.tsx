@@ -1,0 +1,385 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { Badge } from '@/components/admin/ui/badge';
+import { Button } from '@/components/admin/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/admin/ui/card';
+import { aiCommandCentreApi } from '@/lib/api/ai-command-centre';
+import { aiccReadingApi, type RdAudience, type RdFormat, type RdJob, type RdVersion } from '@/lib/api/aicc-reading';
+import { saveBlob } from '@/lib/api/aicc-library';
+import { Notice, StatusBadge, errorText, fieldClass, formatTime, tableClass, tdClass, thClass, useAccData, useCanEdit, useIsSuperAdmin } from './shared';
+
+type Msg = { tone: 'error' | 'ok'; text: string } | null;
+
+const resultTone = (result: string | null) =>
+  result === 'PASS' ? 'success' : result === 'FAIL' ? 'danger' : result === 'HOLD' ? 'warning' : 'muted';
+
+/** One action at a time, with its outcome shown as text. */
+function useAction() {
+  const [busy, setBusy] = useState<string | null>(null);
+  const [message, setMessage] = useState<Msg>(null);
+  async function act(key: string, done: string, work: () => Promise<unknown>) {
+    setBusy(key);
+    setMessage(null);
+    try {
+      await work();
+      if (done) setMessage({ tone: 'ok', text: done });
+    } catch (e) {
+      setMessage({ tone: 'error', text: errorText(e) });
+    } finally {
+      setBusy(null);
+    }
+  }
+  return { busy, message, act };
+}
+
+function BlueprintEditor({ job, onAccepted }: { job: RdJob; onAccepted: () => void }) {
+  const [text, setText] = useState(job.blueprintJson ?? '');
+  const { busy, message, act } = useAction();
+  return (
+    <div className="space-y-2">
+      <label className="block text-xs font-medium text-admin-fg-muted" htmlFor={`rd-bp-${job.id}`}>
+        Blueprint ({job.blueprintStatus}). Read it, correct it if needed, then accept it to write the paper.
+      </label>
+      <textarea id={`rd-bp-${job.id}`} className={`${fieldClass} font-mono`} rows={12} value={text} onChange={(e) => setText(e.target.value)} />
+      {message ? <Notice tone={message.tone}>{message.text}</Notice> : null}
+      <Button
+        size="sm"
+        loading={busy === 'accept'}
+        onClick={() =>
+          void act('accept', 'Writing started. Its steps appear below.', async () => {
+            await aiccReadingApi.accept(job.id, text);
+            onAccepted();
+          })
+        }
+      >
+        Accept and write Part A
+      </Button>
+    </div>
+  );
+}
+
+function ResultCard({ versionId }: { versionId: string }) {
+  const version = useAccData<RdVersion>(() => aiccReadingApi.version(versionId), versionId);
+  const { busy, message, act } = useAction();
+  const data = version.data?.versionId === versionId ? version.data : null;
+
+  const download = (audience: RdAudience, format: RdFormat) =>
+    void act(`${audience}-${format}`, '', async () => {
+      const blob = await aiccReadingApi.exportFile(versionId, audience, format);
+      saveBlob(blob, `reading-part-a-${audience === 'tutor' ? 'tutor-pack' : 'question-paper'}.${format}`);
+    });
+
+  let items: Array<{ number: number; type: string; revised?: { stem?: string; key?: string }; gs?: { status?: string; solves?: Array<{ answer?: string; agrees?: boolean }> } }> = [];
+  try {
+    items = data ? (JSON.parse(data.contentJson).items ?? []) : [];
+  } catch {
+    items = [];
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Result</CardTitle>
+        <CardDescription>
+          A rule passes only when the code checks all of it. HOLD means a person still has to judge it. Drafts are marked DRAFT - NOT APPROVED and nothing is
+          published to learners.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3 text-sm">
+        {version.error ? <Notice tone="error">{version.error}</Notice> : null}
+        {!data ? (
+          <p className="text-admin-fg-muted">Loading...</p>
+        ) : (
+          <>
+            <p className="flex flex-wrap items-center gap-2">
+              <Badge variant={resultTone(data.verdict)}>{data.verdict ?? 'NOT RUN'}</Badge>
+              <StatusBadge status={data.status} kind="version" />
+              <span className="text-admin-fg-muted">Version {data.versionNumber}</span>
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {(['candidate', 'tutor'] as const).flatMap((audience) =>
+                (['pdf', 'json'] as const).map((format) => (
+                  <Button key={`${audience}-${format}`} variant="outline" size="sm" loading={busy === `${audience}-${format}`} onClick={() => download(audience, format)}>
+                    {audience === 'candidate' ? 'Question paper' : 'Tutor pack'} ({format.toUpperCase()})
+                  </Button>
+                )),
+              )}
+            </div>
+            {message ? <Notice tone={message.tone}>{message.text}</Notice> : null}
+
+            <div className="overflow-x-auto">
+              <table className={tableClass}>
+                <thead>
+                  <tr>
+                    <th className={thClass}>Q</th>
+                    <th className={thClass}>Question</th>
+                    <th className={thClass}>Key</th>
+                    <th className={thClass}>No-key solver</th>
+                    <th className={thClass}>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {items.map((i) => (
+                    <tr key={i.number}>
+                      <td className={tdClass}>{i.number}</td>
+                      <td className={tdClass}>{i.revised?.stem}</td>
+                      <td className={tdClass}>{i.revised?.key}</td>
+                      <td className={tdClass}>
+                        {i.gs?.solves?.[0] ? `${i.gs.solves[0].answer} (${i.gs.solves[0].agrees ? 'agrees' : 'does not agree'})` : 'no answer'}
+                      </td>
+                      <td className={tdClass}>{i.gs?.status}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <ul className="space-y-1">
+              {data.checks.map((c) => (
+                <li key={c.key} className="flex flex-wrap items-start gap-2">
+                  <Badge variant={resultTone(c.result)}>{c.result}</Badge>
+                  <span className="min-w-0 flex-1">
+                    {c.key.replace(/_/g, ' ')} <span className="text-admin-fg-muted">{c.detail}</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+
+            <details>
+              <summary className="cursor-pointer">Rule coverage matrix ({data.matrix.length} rules)</summary>
+              <div className="overflow-x-auto">
+                <table className={tableClass}>
+                  <thead>
+                    <tr>
+                      {['Rule', 'Version', 'Part', 'Stage', 'Severity', 'Method', 'Result', 'Note'].map((h) => (
+                        <th key={h} className={thClass}>
+                          {h}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.matrix.map((r) => (
+                      <tr key={r.id}>
+                        <td className={tdClass}>{r.id}</td>
+                        <td className={tdClass}>{r.version}</td>
+                        <td className={tdClass}>{r.part}</td>
+                        <td className={tdClass}>{r.stage}</td>
+                        <td className={tdClass}>{r.severity}</td>
+                        <td className={tdClass}>{r.method}</td>
+                        <td className={tdClass}>
+                          <Badge variant={resultTone(r.result)}>{r.result}</Badge>
+                        </td>
+                        <td className={tdClass}>{r.note}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </details>
+          </>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+export default function ReadingPanel() {
+  const canEdit = useCanEdit();
+  const isSuper = useIsSuperAdmin();
+  const readiness = useAccData(() => aiccReadingApi.readiness());
+  const source = useAccData(() => aiccReadingApi.source());
+  const jobs = useAccData(() => aiccReadingApi.jobs());
+  const { busy, message, act } = useAction();
+  const [topic, setTopic] = useState('');
+  const [paperId, setPaperId] = useState('');
+  const [notes, setNotes] = useState('');
+  const [files, setFiles] = useState<File[]>([]);
+  const [openVersion, setOpenVersion] = useState<string | null>(null);
+
+  const list = jobs.data?.items ?? [];
+  const inFlight = list.some((j) => j.status === 'run_requested' || j.status === 'running');
+  const reloadJobs = jobs.reload;
+  useEffect(() => {
+    if (!inFlight) return;
+    const timer = setInterval(reloadJobs, 4000);
+    return () => clearInterval(timer);
+  }, [inFlight, reloadJobs]);
+
+  return (
+    <div className="space-y-4">
+      {message ? <Notice tone={message.tone}>{message.text}</Notice> : null}
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Reading Factory: Part A</CardTitle>
+          <CardDescription>
+            Supervised prototype. Parts B and C are not built. Nothing here is published or imported into the learner Reading platform.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-1 text-sm">
+          {readiness.error ? <Notice tone="error">{readiness.error}</Notice> : null}
+          {readiness.data?.items.map((i) => (
+            <p key={i.key} className="flex flex-wrap items-start gap-2">
+              <Badge variant={i.ok ? 'success' : 'warning'}>{i.ok ? 'Ready' : 'Needed'}</Badge>
+              <span className="min-w-0 flex-1">{i.message}</span>
+            </p>
+          ))}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Source pack</CardTitle>
+          <CardDescription>
+            Rulebook, rules, rubric, examples, schemas and stage prompts, kept in private storage. Uploading a file with the same name replaces it. Never upload
+            holdout or passphrase files.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3 text-sm">
+          {source.error ? <Notice tone="error">{source.error}</Notice> : null}
+          {source.data?.missing.length ? <Notice tone="info">Still missing: {source.data.missing.join(', ')}</Notice> : null}
+          {isSuper ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <input aria-label="Source pack files" type="file" multiple accept=".md,.json,.csv" onChange={(e) => setFiles(Array.from(e.target.files ?? []))} />
+              <Button
+                size="sm"
+                disabled={files.length === 0}
+                loading={busy === 'upload'}
+                onClick={() =>
+                  void act('upload', 'Uploaded.', async () => {
+                    await aiccReadingApi.upload(files);
+                    source.reload();
+                    readiness.reload();
+                  })
+                }
+              >
+                Upload
+              </Button>
+            </div>
+          ) : (
+            <p className="text-admin-fg-muted">Only a Super Admin can upload source files.</p>
+          )}
+          {source.data?.files.length ? (
+            <details>
+              <summary className="cursor-pointer">{source.data.files.length} files stored</summary>
+              <table className={tableClass}>
+                <thead>
+                  <tr>
+                    <th className={thClass}>File</th>
+                    <th className={thClass}>Size</th>
+                    <th className={thClass}>SHA-256</th>
+                    <th className={thClass}>Uploaded</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {source.data.files.map((f) => (
+                    <tr key={f.name}>
+                      <td className={tdClass}>{f.name}</td>
+                      <td className={tdClass}>{f.sizeBytes.toLocaleString()} B</td>
+                      <td className={`${tdClass} font-mono`} title={f.sha256}>
+                        {f.sha256.slice(0, 16)}
+                      </td>
+                      <td className={tdClass}>{formatTime(f.updatedAt)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </details>
+          ) : null}
+        </CardContent>
+      </Card>
+
+      {canEdit ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>Commission a Part A</CardTitle>
+            <CardDescription>The writer model first proposes a blueprint. Nothing is written until you accept it.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-2 text-sm">
+            <label className="block text-xs font-medium text-admin-fg-muted" htmlFor="rd-topic">
+              Topic
+            </label>
+            <input id="rd-topic" className={fieldClass} value={topic} maxLength={200} onChange={(e) => setTopic(e.target.value)} />
+            <label className="block text-xs font-medium text-admin-fg-muted" htmlFor="rd-paper">
+              Paper id (optional)
+            </label>
+            <input id="rd-paper" className={fieldClass} value={paperId} maxLength={40} onChange={(e) => setPaperId(e.target.value)} />
+            <label className="block text-xs font-medium text-admin-fg-muted" htmlFor="rd-notes">
+              Notes for the planner (optional)
+            </label>
+            <textarea id="rd-notes" className={fieldClass} rows={3} value={notes} maxLength={4000} onChange={(e) => setNotes(e.target.value)} />
+            <Button
+              size="sm"
+              disabled={!topic.trim() || !readiness.data?.ready}
+              loading={busy === 'plan'}
+              onClick={() =>
+                void act('plan', 'Planning started.', async () => {
+                  await aiccReadingApi.plan({ topic: topic.trim(), paperId: paperId.trim() || undefined, notes: notes.trim() || undefined });
+                  jobs.reload();
+                })
+              }
+            >
+              Plan Part A
+            </Button>
+          </CardContent>
+        </Card>
+      ) : null}
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Jobs</CardTitle>
+          <CardDescription>Each model call is recorded in the usage ledger and counts toward the daily dollar limit.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3 text-sm">
+          {jobs.error ? <Notice tone="error">{jobs.error}</Notice> : null}
+          {list.length === 0 && !jobs.loading ? <p className="text-admin-fg-muted">No Reading jobs yet.</p> : null}
+          {list.map((job) => (
+            <div key={job.id} className="space-y-2 rounded-admin-lg border border-admin-border p-3">
+              <p className="flex flex-wrap items-center gap-2">
+                <span className="font-medium">
+                  {job.kind === 'reading_part_a_plan' ? 'Blueprint' : 'Paper'}: {job.topic}
+                </span>
+                <StatusBadge status={job.status} />
+                {job.verdict ? <Badge variant={resultTone(job.verdict)}>{job.verdict}</Badge> : null}
+                <span className="text-admin-fg-muted">{formatTime(job.createdAt)}</span>
+              </p>
+              <p className="flex flex-wrap gap-2">
+                {job.steps.map((s) => (
+                  <span key={s.name} className="flex items-center gap-1">
+                    {s.name} <StatusBadge status={s.status} />
+                  </span>
+                ))}
+              </p>
+              {job.errorMessage ? <Notice tone="error">{job.errorMessage}</Notice> : null}
+              {canEdit && ['failed', 'paused', 'blocked'].includes(job.status) ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  loading={busy === `resume-${job.id}`}
+                  onClick={() =>
+                    void act(`resume-${job.id}`, 'Resumed.', async () => {
+                      await aiCommandCentreApi.requestJobResume(job.id);
+                      jobs.reload();
+                    })
+                  }
+                >
+                  Resume
+                </Button>
+              ) : null}
+              {canEdit && job.status === 'completed' && job.blueprintStatus === 'proposed' ? <BlueprintEditor job={job} onAccepted={jobs.reload} /> : null}
+              {job.resultAssetVersionId ? (
+                <Button variant="outline" size="sm" onClick={() => setOpenVersion(job.resultAssetVersionId)}>
+                  Open result
+                </Button>
+              ) : null}
+            </div>
+          ))}
+        </CardContent>
+      </Card>
+
+      {openVersion ? <ResultCard versionId={openVersion} /> : null}
+    </div>
+  );
+}

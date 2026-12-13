@@ -27,6 +27,7 @@ const Playground = dynamic(() => import('@/components/domain/admin/ai-command-ce
 const Operations = dynamic(() => import('@/components/domain/admin/ai-command-centre/operations-panel'), { loading });
 const QaLab = dynamic(() => import('@/components/domain/admin/ai-command-centre/qa-lab-panel'), { loading });
 const Bulk = dynamic(() => import('@/components/domain/admin/ai-command-centre/bulk-panel'), { loading });
+const ReadingFactory = dynamic(() => import('@/components/domain/admin/ai-command-centre/reading-panel'), { loading });
 
 const VIEW = [AdminPermission.AiccReview, AdminPermission.AiccEdit];
 
@@ -39,6 +40,7 @@ const TABS: HubTab[] = [
   { id: 'ledger', label: 'Usage ledger', permissions: VIEW, render: () => <Ledger /> },
   { id: 'writing', label: 'Writing Factory', permissions: VIEW, render: () => <WritingStudio /> },
   { id: 'speaking', label: 'Speaking Factory', permissions: VIEW, render: () => <SpeakingStudio /> },
+  { id: 'reading', label: 'Reading Factory', permissions: VIEW, render: () => <ReadingFactory /> },
   { id: 'bulk', label: 'Bulk upload and review', permissions: VIEW, render: () => <Bulk /> },
   { id: 'voice', label: 'Voice Studio', permissions: VIEW, render: () => <VoiceStudio /> },
   { id: 'foundations', label: 'Reading and Listening', permissions: VIEW, render: () => <Foundations /> },
@@ -61,7 +63,7 @@ export default function AdminAiCommandCentrePage() {
     <AdminPageShell>
       <PageHeader
         title="AI Command Centre"
-        description="Agents, release bundles, jobs, content versions, human approval and the audit trail. Reading and Listening factories are PLANNED until their rulebooks are approved."
+        description="Agents, release bundles, jobs, content versions, human approval and the audit trail. The Reading Factory makes supervised Part A drafts; the Listening factory is PLANNED until its rulebook is approved."
       />
       <Suspense fallback={null}>
         <HubTabs tabs={TABS} />

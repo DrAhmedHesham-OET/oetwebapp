@@ -1,0 +1,59 @@
+/** Typed client for the Reading Factory, Part A (`/v1/admin/ai-command-centre/reading`). The server enforces every permission and check. */
+import { apiClient, fetchAuthorizedBlob } from '@/lib/api';
+
+const base = '/v1/admin/ai-command-centre/reading';
+
+export interface RdReadiness {
+  ready: boolean;
+  items: Array<{ key: string; ok: boolean; message: string }>;
+}
+
+export interface RdSourceList {
+  files: Array<{ name: string; sha256: string; sizeBytes: number; updatedAt: string; updatedBy: string }>;
+  missing: string[];
+}
+
+export interface RdJob {
+  id: string;
+  kind: 'reading_part_a_plan' | 'reading_part_a_write';
+  status: string;
+  errorMessage: string | null;
+  resultAssetVersionId: string | null;
+  createdAt: string;
+  steps: Array<{ name: string; status: string; errorMessage: string | null }>;
+  topic: string | null;
+  blueprintJson: string | null;
+  blueprintStatus: string | null;
+  verdict: string | null;
+}
+
+export interface RdVersion {
+  versionId: string;
+  assetId: string;
+  versionNumber: number;
+  status: string;
+  verdict: string | null;
+  checks: Array<{ key: string; result: string; detail: string }>;
+  matrix: Array<{ id: string; version: string; part: string; stage: string; severity: string; method: string; result: string; note: string }>;
+  contentJson: string;
+}
+
+export type RdAudience = 'candidate' | 'tutor';
+export type RdFormat = 'pdf' | 'json';
+
+export const aiccReadingApi = {
+  readiness: () => apiClient.get<RdReadiness>(`${base}/readiness`),
+  source: () => apiClient.get<RdSourceList>(`${base}/source`),
+  upload: (files: File[]) => {
+    const form = new FormData();
+    for (const file of files) form.append('files', file, file.name);
+    return apiClient.postForm<RdSourceList>(`${base}/source`, form, undefined, { maxRetries: 0, timeoutMs: 120000 });
+  },
+  jobs: () => apiClient.get<{ items: RdJob[] }>(`${base}/jobs`),
+  plan: (input: { topic: string; paperId?: string; notes?: string }) => apiClient.post<{ jobId: string }>(`${base}/plan`, input),
+  accept: (jobId: string, blueprintJson: string) =>
+    apiClient.post<{ jobId: string }>(`${base}/plan/${encodeURIComponent(jobId)}/accept`, { blueprintJson }),
+  version: (versionId: string) => apiClient.get<RdVersion>(`${base}/versions/${encodeURIComponent(versionId)}`),
+  exportFile: (versionId: string, audience: RdAudience, format: RdFormat) =>
+    fetchAuthorizedBlob(`${base}/versions/${encodeURIComponent(versionId)}/export?audience=${audience}&format=${format}`),
+};

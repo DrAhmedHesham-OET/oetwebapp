@@ -70,10 +70,8 @@ public sealed class AiccRegistryService(LearnerDbContext db, IAiccTransaction tx
             [],
             "Creates structured Speaking scenarios and paired cards, runs simulations, assigns voices from the current live voices (OpenAI GPT-Live primary, Gemini Live fallback) and publishes to mocks and the Live Virtual Patient. Test this card live is a real spoken conversation with the patient on the live voice provider; it does not touch the live Speaking system or any candidate record."),
         new(AiccAgentTypes.ReadingFactory, AiccSkills.Reading, "Reading Exam Factory", AiccActivation.Planned, AiccRuntimeBinding.NotApplicable,
-            ["owner: final approved Reading rulebook", "owner: Reading examination blueprint (Part A 20, Part B 6, Part C 16)",
-             "owner: expert-authored source materials and Gold Standard exemplar exams", "owner: representative complete Reading sets with answer keys",
-             "owner: approval of the content-production and review policies"],
-            "NOT BUILT. Foundations only: schemas, importer hooks and validators. Generation and publication stay disabled until the owner approves the source package."),
+            [],
+            "Part A supervised prototype only: draft Part A papers made from the source pack uploaded on the Reading Factory tab. It can be activated only with a complete source pack. Parts B and C are not built, and nothing is published or imported into the learner Reading platform."),
         new(AiccAgentTypes.ListeningFactory, AiccSkills.Listening, "Listening Factory and Audio Lab", AiccActivation.Planned, AiccRuntimeBinding.NotApplicable,
             ["owner: final approved Listening rulebook", "owner: Listening examination blueprint (Part A 24, Part B 6, Part C 12)",
              "owner: expert-authored scripts, source transcripts and audio", "owner: audio requirements and approved ElevenLabs voice presets",
@@ -151,6 +149,16 @@ public sealed class AiccRegistryService(LearnerDbContext db, IAiccTransaction tx
                 if (build.Count > 0)
                     throw ApiException.Conflict("aicc_build_dependencies_open",
                         $"{agent.DisplayName} still has unbuilt parts and cannot be activated: {string.Join("; ", build)}.");
+
+                // The Reading factory's dependency is its uploaded source pack, so it is checked against what is stored now.
+                if (agent.Id == AiccAgentTypes.ReadingFactory)
+                {
+                    var files = await db.AiccDocuments.AsNoTracking().Where(d => d.Kind == ReadingFactory.AiccRd.DocSource).Select(d => d.RefId).ToListAsync(ct);
+                    var absent = ReadingFactory.AiccRdFiles.Missing(files);
+                    if (absent.Count > 0)
+                        throw ApiException.Conflict("aicc_reading_source_incomplete",
+                            $"{agent.DisplayName} cannot be activated until its source pack is complete. Upload: {string.Join(", ", absent)}.");
+                }
             }
 
             var before = new { agent.Activation };

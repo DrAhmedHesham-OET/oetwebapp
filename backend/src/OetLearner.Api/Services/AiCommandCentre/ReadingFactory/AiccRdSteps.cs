@@ -1,0 +1,403 @@
+using System.Text.Json.Nodes;
+using Microsoft.EntityFrameworkCore;
+using OetLearner.Api.Data;
+using OetLearner.Api.Domain;
+using OetLearner.Api.Services.AiCommandCentre.Writing;
+using OetLearner.Api.Services.Rulebook;
+using OetLearner.Api.Services.TunableConfig;
+using static OetLearner.Api.Services.AiCommandCentre.ReadingFactory.AiccRdText;
+
+namespace OetLearner.Api.Services.AiCommandCentre.ReadingFactory;
+
+/// <summary>Which model writes and which one solves. The writer is the pinned bundle; the solver must be a different model family and never Claude.</summary>
+public static class AiccRdModels
+{
+    public static string Family(string provider)
+        => provider.Contains("claude", StringComparison.OrdinalIgnoreCase) || provider.Contains("anthropic", StringComparison.OrdinalIgnoreCase)
+            ? "claude"
+            : provider.Trim().ToLowerInvariant();
+
+    public static AiccWrModelConfig Writer(AiccReleaseBundle bundle)
+        => AiccWrStepSupport.ConfigOf(bundle)
+           ?? throw ApiException.Conflict("aicc_bundle_no_model",
+               "The pinned bundle does not name a provider and a model. Create a new bundle whose model configuration is {\"provider\":\"...\",\"model\":\"...\",\"reasoningEffort\":\"...\"}.");
+
+    public static AiccWrModelConfig Solver(string writerProvider)
+    {
+        var provider = Tunables.AiccReadingSolverProvider.Value.Trim();
+        if (Family(provider) == "claude" || Family(provider) == Family(writerProvider))
+            throw ApiException.Conflict("aicc_rd_solver_family",
+                $"The no-key solver '{provider}' must be a different model family from the writer and must not be a Claude provider. Change 'Reading Factory: provider of the no-key solver' on the Tunables page.");
+        return new AiccWrModelConfig(provider, Tunables.AiccReadingSolverModel.Value.Trim(), null);
+    }
+}
+
+/// <summary>Common behaviour of the Part A steps: the source pack is loaded from private storage for every step, a refusal is a plain non-retryable
+/// failure, and an unreadable model reply is asked for once more and then reported.</summary>
+public abstract class AiccRdStepBase(IAiccRdSourceService source, IAiccModelCaller caller) : IAiccStepHandler
+{
+    public abstract string StepName { get; }
+
+    public async Task<AiccStepResult> ExecuteAsync(AiccStepContext context, CancellationToken ct)
+    {
+        try
+        {
+            return await RunAsync(context, await source.LoadAsync(ct), ct);
+        }
+        catch (ApiException ex)
+        {
+            return new AiccStepResult(false, null, ex.Message, Retryable: ex.Retryable);
+        }
+        catch (Exception ex) when (ex is RulebookNotFoundException or PromptNotGroundedException)
+        {
+            return new AiccStepResult(false, null, $"No platform Reading rulebook can ground this call: {ex.Message}", Retryable: false);
+        }
+    }
+
+    protected abstract Task<AiccStepResult> RunAsync(AiccStepContext ctx, AiccRdPack pack, CancellationToken ct);
+
+    /// <summary>Everything the job knows so far: the previous step's output, else the job input.</summary>
+    protected static JsonObject State(AiccStepContext ctx)
+        => JsonNode.Parse(ctx.PreviousOutputJson ?? ctx.Job.InputJson) as JsonObject
+           ?? throw ApiException.Conflict("aicc_step_state_missing", "The job's earlier result cannot be read.");
+
+    /// <summary>The part of a writing prompt that is the same on every call (cached where the provider can).</summary>
+    protected static string RulebookPrefix(AiccRdPack pack)
+        => "RULEBOOK\n" + pack.Rulebook + "\n\nPRECEDENCE\n" + pack[AiccRdFiles.Precedence] + "\n\n";
+
+    protected async Task<T> AskAsync<T>(AiccStepContext ctx, string purpose, string role, AiccWrModelConfig cfg, string prompt, int? cachePrefix,
+        Func<AiccModelCallResult, T?> read, CancellationToken ct) where T : class
+    {
+        for (var call = 1; call <= 2; call++)
+        {
+            var reply = await caller.CallAsync(new AiccModelCallRequest(purpose, ctx.Job.AgentId, AiccSkills.Reading, null, null, null, role,
+                cfg.Provider, cfg.Model, cfg.Effort, prompt, ctx.Job.CreatedBy, $"rd:{ctx.Job.Id}:{role}", ctx.Job.Id, ctx.Step.Id,
+                CallNumber: call, UserCachePrefixChars: cachePrefix), ct);
+            if (read(reply) is { } value) return value;
+        }
+
+        throw ApiException.Conflict("aicc_rd_unreadable", $"The {role} reply was not the expected JSON, also after one retry. Resume the job to try again.");
+    }
+
+    protected static JsonObject Question(JsonObject item) => new()
+    {
+        ["id"] = Str(item, "id"),
+        ["number"] = Int(item, "number"),
+        ["type"] = Str(item, "type"),
+        ["stem"] = Str(item["revised"], "stem"),
+        ["options"] = (item["revised"] as JsonObject)?["options"]?.DeepClone(),
+    };
+}
+
+// ── rd.plan: the writer model turns the owner's topic commission into a blueprint a person accepts ─
+
+public sealed class AiccRdPlanStep(IAiccRdSourceService source, IAiccModelCaller caller, LearnerDbContext db) : AiccRdStepBase(source, caller)
+{
+    public override string StepName => AiccRd.StepPlan;
+
+    protected override async Task<AiccStepResult> RunAsync(AiccStepContext ctx, AiccRdPack pack, CancellationToken ct)
+    {
+        var commission = State(ctx);
+        var registers = await db.AiccAssets.AsNoTracking().Where(a => a.AssetType == AiccRd.AssetType)
+            .OrderByDescending(a => a.CreatedAt).Take(200).Select(a => new { a.Title, a.Topic }).ToListAsync(ct);
+        var prefix = RulebookPrefix(pack);
+        var prompt = prefix
+                     + PromptBody(pack[AiccRdFiles.PlannerPrompt])
+                         .Replace("{COMMISSION}", commission.ToJsonString())
+                         .Replace("{REGISTERS}", JsonSupport.Serialize(registers))
+                     + "\n\nThis run builds Part A only (four texts, A to D). Plan only Part A: give blueprint.part_a with word_range and per_text_range as two numbers each and item_mix "
+                     + "as a count per item type name of the paper schema, and a source plan for the four Part A texts.";
+
+        var plan = await AskAsync(ctx, AiccPurposes.Generation, "rd_planner", AiccRdModels.Writer(ctx.Bundle), prompt, prefix.Length, reply =>
+            ParseObject(reply.Completion) is { } o
+            && MissingRequired(o, pack[AiccRdFiles.PlannerIo]).Count == 0
+            && AiccRdBlueprint.Usable(o["blueprint"]) ? o : null, ct);
+
+        var paperId = Str(commission, "paperId") is { Length: > 0 } given ? given : Str(plan["blueprint"], "paper_id");
+        if (string.IsNullOrWhiteSpace(paperId)) paperId = "READING-A-" + ctx.Job.Id[..Math.Min(8, ctx.Job.Id.Length)];
+        var body = new JsonObject
+        {
+            ["topic"] = Str(commission, "topic"),
+            ["paperId"] = paperId.Length > 40 ? paperId[..40] : paperId,
+            ["blueprint"] = plan["blueprint"]?.DeepClone(),
+            ["sourcePlan"] = plan["source_plan"]?.DeepClone(),
+            ["clashesChecked"] = plan["clashes_checked"]?.DeepClone(),
+        }.ToJsonString();
+
+        var doc = await db.AiccDocuments.FirstOrDefaultAsync(d => d.Kind == AiccRd.DocBlueprint && d.RefId == ctx.Job.Id, ct);
+        if (doc is null)
+        {
+            doc = new AiccDocument { Id = Guid.NewGuid().ToString("N"), Kind = AiccRd.DocBlueprint, RefId = ctx.Job.Id, CreatedBy = ctx.Job.CreatedBy, CreatedAt = DateTimeOffset.UtcNow };
+            db.AiccDocuments.Add(doc);
+        }
+
+        doc.Status = "proposed";
+        doc.BodyJson = body;
+        doc.UpdatedAt = DateTimeOffset.UtcNow;
+        await db.SaveChangesAsync(ct);
+        return new AiccStepResult(true, body);
+    }
+}
+
+// ── rd.passages: the four texts; the code assigns ids and counts words ─
+
+public sealed class AiccRdPassagesStep(IAiccRdSourceService source, IAiccModelCaller caller) : AiccRdStepBase(source, caller)
+{
+    public override string StepName => AiccRd.StepPassages;
+
+    protected override async Task<AiccStepResult> RunAsync(AiccStepContext ctx, AiccRdPack pack, CancellationToken ct)
+    {
+        var state = State(ctx);
+        var prefix = RulebookPrefix(pack);
+        var prompt = prefix
+                     + PromptBody(pack[AiccRdFiles.PassagePrompt])
+                         .Replace("{BLUEPRINT}", state["blueprint"]?.ToJsonString() ?? "{}")
+                         .Replace("{SOURCE_PLAN}", state["sourcePlan"]?.ToJsonString() ?? "[]")
+                     + "\n\nThis run builds Part A only. Return exactly four passages with part \"A\", labelled Text A, Text B, Text C and Text D.";
+
+        var written = await AskAsync(ctx, AiccPurposes.Generation, "rd_passage_writer", AiccRdModels.Writer(ctx.Bundle), prompt, prefix.Length, reply =>
+        {
+            if (ParseObject(reply.Completion) is not { } o || MissingRequired(o, pack[AiccRdFiles.PassageIo]).Count > 0) return null;
+            var partA = Objects(o["passages"]).Where(p => Str(p, "part") is null or "A").OrderBy(p => Str(p, "label"), StringComparer.OrdinalIgnoreCase).ToList();
+            return partA.Count == 4 && partA.All(p => !string.IsNullOrWhiteSpace(Str(p, "title")) && !string.IsNullOrWhiteSpace(Str(p, "body"))) ? partA : null;
+        }, ct);
+
+        var passages = new JsonArray();
+        for (var i = 0; i < written.Count; i++)
+        {
+            var p = written[i];
+            var letter = "ABCD"[i];
+            passages.Add(new JsonObject
+            {
+                ["id"] = $"A-{letter}",
+                ["part"] = "A",
+                ["label"] = $"Text {letter}",
+                ["title"] = Str(p, "title"),
+                ["body"] = Str(p, "body"),
+                ["word_count"] = CountWords(Str(p, "title"), Str(p, "body")),
+                ["gs"] = new JsonObject
+                {
+                    ["status"] = "DRAFT",
+                    ["document_type"] = Str(p, "document_type"),
+                    ["clinical_claims"] = p["clinical_claims"]?.DeepClone(),
+                    ["scenario_tags"] = p["scenario_tags"]?.DeepClone(),
+                    ["argument_tags"] = p["argument_tags"]?.DeepClone(),
+                },
+            });
+        }
+
+        state["passages"] = passages;
+        return new AiccStepResult(true, state.ToJsonString());
+    }
+}
+
+// ── rd.items: the questions, keys and evidence quotes; the code keeps the key ─
+
+public sealed class AiccRdItemsStep(IAiccRdSourceService source, IAiccModelCaller caller) : AiccRdStepBase(source, caller)
+{
+    public override string StepName => AiccRd.StepItems;
+
+    protected override async Task<AiccStepResult> RunAsync(AiccStepContext ctx, AiccRdPack pack, CancellationToken ct)
+    {
+        var state = State(ctx);
+        var passages = new JsonArray(Objects(state["passages"])
+            .Select(p => (JsonNode?)new JsonObject { ["id"] = Str(p, "id"), ["label"] = Str(p, "label"), ["title"] = Str(p, "title"), ["body"] = Str(p, "body") }).ToArray());
+        var prefix = RulebookPrefix(pack) + "RUBRIC\n" + pack[AiccRdFiles.Rubric] + "\n\nLABELLED EXAMPLES\n" + pack[AiccRdFiles.Exemplars] + "\n\n";
+        var prompt = prefix
+                     + PromptBody(pack[AiccRdFiles.ItemPrompt])
+                         .Replace("{PASSAGES}", passages.ToJsonString())
+                         .Replace("{BLUEPRINT}", state["blueprint"]?.ToJsonString() ?? "{}")
+                         .Replace("{RUBRIC}", "(given above under RUBRIC)")
+                         .Replace("{EXEMPLARS}", "(given above under LABELLED EXAMPLES)")
+                     + "\n\nThis run builds Part A only. Return only Part A items, numbered from 1. text_ref is the id of the passage the item rests on. "
+                     + "revised.key is the single correct answer (the text letter for a matching item).";
+
+        var written = await AskAsync(ctx, AiccPurposes.Generation, "rd_item_writer", AiccRdModels.Writer(ctx.Bundle), prompt, prefix.Length, reply =>
+        {
+            if (ParseObject(reply.Completion) is not { } o || MissingRequired(o, pack[AiccRdFiles.ItemIo]).Count > 0) return null;
+            var partA = Objects(o["items"]).Where(i => Str(i, "part") is null or "A").OrderBy(i => Int(i, "number")).ToList();
+            // Numbers must be distinct: they become the item ids the solver answers by.
+            return partA.Count > 0 && partA.All(i => Int(i, "number") is not null) && partA.Select(i => Int(i, "number")).Distinct().Count() == partA.Count ? partA : null;
+        }, ct);
+
+        var paperId = Str(state, "paperId") ?? "READING-A";
+        state["items"] = new JsonArray(written.Select(i => (JsonNode?)new JsonObject
+        {
+            ["id"] = $"{paperId}-A{Int(i, "number"):00}",
+            ["part"] = "A",
+            ["number"] = Int(i, "number"),
+            ["type"] = Str(i, "type"),
+            ["text_ref"] = Str(i, "text_ref"),
+            ["revised"] = i["revised"]?.DeepClone() ?? new JsonObject(),
+            ["evidence"] = i["evidence"]?.DeepClone(),
+            ["rationale"] = i["rationale"]?.DeepClone(),
+            ["distractors"] = i["distractors"]?.DeepClone(),
+            ["gs"] = new JsonObject { ["status"] = "DRAFT", ["evidence_record"] = i["evidence_record"]?.DeepClone() },
+        }).ToArray());
+        return new AiccStepResult(true, state.ToJsonString());
+    }
+}
+
+// ── rd.solve: a different model family answers with no key ─
+
+public sealed class AiccRdSolveStep(IAiccRdSourceService source, IAiccModelCaller caller) : AiccRdStepBase(source, caller)
+{
+    public override string StepName => AiccRd.StepSolve;
+
+    protected override async Task<AiccStepResult> RunAsync(AiccStepContext ctx, AiccRdPack pack, CancellationToken ct)
+    {
+        var state = State(ctx);
+        var solver = AiccRdModels.Solver(AiccRdModels.Writer(ctx.Bundle).Provider);
+        var texts = string.Join("\n\n", Objects(state["passages"]).Select(p => $"{Str(p, "label")}: {Str(p, "title")}\n{Str(p, "body")}"));
+        var questions = new JsonArray(Objects(state["items"]).Select(i => (JsonNode?)Question(i)).ToArray());
+        var prompt = PromptBody(pack[AiccRdFiles.SolverPrompt]).Replace("{TEXTS}", texts).Replace("{QUESTIONS}", questions.ToJsonString())
+                     + "\n\nReply with one JSON object {\"answers\": [...]} where answers is the list described above, one entry per question id.";
+
+        var answers = await AskAsync(ctx, AiccPurposes.Simulation, "rd_solver", solver, prompt, null, reply =>
+        {
+            if (AiccRdModels.Family(reply.Provider) == "claude")
+                throw ApiException.Conflict("aicc_rd_solver_claude", "The no-key solve was answered by a Claude model, so it is void. Check the solver provider and the light-model routing.");
+            var list = ParseArray(reply.Completion, "answers");
+            return list is { Count: > 0 } && MissingRequired(list, pack[AiccRdFiles.SolverIo]).Count == 0 ? list : null;
+        }, ct);
+
+        state["solves"] = answers.DeepClone();
+        return new AiccStepResult(true, state.ToJsonString());
+    }
+}
+
+// ── rd.leak: can an answer be guessed from the question alone? A diagnostic, never proof of a key ─
+
+public sealed class AiccRdLeakStep(IAiccRdSourceService source, IAiccModelCaller caller) : AiccRdStepBase(source, caller)
+{
+    public override string StepName => AiccRd.StepLeak;
+
+    protected override async Task<AiccStepResult> RunAsync(AiccStepContext ctx, AiccRdPack pack, CancellationToken ct)
+    {
+        var state = State(ctx);
+        // A matching question has nothing to guess from without the texts.
+        var questions = new JsonArray(Objects(state["items"])
+            .Where(i => !string.Equals(Str(i, "type"), AiccRd.Matching, StringComparison.OrdinalIgnoreCase))
+            .Select(i => (JsonNode?)Question(i)).ToArray());
+        if (questions.Count == 0)
+        {
+            state["leakage"] = new JsonArray();
+            return new AiccStepResult(true, state.ToJsonString());
+        }
+
+        var solver = AiccRdModels.Solver(AiccRdModels.Writer(ctx.Bundle).Provider);
+        var prompt = PromptBody(pack[AiccRdFiles.LeakPrompt]).Replace("{QUESTIONS}", questions.ToJsonString())
+                     + "\n\nReply with one JSON object {\"answers\": [...]} where answers is the list described above.";
+        var answers = await AskAsync(ctx, AiccPurposes.Simulation, "rd_leak", solver, prompt, null, reply =>
+        {
+            var list = ParseArray(reply.Completion, "answers");
+            return list is { Count: > 0 } && MissingRequired(list, pack[AiccRdFiles.LeakIo]).Count == 0 ? list : null;
+        }, ct);
+
+        state["leakage"] = answers.DeepClone();
+        return new AiccStepResult(true, state.ToJsonString());
+    }
+}
+
+// ── rd.validate: code only. Builds the paper in the source's shape, judges it and saves a draft version ─
+
+public sealed class AiccRdValidateStep(
+    IAiccRdSourceService source, IAiccModelCaller caller, LearnerDbContext db, IAiccTransaction tx, IAiccAssetService assets) : AiccRdStepBase(source, caller)
+{
+    public override string StepName => AiccRd.StepValidate;
+
+    protected override async Task<AiccStepResult> RunAsync(AiccStepContext ctx, AiccRdPack pack, CancellationToken ct)
+    {
+        // A retried step never creates a second asset for the same job.
+        var existing = await db.AiccDocuments.AsNoTracking().FirstOrDefaultAsync(d => d.Kind == AiccRd.DocResult && d.RefId == ctx.Job.Id, ct);
+        if (existing is not null && JsonSupport.Deserialize<AiccRdResult?>(existing.BodyJson, null) is { } saved)
+            return Done(saved);
+
+        var state = State(ctx);
+        var paper = BuildPaper(state);
+        var (verdict, checks, matrix) = AiccRdReport.Evaluate(paper, state["blueprint"], pack[AiccRdFiles.Rules], pack[AiccRdFiles.PaperSchema]);
+
+        var topic = Str(state, "topic") ?? "Part A";
+        var title = "Reading Part A: " + topic;
+        // The job was created and run by a person who held the Content Editor role. This actor cannot approve, stage or publish.
+        var actor = new AiccActor(ctx.Job.CreatedBy, "Reading Factory", AiccActor.RoleContentEditor);
+        var result = await tx.RunAsync(async () =>
+        {
+            var detail = await assets.CreateAssetAsync(new AiccCreateAssetRequest(
+                AiccSkills.Reading, null, AiccRd.AssetType, topic.Length > 256 ? topic[..256] : topic, null, title.Length > 256 ? title[..256] : title,
+                paper.ToJsonString(), ctx.Bundle.Id, matrix.FirstOrDefault()?.Version ?? ctx.Bundle.RulebookVersion, false), actor, ct);
+            var saving = new AiccRdResult(detail.Asset.Id, detail.Versions.OrderBy(v => v.VersionNumber).First().Id, verdict, checks, matrix);
+            db.AiccDocuments.Add(new AiccDocument
+            {
+                Id = Guid.NewGuid().ToString("N"), Kind = AiccRd.DocResult, RefId = ctx.Job.Id, Status = verdict, BodyJson = JsonSupport.Serialize(saving),
+                CreatedBy = ctx.Job.CreatedBy, CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow,
+            });
+            await db.SaveChangesAsync(ct);
+            return saving;
+        }, ct);
+        return Done(result);
+    }
+
+    private static AiccStepResult Done(AiccRdResult result)
+        => new(true, JsonSupport.Serialize(new { result.AssetId, result.VersionId, result.Verdict }), ResultAssetVersionId: result.VersionId);
+
+    private static JsonObject BuildPaper(JsonObject state)
+    {
+        var solves = Objects(state["solves"]).Where(s => Str(s, "id") is not null).GroupBy(s => Str(s, "id")!).ToDictionary(g => g.Key, g => g.First());
+        var leaks = Objects(state["leakage"]).Where(s => Str(s, "id") is not null).GroupBy(s => Str(s, "id")!).ToDictionary(g => g.Key, g => g.First());
+        var items = new JsonArray();
+        foreach (var written in Objects(state["items"]))
+        {
+            var item = written.DeepClone().AsObject();
+            var id = Str(item, "id") ?? "";
+            if (item["gs"] is not JsonObject gs) item["gs"] = gs = new JsonObject();
+            if (solves.TryGetValue(id, out var solve))
+            {
+                var second = Str(solve, "second_defensible")?.Trim();
+                var agrees = AiccRdReport.Agrees(item, Str(solve, "answer")) && (string.IsNullOrEmpty(second) || second.Equals("null", StringComparison.OrdinalIgnoreCase));
+                gs["solves"] = new JsonArray(new JsonObject
+                {
+                    ["solver"] = "solver-1",
+                    ["answer"] = Str(solve, "answer"),
+                    ["confidence"] = Str(solve, "confidence"),
+                    ["second_defensible"] = second,
+                    ["agrees"] = agrees,
+                });
+                if (!agrees) gs["status"] = "HOLD";
+            }
+            else
+            {
+                gs["status"] = "HOLD";
+            }
+
+            if (leaks.TryGetValue(id, out var leak))
+                gs["leakage"] = new JsonObject
+                {
+                    ["answer"] = Str(leak, "answer"),
+                    ["confidence"] = Str(leak, "confidence"),
+                    ["cue"] = leak["cue"]?.DeepClone(),
+                    ["guessed"] = AiccRdReport.Agrees(item, Str(leak, "answer")),
+                };
+            items.Add(item);
+        }
+
+        var topic = Str(state, "topic") ?? "Part A";
+        var paper = new JsonObject
+        {
+            ["paper_id"] = Str(state, "paperId") ?? "READING-A",
+            ["skill"] = "Reading",
+            ["title"] = "Reading Part A: " + topic,
+            ["version"] = "draft-1",
+            ["previous_version"] = null,
+            ["topics"] = new JsonObject { ["part_a"] = topic },
+            ["release_status"] = "DRAFT - NOT APPROVED",
+            ["texts"] = state["passages"]?.DeepClone() ?? new JsonArray(),
+            ["items"] = items,
+        };
+
+        var broken = AiccRdReport.PaperProblems(paper).Select(p => p.ItemId).ToHashSet();
+        foreach (var item in Objects(paper["items"]))
+            if (broken.Contains(Str(item, "id")) && item["gs"] is JsonObject gs) gs["status"] = "FAIL";
+        return paper;
+    }
+}

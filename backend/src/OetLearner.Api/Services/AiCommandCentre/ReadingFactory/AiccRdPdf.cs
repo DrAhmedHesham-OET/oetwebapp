@@ -1,0 +1,167 @@
+using System.Text.Json.Nodes;
+using QuestPDF.Fluent;
+using QuestPDF.Helpers;
+using QuestPDF.Infrastructure;
+using static OetLearner.Api.Services.AiCommandCentre.ReadingFactory.AiccRdText;
+
+namespace OetLearner.Api.Services.AiCommandCentre.ReadingFactory;
+
+/// <summary>The two printable files of a Part A: the candidate question paper (text booklet, question paper, answer sheet) and the tutor pack
+/// (keys, evidence, solver results, matrix). A version that is not approved carries the DRAFT mark on every page.</summary>
+internal static class AiccRdPdf
+{
+    static AiccRdPdf()
+    {
+        QuestPDF.Settings.License = LicenseType.Community;
+    }
+
+    public static byte[] Candidate(JsonObject candidate, bool draft)
+    {
+        var title = Str(candidate, "title") ?? "Reading Part A";
+        var questions = Objects(candidate["questions"]);
+        return Document.Create(document =>
+        {
+            document.Page(page => Frame(page, title + " - Text booklet", draft, column =>
+            {
+                foreach (var text in Objects(candidate["texts"]))
+                {
+                    column.Item().PaddingTop(6).Text($"{Str(text, "label")}: {Str(text, "title")}").FontSize(12).Bold();
+                    Body(column, Str(text, "body"));
+                }
+            }));
+            document.Page(page => Frame(page, title + " - Question paper", draft, column =>
+            {
+                foreach (var group in questions.GroupBy(q => Str(q, "type") ?? ""))
+                {
+                    column.Item().PaddingTop(8).Text($"Questions {Str(group.First(), "number")} to {Str(group.Last(), "number")}").Bold();
+                    column.Item().Text(Instruction(group.Key)).Italic();
+                    foreach (var question in group)
+                    {
+                        column.Item().Text($"{Str(question, "number")}.  {Str(question, "stem")}");
+                        if (question["options"] is not JsonObject options) continue;
+                        foreach (var option in options)
+                            column.Item().PaddingLeft(20).Text($"{option.Key}   {option.Value}");
+                    }
+                }
+            }));
+            document.Page(page => Frame(page, title + " - Answer sheet", draft, column =>
+            {
+                column.Item().PaddingBottom(8).Text("Name: ______________________________");
+                foreach (var question in questions)
+                    column.Item().Height(24).BorderBottom(0.5f).BorderColor(Colors.Grey.Lighten1).AlignBottom().Text($"{Str(question, "number")}.");
+            }));
+        }).GeneratePdf();
+    }
+
+    public static byte[] Tutor(JsonObject paper, AiccRdResult? result, bool draft)
+        => Document.Create(document =>
+        {
+            document.Page(page => Frame(page, "Tutor pack - keys and evidence", draft, column =>
+            {
+                column.Item().Text($"{Str(paper, "paper_id")}: {Str(paper, "title")}");
+                column.Item().Text("Verdict: " + (result?.Verdict ?? AiccRdReport.NotRun)).Bold();
+                foreach (var item in Objects(paper["items"]))
+                {
+                    var revised = item["revised"] as JsonObject;
+                    var gs = item["gs"] as JsonObject;
+                    var accepted = revised?["accepted"] is JsonArray { Count: > 0 } a ? "  (also accepted: " + string.Join("; ", a.Select(x => x?.ToString())) + ")" : "";
+                    column.Item().PaddingTop(6).Text($"{Str(item, "number")}.  {Str(revised, "stem")}").Bold();
+                    column.Item().Text($"Key: {Str(revised, "key")}{accepted}");
+                    column.Item().Text($"Evidence ({Str(item["evidence"], "location")}): \"{Str(item["evidence"], "quote")}\"");
+                    var solve = Objects(gs?["solves"]).FirstOrDefault();
+                    column.Item().Text(solve is null
+                        ? "Independent solve: no answer."
+                        : $"Independent solve: {Str(solve, "answer")} ({(Str(solve, "agrees") == "true" ? "agrees" : "DOES NOT AGREE")})"
+                          + (Str(solve, "second_defensible") is { Length: > 0 } second ? $"; second defensible answer: {second}" : ""));
+                    if (gs?["leakage"] is JsonObject leak)
+                        column.Item().Text($"Question-only guess: {Str(leak, "answer")} ({(Str(leak, "guessed") == "true" ? "matches the key" : "does not match")})");
+                }
+
+                column.Item().PageBreak();
+                foreach (var text in Objects(paper["texts"]))
+                {
+                    column.Item().PaddingTop(6).Text($"{Str(text, "label")}: {Str(text, "title")}").FontSize(12).Bold();
+                    Body(column, Str(text, "body"));
+                }
+            }));
+            if (result is not null)
+                document.Page(page => Frame(page, "Checks and rule coverage matrix", draft, column =>
+                {
+                    Table(column, result.Checks.Select(c => new[] { c.Key, c.Result, c.Detail }).Prepend(new[] { "Check", "Result", "Detail" }).ToList());
+                    Table(column, result.Matrix.Select(r => new[] { r.Id, r.Stage, r.Severity, r.Method, r.Result, r.Note })
+                        .Prepend(new[] { "Rule", "Stage", "Severity", "Method", "Result", "Note" }).ToList());
+                }));
+        }).GeneratePdf();
+
+    private static string Instruction(string type) => type switch
+    {
+        AiccRd.Matching => "Write the letter of the text (A, B, C or D) that answers each question.",
+        "SentenceCompletion" => "Complete each sentence with a word or short phrase from one of the texts.",
+        _ => "Answer each question with a word or short phrase from one of the texts.",
+    };
+
+    private static void Frame(PageDescriptor page, string heading, bool draft, Action<ColumnDescriptor> content)
+    {
+        page.Size(PageSizes.A4);
+        page.Margin(36);
+        // Ligatures off so the PDF text layer reads back cleanly, as in the other exports.
+        page.DefaultTextStyle(t => t.FontSize(10).FontFamily("Lato").DisableFontFeature("clig").DisableFontFeature("liga"));
+        if (draft) page.Background().AlignCenter().AlignMiddle().Rotate(-30).Text("DRAFT - NOT APPROVED").FontSize(60).Bold().FontColor(Colors.Red.Lighten4);
+        page.Header().PaddingBottom(8).Text(draft ? heading + "   [DRAFT - NOT APPROVED]" : heading).FontSize(13).Bold();
+        page.Content().Column(column =>
+        {
+            column.Spacing(4);
+            content(column);
+        });
+        page.Footer().AlignRight().Text(t =>
+        {
+            t.DefaultTextStyle(x => x.FontSize(7.5f));
+            t.Span("OET with Dr Hesham. Original practice material. Page ");
+            t.CurrentPageNumber();
+        });
+    }
+
+    /// <summary>A passage's Markdown as far as the texts use it: paragraphs, bullets, headings and simple tables.</summary>
+    private static void Body(ColumnDescriptor column, string? body)
+    {
+        var lines = (body ?? "").Replace("\r\n", "\n").Split('\n');
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var line = lines[i].Trim();
+            if (line.Length == 0) continue;
+            if (line.StartsWith('|'))
+            {
+                var rows = new List<string[]>();
+                for (; i < lines.Length && lines[i].Trim().StartsWith('|'); i++)
+                {
+                    var cells = lines[i].Trim().Trim('|').Split('|').Select(Clean).ToArray();
+                    if (!cells.All(c => c.All(ch => ch is '-' or ':'))) rows.Add(cells);
+                }
+
+                i--;
+                if (rows.Count > 0) Table(column, rows);
+                continue;
+            }
+
+            var bullet = line.StartsWith("- ", StringComparison.Ordinal) || line.StartsWith("* ", StringComparison.Ordinal);
+            column.Item().Text(bullet ? "•  " + Clean(line[2..]) : Clean(line.TrimStart('#')));
+        }
+    }
+
+    private static string Clean(string value) => value.Replace("**", "").Replace("`", "").Trim();
+
+    private static void Table(ColumnDescriptor column, IReadOnlyList<string[]> rows)
+    {
+        var width = rows.Max(r => r.Length);
+        column.Item().PaddingVertical(4).Table(table =>
+        {
+            table.ColumnsDefinition(columns =>
+            {
+                for (var i = 0; i < width; i++) columns.RelativeColumn();
+            });
+            foreach (var row in rows)
+                for (var i = 0; i < width; i++)
+                    table.Cell().Border(0.5f).BorderColor(Colors.Grey.Lighten1).Padding(3).Text(i < row.Length ? row[i] : "");
+        });
+    }
+}

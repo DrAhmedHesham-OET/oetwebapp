@@ -1,0 +1,305 @@
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Microsoft.EntityFrameworkCore;
+using OetLearner.Api.Data;
+using OetLearner.Api.Domain;
+using OetLearner.Api.Services.AiCommandCentre.Library;
+using OetLearner.Api.Services.AiCommandCentre.Writing;
+using OetLearner.Api.Services.TunableConfig;
+using static OetLearner.Api.Services.AiCommandCentre.ReadingFactory.AiccRdText;
+
+namespace OetLearner.Api.Services.AiCommandCentre.ReadingFactory;
+
+public sealed record AiccRdReadinessItem(string Key, bool Ok, string Message);
+
+public sealed record AiccRdReadiness(bool Ready, IReadOnlyList<AiccRdReadinessItem> Items);
+
+public sealed record AiccRdCommission(string? Topic, string? PaperId, string? Notes);
+
+public sealed record AiccRdStepView(string Name, string Status, string? ErrorMessage);
+
+public sealed record AiccRdJobView(
+    string Id, string Kind, string Status, string? ErrorMessage, string? ResultAssetVersionId, DateTimeOffset CreatedAt,
+    IReadOnlyList<AiccRdStepView> Steps, string? Topic, string? BlueprintJson, string? BlueprintStatus, string? Verdict);
+
+public sealed record AiccRdVersionView(
+    string VersionId, string AssetId, int VersionNumber, string Status, string? Verdict,
+    IReadOnlyList<AiccRdCheck> Checks, IReadOnlyList<AiccRdRow> Matrix, string ContentJson);
+
+public sealed record AiccRdExportFile(byte[] Bytes, string ContentType, string FileName);
+
+/// <summary>The Reading Factory's Part A workflow: commission, accept the blueprint, watch the steps, read the matrix and download the two files.
+/// Admin-only; it publishes and imports nothing into the learner Reading platform.</summary>
+public interface IAiccRdService
+{
+    Task<AiccRdReadiness> ReadinessAsync(CancellationToken ct);
+    Task<string> PlanAsync(AiccRdCommission commission, AiccActor actor, CancellationToken ct);
+    Task<string> AcceptAsync(string planJobId, string? blueprintJson, AiccActor actor, CancellationToken ct);
+    Task<IReadOnlyList<AiccRdJobView>> JobsAsync(CancellationToken ct);
+    Task<AiccRdVersionView> VersionAsync(string versionId, CancellationToken ct);
+
+    /// <param name="audience">candidate (texts, questions and answer sheet only) or tutor (keys, evidence, solver results and the matrix).</param>
+    /// <param name="format">pdf or json.</param>
+    Task<AiccRdExportFile> ExportAsync(string versionId, string audience, string format, AiccActor actor, CancellationToken ct);
+}
+
+public sealed class AiccRdService(
+    LearnerDbContext db, IAiccTransaction tx, IAiccAuditService audit, IAiccRegistryService registry, IAiccJobService jobs, IAiccAssetService assets,
+    IAiccLedgerService ledger, IAiccRdSourceService source) : IAiccRdService
+{
+    private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true };
+
+    public async Task<AiccRdReadiness> ReadinessAsync(CancellationToken ct)
+    {
+        var items = new List<AiccRdReadinessItem>();
+        void Add(string key, bool ok, string message) => items.Add(new AiccRdReadinessItem(key, ok, message));
+
+        var list = await source.ListAsync(ct);
+        Add("source_pack", list.Missing.Count == 0, list.Missing.Count == 0 ? $"Source pack complete ({list.Files.Count} files)." : "Source pack: upload " + string.Join(", ", list.Missing) + ".");
+
+        var agent = (await registry.GetAgentAsync(AiccAgentTypes.ReadingFactory, ct)).Agent;
+        Add("agent", agent.Activation == AiccActivation.Active, agent.Activation == AiccActivation.Active
+            ? "The Reading factory is active."
+            : "A Super Admin must activate the Reading factory (Agents and bundles tab).");
+
+        var bundle = await registry.ResolveBundleAsync(agent.Id, AiccEnvironments.Staging, ct) ?? await registry.ResolveBundleAsync(agent.Id, AiccEnvironments.Draft, ct);
+        var writer = bundle is null ? null : AiccWrStepSupport.ConfigOf(bundle);
+        Add("bundle", writer is not null, writer is null
+            ? "Create a Reading factory bundle whose model configuration is {\"provider\":\"...\",\"model\":\"...\",\"reasoningEffort\":\"...\"}."
+            : $"Writer: {writer.Provider} / {writer.Model}" + (writer.Effort is null ? "." : $" ({writer.Effort})."));
+
+        Add("generation", Tunables.AiccGenerationEnabled.Value, Tunables.AiccGenerationEnabled.Value ? "Paid generation is on." : "Switch on 'Run paid content generation' (Tunables).");
+
+        if (writer is not null)
+        {
+            try
+            {
+                var solver = AiccRdModels.Solver(writer.Provider);
+                Add("solver", true, $"No-key solver: {solver.Provider} / {solver.Model}.");
+                foreach (var provider in new[] { writer.Provider, solver.Provider })
+                {
+                    if (!Tunables.AiccReviewAllowedProviders.Value.Any(p => string.Equals(p.Trim(), provider, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        Add("provider_" + provider, false, $"Add '{provider}' to 'Providers the Command Centre may call' (Tunables).");
+                        continue;
+                    }
+
+                    try
+                    {
+                        await ledger.EnsureFundedAsync(provider, ct);
+                        Add("provider_" + provider, true, $"'{provider}' is allowed and funded.");
+                    }
+                    catch (ApiException ex)
+                    {
+                        Add("provider_" + provider, false, ex.Message);
+                    }
+                }
+            }
+            catch (ApiException ex)
+            {
+                Add("solver", false, ex.Message);
+            }
+        }
+
+        return new AiccRdReadiness(items.All(i => i.Ok), items);
+    }
+
+    public async Task<string> PlanAsync(AiccRdCommission commission, AiccActor actor, CancellationToken ct)
+    {
+        RequireEditor(actor);
+        var topic = commission.Topic?.Trim();
+        if (string.IsNullOrEmpty(topic) || topic.Length > 200)
+            throw ApiException.Validation("aicc_rd_topic_invalid", "Give the Part A topic (at most 200 characters).");
+        if ((commission.PaperId?.Trim().Length ?? 0) > 40 || (commission.Notes?.Length ?? 0) > 4000)
+            throw ApiException.Validation("aicc_rd_commission_too_long", "The paper id is at most 40 characters and the notes at most 4000.");
+        await EnsureReadyAsync(ct);
+
+        var input = new JsonObject { ["topic"] = topic, ["paperId"] = commission.PaperId?.Trim(), ["notes"] = commission.Notes?.Trim() }.ToJsonString();
+        return await StartAsync(AiccRd.PlanJob, "rd-plan:" + Guid.NewGuid().ToString("N"), input, [AiccRd.StepPlan], actor, ct);
+    }
+
+    public async Task<string> AcceptAsync(string planJobId, string? blueprintJson, AiccActor actor, CancellationToken ct)
+    {
+        RequireEditor(actor);
+        await EnsureReadyAsync(ct);
+        var doc = await db.AiccDocuments.FirstOrDefaultAsync(d => d.Kind == AiccRd.DocBlueprint && d.RefId == planJobId, ct)
+                  ?? throw ApiException.NotFound("aicc_rd_blueprint_not_found", "That job has no blueprint.");
+        var body = JsonNode.Parse(doc.BodyJson) as JsonObject
+                   ?? throw ApiException.Conflict("aicc_rd_blueprint_unreadable", "The stored blueprint cannot be read.");
+        if (!string.IsNullOrWhiteSpace(blueprintJson))
+        {
+            try
+            {
+                body["blueprint"] = JsonNode.Parse(blueprintJson);
+            }
+            catch (JsonException)
+            {
+                throw ApiException.Validation("aicc_rd_blueprint_invalid", "The edited blueprint is not valid JSON.");
+            }
+        }
+
+        if (!AiccRdBlueprint.Usable(body["blueprint"]))
+            throw ApiException.Validation("aicc_rd_blueprint_invalid", "The blueprint needs part_a.word_range and part_a.per_text_range (two numbers each) and part_a.item_mix.");
+
+        var input = new JsonObject
+        {
+            ["planJobId"] = planJobId,
+            ["paperId"] = Str(body, "paperId"),
+            ["topic"] = Str(body, "topic"),
+            ["blueprint"] = body["blueprint"]?.DeepClone(),
+            ["sourcePlan"] = body["sourcePlan"]?.DeepClone(),
+        }.ToJsonString();
+        // Accepting the same blueprint again returns the same writing job (resume it if it failed) and never pays twice by accident.
+        var jobId = await StartAsync(AiccRd.WriteJob, $"rd-write:{planJobId}:{AiccHash.Sha256Hex(input)[..12]}", input,
+            [AiccRd.StepPassages, AiccRd.StepItems, AiccRd.StepSolve, AiccRd.StepLeak, AiccRd.StepValidate], actor, ct);
+
+        await tx.RunAsync(async () =>
+        {
+            doc.Status = "accepted";
+            doc.BodyJson = body.ToJsonString();
+            doc.UpdatedAt = DateTimeOffset.UtcNow;
+            await audit.AppendAsync(actor, "reading.blueprint_accepted", "job", planJobId, null, new { writeJobId = jobId }, null, ct);
+            await db.SaveChangesAsync(ct);
+        }, ct);
+        return jobId;
+    }
+
+    public async Task<IReadOnlyList<AiccRdJobView>> JobsAsync(CancellationToken ct)
+    {
+        var rows = await db.AiccJobs.AsNoTracking()
+            .Where(j => j.AgentId == AiccAgentTypes.ReadingFactory && (j.Kind == AiccRd.PlanJob || j.Kind == AiccRd.WriteJob))
+            .OrderByDescending(j => j.CreatedAt).Take(30).ToListAsync(ct);
+        var ids = rows.Select(j => j.Id).ToList();
+        var steps = await db.AiccJobSteps.AsNoTracking().Where(s => ids.Contains(s.JobId)).OrderBy(s => s.Ordinal)
+            .Select(s => new { s.JobId, s.Name, s.Status, s.ErrorMessage }).ToListAsync(ct);
+        var docs = await db.AiccDocuments.AsNoTracking()
+            .Where(d => (d.Kind == AiccRd.DocBlueprint || d.Kind == AiccRd.DocResult) && d.RefId != null && ids.Contains(d.RefId)).ToListAsync(ct);
+
+        return rows.Select(j =>
+        {
+            var blueprint = docs.FirstOrDefault(d => d.Kind == AiccRd.DocBlueprint && d.RefId == j.Id);
+            var input = JsonNode.Parse(j.InputJson) as JsonObject;
+            return new AiccRdJobView(
+                j.Id, j.Kind, j.Status, j.ErrorMessage, j.ResultAssetVersionId, j.CreatedAt,
+                steps.Where(s => s.JobId == j.Id).Select(s => new AiccRdStepView(s.Name, s.Status, s.ErrorMessage)).ToList(),
+                Str(input, "topic"),
+                blueprint is null ? null : (JsonNode.Parse(blueprint.BodyJson) as JsonObject)?["blueprint"]?.ToJsonString(Indented),
+                blueprint?.Status,
+                docs.FirstOrDefault(d => d.Kind == AiccRd.DocResult && d.RefId == j.Id)?.Status);
+        }).ToList();
+    }
+
+    public async Task<AiccRdVersionView> VersionAsync(string versionId, CancellationToken ct)
+    {
+        var content = await PartAVersionAsync(versionId, ct);
+        var result = await ResultAsync(versionId, ct);
+        return new AiccRdVersionView(versionId, content.Version.AssetId, content.Version.VersionNumber, content.Version.Status, result?.Verdict,
+            result?.Checks ?? [], result?.Matrix ?? [], content.ContentJson);
+    }
+
+    public async Task<AiccRdExportFile> ExportAsync(string versionId, string audience, string format, AiccActor actor, CancellationToken ct)
+    {
+        if (audience is not ("candidate" or "tutor") || format is not ("pdf" or "json"))
+            throw ApiException.Validation("aicc_rd_export_invalid", "Choose the candidate or the tutor file, as pdf or json.");
+        var content = await PartAVersionAsync(versionId, ct);
+        var paper = JsonNode.Parse(content.ContentJson) as JsonObject
+                    ?? throw ApiException.Conflict("aicc_rd_content_unreadable", "That version is not a Reading paper.");
+        var draft = !AiccLibStatuses.IsExportable(content.Version.Status);
+
+        byte[] bytes;
+        if (audience == "candidate")
+        {
+            // Built field by field, so a key, an evidence quote or a solver note can never travel into the candidate file.
+            var candidate = CandidatePaper(paper, draft);
+            // Judged on the raw strings (not the escaped JSON), with the title and the paper id that the candidate file also prints.
+            if (HasBannedWording(Str(paper, "title") + " " + Str(paper, "paper_id"))
+                || AiccRdReport.PaperProblems(paper).Any(p => p.Check == "candidate_wording"))
+                throw ApiException.Conflict("aicc_rd_candidate_wording", "The candidate text uses a word candidate files must never contain. Correct the version and export again.");
+            bytes = format == "json" ? Encoding.UTF8.GetBytes(candidate.ToJsonString(Indented)) : AiccRdPdf.Candidate(candidate, draft);
+        }
+        else
+        {
+            var result = await ResultAsync(versionId, ct);
+            if (format == "pdf")
+            {
+                bytes = AiccRdPdf.Tutor(paper, result, draft);
+            }
+            else
+            {
+                var pack = new JsonObject
+                {
+                    ["status"] = draft ? "DRAFT - NOT APPROVED" : "Approved",
+                    ["verdict"] = result?.Verdict ?? AiccRdReport.NotRun,
+                    ["checks"] = JsonNode.Parse(JsonSupport.Serialize(result?.Checks ?? [])),
+                    ["matrix"] = JsonNode.Parse(JsonSupport.Serialize(result?.Matrix ?? [])),
+                    ["paper"] = paper.DeepClone(),
+                };
+                bytes = Encoding.UTF8.GetBytes(pack.ToJsonString(Indented));
+            }
+        }
+
+        await tx.RunAsync(async () =>
+        {
+            await audit.AppendAsync(actor, "export.reading_part_a", "asset_version", versionId, null, new { audience, format, draft }, null, ct);
+            await db.SaveChangesAsync(ct);
+        }, ct);
+        var name = $"reading-part-a-v{content.Version.VersionNumber}-{(audience == "tutor" ? "tutor-pack" : "question-paper")}{(draft ? "-DRAFT" : "")}.{format}";
+        return new AiccRdExportFile(bytes, format == "pdf" ? "application/pdf" : "application/json", name);
+    }
+
+    private static JsonObject CandidatePaper(JsonObject paper, bool draft) => new()
+    {
+        ["paper_id"] = Str(paper, "paper_id"),
+        ["title"] = Str(paper, "title"),
+        ["status"] = draft ? "DRAFT - NOT APPROVED" : "Approved",
+        ["texts"] = new JsonArray(Objects(paper["texts"])
+            .Select(t => (JsonNode?)new JsonObject { ["label"] = Str(t, "label"), ["title"] = Str(t, "title"), ["body"] = Str(t, "body") }).ToArray()),
+        ["questions"] = new JsonArray(Objects(paper["items"]).OrderBy(i => Int(i, "number"))
+            .Select(i => (JsonNode?)new JsonObject
+            {
+                ["number"] = Int(i, "number"),
+                ["type"] = Str(i, "type"),
+                ["stem"] = Str(i["revised"], "stem"),
+                ["options"] = (i["revised"] as JsonObject)?["options"]?.DeepClone(),
+            }).ToArray()),
+    };
+
+    private async Task<AiccVersionContent> PartAVersionAsync(string versionId, CancellationToken ct)
+    {
+        var content = await assets.GetVersionAsync(versionId, ct);
+        if (!content.HashVerified) throw ApiException.Conflict("aicc_content_tampered", "The version content no longer matches its recorded hash.");
+        var assetType = await db.AiccAssets.AsNoTracking().Where(a => a.Id == content.Version.AssetId).Select(a => a.AssetType).FirstOrDefaultAsync(ct);
+        if (assetType != AiccRd.AssetType) throw ApiException.Validation("aicc_asset_type_invalid", "That version is not a Reading Part A paper.");
+        return content;
+    }
+
+    /// <summary>The checks and matrix saved when the writing job made this version; a version edited by hand has none.</summary>
+    private async Task<AiccRdResult?> ResultAsync(string versionId, CancellationToken ct)
+    {
+        var jobId = await db.AiccJobs.AsNoTracking().Where(j => j.ResultAssetVersionId == versionId && j.Kind == AiccRd.WriteJob)
+            .Select(j => j.Id).FirstOrDefaultAsync(ct);
+        if (jobId is null) return null;
+        var body = await db.AiccDocuments.AsNoTracking().Where(d => d.Kind == AiccRd.DocResult && d.RefId == jobId).Select(d => d.BodyJson).FirstOrDefaultAsync(ct);
+        return JsonSupport.Deserialize<AiccRdResult?>(body, null);
+    }
+
+    private static void RequireEditor(AiccActor actor)
+    {
+        if (!actor.CanEdit) throw ApiException.Forbidden("aicc_forbidden", "Starting a Reading job needs the Content Editor role.");
+    }
+
+    private async Task EnsureReadyAsync(CancellationToken ct)
+    {
+        var readiness = await ReadinessAsync(ct);
+        if (!readiness.Ready)
+            throw ApiException.Conflict("aicc_rd_not_ready", string.Join(" ", readiness.Items.Where(i => !i.Ok).Select(i => i.Message)));
+    }
+
+    private async Task<string> StartAsync(string kind, string key, string input, string[] steps, AiccActor actor, CancellationToken ct)
+    {
+        var job = await jobs.CreateAsync(new AiccCreateJobRequest(AiccAgentTypes.ReadingFactory, kind, key, input, steps, null, null, null), actor, ct);
+        if (job.Job.Status == AiccJobStatuses.Queued) await jobs.RequestRunAsync(job.Job.Id, actor, ct);
+        return job.Job.Id;
+    }
+}

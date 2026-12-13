@@ -38,7 +38,7 @@ Last updated: 13 Nov 2026 (M1 and M2 live; M3 to M6 built in the uncommitted wor
 | WS-2 | QA and rulebooks | M2 core BUILT (live): validators, isolated multi-reviewer engine, findings and adjudication, review centre, self-check. BUILT (working tree): QA Lab (golden, planted-error and regression cases, evaluations scored for sensitivity and false alarms, canary cases, release incidents and escapes, disagreement mining, human sampling, publish gate for QA fixtures, self-check) and the rulebook class register. Detection performance is NOT measured: the hidden cases are owner-held (D-05) |
 | WS-3 | Writing | BUILT (working tree): Writing Factory (generate, import, scoped edit, examples, revalidation report, export). Not built: AT-W8 consistency run through the staging Writing Assessment (D-02). Paid calls need the D-01 switch |
 | WS-4 | Speaking and voice | BUILT (working tree): Speaking Factory and Voice Studio. Not built: real-audio Test This Card Live (needs staging acceptance and the owner's approval); AT-S6 is a live-runtime property (D-02) |
-| WS-5 | Reading | Foundations BUILT (working tree); factory PENDING-SOURCE (PLANNED, not built) |
+| WS-5 | Reading | Foundations BUILT (working tree). Part A supervised prototype BUILT, not compiled or demonstrated (13 Dec 2026, see READ-A1); Parts B and C and publication are not built |
 | WS-6 | Listening and audio | Foundations BUILT (working tree); factory and audio lab PENDING-SOURCE (PLANNED, not built); the audio auditor role is not built |
 | WS-7 | F01-F24 | 19 BUILT or BUILT (working tree), 2 PARTIAL (F14, F21), 3 not built (F11, F12 deferred; F19), see the table below |
 | WS-8 | Handover | Documents `03` to `05` drafted (some statements now stale, see the sign-off section); backup restore test OWNER/OPS (not run) |
@@ -63,7 +63,7 @@ documented in the gap report, D-08).
 
 State machine (DRAFT through ARCHIVED): BUILT, enforced in `AiccAssetService`; authority per transition (system / editor / super admin).
 
-Operational note: the Writing Factory and Speaking Factory agents are seeded PLANNED with no open dependency, so a Super Admin must activate each one (Agents and bundles tab) before any job can run. Reading and Listening are seeded PLANNED with named owner dependencies and cannot be activated.
+Operational note: the Writing Factory and Speaking Factory agents are seeded PLANNED with no open dependency, so a Super Admin must activate each one (Agents and bundles tab) before any job can run. Listening is seeded PLANNED with named owner dependencies and cannot be activated. Since 13 Dec 2026 the Reading agent (still seeded PLANNED) can be activated by a Super Admin once its uploaded source pack is complete (Reading Factory tab).
 
 ## Models, playground and agents (section 04)
 
@@ -142,11 +142,12 @@ Operational note: the Writing Factory and Speaking Factory agents are seeded PLA
 | --- | --- | --- |
 | READ-BASE-01 | Disabled/PLANNED Reading agent with missing dependencies | BUILT (agent seeded PLANNED with named owner dependencies; cannot run jobs or be promoted) |
 | READ-BASE-02..07 | Schemas, importer hooks, 20/6/16 validators, reviewer interfaces, audit, round trip | BUILT (working tree) for the neutral schema `aicc.reading.exam/1`, the generic 20/6/16 validators (unique ids, contiguous numbering, key one of the options, evidence spans that resolve, deterministic question-only leakage signals), the blind and question-only reviewer roles, audit entries and a fixture save-and-load round trip. Importer hooks are interfaces and a generic validate endpoint: no official-paper import pipeline exists (PENDING-SOURCE). The Reading and Listening tab shows readiness, runs the round trip and a self-check |
-| READ-01..08 | Full Reading authoring pipeline | PENDING-SOURCE (D-06). NOT BUILT: generation, publication and every content-specific validator stay disabled or INACTIVE until the owner supplies and approves the source package |
+| READ-01..08 | Full Reading authoring pipeline | PARTIAL. Only the Part A slice (READ-A1) is built. Parts B and C, mock assembly, publication and import into the learner Reading platform are not built |
+| READ-A1 | Supervised Part A prototype (owner instruction of 13 Dec 2026) | BUILT, not compiled, not demonstrated: `Services/AiCommandCentre/ReadingFactory`, Reading Factory tab. Source pack uploaded by a Super Admin into private storage (nothing of it is in the repository); blueprint job accepted by a person, then passages, items, no-key solve by a non-Claude model, question-only guess check and code validation; draft versions of type `reading_tb26_part_a`; rule coverage matrix in which only fully code-checked rules can pass; candidate and tutor exports (PDF, JSON). Known gaps: the word count is not recounted from the PDF; rules needing a person or an independent model stay HOLD; the Command Centre's independent review roles read only the neutral exam schema, so they cannot review this type |
 | LISTEN-BASE-01 | Disabled/PLANNED Listening agent | BUILT |
 | LISTEN-BASE-02..07 | Schemas, adapter readiness, storage, validators, audit, metadata round trip | BUILT (working tree) for the neutral schema `aicc.listening.exam/1` (audio segments, speakers, voice presets with opaque voice ids), the generic 24/6/12 validators (speakers declared, segment times, evidence timestamps, media references present, placeholders warned), audit and round trip. PARTIAL for adapter readiness and storage: no voice-provider adapter call and no audio storage or rendering exist (PENDING-SOURCE) |
 | LISTEN-01..09 | Full Listening factory and audio lab | PENDING-SOURCE (D-06). NOT BUILT |
-| Publish gate (AT-R0, AT-L0) | No Reading or Listening publication while the factory is PLANNED | BUILT (working tree): `AiccFdPublishGate` also refuses a neutral fixture at any time |
+| Publish gate (AT-R0, AT-L0) | No Reading or Listening publication while the factory is PLANNED | BUILT (working tree): `AiccFdPublishGate` also refuses a neutral fixture at any time. Since 13 Dec 2026 it refuses Reading publication always (not built), even when the Reading agent is active |
 
 ## Knowledge, library, publishing (section 10)
 
@@ -243,7 +244,7 @@ A test is **PENDING** until you or a witnessed screen share run it. This build r
 | F11 shadow assessment evaluation, F12 scoring drift monitor | Need the live runtimes to adopt bundles (D-02), the anchor responses (D-05), a staging approach (D-08) and the owner's written release approval. A register entry only |
 | F14 learner-facing "Report a problem" | Learner UI freeze; only the admin-side intake is built |
 | F19 explainable model answers for learners | Not built; learner-facing |
-| Reading and Listening factories | PLANNED. Need the owner's rulebooks, blueprints, source materials and activation approval (D-06); only the foundations are built, and the audio auditor (R7) needs real audio |
+| Reading and Listening factories | Listening is PLANNED; Reading has only the Part A supervised prototype (READ-A1, not compiled or demonstrated). The rest needs the owner's rulebooks, blueprints, source materials and approvals (D-06), and the audio auditor (R7) needs real audio |
 | Pinning the live Writing and Speaking runtimes to bundles | Needs the owner's release approval (D-02); SIGN-05 stays PARTIAL |
 | Backup restore test (AT-X8) | OPS/OWNER; not run |
 | Model adjudicator | Not built; adjudication is human only |

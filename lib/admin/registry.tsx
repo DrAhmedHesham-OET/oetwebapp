@@ -307,6 +307,7 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
   page('ai', '/admin/ai-command-centre?view=audit', 'Command Centre audit log', 'hash chain append only super admin'),
   page('ai', '/admin/ai-command-centre?view=writing', 'Command Centre Writing Factory', 'writing letters model answers case notes generate import edit validate revalidate word count export website json'),
   page('ai', '/admin/ai-command-centre?view=speaking', 'Command Centre Speaking Factory', 'speaking scenario card interlocutor hidden facts disclosure simulation test card variants publish mock'),
+  page('ai', '/admin/ai-command-centre?view=reading', 'Command Centre Reading Factory', 'reading part a commission blueprint source pack question paper tutor pack rule matrix'),
   page('ai', '/admin/ai-command-centre?view=voice', 'Command Centre Voice Studio', 'voice presets elevenlabs library licence consent preview gender age'),
   page('ai', '/admin/ai-command-centre?view=foundations', 'Command Centre Reading and Listening foundations', 'reading listening planned rulebook readiness blind solver question only evidence audio'),
   page('ai', '/admin/ai-command-centre?view=knowledge', 'Command Centre knowledge centre', 'knowledge sources documents rules rulebook import pdf docx register'),

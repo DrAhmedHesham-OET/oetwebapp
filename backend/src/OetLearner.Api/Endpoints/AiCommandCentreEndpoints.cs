@@ -358,6 +358,7 @@ public static class AiCommandCentreEndpoints
         g.MapAiccWriting();
         g.MapAiccSpeaking();
         g.MapAiccBulk();
+        g.MapAiccReading();
 
         return admin;
     }
