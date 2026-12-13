@@ -103,6 +103,12 @@ public static class WritingModelAnswerGroundingValidator
         // A letter to a patient or pet owner says these in plain English (Veterinary case VET-01, 13 Dec 2026).
         (@"\bradiographs?\b", "x-rays"),
         (@"\bpulmonary oedema\b", "fluid in the lungs"),
+        // The same note wording as a sentence says it (Veterinary cases VET-02 and VET-05, 13 Dec 2026).
+        (@"\bweight\b", "weighs weighed"),
+        (@"\bprevious\b", "previously"),
+        (@"\blast visit\b", "previous visit"),
+        (@"\bdeep breaths\b", "breathing deeply"),
+        (@"\bhydration improved\b", "better hydrated"),
         // Morphology and frequency shorthand: the source writes the noun or the
         // slash form, the letter writes the verb or the adverb.
         (@"\bsmoker\b", "smokes smoking"),
@@ -158,6 +164,9 @@ public static class WritingModelAnswerGroundingValidator
     private static readonly Regex WrittenDate = new(
         @"\b\d{1,2}(?:st|nd|rd|th)?\s+(?:January|February|March|April|May|June|July|August|September|October|November|December)(?:\s+\d{4})?\b",
         RegexOptions.IgnoreCase);
+
+    // Linkers and courtesy framing carry no case-note fact.
+    private static readonly Regex Framing = new(@"\b(?:in addition|additionally|today|appreciate)\b", RegexOptions.IgnoreCase);
 
     public static WritingModelAnswerGroundingResult Validate(string modelAnswer, IReadOnlyList<string> caseNoteFacts)
     {
@@ -217,7 +226,7 @@ public static class WritingModelAnswerGroundingValidator
 
             // A written date's day number widens to a word ("5" -> "five") that no note holds, so a true sentence looked invented. The date
             // rules check dates; a sentence also passes when it is traced without its date. This can only remove a finding.
-            if (!Traced(normalised) && !Traced(WidenForGrounding(WrittenDate.Replace(value, " "))))
+            if (!Traced(normalised) && !Traced(WidenForGrounding(Framing.Replace(WrittenDate.Replace(value, " "), " "))))
             {
                 unmapped.Add(value);
             }

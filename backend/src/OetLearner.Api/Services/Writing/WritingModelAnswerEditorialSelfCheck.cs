@@ -451,6 +451,12 @@ public static class WritingModelAnswerEditorialSelfCheck
                 var result = WritingModelAnswerGroundingValidator.Validate(Letter("Her chest X-rays showed no fluid in the lungs."), ["No pulmonary oedema on chest radiographs."]);
                 return (result.UnmappedSentences.Count > 0, result.UnmappedSentences.Count == 0 ? "grounded" : string.Join(" | ", result.UnmappedSentences));
             });
+        yield return new("T15", "'She now weighs ... previously' and an 'In addition' request are grounded in the weight and diagnosis notes", "grounding", false,
+            () =>
+            {
+                var result = WritingModelAnswerGroundingValidator.Validate(Letter("She now weighs 11.4 kg, compared with 12.8 kg previously.", "In addition, I would appreciate your assessment of Mrs Lowe for possible pancreatitis."), ["Weight 11.4 kg", "Previous weight 12.8 kg", "Concurrent pancreatitis possible"]);
+                return (result.UnmappedSentences.Count > 0, result.UnmappedSentences.Count == 0 ? "grounded" : string.Join(" | ", result.UnmappedSentences));
+            });
         yield return new("T15", "A temperature in Fahrenheit carries its unit", "numerical_values_have_units", false,
             () =>
             {

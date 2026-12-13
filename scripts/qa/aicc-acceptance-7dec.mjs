@@ -1003,6 +1003,7 @@ async function publishLetter(label, versionId, entry, mine, signOffNote) {
   const WR = `${AICC}/writing/versions/${versionId}`;
   let plan = await admin.get(`${WR}/publish-plan`);
   entry.planBefore = plan;
+  if (plan.versionStatus === 'published') { check('PB4', `${label}: version already published`, 'INFO'); return; }
   if (plan.versionStatus !== 'approved' && plan.versionStatus !== 'staged' && plan.versionStatus !== 'published') {
     check('PB1', `${label}: version is ${plan.versionStatus}, not approved; nothing was done`, 'BLOCKED'); return;
   }
