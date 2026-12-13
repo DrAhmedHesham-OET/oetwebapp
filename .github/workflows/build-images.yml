@@ -476,7 +476,7 @@ jobs:
           name: api-release-${{ github.sha }}
           path: output/api-release
           if-no-files-found: error
-          retention-days: 90
+          retention-days: 7
       - uses: ./.github/actions/prewarm-buildkit
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
@@ -585,4 +585,4 @@ jobs:
           name: release-manifest
           path: output/release.json
           if-no-files-found: error
-          retention-days: 90
+          retention-days: 7
