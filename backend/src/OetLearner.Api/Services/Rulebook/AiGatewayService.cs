@@ -1376,6 +1376,8 @@ public sealed class AiGatewayService(
         CancellationToken ct)
     {
         Exception? last = null;
+        // The account counts as busy for the whole call, so a run that arrives meanwhile picks another one.
+        using var busy = subscriptionAccountPool?.BeginCall(circuitProviderKey);
         for (var attempt = 1; attempt <= AiRetryPolicy.MaxProviderRetries; attempt++)
         {
             try

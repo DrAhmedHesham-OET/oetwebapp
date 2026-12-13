@@ -63,6 +63,11 @@ public static partial class Tunables
 
     // ── AI-19 subscription-account pool ─────────────────────────────────────
 
+    public static readonly Tunable<bool> AiPoolSpreadConcurrent = Bool(
+        "ai.pool.spread_concurrent", AreaAiMore, "Spread simultaneous work across accounts",
+        "On (default): runs that arrive together go to the least busy healthy account of the same class and take turns, so several accounts work at once. Off: every run starts on the account with the most quota left.",
+        true);
+
     public static readonly Tunable<double> AiPoolSwitchPercent = Decimal(
         "ai.pool.switch_percent", AreaAiMore, "Subscription switch threshold (built-in)",
         "Quota use of an account's 5-hour or weekly window at which work moves to another account of the same class. The audited override on the AI Pipelines page wins when it is set.",

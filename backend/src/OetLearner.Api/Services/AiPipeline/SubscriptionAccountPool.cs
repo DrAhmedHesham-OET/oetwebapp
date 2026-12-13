@@ -115,6 +115,10 @@ public interface ISubscriptionAccountPool
     /// <summary>A real quota/auth failure on one account: park it until its reset, or the floor.</summary>
     void NoteAccountFailure(string providerCode, DateTimeOffset now, DateTimeOffset? resetsAt = null);
 
+    /// <summary>Marks one account busy until the returned handle is disposed, so the next run prefers an
+    /// idle one (owner, 13 Dec 2026). Null for a provider that is not a subscription account.</summary>
+    IDisposable? BeginCall(string providerCode);
+
     IReadOnlyList<SubscriptionAccountStatus> Accounts { get; }
 
     SubscriptionPoolPolicy Policy { get; }
@@ -152,6 +156,11 @@ public sealed class SubscriptionAccountPool : ISubscriptionAccountPool
     private readonly SemaphoreSlim _refreshGate = new(1, 1);
     private readonly object _stateGate = new();
     private readonly Dictionary<string, AccountState> _accounts = new(StringComparer.Ordinal);
+    // ponytail: per process. The API and the ai-worker each spread their own calls; a shared counter only
+    // if both ever grade heavily at the same moment.
+    private readonly Dictionary<string, int> _busy = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, long> _lastPicked = new(StringComparer.Ordinal);
+    private long _picks;
     private double _switchPercent;
     private TimeSpan _cooldownFloor;
     private DateTimeOffset? _lastRefreshedAt;
@@ -237,6 +246,28 @@ public sealed class SubscriptionAccountPool : ISubscriptionAccountPool
         _logger.LogInformation(
             "Subscription account {ProviderCode} parked after a quota/auth failure until {Until}.",
             providerCode, resetsAt?.ToString("u") ?? (now + _cooldownFloor).ToString("u"));
+    }
+
+    public IDisposable? BeginCall(string providerCode)
+    {
+        if (SubscriptionAccountGroups.GroupOf(providerCode) is null) return null;
+        lock (_stateGate) _busy[providerCode] = _busy.GetValueOrDefault(providerCode) + 1;
+        return new BusyHandle(this, providerCode);
+    }
+
+    private sealed class BusyHandle(SubscriptionAccountPool pool, string providerCode) : IDisposable
+    {
+        private bool _released;
+
+        public void Dispose()
+        {
+            lock (pool._stateGate)
+            {
+                if (_released) return;
+                _released = true;
+                pool._busy[providerCode]--;
+            }
+        }
     }
 
     private async Task RefreshIfStaleAsync(
@@ -327,16 +358,26 @@ public sealed class SubscriptionAccountPool : ISubscriptionAccountPool
 
         if (groups.Count == 0) return plan;
 
+        var spread = OetLearner.Api.Services.TunableConfig.Tunables.AiPoolSpreadConcurrent.Value;
         var ordered = new Dictionary<string, List<AiPipelineResolvedHop>>(StringComparer.Ordinal);
         foreach (var (group, hops) in groups)
         {
-            var rotated = hops
-                .Select(hop => (Hop: hop, State: StateOf(hop.Provider, now)))
-                .OrderBy(x => (int)x.State.Standing)
-                .ThenBy(x => x.State.WorstUsedPct ?? -1)
-                .ThenBy(x => x.Hop.Index)
-                .Select(x => x.Hop)
-                .ToList();
+            List<AiPipelineResolvedHop> rotated;
+            lock (_stateGate)
+            {
+                // Spread: an idle healthy account first, then the one picked longest ago (runs that arrive in
+                // the same instant are not busy yet), then quota.
+                rotated = hops
+                    .Select(hop => (Hop: hop, State: StateOf(hop.Provider, now)))
+                    .OrderBy(x => (int)x.State.Standing)
+                    .ThenBy(x => spread ? _busy.GetValueOrDefault(x.Hop.Provider) : 0)
+                    .ThenBy(x => spread ? _lastPicked.GetValueOrDefault(x.Hop.Provider) : 0L)
+                    .ThenBy(x => x.State.WorstUsedPct ?? -1)
+                    .ThenBy(x => x.Hop.Index)
+                    .Select(x => x.Hop)
+                    .ToList();
+                if (spread && rotated.Count > 1) _lastPicked[rotated[0].Provider] = ++_picks;
+            }
             ordered[group] = rotated;
 
             var changed = !rotated.Select(h => h.Provider).SequenceEqual(hops.Select(h => h.Provider));
