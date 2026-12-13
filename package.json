@@ -60,6 +60,7 @@
   "dependencies": {
     "@aparajita/capacitor-biometric-auth": "^7.2.0",
     "@aparajita/capacitor-secure-storage": "^6.0.0",
+    "@capacitor-community/in-app-review": "^7.1.0",
     "@capacitor/app": "^7.0.0",
     "@capacitor/browser": "^7.0.0",
     "@capacitor/camera": "^7.0.0",
@@ -75,6 +76,7 @@
     "@capacitor/splash-screen": "^7.0.0",
     "@capacitor/status-bar": "^7.0.0",
     "@capawesome/capacitor-app-update": "^7.2.0",
+    "@capawesome/capacitor-badge": "^7.0.1",
     "@hookform/resolvers": "^5.2.1",
     "@livekit/components-react": "^2.9.24",
     "@livekit/components-styles": "^1.2.0",

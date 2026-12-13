@@ -38,6 +38,7 @@ import { useAdminAlerts, type AdminAlertItem } from '@/hooks/use-admin-alerts';
 import { Button } from '@/components/ui/button';
 import { Drawer } from '@/components/ui/modal';
 import { cn } from '@/lib/utils';
+import { setAppBadgeCount } from '@/lib/mobile/app-badge';
 import type { NotificationFeedItem, NotificationSeverity } from '@/lib/types/notifications';
 
 /* ────────────────────────────────────────────────────────────── */
@@ -642,6 +643,10 @@ const NotificationBellButton = forwardRef<HTMLButtonElement, NotificationBellBut
     // A one-shot bell nudge + badge pop when new items arrive, never for the
     // first load (CSS keyframes, so reduced motion and exam stillness apply).
     const nudge = useRiseNudge(displayUnreadCount, !isLoading);
+    // Same count on the phone's app icon (learner inbox only; admin alerts stay in the app).
+    useEffect(() => {
+      if (!isLoading) void setAppBadgeCount(unreadCount);
+    }, [unreadCount, isLoading]);
     return (
       <button
         ref={ref}

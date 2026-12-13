@@ -172,6 +172,9 @@ importers:
       '@aparajita/capacitor-secure-storage':
         specifier: ^6.0.0
         version: 6.0.1
+      '@capacitor-community/in-app-review':
+        specifier: ^7.1.0
+        version: 7.1.0(@capacitor/core@7.6.5)
       '@capacitor/app':
         specifier: ^7.0.0
         version: 7.1.2(@capacitor/core@7.6.5)
@@ -217,6 +220,9 @@ importers:
       '@capawesome/capacitor-app-update':
         specifier: ^7.2.0
         version: 7.2.0(@capacitor/core@7.6.5)
+      '@capawesome/capacitor-badge':
+        specifier: ^7.0.1
+        version: 7.0.1(@capacitor/core@7.6.5)
       '@hookform/resolvers':
         specifier: ^5.2.1
         version: 5.4.0(react-hook-form@7.77.0(react@19.2.7))
@@ -614,6 +620,11 @@ packages:
   '@bufbuild/protobuf@1.10.0':
     resolution: {integrity: sha512-QDdVFLoN93Zjg36NoQPZfsVH9tZew7wKDKyV5qRdj8ntT4wQCOradQjRaTdwMhWUYsgKsvCINKKm87FdEk96Ag==}
 
+  '@capacitor-community/in-app-review@7.1.0':
+    resolution: {integrity: sha512-qB0Q+qvPxF03UWoryZubyMkOCRqJF5xEILjt+VC4768yyilyss4k6qDjT6x9x7T4T8o8kmGgbPBJgwf1fsLa1A==}
+    peerDependencies:
+      '@capacitor/core': '>=7.0.0'
+
   '@capacitor/android@5.7.8':
     resolution: {integrity: sha512-ooWclwcuW0dy3YfqgoozkHkjatX8H2fb2/RwRsJa3cew1P1lUXIXri3Dquuy4LdqFAJA7UHcJ19Bl/6UKdsZYA==}
     peerDependencies:
@@ -738,6 +749,11 @@ packages:
 
   '@capawesome/capacitor-app-update@7.2.0':
     resolution: {integrity: sha512-fwPxR9tV5qecn3FSgwS5wBwlHDV9JND5dnY1iqIYnqRG2s/Oq0h32u4hV6+/zpDARJFMZycb3pddEfwLwhglEg==}
+    peerDependencies:
+      '@capacitor/core': '>=7.0.0'
+
+  '@capawesome/capacitor-badge@7.0.1':
+    resolution: {integrity: sha512-jhVieRRVLgGO1NU7PW8uWZmf3WD4IsYUlkrJ82KuoRgLFx1tbJGwHU1ro0sUJmEwfLO9vldhBnJJ/J5nHrjbQQ==}
     peerDependencies:
       '@capacitor/core': '>=7.0.0'
 
@@ -6730,6 +6746,10 @@ snapshots:
 
   '@bufbuild/protobuf@1.10.0': {}
 
+  '@capacitor-community/in-app-review@7.1.0(@capacitor/core@7.6.5)':
+    dependencies:
+      '@capacitor/core': 7.6.5
+
   '@capacitor/android@5.7.8(@capacitor/core@5.7.8)':
     dependencies:
       '@capacitor/core': 5.7.8
@@ -6852,6 +6872,10 @@ snapshots:
   '@capacitor/synapse@1.0.4': {}
 
   '@capawesome/capacitor-app-update@7.2.0(@capacitor/core@7.6.5)':
+    dependencies:
+      '@capacitor/core': 7.6.5
+
+  '@capawesome/capacitor-badge@7.0.1(@capacitor/core@7.6.5)':
     dependencies:
       '@capacitor/core': 7.6.5
 

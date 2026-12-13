@@ -3,6 +3,7 @@
 import { useReducedMotionConfig } from 'motion/react';
 import { useEffect, useState, type CSSProperties } from 'react';
 import { triggerNotificationHaptic } from '@/lib/mobile/haptics';
+import { recordPositiveMomentForReview } from '@/lib/mobile/app-review';
 import { prefersReducedMotion } from '@/lib/motion';
 import { cn } from '@/lib/utils';
 import { useHasHydrated } from './motion-primitives';
@@ -64,6 +65,8 @@ export function CelebrationBurst({ active, onceKey }: CelebrationBurstProps) {
       }
     }
     void triggerNotificationHaptic('SUCCESS');
+    // A celebration is a positive moment; after a few, the phone app may offer the store's rate-this-app dialog.
+    void recordPositiveMomentForReview();
   }, [fire, onceKey]);
 
   if (!fire) return null;
