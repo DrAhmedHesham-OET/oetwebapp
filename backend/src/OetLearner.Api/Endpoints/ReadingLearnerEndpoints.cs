@@ -83,6 +83,23 @@ public static class ReadingLearnerEndpoints
                         }
 
                         var pinnedPolicy = await policyService.ResolveForUserAsync(userId, ct);
+
+                        // Owner P0 13 Dec 2026: the player can end up with nothing to
+                        // render (blank Part A pane, no document request) when the
+                        // stored revision copy carries no document the player can
+                        // use. That happens when the copy was written before the
+                        // question-paper PDFs were attached, and also when it carries
+                        // entries whose part code or download path the player cannot
+                        // match. The frozen copy protects the QUESTIONS and the
+                        // ANSWERS; the booklet is the paper's own document, so any
+                        // part the stored copy cannot serve falls back to the live
+                        // ready document for that part. Parts it can serve stay
+                        // exactly as stored.
+                        var liveDocuments = await ReadingLearnerView.BuildAsync(db, paperId, ct);
+                        var questionPaperAssets = StoredOrLiveDocuments(
+                            view.Value.QuestionPaperAssets,
+                            liveDocuments.QuestionPaperAssets);
+
                         return Results.Ok(new
                         {
                             paper = new
@@ -92,7 +109,7 @@ public static class ReadingLearnerEndpoints
                                 pinnedPaper.Slug,
                                 pinnedPaper.SubtestCode,
                                 allowPaperReadingMode = pinnedPolicy.AllowPaperReadingMode,
-                                questionPaperAssets = view.Value.QuestionPaperAssets,
+                                questionPaperAssets,
                                 policy = new
                                 {
                                     fontScaleUserControl = pinnedPolicy.FontScaleUserControl,
@@ -1875,6 +1892,58 @@ public static class ReadingLearnerEndpoints
             .ToListAsync(ct);
         return await db.ReadingQuestions.AsNoTracking()
             .CountAsync(q => partIds.Contains(q.ReadingPartId), ct);
+    }
+
+    /// <summary>
+    /// Owner P0 13 Dec 2026. The stored revision copy of a paper is frozen so an
+    /// attempt keeps the questions it started on, but a copy written before the
+    /// paper's question-paper PDFs were attached carries no usable document, and
+    /// the player then renders an empty pane without ever requesting a file. The
+    /// player matches documents on the bare part code (A, B, C), so an entry only
+    /// counts when it has that code and a non-empty download path.
+    ///
+    /// Returns the stored array untouched when it serves every part, the live
+    /// document list when it serves none, and a merge when it serves some. The
+    /// parts the stored copy does serve are returned exactly as stored.
+    /// </summary>
+    private static object StoredOrLiveDocuments(
+        JsonElement stored,
+        IReadOnlyList<ReadingLearnerAssetView> live)
+    {
+        static string? UsablePartCode(JsonElement asset)
+        {
+            if (asset.ValueKind != JsonValueKind.Object) return null;
+            if (!asset.TryGetProperty("part", out var part) || part.ValueKind != JsonValueKind.String) return null;
+            if (!asset.TryGetProperty("downloadPath", out var path) || path.ValueKind != JsonValueKind.String) return null;
+            var partCode = part.GetString();
+            var downloadPath = path.GetString();
+            if (string.IsNullOrWhiteSpace(downloadPath)) return null;
+            // The player matches the part tab on the exact bare code ("A"), so a
+            // stored entry only counts when it matches the same way. Anything else
+            // (lowercase, "Part A", "A1") would leave the pane blank in the player.
+            return partCode is "A" or "B" or "C" ? partCode : null;
+        }
+
+        var kept = new List<JsonElement>();
+        var served = new HashSet<string>(StringComparer.Ordinal);
+        if (stored.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var asset in stored.EnumerateArray())
+            {
+                var partCode = UsablePartCode(asset);
+                if (partCode is null) continue;
+                kept.Add(asset);
+                served.Add(partCode);
+            }
+        }
+
+        var missing = live
+            .Where(asset => !string.IsNullOrWhiteSpace(asset.Part) && !served.Contains(asset.Part!))
+            .ToList();
+
+        if (kept.Count == 0) return live;
+        if (missing.Count == 0) return stored;
+        return kept.Cast<object>().Concat(missing).ToList();
     }
 
     private static ReadingResolvedPolicy ResolvePolicySnapshot(string json)
