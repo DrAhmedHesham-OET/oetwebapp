@@ -1211,7 +1211,8 @@ async function vetEdit() {
     const { content } = await versionContent(newest.id);
     // { show } reads the newest letter into the encrypted evidence and saves nothing.
     if (list.every((e) => e.show)) {
-      report.data.vetEdit[c.id] = { versionId: newest.id, content };
+      const view = await adminTry(`${AICC}/versions/${newest.id}/reviews`);
+      report.data.vetEdit[c.id] = { versionId: newest.id, content, runs: view.runs ?? [], findings: view.findings ?? [] };
       // Ids, states and times only: who made each version and who started each review.
       const who = (x) => (String(x ?? '').startsWith('auth_') ? String(x).slice(0, 17) : x ? 'other' : '-');
       for (const v of [...((await admin.get(`${AICC}/assets/${asset.id}`)).versions ?? [])].sort((a, b) => a.versionNumber - b.versionNumber).slice(-8)) {
