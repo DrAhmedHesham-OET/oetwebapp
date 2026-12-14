@@ -73,7 +73,7 @@ function buildCsp(nonce: string, apiOrigins: string[], apiWsOrigins: string[], m
   // Whop Elements checkout: SDK from cdn.whop.com, element iframes/API on *.whop.com.
   // The SDK loads Google Pay (pay.google.com) and Apple Pay (applepay.cdn-apple.com)
   // JS into THIS page for the wallet sheets — without them wallets never appear.
-  // Fawaterak on-page invoice iframe lives on app.fawaterk.com.
+  // Fawaterak on-page checkout iframe: v2 lives on fawaterk.com, v3 may answer on either spelling.
   const walletOrigins = ['https://pay.google.com', 'https://applepay.cdn-apple.com'];
   const paymentEmbedOrigins = [
     'https://whop.com',
@@ -82,6 +82,10 @@ function buildCsp(nonce: string, apiOrigins: string[], apiWsOrigins: string[], m
     'https://*.whop.io',
     'https://app.fawaterk.com',
     'https://*.fawaterk.com',
+    'https://fawaterk.com',
+    'https://fawaterak.com',
+    'https://app.fawaterak.com',
+    'https://*.fawaterak.com',
     ...walletOrigins,
   ];
   const scriptSrc = [

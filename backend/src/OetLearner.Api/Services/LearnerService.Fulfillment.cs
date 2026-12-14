@@ -235,6 +235,18 @@ public partial class LearnerService : IOfflineOrderFulfilment
 
         EnsureWebhookMatchesAuthoritativeOrder(webhookEvent, quote, transaction);
 
+        // A cancelled quote can be revived by a later successful attempt, but never on top of a replacement order that is
+        // already paid: that second charge stays unfulfilled for an admin to refund.
+        // ponytail: a replacement still held (account setup or another candidate) is not seen by the guard; both are then
+        // recorded as two paid orders for an admin to sort out. Widen DuplicatePaymentGuard if that ever happens.
+        if (quote.Status == BillingQuoteStatus.Cancelled && !offlineApproval
+            && (await DuplicatePaymentGuard.StatusAsync(db, quote, ct)).State == OrderPaymentState.Paid)
+        {
+            throw ApiException.Conflict(
+                "billing_quote_cancelled",
+                "This billing quote was cancelled and an equivalent order is already paid. Refund this payment or grant it by hand.");
+        }
+
         // The order is paid: any other checkout attempt still open on it (the gateway the buyer abandoned) is void and can never
         // fulfil anything; a late payment on it is parked as a duplicate (docs/BILLING.md section 19).
         await VoidSupersededIntentsAsync(transaction, DateTimeOffset.UtcNow, ct);

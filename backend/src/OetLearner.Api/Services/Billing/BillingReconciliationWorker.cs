@@ -173,7 +173,9 @@ public sealed class BillingReconciliationWorker(
                 .Where(e => e.Gateway == gatewayName && e.GatewayEventId == paymentId)
                 .FirstOrDefaultAsync(ct);
 
-            if (recorded is not null && string.Equals(recorded.ProcessingStatus, "completed", StringComparison.OrdinalIgnoreCase))
+            // A paid claim that could not be confirmed is also stored as processed, but as pending or failed: ask the provider.
+            if (recorded is not null && string.Equals(recorded.ProcessingStatus, "completed", StringComparison.OrdinalIgnoreCase)
+                && recorded.NormalizedStatus is not ("pending" or "failed"))
             {
                 return new PaymentRecoveryResult(
                     $"already_fulfilled (event {recorded.GatewayEventId} processed at {recorded.ProcessedAt:O})",

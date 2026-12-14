@@ -56,6 +56,10 @@ const paymentEmbedOrigins = [
   'https://*.whop.io',
   'https://app.fawaterk.com',
   'https://*.fawaterk.com',
+  'https://fawaterk.com',
+  'https://fawaterak.com',
+  'https://app.fawaterak.com',
+  'https://*.fawaterak.com',
   ...walletOrigins,
 ];
 

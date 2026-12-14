@@ -45,9 +45,11 @@ public partial class LearnerService
     /// to finish on Whop's hosted checkout page. The charge stood; the course did not.
     ///
     /// A settled payment is therefore fulfilled against the price the learner
-    /// actually agreed to. Everything that protects the ORDER still applies:
-    /// already-consumed and cancelled quotes are still refused here, the amount /
-    /// currency / owner binding still runs, and
+    /// actually agreed to. A cancelled quote is revived too: a declined or expired
+    /// attempt cancels it, and a later attempt that did take the money must not be
+    /// refused (manual payment approval already revives it the same way).
+    /// Everything that protects the ORDER still applies: already-consumed quotes are
+    /// still refused here, the amount / currency / owner binding still runs, and
     /// <see cref="EnsureQuoteSnapshotMatchesCatalog"/> still refuses a quote whose
     /// plan or add-on has been re-versioned since.
     /// </param>
@@ -65,7 +67,7 @@ public partial class LearnerService
                 "This billing quote has already been fulfilled.");
         }
 
-        if (quote.Status == BillingQuoteStatus.Cancelled)
+        if (!paymentAlreadySettled && quote.Status == BillingQuoteStatus.Cancelled)
         {
             throw ApiException.Conflict(
                 "billing_quote_cancelled",

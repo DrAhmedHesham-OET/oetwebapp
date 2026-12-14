@@ -56,7 +56,8 @@ public sealed class FawaterakGateway : IPaymentGateway
         var opts = (await _runtimeSettings.GetAsync(ct)).Fawaterak;
         var billing = _billing.Value;
 
-        if (string.Equals(Tunables.BillingFawaterakApiVersion.Value, "v3", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(Tunables.BillingFawaterakApiVersion.Value, "v3", StringComparison.OrdinalIgnoreCase)
+            || Tunables.BillingFawaterakV3PilotUserIds.Value.Contains(request.UserId, StringComparer.Ordinal))
         {
             return await CreateV3PaymentIntentAsync(request, opts, ct);
         }
@@ -216,7 +217,7 @@ public sealed class FawaterakGateway : IPaymentGateway
                 && PaymentCallbackHmac.FawaterakCancelHashMatches(opts.HashApiKey, referenceId, paymentMethod, providedHash));
         if (!verified)
         {
-            return new WebhookProcessResult("fawaterak_bad_sig", "signature_invalid", false, "HASH mismatch");
+            return new WebhookProcessResult("fawaterak_bad_sig", "signature_invalid", false, HashMismatch(fields));
         }
 
         // Strict terminal-status classification. "UNPAID" must never match "paid".
@@ -724,19 +725,21 @@ public sealed class FawaterakGateway : IPaymentGateway
                 && PaymentCallbackHmac.FawaterakCancelHashMatches(opts.HashApiKey!, referenceId, First(fields, "paymentMethod", "payment_method") ?? string.Empty, otherHash));
         if (!signed)
         {
-            return new WebhookProcessResult("fawaterak_bad_sig", "signature_invalid", false, "HASH mismatch");
+            return new WebhookProcessResult("fawaterak_bad_sig", "signature_invalid", false, HashMismatch(fields));
         }
 
         // Only a paid-webhook signature (transactionHashKey) can claim payment; failed/cancel webhooks use hashKey.
         var claimsPaid = paidHash.Length > 0 && statusRaw.Equals("paid", StringComparison.OrdinalIgnoreCase);
-        // By status only: another callback that carries hashKey (a pending one, say) is not a failure. Fawaterak sends
-        // exactly CANCELED or EXPIRED, and "failed"; a cancel callback with no status is recognised by its referenceId.
+        // By status: another callback that carries hashKey (a pending one, say) is not a failure. The cancel callback sends
+        // CANCELED or EXPIRED. The documented failed-payment callback has no status at all, only hashKey and errorMessage;
+        // a cancel callback with no status is recognised by its referenceId.
         var failed = !claimsPaid
             && (statusRaw.Equals("expired", StringComparison.OrdinalIgnoreCase)
                 || statusRaw.Equals("cancelled", StringComparison.OrdinalIgnoreCase)
                 || statusRaw.Equals("canceled", StringComparison.OrdinalIgnoreCase)
                 || statusRaw.Equals("failed", StringComparison.OrdinalIgnoreCase)
-                || (statusRaw.Length == 0 && otherHash.Length > 0 && referenceId.Length > 0));
+                || (statusRaw.Length == 0 && otherHash.Length > 0
+                    && (referenceId.Length > 0 || fields.ContainsKey("errorMessage"))));
 
         var succeeded = claimsPaid;
         var apiVerification = "skipped";
@@ -748,7 +751,9 @@ public sealed class FawaterakGateway : IPaymentGateway
             // The v3 record resolves a v3 transaction. A v2-created invoice's key is a v2 invoice key, not a v3 intent_key, so
             // that lookup finds nothing; the payload names the v2 invoice, so that record is read as the fallback. Neither path
             // ever grants on the signature alone (it carries no amount we can trust).
-            var provider = await GetV3TransactionStatusAsync(transactionKey, opts, ct);
+            // An all-digit key is a v2 invoice (the routing rule GetInvoiceStatusAsync uses). v3 holds no amount of ours for it,
+            // so a "paid" answer there would read as unverifiable and block the v2 confirmation.
+            var provider = IsV2InvoiceId(transactionKey) ? null : await GetV3TransactionStatusAsync(transactionKey, opts, ct);
             var needsInvoiceFallback = provider is not { Paid: true }
                 && provider?.RawStatus is not ("amount_mismatch" or "amount_unverifiable");
             var invoice = needsInvoiceFallback && IsV2InvoiceId(invoiceId)
@@ -853,7 +858,7 @@ public sealed class FawaterakGateway : IPaymentGateway
 
         var reason = v3Provider?.RawStatus is "amount_mismatch" or "amount_unverifiable"
             ? v3Provider.RawStatus!
-            : v3Provider is null ? "unavailable" : "not_paid";
+            : v3Provider is null && v2Invoice is null ? "unavailable" : "not_paid";
         return new PaidClaimVerdict(false, reason, transactionKey, null, null);
     }
 
@@ -866,6 +871,13 @@ public sealed class FawaterakGateway : IPaymentGateway
 
         throw new InvalidOperationException("Fawaterak refunds are processed from the Fawaterak dashboard.");
     }
+
+    // Names only, never values, to tell which callback shape failed the signature. The names are the caller's input, so only
+    // short identifier-shaped ones are stored.
+    private static string HashMismatch(Dictionary<string, string> fields)
+        => "HASH mismatch; fields: " + string.Join(",", fields.Keys
+            .Where(name => name.Length <= 40 && name.All(c => char.IsAsciiLetterOrDigit(c) || c == '_'))
+            .Take(20));
 
     private static Dictionary<string, string> FlattenPayload(string payload)
     {
@@ -1070,7 +1082,7 @@ public sealed class FawaterakGateway : IPaymentGateway
         return property.ValueKind switch
         {
             JsonValueKind.String => property.GetString(),
-            JsonValueKind.Number => property.GetRawText(),
+            JsonValueKind.Number or JsonValueKind.True or JsonValueKind.False => property.GetRawText(),
             _ => null,
         };
     }

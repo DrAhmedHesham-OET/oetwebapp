@@ -307,7 +307,12 @@ public partial class LearnerService
         var webhookEvent = await db.PaymentWebhookEvents
             .FirstOrDefaultAsync(x => x.Gateway == gatewayName && x.GatewayEventId == result.EventId, ct);
 
-        if (webhookEvent is not null && webhookEvent.ProcessingStatus is "completed" or "ignored")
+        // A paid claim that could not be confirmed with the provider was stored as pending (or failed) under the same event
+        // id. A redelivery that now confirms it must be applied, not dropped as a duplicate.
+        if (webhookEvent is not null && webhookEvent.ProcessingStatus is "completed" or "ignored"
+            && !(webhookEvent.NormalizedStatus is "pending" or "failed" && result.NormalizedStatus == "completed"
+                // Only a provider-confirmed one: the Fawaterak v2 HASH does not sign the status.
+                && result.SafePayloadJson?.Contains("\"apiVerification\":\"confirmed", StringComparison.Ordinal) == true))
         {
             return new
             {
