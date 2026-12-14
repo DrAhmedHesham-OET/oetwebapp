@@ -37,6 +37,9 @@ pub struct ShellState {
     path: PathBuf,
     pub started: Instant,
     pub revealed: AtomicBool,
+    /// Set while the startup update downloads and installs; the main window waits.
+    pub updating: AtomicBool,
+    reveal_pending: Mutex<Option<String>>,
     /// Set once the splash has reported anything (reachable, offline, ...).
     splash_reported: AtomicBool,
     /// Set while the close question is on screen; a second X click then quits.
@@ -60,6 +63,8 @@ impl ShellState {
             path,
             started: Instant::now(),
             revealed: AtomicBool::new(false),
+            updating: AtomicBool::new(false),
+            reveal_pending: Mutex::new(None),
             splash_reported: AtomicBool::new(false),
             close_question_since: Mutex::new(None),
             notify_times: Mutex::new(Vec::new()),
@@ -127,6 +132,11 @@ pub fn reveal_main(app: &AppHandle, reason: &str) {
         // check for updates: start_update_check installs natively when there is no page.
         eprintln!("[oet-desktop] main window missing at reveal ({reason})");
         crate::start_update_check(app);
+        return;
+    }
+    if state.updating.load(Ordering::SeqCst) {
+        // An update is installing: keep the splash up, reveal afterwards if it fails.
+        *state.reveal_pending.lock().unwrap() = Some(reason.to_string());
         return;
     }
     if state.revealed.swap(true, Ordering::SeqCst) {
@@ -333,5 +343,26 @@ pub fn on_close_requested(app: &AppHandle) -> bool {
             dispatch(app, "desktop:close-choice", json!({}));
             true
         }
+    }
+}
+
+/// Shows a line of text on the splash (used by the automatic startup update).
+pub fn splash_status(app: &AppHandle, text: &str) {
+    if let Some(splash) = app.get_webview_window("splash") {
+        if let Ok(js) = serde_json::to_string(text) {
+            let _ = splash.eval(format!(
+                "(function(){{var s=document.getElementById('status');if(s)s.textContent={js};}})()"
+            ));
+        }
+    }
+}
+
+/// The startup update finished without restarting: let the app open normally.
+pub fn update_finished(app: &AppHandle) {
+    let state = app.state::<ShellState>();
+    state.updating.store(false, Ordering::SeqCst);
+    let pending = state.reveal_pending.lock().unwrap().take();
+    if let Some(reason) = pending {
+        reveal_main(app, &reason);
     }
 }

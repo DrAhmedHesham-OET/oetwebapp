@@ -564,6 +564,7 @@ pub fn run() {
             disable_picture_in_picture(&window);
 
             shell::start_splash_watchdog(&handle);
+            startup_update(&handle);
 
             if handle.state::<shell::ShellState>().settings.lock().unwrap().global_hotkey {
                 // Another app may own the shortcut already; the app works without it.
@@ -616,6 +617,77 @@ pub fn run() {
 /// Startup update check (production updater config lives in tauri.conf.json;
 /// OET_UPDATER_URL overrides for testing). Runs once the main window is shown,
 /// so the page is there to receive the "update available" event.
+/// Automatic update at every launch, while the splash is on screen: if the feed
+/// has a newer signed build it is downloaded, installed and the app restarts, so
+/// nobody depends on a working page (or a click) to get a fix. A slow or offline
+/// check gives up after 10 s and the app opens normally.
+fn startup_update(handle: &AppHandle) {
+    if cfg!(debug_assertions) || std::env::var("OET_UPDATER_TEST").is_ok() {
+        return;
+    }
+    use tauri_plugin_updater::UpdaterExt;
+    let handle = handle.clone();
+    tauri::async_runtime::spawn(async move {
+        let checked = match handle
+            .updater_builder()
+            .timeout(std::time::Duration::from_secs(10))
+            .build()
+        {
+            Ok(updater) => updater.check().await,
+            Err(e) => {
+                eprintln!("[oet-desktop] startup update: build error: {e}");
+                return;
+            }
+        };
+        let mut update = match checked {
+            Ok(Some(update)) => update,
+            Ok(None) => return,
+            Err(e) => return eprintln!("[oet-desktop] startup update: check error: {e}"),
+        };
+        let state = handle.state::<shell::ShellState>();
+        if state.revealed.load(std::sync::atomic::Ordering::SeqCst) {
+            return; // already in use: the in-app prompt handles it
+        }
+        state.updating.store(true, std::sync::atomic::Ordering::SeqCst);
+        let version = update.version.clone();
+        eprintln!("[oet-desktop] startup update: installing {version}");
+        shell::splash_status(&handle, &format!("Updating to version {version}…"));
+        update.timeout = Some(std::time::Duration::from_secs(300));
+        let progress_handle = handle.clone();
+        let progress_version = version.clone();
+        let mut received: u64 = 0;
+        let mut last_pct: u64 = 0;
+        let result = update
+            .download_and_install(
+                move |chunk, total| {
+                    received += chunk as u64;
+                    if let Some(total) = total.filter(|t| *t > 0) {
+                        let pct = (received * 100 / total).min(100);
+                        if pct >= last_pct + 5 {
+                            last_pct = pct;
+                            shell::splash_status(
+                                &progress_handle,
+                                &format!("Updating to version {progress_version}… {pct}%"),
+                            );
+                        }
+                    }
+                },
+                || {},
+            )
+            .await;
+        match result {
+            Ok(()) => {
+                shell::splash_status(&handle, "Restarting…");
+                handle.restart();
+            }
+            Err(e) => {
+                eprintln!("[oet-desktop] startup update failed: {e}");
+                shell::update_finished(&handle);
+            }
+        }
+    });
+}
+
 pub(crate) fn start_update_check(handle: &AppHandle) {
     use tauri_plugin_updater::UpdaterExt;
     let handle = handle.clone();
