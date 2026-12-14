@@ -5,6 +5,8 @@
 //   fawaterak-checkout      puts the QA learner alone on v3, opens ONE unpaid GBP 4 Listening Starter checkout for it, and
 //                           restores the tunable. The owner pays it; the payment address is only in the encrypted evidence.
 //   fawaterak-verify        read only until the last step: proves each stage of that payment.
+//   fawaterak-switch        only on the owner's final approval: sets the version to v3 for everyone, proves it with one unpaid
+//                           GBP 4 checkout with no pilot override, and goes back to v2 itself if that proof fails.
 //   fawaterak-reconcile-v2  asks Fawaterak about every PENDING v2 payment through the audited admin reconcile, which grants
 //                           only what the provider reports as paid.
 // Logs carry statuses, counts and amounts only: a transaction key opens its payment page, so ids stay in the evidence.
@@ -16,6 +18,7 @@ const RUN_KEY = process.env.GITHUB_RUN_ID || `adhoc-${Date.now()}`;
 const ACCOUNT = 'CI';
 const PACKAGE = 'pkg_listening_starter';
 const PILOT = 'billing.fawaterak_v3_pilot_user_ids';
+const VERSION = 'billing.fawaterak_api_version';
 const PHASES = new Set((process.env.QA_PHASES || '').split(',').map((s) => s.trim()));
 const report = { startedAt: new Date().toISOString(), runKey: RUN_KEY, commit: process.env.GITHUB_SHA, checks: [], data: {} };
 
@@ -88,7 +91,7 @@ async function inspect(admin) {
   console.log(`paid events blocked by a cancelled order: ${blocked.length} ${JSON.stringify(blocked.reduce((a, e) => ({ ...a, [`${e.gateway}/${e.processingStatus}`]: (a[`${e.gateway}/${e.processingStatus}`] ?? 0) + 1 }), {}))}`);
 }
 
-async function checkout(admin) {
+async function checkout(admin, usePilot = true) {
   const learner = await signIn(ACCOUNT);
   const me = await learner('GET', '/v1/me');
   const userId = me.json?.userId;
@@ -99,10 +102,12 @@ async function checkout(admin) {
 
   const before = (await tunables(admin))[PILOT];
   if (!before) throw new Error('the pilot tunable is not deployed yet');
-  const set = await admin('PUT', `/v1/admin/tunables/${PILOT}`, { value: userId });
-  if (!set.ok) throw new Error(`set pilot list ${brief(set)}`);
+  if (usePilot) {
+    const set = await admin('PUT', `/v1/admin/tunables/${PILOT}`, { value: userId });
+    if (!set.ok) throw new Error(`set pilot list ${brief(set)}`);
+  }
   try {
-    await sleep(30_000); // every API process picks a tunable up within 20 s
+    if (usePilot) await sleep(30_000); // every API process picks a tunable up within 20 s
     const created = await learner('POST', '/v1/billing/checkout-sessions', {
       productType: 'addon_purchase', quantity: 1, priceId: PACKAGE, gateway: 'fawaterak', idempotencyKey: `fawaterak-v3-live-${RUN_KEY}`,
     });
@@ -115,8 +120,32 @@ async function checkout(admin) {
       isV2(c.checkoutSessionId) ? 'numeric id: an open v2 checkout was reused; wait 15 minutes and run again' : '');
     if (c.checkoutUrl) console.log(`payment page host: ${new URL(c.checkoutUrl).host}`);
   } finally {
-    const restore = await admin('PUT', `/v1/admin/tunables/${PILOT}`, { value: before.storedValue ?? '' }); // blank = reset
-    check('pilot list restored', restore.ok, brief(restore));
+    if (usePilot) {
+      const restore = await admin('PUT', `/v1/admin/tunables/${PILOT}`, { value: before.storedValue ?? '' }); // blank = reset
+      check('pilot list restored', restore.ok, brief(restore));
+    }
+  }
+}
+
+async function switchToV3(admin) {
+  const failed = () => report.checks.filter((c) => !c.pass).length;
+  const failedBefore = failed();
+  const set = await admin('PUT', `/v1/admin/tunables/${VERSION}`, { value: 'v3' });
+  if (!set.ok) throw new Error(`switch to v3 ${brief(set)}`);
+  let proven = false;
+  try {
+    await sleep(30_000);
+    const after = await tunables(admin);
+    report.data.tunablesAfterSwitch = after;
+    check('version is v3 for everyone', after[VERSION]?.effectiveValue === 'v3', after[VERSION]?.effectiveValue);
+    check('no pilot override in force', !after[PILOT]?.effectiveValue);
+    await checkout(admin, false);
+    proven = failed() === failedBefore;
+  } finally {
+    if (!proven) {
+      const back = await admin('PUT', `/v1/admin/tunables/${VERSION}`, { value: 'v2' });
+      check('rolled back to v2', back.ok, brief(back));
+    }
   }
 }
 
@@ -190,6 +219,7 @@ export async function main() {
     if (PHASES.has('fawaterak-inspect')) await inspect(admin);
     if (PHASES.has('fawaterak-checkout')) await checkout(admin);
     if (PHASES.has('fawaterak-verify')) await verify(admin);
+    if (PHASES.has('fawaterak-switch')) await switchToV3(admin);
     if (PHASES.has('fawaterak-reconcile-v2')) await reconcileV2(admin);
   } finally {
     save();

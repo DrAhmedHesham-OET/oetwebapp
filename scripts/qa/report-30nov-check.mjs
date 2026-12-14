@@ -69,7 +69,7 @@ if ([...PHASES].some((phase) => phase.startsWith('free-trial-'))) {
   process.exit(process.exitCode ?? 0);
 }
 // Owner instruction 14 Dec 2026 (Fawaterak API v3 migration): phases `fawaterak-inspect`, `fawaterak-checkout`,
-// `fawaterak-verify` and `fawaterak-reconcile-v2` (scripts/qa/fawaterak-v3-live.mjs).
+// `fawaterak-verify`, `fawaterak-switch` and `fawaterak-reconcile-v2` (scripts/qa/fawaterak-v3-live.mjs).
 if ([...PHASES].some((phase) => phase.startsWith('fawaterak-'))) {
   const fawaterak = await import('./fawaterak-v3-live.mjs');
   try { await fawaterak.main(); } catch (error) { console.error(`ABORTED: ${error.message}`); process.exitCode = 1; }
