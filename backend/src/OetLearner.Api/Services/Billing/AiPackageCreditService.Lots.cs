@@ -88,6 +88,37 @@ public sealed partial class AiPackageCreditService
     private static DateTimeOffset? Later(DateTimeOffset? current, DateTimeOffset next)
         => current is null || next > current ? next : current;
 
+    /// <summary>
+    /// The expiry a purchase lot should carry. Buying the same package again while the learner still holds it
+    /// adds the new credits to the running balance and keeps the expiry already in force (Ahmed, 14 Dec 2026:
+    /// hold 6, buy 3 more, hold 9 with the same end date). A first purchase, a repeat after the package lapsed,
+    /// and a purchase of a different package all keep the window that purchase itself creates.
+    ///
+    /// <para>The lot carries the inherited date, not just the account, because
+    /// <see cref="RebuildAccountFromLots"/> takes the account expiry from the latest lot: leaving the new lot
+    /// with its own window would silently restore the extension.</para>
+    /// </summary>
+    private DateTimeOffset? InheritRunningExpiryForSamePackage(
+        AiPackageCreditAccount account,
+        string packageCode,
+        DateTimeOffset now,
+        DateTimeOffset? purchaseExpiry)
+    {
+        if (purchaseExpiry is not { } created)
+        {
+            return purchaseExpiry;
+        }
+
+        var running = LiveLots(account)
+            .Where(lot => string.Equals(lot.PackageId, packageCode, StringComparison.OrdinalIgnoreCase))
+            .Select(lot => lot.ExpiresAt)
+            .Where(expiry => expiry is not null && expiry > now)
+            .DefaultIfEmpty()
+            .Max();
+
+        return running is { } current && current < created ? current : created;
+    }
+
     private static string NormalizeSubtest(string value)
         => value.Trim().ToLowerInvariant();
 
