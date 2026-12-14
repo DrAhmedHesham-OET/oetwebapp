@@ -3762,7 +3762,10 @@ async function profReview() {
   const out = (report.data.profReview = {});
   await claudeUse('PR0');
   const started = [];
-  for (const versionId of listedVersions()) {
+  // "job:<jobId>" resumes a failed generation job from its failed step while the other reviews run, then reviews what it made.
+  const resumed = listedVersions().filter((v) => v.startsWith('job:')).map((v) => ({ name: `resumed ${v.slice(4, 12)}`, jobId: v.slice(4), startedMs: Date.now() }));
+  for (const job of resumed) await section(`PR ${job.name}`, async () => { await admin.post(`${AICC}/jobs/${job.jobId}/resume`, {}); });
+  const review = async (versionId) => {
     await section(`PR ${versionId}`, async () => {
       const v = await skillOf(versionId);
       FACTORY = v.skill === 'speaking' ? 'speaking_factory' : 'writing_generator';
@@ -3775,6 +3778,11 @@ async function profReview() {
       const run = await withSpend('PR', (confirmSpend) => admin.post(`${AICC}/versions/${versionId}/review`, { profile: 'standard', bundleId, confirmSpend, allowFallback: false, batch: false }));
       started.push({ versionId, runId: run.id, name: `${v.profession} ${v.skill}` });
     });
+  };
+  for (const versionId of listedVersions().filter((v) => !v.startsWith('job:'))) await review(versionId);
+  if (resumed.length) {
+    await waitJobs(resumed, (report.data.profResumed = {}));
+    for (const job of Object.values(report.data.profResumed)) if (job.versionId) await review(job.versionId);
   }
   const open = new Set(started);
   const deadline = Date.now() + 210 * 60_000;
