@@ -250,11 +250,11 @@ async function usageRows(userId, fromMs, toMs) {
   const page = await admin.get(`/v1/admin/ai/usage?userId=${encodeURIComponent(userId)}&pageSize=500`);
   return (page?.rows ?? [])
     .filter((r) => { const at = Date.parse(r.createdAt); return at >= fromMs && at <= toMs; })
-    .map((r) => ({ createdAt: r.createdAt, featureCode: r.featureCode, providerId: r.providerId, model: r.model, costEstimateUsd: r.costEstimateUsd, outcome: r.outcome, errorCode: r.errorCode }))
+    .map((r) => ({ createdAt: r.createdAt, featureCode: r.featureCode, providerId: r.providerId, model: r.model, costEstimateUsd: r.costEstimateUsd, outcome: r.outcome, errorCode: r.errorCode, latencyMs: r.latencyMs }))
     .reverse();
 }
 function printUsage(rows) {
-  for (const r of rows) say(`    ${r.featureCode} ${r.providerId ?? '-'} ${r.model ?? '-'} ${r.outcome}${r.errorCode ? ` (${r.errorCode})` : ''} ${usd(r.costEstimateUsd)}`);
+  for (const r of rows) say(`    ${String(r.createdAt).slice(11, 19)} ${r.latencyMs ?? '-'}ms ${r.featureCode} ${r.providerId ?? '-'} ${r.model ?? '-'} ${r.outcome}${r.errorCode ? ` (${r.errorCode})` : ''} ${usd(r.costEstimateUsd)}`);
   say(`    ${rows.length} AI usage row(s), ${usd(rows.reduce((sum, r) => sum + Number(r.costEstimateUsd ?? 0), 0))}`);
 }
 
@@ -1390,6 +1390,7 @@ async function vetAccept() {
       });
       item.submissionId = created.json?.id ?? null;
       item.startedMs = Date.now();
+      entry.submittedAt = iso(item.startedMs);
       entry.submissionId = item.submissionId;
       check(`AV4-${c.id}`, `${c.id}: sample response submitted, HTTP ${created.status} ${created.json?.code ?? ''}`, created.ok && Boolean(item.submissionId));
     });
@@ -1398,7 +1399,7 @@ async function vetAccept() {
   const open = new Set(items.filter((i) => i.submissionId));
   const deadline = Date.now() + 40 * 60_000;
   while (open.size && Date.now() < deadline) {
-    await sleep(60_000);
+    await sleep(20_000);
     for (const item of [...open]) {
       const submission = await learner.call('GET', `/v1/writing/submissions/${item.submissionId}`);
       const view = await learner.call('GET', `/v1/writing/submissions/${item.submissionId}/assessment-v11`);
@@ -1407,7 +1408,8 @@ async function vetAccept() {
       if (!released && !/failed/.test(status)) continue;
       open.delete(item);
       const entry = out.cases[item.c.id];
-      entry.minutes = Math.round((Date.now() - item.startedMs) / 60_000);
+      entry.seconds = Math.round((Date.now() - item.startedMs) / 1000);
+      entry.minutes = Math.round(entry.seconds / 60);
       entry.status = status;
       entry.view = view.json;
       entry.report = await adminTry(`/v1/admin/writing/assessment-v11/reports/${item.submissionId}`);
@@ -1416,7 +1418,7 @@ async function vetAccept() {
       const shown = flatText(JSON.stringify(view.json ?? {}));
       const answerShown = answerLines(item.answer).some((l) => shown.includes(l));
       entry.answerShownAfter = answerShown;
-      check(`AV5-${item.c.id}`, `${item.c.id}: ${status} after ${entry.minutes} min; score ${r.estimatedPracticeScore ?? '-'}/500 (${r.gradeBand ?? '-'}); ${criteria.length} criteria: ${criteria.join(', ')}; review ${r.reviewStatus ?? r.status ?? '-'}; Model Answer shown after submission: ${answerShown}`,
+      check(`AV5-${item.c.id}`, `${item.c.id}: ${status} after ${entry.minutes} min (${entry.seconds}s from ${entry.submittedAt.slice(11, 19)}); score ${r.estimatedPracticeScore ?? '-'}/500 (${r.gradeBand ?? '-'}); ${criteria.length} criteria: ${criteria.join(', ')}; review ${r.reviewStatus ?? r.status ?? '-'}; Model Answer shown after submission: ${answerShown}`,
         released && criteria.length === 6 && answerShown);
     }
   }
