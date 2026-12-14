@@ -3642,7 +3642,7 @@ async function finalChecks() {
       const rows = (await adminTry(`/v1/admin/ai/usage?featureCode=${feature}&pageSize=200`))?.rows ?? [];
       const by = {};
       for (const x of rows.filter((u) => String(u.createdAt) >= since)) {
-        const k = `${x.providerId ?? '-'} ${x.model ?? '-'} ${x.outcome}${x.errorCode ? `/${x.errorCode}` : ''}`;
+        const k = `${x.providerId ?? '-'} ${x.model ?? '-'} ${x.outcome}${x.errorCode ? '/' + x.errorCode : ''}`;
         by[k] = (by[k] ?? 0) + 1;
       }
       out.usage[feature] = { since, by, newest: rows[0] ? { at: rows[0].createdAt, providerId: rows[0].providerId, outcome: rows[0].outcome } : null };
@@ -3650,7 +3650,7 @@ async function finalChecks() {
     }
     const gemini = (await adminTry('/v1/admin/ai/usage?providerId=gemini-text&pageSize=30'))?.rows ?? [];
     out.gemini = gemini.map((x) => ({ at: x.createdAt, feature: x.featureCode, outcome: x.outcome, errorCode: x.errorCode, latencyMs: x.latencyMs, usd: x.costEstimateUsd }));
-    for (const x of out.gemini.slice(0, 8)) say(`    gemini-text ${x.at} ${x.feature} ${x.outcome}${x.errorCode ? `/${x.errorCode}` : ''} ${x.latencyMs}ms`);
+    for (const x of out.gemini.slice(0, 8)) say(`    gemini-text ${x.at} ${x.feature} ${x.outcome}${x.errorCode ? '/' + x.errorCode : ''} ${x.latencyMs}ms`);
     check('F2', `who served each AI feature since ${since} was read`, 'INFO');
   });
   await section('F3', async () => {
