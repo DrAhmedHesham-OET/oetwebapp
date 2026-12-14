@@ -1694,13 +1694,18 @@ async function qaLearner(key, professionId) {
     await admin.post(`/v1/admin/users/${userId}/security/device-exemption`, { exempt: true });
     learner.exempt = true;
     learner.call = await learnerSession(email, password, deviceId);
-    say(`    ${key}: ordinary sign-in asked for a device e-mail code; audited exemption for this synthetic account only (withdrawn before it is purged)`);
+    // Withdrawn straight away: a new sign-in alone reads it, and the shared list holds only 2,000 characters.
+    await admin.post(`/v1/admin/users/${userId}/security/device-exemption`, { exempt: false });
+    learner.exempt = false;
+    say(`    ${key}: ordinary sign-in asked for a device e-mail code; audited exemption for this synthetic account only, withdrawn again after sign-in`);
   }
   return learner;
 }
 
 async function materialsAccess() {
   const out = (report.data.materialsAccess = { rows: [] });
+  const exempt = String((await admin.get('/v1/admin/runtime-settings')).security?.deviceVerificationExemptEmails ?? '');
+  check('MA-exempt', `device-exemption list before this run: ${exempt.split(',').filter(Boolean).length} account(s), ${exempt.length} of 2000 characters`, 'INFO');
   const flat = await flatFolders();
   const professionFolders = flat.filter((f) => f.scope === 'profession' && ['writing', 'speaking'].includes(f.subtest));
   const vetWriting = professionFolders.find((f) => f.subtest === 'writing' && f.profession === 'veterinary');
