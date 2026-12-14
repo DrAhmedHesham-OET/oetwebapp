@@ -137,6 +137,12 @@ public static partial class Tunables
         "Comma-separated AI feature codes that run grading-style extended thinking at the grading effort and the grading output ceiling.",
         "writing.grade,speaking.grade,writing.sample_score");
 
+    // Owner in chat, 15 Dec 2026 ("Move to Claude Max"): the house-style notes may retry on Claude Max although their code names writing.
+    public static readonly Tunable<IReadOnlyList<string>> AiClaudeMaxRetryAlwaysFeatures = Csv(
+        "ai.claude_max_retry_always_features", AreaAiCore, "Writing and Speaking features that still retry on Claude Max",
+        "Comma-separated AI feature codes that retry on Claude Max when the paid API fails, although the Claude Max retry excludes Writing and Speaking. Default: writing.canon.detect.v1 (the house-style notes on Writing letters). Enter none to switch this off.",
+        "writing.canon.detect.v1");
+
     // ── AI-11 provider HTTP timeouts (read per call) ─────────────────────────────────────────────────────────────────
     public static readonly Tunable<int> AiSubscriptionSidecarTimeoutSeconds = Int(
         "ai.subscription_sidecar_timeout_seconds", AreaAiCore, "Subscription sidecar call timeout",

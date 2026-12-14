@@ -200,7 +200,9 @@ public sealed class AiGatewayService(
         }
 
         if (!cfg.ClaudeMaxFallbackEnabled) return null;
-        if (IsExcludedFromMaxRetry(request.FeatureCode, cfg.ClaudeMaxFallbackExcludedFeaturesCsv)) return null;
+        if (IsExcludedFromMaxRetry(request.FeatureCode, cfg.ClaudeMaxFallbackExcludedFeaturesCsv)
+            && !OetLearner.Api.Services.TunableConfig.Tunables.AiClaudeMaxRetryAlwaysFeatures.Value
+                .Contains(request.FeatureCode ?? string.Empty, StringComparer.OrdinalIgnoreCase)) return null;
 
         var accounts = cfg.ClaudeMaxFallbackAccountsCsv
             .Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);

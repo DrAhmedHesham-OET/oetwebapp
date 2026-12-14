@@ -77,7 +77,7 @@ const INHALER_V2 = 'e06bf45914b84b90bb297eb54c3cced8';
 const SPEAKING_TITLE = 'Discharge Home with a Lower-Leg Dressing';
 const AUDIO_GROUP = 'Speaking audio checks (7 Dec 2026)';
 const SYNTHETIC = 'synthetic handwriting-style font, not real handwriting';
-const PAID_PHASES = new Set(['review', 'assess-full', 'handwriting', 'paper-learner', 'vet-grade', 'radiography-grade', 'repeatability', 'coverage-sweep', 'bulk', 'bulk-convert', 'bulk-retry', 'w1-repeat', 'bd-check', 'sizing', 'vet-answer', 'vet-review', 'pharmacy-paper', 'vet-accept']);
+const PAID_PHASES = new Set(['review', 'assess-full', 'handwriting', 'paper-learner', 'vet-grade', 'radiography-grade', 'repeatability', 'coverage-sweep', 'bulk', 'bulk-convert', 'bulk-retry', 'w1-repeat', 'bd-check', 'sizing', 'vet-answer', 'vet-review', 'pharmacy-paper', 'vet-accept', 'prof-generate', 'prof-review']);
 function inhalerChanges() {
   let edits = null;
   try { edits = JSON.parse(process.env.QA_INHALER_EDITS || 'null'); } catch { edits = null; }
@@ -3680,8 +3680,170 @@ async function finalChecks() {
   });
 }
 
+// ───────────────────────── all professions (owner in chat, 15 Dec 2026: "run everything and make everything publish") ─────────────────────────
+// prof-generate (paid) asks the Writing Factory for one new referral task per profession (version_id may limit them, "Nursing+Podiatry"; the word
+// "speaking" adds one Medicine Speaking card). prof-review (paid) runs the standard independent review of the versions in version_id ("a+b").
+// prof-publish (confirm_vet_approve=yes) approves only a clean review PASS (never an override) and runs each publish card's own steps.
+const NEW_PROFESSIONS = ['Nursing', 'Dentistry', 'Pharmacy', 'Physiotherapy', 'Veterinary', 'Optometry', 'Radiography', 'OccupationalTherapy', 'SpeechPathology', 'Podiatry', 'Dietetics'];
+const OWNER_NOTE = 'Owner instruction in chat, 15 Dec 2026: "run everything and make everything publish".';
+const listedVersions = () => String(VERSION_ID ?? '').split('+').map((x) => x.trim()).filter(Boolean);
+
+async function claudeUse(ref) {
+  const accounts = (await adminTry('/v1/admin/ai/pipelines/accounts'))?.accounts ?? [];
+  const rows = accounts.filter((a) => /claude/.test(String(a.providerCode)));
+  report.data[`claudeUse-${ref}`] = rows;
+  check(ref, `Claude accounts: ${rows.map((a) => `${a.providerCode} ${a.standing} ${(a.windows ?? []).map((w) => `${w.label} ${w.usedPct ?? '?'}%`).join(', ')}`).join(' | ') || 'not read'}`, 'INFO');
+}
+
+async function waitJobs(started, out) {
+  const open = new Set(started);
+  const deadline = Date.now() + 210 * 60_000;
+  while (open.size && Date.now() < deadline) {
+    await sleep(30_000);
+    for (const s of [...open]) {
+      const detail = await adminTry(`${AICC}/jobs/${s.jobId}`);
+      if (!['completed', 'failed', 'cancelled', 'blocked', 'paused'].includes(detail?.job?.status)) continue;
+      open.delete(s);
+      const versionId = detail.job.resultAssetVersionId;
+      const status = versionId ? (await adminTry(`${AICC}/versions/${versionId}`))?.version?.status : null;
+      out[s.name] = { jobId: s.jobId, status: detail.job.status, versionId, versionStatus: status, spentUsd: detail.spentUsd, job: detail };
+      const minutes = Math.round((Date.now() - s.startedMs) / 60_000);
+      check(`PG-${s.name}`, `job ${s.jobId} ${detail.job.status}; version ${versionId ?? '-'} ${status ?? ''}; cost ${usd(detail.spentUsd)}; ${minutes} min since start`, detail.job.status === 'completed' && Boolean(versionId));
+    }
+  }
+  for (const s of open) check(`PG-${s.name}`, `job ${s.jobId} was still running after 210 minutes`, 'BLOCKED');
+}
+
+async function profGenerate() {
+  const out = (report.data.profGenerate = {});
+  await claudeUse('PG0');
+  const only = listedVersions();
+  const wanted = only.length ? NEW_PROFESSIONS.filter((p) => only.includes(p)) : NEW_PROFESSIONS;
+  const started = [];
+  const ask = async (name, path, body) => {
+    await section(`PG ${name}`, async () => {
+      const result = await withSpend(`PG-${name}`, (confirmSpend) => admin.post(`${AICC}${path}`, { ...body, count: 1, confirmSpend }));
+      const job = result.jobs?.[0]?.job;
+      if (job?.id) started.push({ name, jobId: job.id, startedMs: Date.now() });
+      check(`PG-${name}`, `job ${job?.id} ${job?.status}; estimate ${usd(result.estimate?.totalUsd)}`, job?.id ? 'INFO' : 'BLOCKED');
+    });
+  };
+  for (const profession of wanted) await ask(profession, '/writing/generate-now', { profession, letterType: 'LT-RR' });
+  if (only.includes('speaking')) await ask('speaking-Medicine', '/speaking/generate-now', { profession: 'Medicine' });
+  await waitJobs(started, out);
+  await claudeUse('PG9');
+}
+
+async function skillOf(versionId) {
+  const detail = await admin.get(`${AICC}/versions/${versionId}`);
+  const asset = await admin.get(`${AICC}/assets/${detail.version.assetId}`);
+  return { detail, version: detail.version, skill: String(asset.asset?.skill ?? asset.skill ?? '').toLowerCase(), profession: asset.asset?.profession ?? asset.profession };
+}
+
+async function profReview() {
+  const out = (report.data.profReview = {});
+  await claudeUse('PR0');
+  const started = [];
+  for (const versionId of listedVersions()) {
+    await section(`PR ${versionId}`, async () => {
+      const v = await skillOf(versionId);
+      FACTORY = v.skill === 'speaking' ? 'speaking_factory' : 'writing_generator';
+      let status = v.version.status;
+      if (status === 'draft') status = (await admin.post(`${AICC}/versions/${versionId}/validate`, {})).status;
+      const existing = ((await admin.get(`${AICC}/versions/${versionId}/reviews`)).runs ?? []).filter((r) => r.profile === 'standard' && ['completed', 'queued', 'running'].includes(r.status));
+      if (existing.length) { started.push({ versionId, runId: existing[0].id, name: `${v.profession} ${v.skill}` }); return; }
+      if (status !== 'code_validated') { check(`PR-${v.profession}`, `${v.skill} ${versionId} is ${status}; no review was started`, 'BLOCKED'); return; }
+      const bundleId = (await factoryPointer()).pointer?.bundleId;
+      const run = await withSpend('PR', (confirmSpend) => admin.post(`${AICC}/versions/${versionId}/review`, { profile: 'standard', bundleId, confirmSpend, allowFallback: false, batch: false }));
+      started.push({ versionId, runId: run.id, name: `${v.profession} ${v.skill}` });
+    });
+  }
+  const open = new Set(started);
+  const deadline = Date.now() + 210 * 60_000;
+  while (open.size && Date.now() < deadline) {
+    for (const s of [...open]) {
+      const view = await adminTry(`${AICC}/versions/${s.versionId}/reviews`);
+      const run = (view?.runs ?? []).find((r) => r.id === s.runId);
+      if (!run || run.status === 'queued' || run.status === 'running') continue;
+      open.delete(s);
+      const findings = (view.findings ?? []).filter((f) => f.reviewRunId === run.id);
+      const status = (await admin.get(`${AICC}/versions/${s.versionId}`)).version?.status;
+      out[s.versionId] = { name: s.name, run, findings, status };
+      check('PR3', `${s.name} ${s.versionId}: review ${run.status}, result ${run.result ?? '-'}${run.degraded ? ' DEGRADED' : ''}; version ${status}; ${findings.length} finding(s); cost ${usd(run.costUsd)}; roles ${(run.requiredRoles ?? []).join(',')}`,
+        ['pass', 'pass_with_minor_findings'].includes(status) ? 'PASS' : 'BLOCKED');
+      printFindings(findings.filter((f) => f.status === 'open' && ['critical', 'high', 'medium'].includes(String(f.severity).toLowerCase())), '    open');
+    }
+    if (open.size) await sleep(30_000);
+  }
+  for (const s of open) check('PR3', `${s.name} ${s.versionId}: review was still running after 210 minutes`, 'BLOCKED');
+  await claudeUse('PR9');
+}
+
+async function profPublish() {
+  if (!VET_APPROVE) { check('PP', 'refused: prof-publish needs confirm_vet_approve=yes; nothing was published', 'BLOCKED'); return; }
+  const out = (report.data.profPublish = {});
+  let choices = {};
+  try { choices = JSON.parse(process.env.QA_PUBLISH_CHOICES || '{}') ?? {}; } catch { choices = {}; }
+  for (const versionId of listedVersions()) {
+    await section(`PP ${versionId}`, async () => {
+      const v = await skillOf(versionId);
+      const label = `${v.profession} ${v.skill}`;
+      const entry = (out[versionId] = { label });
+      if (['pass', 'pass_with_minor_findings'].includes(v.version.status)) {
+        const outcome = await admin.post(`${AICC}/versions/${versionId}/approve`, {});
+        check('PP1', `${label}: ${outcome?.version?.status}, override ${outcome?.isOverride}`, outcome?.isOverride === false);
+      } else if (!['approved', 'staged', 'published'].includes(v.version.status)) {
+        check('PP1', `${label}: status ${v.version.status}, not a review PASS; not published`, 'BLOCKED');
+        return;
+      }
+      if (v.skill !== 'speaking') { await publishLetter(label, versionId, entry, choices[versionId] ?? {}, OWNER_NOTE); return; }
+      const path = `${AICC}/speaking/versions/${versionId}`;
+      let plan = await admin.get(`${path}/publish-plan`);
+      if (!plan.cardId) plan = await admin.post(`${path}/prepare-card`, {});
+      entry.plan = await admin.get(`${path}/publish-plan`);
+      if (!entry.plan.gatesPass) { check('PP2', `${label}: card ${entry.plan.cardId} stays a draft: ${clip(entry.plan.gateRefusal, 240)}`, 'BLOCKED'); return; }
+      if ((await admin.get(`${AICC}/versions/${versionId}`)).version?.status === 'approved') await admin.post(`${AICC}/versions/${versionId}/stage`, {});
+      const published = await admin.post(`${AICC}/versions/${versionId}/publish`, { targets: [{ kind: 'speaking_card', ref: entry.plan.cardId }] });
+      check('PP2', `${label}: ${published?.status}; card ${entry.plan.cardId}`, published?.status === 'published');
+    });
+  }
+}
+
+// ───────────────────────── owner-fixes (owner answers in chat, 15 Dec 2026; confirm_vet_approve=yes) ─────────────────────────
+async function ownerFixes() {
+  if (!VET_APPROVE) { check('OF', 'refused: owner-fixes needs confirm_vet_approve=yes; nothing was changed', 'BLOCKED'); return; }
+  const out = (report.data.ownerFixes = {});
+  await section('OF1', async () => {
+    const key = 'ai.rate.live_voice_openai_per_minute_usd';
+    out.voiceBefore = (await admin.get('/v1/admin/tunables')).items?.find((t) => t.key === key)?.effectiveValue;
+    await admin.put(`/v1/admin/tunables/${encodeURIComponent(key)}`, { value: '0.05' });
+    out.voiceAfter = (await admin.get('/v1/admin/tunables')).items?.find((t) => t.key === key)?.effectiveValue;
+    check('OF1', `live voice price per minute shown in admin: ${out.voiceBefore} -> ${out.voiceAfter}`, Number(out.voiceAfter) === 0.05);
+  });
+  await section('OF2', async () => {
+    const id = 'rpc-seed-nursing-06';
+    const card = await admin.get(`/v1/admin/speaking/role-play-cards/${id}`);
+    out.cardBefore = { professionId: card.professionId, candidateRole: card.candidateRole, status: card.status };
+    if (card.professionId !== 'medicine' || !/nurse/i.test(String(card.candidateRole))) { check('OF2', `${id}: ${card.professionId} / ${card.candidateRole}; nothing to move`, 'INFO'); return; }
+    const updated = await admin.patch(`/v1/admin/speaking/role-play-cards/${id}`, { professionId: 'nursing' });
+    out.cardAfter = { professionId: updated?.professionId, candidateRole: updated?.candidateRole, status: updated?.status };
+    check('OF2', `${id}: medicine -> ${updated?.professionId}; status ${updated?.status}`, updated?.professionId === 'nursing' && String(updated?.status).toLowerCase() === 'published');
+  });
+  await section('OF3', async () => {
+    const started = Date.now();
+    const probe = await admin.post('/v1/admin/ai/providers/gemini-text/probe-capabilities', { models: ['gemini-3.5-flash'] });
+    out.gemini = probe.results;
+    const row = probe.results?.[0];
+    check('OF3', `Gemini fallback answers: ${row?.model} probe ${row?.status}, JSON mode ${row?.supportsJsonMode}, ${Math.round((Date.now() - started) / 1000)} s`, row?.status === 'ok' || row?.status === 'partial');
+  });
+}
+
 const PHASES = {
   'final-checks': finalChecks,
+  'prof-generate': profGenerate,
+  'prof-review': profReview,
+  'prof-publish': profPublish,
+  'owner-fixes': ownerFixes,
   'lane-burst': laneBurst,
   'paper-qa-account': paperQaAccount,
   'paper-compare': paperCompare,

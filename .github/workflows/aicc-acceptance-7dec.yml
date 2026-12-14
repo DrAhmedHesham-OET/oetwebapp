@@ -59,6 +59,10 @@ on:
           - factory-max
           - lane-burst
           - final-checks
+          - prof-generate
+          - prof-review
+          - prof-publish
+          - owner-fixes
           - pharmacy-paper
           - writing-cost-report
           - w1-repeat
