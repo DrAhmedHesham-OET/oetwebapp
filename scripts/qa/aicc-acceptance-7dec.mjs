@@ -77,7 +77,7 @@ const INHALER_V2 = 'e06bf45914b84b90bb297eb54c3cced8';
 const SPEAKING_TITLE = 'Discharge Home with a Lower-Leg Dressing';
 const AUDIO_GROUP = 'Speaking audio checks (7 Dec 2026)';
 const SYNTHETIC = 'synthetic handwriting-style font, not real handwriting';
-const PAID_PHASES = new Set(['review', 'assess-full', 'handwriting', 'paper-learner', 'vet-grade', 'radiography-grade', 'repeatability', 'coverage-sweep', 'bulk', 'bulk-convert', 'bulk-retry', 'w1-repeat', 'bd-check', 'sizing', 'vet-answer', 'vet-review', 'pharmacy-paper', 'vet-accept', 'prof-generate', 'prof-review']);
+const PAID_PHASES = new Set(['review', 'assess-full', 'handwriting', 'paper-learner', 'vet-grade', 'radiography-grade', 'repeatability', 'coverage-sweep', 'bulk', 'bulk-convert', 'bulk-retry', 'w1-repeat', 'bd-check', 'sizing', 'vet-answer', 'vet-review', 'pharmacy-paper', 'vet-accept', 'prof-generate', 'prof-review', 'prof-card-test']);
 function inhalerChanges() {
   let edits = null;
   try { edits = JSON.parse(process.env.QA_INHALER_EDITS || 'null'); } catch { edits = null; }
