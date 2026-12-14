@@ -68,6 +68,13 @@ if ([...PHASES].some((phase) => phase.startsWith('free-trial-'))) {
   try { await freeTrial.main(); } catch (error) { console.error(`ABORTED: ${error.message}`); process.exitCode = 1; }
   process.exit(process.exitCode ?? 0);
 }
+// Owner instruction 14 Dec 2026 (Fawaterak API v3 migration): phases `fawaterak-inspect`, `fawaterak-checkout`,
+// `fawaterak-verify` and `fawaterak-reconcile-v2` (scripts/qa/fawaterak-v3-live.mjs).
+if ([...PHASES].some((phase) => phase.startsWith('fawaterak-'))) {
+  const fawaterak = await import('./fawaterak-v3-live.mjs');
+  try { await fawaterak.main(); } catch (error) { console.error(`ABORTED: ${error.message}`); process.exitCode = 1; }
+  process.exit(process.exitCode ?? 0);
+}
 const QA_LETTER = '949ce6a7-dfb6-42a2-9852-3ade6a9d3de4';
 const ADAM_TASK = '9c380c72-5037-46e5-8b48-3b6ff95ca928';
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
