@@ -86,17 +86,20 @@ public sealed class WritingCanonEngine(
         var llmRules = applicable.Where(r => string.Equals(r.DetectionType, "llm", StringComparison.OrdinalIgnoreCase)).ToList();
         if (llmRules.Count > 0)
         {
+            var llmHits = new List<(WritingCanonRule Rule, DetectionMatch Match)>();
+            using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            budget.CancelAfter(TimeSpan.FromSeconds(Tunables.WritingCanonLlmBudgetSeconds.Value));
             try
             {
-                var llmHits = await EvaluateLlmRulesAsync(request, llmRules, ct);
-                foreach (var hit in llmHits)
-                {
-                    violations.Add(BuildViolation(request, hit.Rule, hit.Match, now));
-                }
+                await EvaluateLlmRulesAsync(request, llmRules, budget.Token, llmHits);
             }
             catch (Exception ex)
             {
                 logger.LogWarning(ex, "Canon LLM detection failed for submission {SubmissionId}; regex+structural violations still applied.", request.SubmissionId);
+            }
+            foreach (var hit in llmHits)
+            {
+                violations.Add(BuildViolation(request, hit.Rule, hit.Match, now));
             }
         }
 
@@ -143,9 +146,11 @@ public sealed class WritingCanonEngine(
     private async Task<IReadOnlyList<(WritingCanonRule Rule, DetectionMatch Match)>> EvaluateLlmRulesAsync(
         WritingCanonDetectionRequest request,
         IReadOnlyList<WritingCanonRule> rules,
-        CancellationToken ct)
+        CancellationToken ct,
+        List<(WritingCanonRule Rule, DetectionMatch Match)>? found = null)
     {
-        var hits = new List<(WritingCanonRule Rule, DetectionMatch Match)>();
+        // The caller's list keeps the rules already checked when its time budget cuts the rest off.
+        var hits = found ?? new List<(WritingCanonRule Rule, DetectionMatch Match)>();
         foreach (var rule in rules)
         {
             var prompt = aiGateway.BuildGroundedPrompt(new AiGroundingContext

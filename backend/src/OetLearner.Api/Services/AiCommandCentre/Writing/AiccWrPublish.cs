@@ -153,7 +153,8 @@ public sealed class AiccWrPublishService(LearnerDbContext db, IServiceProvider s
             {
                 InternalCode = InternalCodeOf(version.Id),
                 Title = Trunc(asset.Title, 200),
-                Profession = AiccWrContentReader.CanonicalProfession(professionRaw)!,
+                // Learner accounts hold hyphenated ids (occupational-therapy, speech-pathology): the rulebook's enum name would match no learner.
+                Profession = System.Text.RegularExpressions.Regex.Replace(AiccWrContentReader.CanonicalProfession(professionRaw)!, "(?<=[a-z])([A-Z])", "-$1").ToLowerInvariant(),
                 LetterType = WritingLetterTypeTaxonomy.NormalizeCatalogueLetterType(content.LetterType),
                 WriterRole = Trunc(content.Task.WriterRole, 256),
                 TodayDate = Trunc(content.Task.TodayDate, 64),

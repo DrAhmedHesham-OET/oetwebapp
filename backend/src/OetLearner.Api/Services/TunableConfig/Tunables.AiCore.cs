@@ -143,6 +143,11 @@ public static partial class Tunables
         "Comma-separated AI feature codes that retry on Claude Max when the paid API fails, although the Claude Max retry excludes Writing and Speaking. Default: writing.canon.detect.v1 (the house-style notes on Writing letters). Enter none to switch this off.",
         "writing.canon.detect.v1");
 
+    public static readonly Tunable<string> AiClaudeMaxRetryAlwaysEffort = Choice(
+        "ai.claude_max_retry_always_effort", AreaAiCore, "Reasoning effort of those Writing and Speaking retries",
+        "The reasoning depth of a retry made for a feature in the list above. It runs inside grading, so it is lower than the general Claude Max retry effort.",
+        "medium", OetLearner.Api.Services.AiPipeline.AiPipelineEffort.Allowed);
+
     // ── AI-11 provider HTTP timeouts (read per call) ─────────────────────────────────────────────────────────────────
     public static readonly Tunable<int> AiSubscriptionSidecarTimeoutSeconds = Int(
         "ai.subscription_sidecar_timeout_seconds", AreaAiCore, "Subscription sidecar call timeout",

@@ -276,6 +276,11 @@ public static partial class Tunables
         "writing.canon_detect_temperature", AreaWriting, "Canon detector temperature",
         "Sampling temperature of the canon-rule detection call.", 0.2, 0, 1);
 
+    public static readonly Tunable<int> WritingCanonLlmBudgetSeconds = Int(
+        "writing.canon_llm_budget_seconds", AreaWriting, "Time allowed for the AI house-style notes",
+        "The AI-checked house-style rules run inside grading. When they take longer than this, the notes found so far are kept and grading goes on, so results are not delayed.",
+        150, 10, 900, "seconds");
+
     public static readonly Tunable<double> WritingCalibrationGradeTemperature = Decimal(
         "writing.calibration_grade_temperature", AreaWriting, "Calibration grade temperature",
         "Sampling temperature of the calibration letter grade call.", 0.1, 0, 1);

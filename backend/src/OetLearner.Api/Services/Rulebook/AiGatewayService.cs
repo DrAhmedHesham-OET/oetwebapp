@@ -200,9 +200,9 @@ public sealed class AiGatewayService(
         }
 
         if (!cfg.ClaudeMaxFallbackEnabled) return null;
-        if (IsExcludedFromMaxRetry(request.FeatureCode, cfg.ClaudeMaxFallbackExcludedFeaturesCsv)
-            && !OetLearner.Api.Services.TunableConfig.Tunables.AiClaudeMaxRetryAlwaysFeatures.Value
-                .Contains(request.FeatureCode ?? string.Empty, StringComparer.OrdinalIgnoreCase)) return null;
+        var kept = OetLearner.Api.Services.TunableConfig.Tunables.AiClaudeMaxRetryAlwaysFeatures.Value
+            .Contains(request.FeatureCode ?? string.Empty, StringComparer.OrdinalIgnoreCase);
+        if (!kept && IsExcludedFromMaxRetry(request.FeatureCode, cfg.ClaudeMaxFallbackExcludedFeaturesCsv)) return null;
 
         var accounts = cfg.ClaudeMaxFallbackAccountsCsv
             .Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
@@ -225,7 +225,7 @@ public sealed class AiGatewayService(
                         // Thinking tokens count against max_tokens.
                         Model = cfg.ClaudeMaxFallbackModel,
                         EnableExtendedThinking = true,
-                        ThinkingEffort = cfg.ClaudeMaxFallbackEffort,
+                        ThinkingEffort = kept ? OetLearner.Api.Services.TunableConfig.Tunables.AiClaudeMaxRetryAlwaysEffort.Value : cfg.ClaudeMaxFallbackEffort,
                         MaxTokens = Math.Max(request.MaxTokens ?? 0, cfg.ClaudeMaxFallbackMaxTokens),
                         AttemptNumberOffset = offset,
                     },

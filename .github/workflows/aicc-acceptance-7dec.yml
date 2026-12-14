@@ -62,6 +62,7 @@ on:
           - prof-generate
           - prof-review
           - prof-publish
+          - prof-card-test
           - owner-fixes
           - pharmacy-paper
           - writing-cost-report

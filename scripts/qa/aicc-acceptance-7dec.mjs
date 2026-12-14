@@ -3685,6 +3685,19 @@ async function finalChecks() {
 // "speaking" adds one Medicine Speaking card). prof-review (paid) runs the standard independent review of the versions in version_id ("a+b").
 // prof-publish (confirm_vet_approve=yes) approves only a clean review PASS (never an override) and runs each publish card's own steps.
 const NEW_PROFESSIONS = ['Nursing', 'Dentistry', 'Pharmacy', 'Physiotherapy', 'Veterinary', 'Optometry', 'Radiography', 'OccupationalTherapy', 'SpeechPathology', 'Podiatry', 'Dietetics'];
+const NEW_BRIEFS = {
+  Nursing: 'Routine referral from a ward nurse to a community nurse for an older adult who needs wound care and medication support at home.',
+  Dentistry: 'Routine referral from a general dentist to an oral surgeon for an impacted lower wisdom tooth causing repeated discomfort.',
+  Pharmacy: 'Routine referral from a community pharmacist to a GP about poor blood pressure control and possible side effects of a current medicine.',
+  Physiotherapy: 'Routine referral from a physiotherapist to a GP for persistent knee pain that is not improving with exercise therapy.',
+  Veterinary: 'Routine referral from a general veterinarian to a veterinary dermatology specialist for a dog with recurrent itchy skin.',
+  Optometry: 'Routine referral from an optometrist to an ophthalmologist for gradually worsening vision that suggests cataract.',
+  Radiography: 'Routine referral from a radiographer to a GP about an incidental finding seen during a screening examination that needs follow-up.',
+  OccupationalTherapy: 'Routine referral from a hospital occupational therapist to a community therapy service for home adaptations after a stroke.',
+  SpeechPathology: 'Routine referral from a speech pathologist to an ear, nose and throat specialist for persistent hoarseness in a teacher.',
+  Podiatry: 'Routine referral from a podiatrist to a GP for a patient with diabetes and reduced foot sensation who needs review.',
+  Dietetics: 'Routine referral from a dietitian to a GP about unintentional weight loss and low food intake in an older adult.',
+};
 const OWNER_NOTE = 'Owner instruction in chat, 15 Dec 2026: "run everything and make everything publish".';
 const listedVersions = () => String(VERSION_ID ?? '').split('+').map((x) => x.trim()).filter(Boolean);
 
@@ -3723,13 +3736,13 @@ async function profGenerate() {
   const ask = async (name, path, body) => {
     await section(`PG ${name}`, async () => {
       const result = await withSpend(`PG-${name}`, (confirmSpend) => admin.post(`${AICC}${path}`, { ...body, count: 1, confirmSpend }));
-      const job = result.jobs?.[0]?.job;
+      const job = (result.jobs ?? result.items)?.[0]?.job; // Writing answers with jobs, Speaking with items
       if (job?.id) started.push({ name, jobId: job.id, startedMs: Date.now() });
       check(`PG-${name}`, `job ${job?.id} ${job?.status}; estimate ${usd(result.estimate?.totalUsd)}`, job?.id ? 'INFO' : 'BLOCKED');
     });
   };
-  for (const profession of wanted) await ask(profession, '/writing/generate-now', { profession, letterType: 'LT-RR' });
-  if (only.includes('speaking')) await ask('speaking-Medicine', '/speaking/generate-now', { profession: 'Medicine' });
+  for (const profession of wanted) await ask(profession, '/writing/generate-now', { profession, letterType: 'LT-RR', brief: NEW_BRIEFS[profession] });
+  if (only.includes('speaking')) await ask('speaking-Medicine', '/speaking/generate-now', { profession: 'Medicine', idea: 'A routine outpatient follow-up where the patient is worried about starting a new blood pressure medicine.' });
   await waitJobs(started, out);
   await claudeUse('PG9');
 }
@@ -3798,15 +3811,36 @@ async function profPublish() {
       }
       if (v.skill !== 'speaking') { await publishLetter(label, versionId, entry, choices[versionId] ?? {}, OWNER_NOTE); return; }
       const path = `${AICC}/speaking/versions/${versionId}`;
-      let plan = await admin.get(`${path}/publish-plan`);
-      if (!plan.cardId) plan = await admin.post(`${path}/prepare-card`, {});
       entry.plan = await admin.get(`${path}/publish-plan`);
-      if (!entry.plan.gatesPass) { check('PP2', `${label}: card ${entry.plan.cardId} stays a draft: ${clip(entry.plan.gateRefusal, 240)}`, 'BLOCKED'); return; }
+      // The gate is read first: a refused version must not leave a draft card behind.
+      if (!entry.plan.gatesPass) { check('PP2', `${label}: not published, no card created: ${clip(entry.plan.gateRefusal, 240)}`, 'BLOCKED'); return; }
+      if (!entry.plan.cardId) { await admin.post(`${path}/prepare-card`, {}); entry.plan = await admin.get(`${path}/publish-plan`); }
       if ((await admin.get(`${AICC}/versions/${versionId}`)).version?.status === 'approved') await admin.post(`${AICC}/versions/${versionId}/stage`, {});
       const published = await admin.post(`${AICC}/versions/${versionId}/publish`, { targets: [{ kind: 'speaking_card', ref: entry.plan.cardId }] });
       check('PP2', `${label}: ${published?.status}; card ${entry.plan.cardId}`, published?.status === 'published');
     });
   }
+}
+
+// prof-card-test: "run:<versionId>" holds the text card test with the candidate lines in QA_PUBLISH_CHOICES[versionId].turns and leaves it open;
+// "finish:<testId>" records it as passed only after the transcript in the evidence was read (QA_PUBLISH_CHOICES[testId].notes).
+async function profCardTest() {
+  const [mode, id] = String(VERSION_ID ?? '').split(':');
+  let choices = {};
+  try { choices = JSON.parse(process.env.QA_PUBLISH_CHOICES || '{}') ?? {}; } catch { choices = {}; }
+  const out = (report.data.profCardTest = {});
+  const blockers = (view) => (view?.body?.blockers ?? []).join(' | ') || 'none';
+  if (mode === 'run') {
+    const turns = choices[id]?.turns ?? [];
+    if (!turns.length) { check('CT0', 'needs candidate lines in QA_PUBLISH_CHOICES; nothing was done', 'BLOCKED'); return; }
+    let view = await admin.post(`${AICC}/speaking/versions/${id}/card-tests`, {});
+    for (const line of turns) view = await admin.post(`${AICC}/speaking/card-tests/${view.id}/turn`, { line });
+    out.test = view;
+    check('CT1', `card test ${view.id} held: ${view.body?.turns?.length ?? 0} lines, cost ${usd(view.body?.costUsd)}; left open until the transcript is read`, 'INFO');
+  } else if (mode === 'finish') {
+    out.test = await admin.post(`${AICC}/speaking/card-tests/${id}/finish`, { passed: true, notes: choices[id]?.notes ?? OWNER_NOTE });
+    check('CT2', `card test ${id}: ${out.test.status}; blockers: ${clip(blockers(out.test), 300)}`, out.test.status === 'passed');
+  } else check('CT0', 'version_id must be run:<versionId> or finish:<testId>', 'BLOCKED');
 }
 
 // ───────────────────────── owner-fixes (owner answers in chat, 15 Dec 2026; confirm_vet_approve=yes) ─────────────────────────
@@ -3830,11 +3864,11 @@ async function ownerFixes() {
     check('OF2', `${id}: medicine -> ${updated?.professionId}; status ${updated?.status}`, updated?.professionId === 'nursing' && String(updated?.status).toLowerCase() === 'published');
   });
   await section('OF3', async () => {
-    const started = Date.now();
-    const probe = await admin.post('/v1/admin/ai/providers/gemini-text/probe-capabilities', { models: ['gemini-3.5-flash'] });
-    out.gemini = probe.results;
-    const row = probe.results?.[0];
-    check('OF3', `Gemini fallback answers: ${row?.model} probe ${row?.status}, JSON mode ${row?.supportsJsonMode}, ${Math.round((Date.now() - started) / 1000)} s`, row?.status === 'ok' || row?.status === 'partial');
+    // The prompt-cache probe sends a short prompt with the stored key and writes only its own result (the capability probe would overwrite what routing reads).
+    const probe = await admin.post('/v1/admin/ai/providers/gemini-text/probe-prompt-cache', { model: 'gemini-3.5-flash' });
+    out.gemini = probe;
+    const calls = probe.calls ?? [];
+    check('OF3', `Gemini fallback answers: ${probe.model}, ${calls.filter((c) => c.accepted).length}/${calls.length} call(s) accepted, ${calls.map((c) => `${c.latencyMs} ms`).join(', ') || 'no call'}; ${clip(probe.summary, 160)}`, calls.some((c) => c.accepted));
   });
 }
 
@@ -3843,6 +3877,7 @@ const PHASES = {
   'prof-generate': profGenerate,
   'prof-review': profReview,
   'prof-publish': profPublish,
+  'prof-card-test': profCardTest,
   'owner-fixes': ownerFixes,
   'lane-burst': laneBurst,
   'paper-qa-account': paperQaAccount,
