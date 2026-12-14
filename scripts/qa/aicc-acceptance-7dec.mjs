@@ -3599,6 +3599,16 @@ async function laneBurst() {
     const times = calls.map((c) => c.durationMs ?? 0);
     check('LB1', `${code}: three calls at once, slowest ${Math.max(...times)} ms, fastest ${Math.min(...times)} ms`, calls.every((c) => c.accepted === true) && Math.max(...times) < 2 * Math.min(...times));
   }
+  // Codex (reviews): the saved-token check runs on the same queue as a review.
+  const code = 'writing-codex-sub';
+  const reviews = await Promise.all([1, 2, 3].map(async () => {
+    const started = Date.now();
+    const result = await admin.post(`/v1/admin/ai/pipelines/accounts/${code}/access-token/verify`, {}).catch((error) => ({ message: message(error) }));
+    return { status: result.check?.status ?? null, ms: Date.now() - started, detail: result.message };
+  }));
+  report.data.laneBurst[code] = reviews;
+  say(`    ${code}: ${reviews.map((r) => `${r.status ?? 'FAILED'} ${r.ms} ms ${String(r.detail ?? '').slice(0, 120)}`).join(' | ')}`);
+  check('LB2', `${code}: three checks at once, slowest ${Math.max(...reviews.map((r) => r.ms))} ms`, reviews.every((r) => r.status === 'ok'));
 }
 
 const PHASES = {

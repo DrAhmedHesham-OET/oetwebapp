@@ -529,7 +529,7 @@ Code: `WritingGradeReviewer` (service), `WritingReviewApplier` (the deterministi
 - **Reuse key:** `rv:<reviewer version>` while enforced (`rv:off` otherwise) plus a candidate-grading
   version token, so an identical letter is re-graded after this deploy and a grade is only reused if it was
   reviewed under the same version.
-- **Capacity warning:** the Codex sidecar is one serial lane (`WRITING_LANE_CONCURRENCY` 1) shared with the L3
+- **Capacity warning:** each Codex sidecar runs 3 calls at once (`WRITING_LANE_CONCURRENCY` 3, set in the compose file) shared with the L3
   failover, so review throughput is roughly `3600 / seconds-per-review` per hour and a 400+ letter needs a
   second call. Measure real latency in Shadow first; at volume the review can push results past the 15-minute
   release window (the result then simply stays `processing` until the review completes).

@@ -30,7 +30,8 @@
 
 name: oet-writing-ai
 
-# 512 MB each: a sidecar is one Node facade plus one CLI child at a time. A CLI
+# 1.5 GB ceiling each (not a reservation): a sidecar is one Node facade plus up to
+# WRITING_LANE_CONCURRENCY CLI children. A CLI
 # that outgrows it is OOM-killed by the kernel (oom_score_adj 700 keeps the
 # victim the sidecar, never Postgres or the API); raise one account only if
 # `docker logs oet-writing-*` shows an OOM kill.
@@ -42,9 +43,9 @@ x-sidecar-hardening: &sidecar-hardening
   cap_drop: [ALL]
   security_opt:
     - no-new-privileges:true
-  mem_limit: 512m
-  memswap_limit: 512m
-  cpus: 1.0
+  mem_limit: 1536m
+  memswap_limit: 1536m
+  cpus: 2.0
   pids_limit: 256
   oom_score_adj: 700
   healthcheck:
@@ -65,8 +66,10 @@ x-lane-env: &lane-env
   WRITING_CLI_TIMEOUT_MS: ${WRITING_CLI_TIMEOUT_MS:-300000}
   WRITING_QUEUE_MAX: ${WRITING_QUEUE_MAX:-40}
   WRITING_QUEUE_WAIT_MS: ${WRITING_QUEUE_WAIT_MS:-420000}
-  # One CLI run at a time; raise only after a burst test shows no login/refresh errors.
-  WRITING_LANE_CONCURRENCY: ${WRITING_LANE_CONCURRENCY:-1}
+  # Three CLI runs side by side per account (14 Dec 2026): with one, five letters sent together waited 18-24 minutes.
+  # Literal on purpose: the server env file may still carry the old 1. Raising it needs memory above and a burst test
+  # (phase lane-burst of aicc-acceptance-7dec) that shows no login errors.
+  WRITING_LANE_CONCURRENCY: "3"
   # Priority lane (Package 32 / OET Mastery, request header x-oet-lane: priority): a waiting standard
   # request that has waited this long is picked as if it were priority, so priority traffic can never
   # starve it. 0 turns the aging off. A running job is never preempted.
