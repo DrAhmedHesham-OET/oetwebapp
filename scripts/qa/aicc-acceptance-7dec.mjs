@@ -865,7 +865,7 @@ async function paperLearner() {
     if (me.length !== 1) { check('P1', 'the Paper QA learner was not found exactly once: run paper-qa-account first', 'BLOCKED'); return; }
     learner = { key: 'paper-qa-account', userId: me[0].id, professionId: task.professionId, call: await learnerSession(email, process.env.PAPER_QA_LEARNER_PASSWORD || '', (process.env.PAPER_QA_LEARNER_DEVICE_ID || '').trim()) };
   } else {
-    learner = await provision('paper', task.professionId);
+    learner = await qaLearner('paper', task.professionId);
     await api.setWritingCredits(admin, learner.userId, 4, iso(Date.now() + 2 * 86_400_000));
   }
   const availability = await learner.call('GET', '/v1/writing/paper/availability');
