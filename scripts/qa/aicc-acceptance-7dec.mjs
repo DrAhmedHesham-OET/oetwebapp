@@ -1496,12 +1496,13 @@ async function vetDiagnose() {
 // The paid Anthropic API has no credit, so the Writing Factory runs on the Claude Max subscription for the five Veterinary cases. version_id:
 // show (default, read only) | max[:effort] (a copy of the live Factory bundle with writing-claude-sub in place of anthropic, at the named thinking
 // effort, and the two Command Centre provider lists extended) | restore:<original bundle id>:<list keys joined by +> (the live bundle set back to the
-// original content and the provider removed from the lists it was added to). Creating a bundle moves the draft pointer to it, so only a staging
+// original content and the provider removed from the lists it was added to). Add @speaking_factory to the version_id for the Speaking Factory
+// (owner, 15 Dec 2026: both factories run on Claude Max while the paid API has no credit). Creating a bundle moves the draft pointer to it, so only a staging
 // pointer needs a promote.
 const MAX_PROVIDER = 'writing-claude-sub'; // slot 1 is the primary account everywhere (owner, 13 Dec 2026); slot 2 is secondary only
 const isMax = (p) => String(p ?? '').startsWith('writing-claude-sub');
 const PROVIDER_LISTS = ['aicc.review.allowed_providers', 'aicc.billing.authorised_providers'];
-const FACTORY = 'writing_generator';
+let FACTORY = 'writing_generator';
 const EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'];
 // A deeper effort answers more slowly than the 240 s built-in call limit allows; the Claude sidecar keeps its own 300 s limit.
 const CALL_TIMEOUT_KEY = 'aicc.review.call_timeout_seconds';
@@ -1534,16 +1535,18 @@ async function useBundle(source, label, config, policy, notes, environment) {
 }
 
 async function factoryMax() {
-  const [mode, ...args] = (VERSION_ID || 'show').split(':');
-  const out = (report.data.factoryMax = { mode });
+  const [spec, factory] = (VERSION_ID || 'show').split('@');
+  if (factory) FACTORY = factory;
+  const [mode, ...args] = (spec || 'show').split(':');
+  const out = (report.data.factoryMax = { mode, factory: FACTORY });
   const { pointer } = await factoryPointer();
-  if (!pointer) { check('FM', 'the Writing Factory has no staging or draft bundle', 'BLOCKED'); return; }
+  if (!pointer) { check('FM', `${FACTORY} has no staging or draft bundle`, 'BLOCKED'); return; }
   const bundle = await factoryBundle(pointer.bundleId);
   const config = JSON.parse(bundle.modelConfigJson || '{}');
   const policy = JSON.parse(bundle.reviewPolicyJson || '{}');
   const rows = await tunableRows([...PROVIDER_LISTS, CALL_TIMEOUT_KEY]);
   out.before = { callTimeoutStored: rows[CALL_TIMEOUT_KEY]?.storedValue ?? '', environment: pointer.environment, bundleId: pointer.bundleId, bundleNumber: pointer.bundleNumber, label: pointer.bundleLabel, config, policy, lists: Object.fromEntries(PROVIDER_LISTS.map((k) => [k, rows[k]?.effectiveValue ?? ''])) };
-  say(`  live Factory bundle: ${pointer.environment} -> number ${pointer.bundleNumber} (${pointer.bundleId}); generator ${config.provider}/${config.model}, effort ${config.effort ?? 'not set'}`);
+  say(`  live ${FACTORY} bundle: ${pointer.environment} -> number ${pointer.bundleNumber} (${pointer.bundleId}); generator ${config.provider}/${config.model}, effort ${config.effort ?? 'not set'}`);
   say(`  reviewers: ${Object.entries(policy.reviewers ?? {}).map(([r, c]) => `${r}=${c.provider}${c.effort ? '@' + c.effort : ''}`).join(', ')}`);
   for (const k of PROVIDER_LISTS) say(`  ${k}: ${rows[k]?.effectiveValue || '(empty)'}`);
   say(`  ${CALL_TIMEOUT_KEY}: effective ${rows[CALL_TIMEOUT_KEY]?.effectiveValue}, saved value ${rows[CALL_TIMEOUT_KEY]?.storedValue || '(none)'}`);
@@ -1565,9 +1568,9 @@ async function factoryMax() {
     check('FM0', `${MAX_PROVIDER} probe at ${effort || 'default'} effort: ${probe.error ?? `${probe.status} served ${probe.servedModel ?? '-'} in ${probe.durationMs ?? '?'} ms ${probe.accepted ? '' : probe.message ?? ''}`}`, probe.accepted === true);
     if (probe.accepted !== true) return;
     if (config.provider !== MAX_PROVIDER || (effort && config.effort !== effort)) {
-      id = await useBundle(bundle, `Claude Max${effort ? ' ' + effort : ''} (owner, 12 Dec 2026)`, // the extra key keeps this from colliding with yesterday's slot 1 bundle: only a new bundle can move the draft pointer
-        { ...onMax(config, effort), primarySlotSince: '13 Dec 2026' }, onMax(policy, effort),
-        'Temporary copy of the live bundle on the Claude Max subscription while the paid API has no credit (owner in chat, 12 Dec 2026).', pointer.environment);
+      id = await useBundle(bundle, `Claude Max${effort ? ' ' + effort : ''} (owner, 15 Dec 2026)`, // the extra key keeps this from colliding with an earlier Max bundle: only a new bundle can move the draft pointer
+        { ...onMax(config, effort), standingSince: '15 Dec 2026' }, onMax(policy, effort),
+        'Copy of the live bundle on the Claude Max subscription instead of the paid API (owner in chat, 15 Dec 2026: switch both factories to Claude Max).', pointer.environment);
     }
     const added = [];
     for (const key of PROVIDER_LISTS) {
