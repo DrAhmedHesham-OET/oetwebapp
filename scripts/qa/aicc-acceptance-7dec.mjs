@@ -3587,7 +3587,22 @@ async function writingCostReport() {
   check('K4', `interrupted calls: ${interrupted.length}, charged ${usd(interrupted.reduce((s, c) => s + charge(c), 0))} in total`, interrupted.every((c) => charge(c) === 0) ? 'PASS' : 'INFO');
 }
 
+// lane-burst (owner "fix timing", 14 Dec 2026): does each Claude account's server answer calls side by side? Three tiny real calls at once per
+// account. A call's durationMs includes its wait in the server's queue, so one-at-a-time shows as roughly 1x, 2x, 3x.
+async function laneBurst() {
+  report.data.laneBurst = {};
+  for (const code of ['writing-claude-sub', 'writing-claude-sub-2']) {
+    const calls = await Promise.all([1, 2, 3].map(() => admin.post(`/v1/admin/ai/pipelines/accounts/${code}/probe-model`, { model: 'claude-haiku-5-5', effort: 'low' })
+      .catch((error) => ({ message: message(error) }))));
+    report.data.laneBurst[code] = calls;
+    say(`    ${code}: ${calls.map((c) => (c.accepted ? `ok ${c.durationMs} ms` : `FAILED ${c.status ?? ''} ${String(c.message ?? '').slice(0, 160)}`)).join(' | ')}`);
+    const times = calls.map((c) => c.durationMs ?? 0);
+    check('LB1', `${code}: three calls at once, slowest ${Math.max(...times)} ms, fastest ${Math.min(...times)} ms`, calls.every((c) => c.accepted === true) && Math.max(...times) < 2 * Math.min(...times));
+  }
+}
+
 const PHASES = {
+  'lane-burst': laneBurst,
   'paper-qa-account': paperQaAccount,
   'paper-compare': paperCompare,
   'pharmacy-learner': pharmacyLearner,

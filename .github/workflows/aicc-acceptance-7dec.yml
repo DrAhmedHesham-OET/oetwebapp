@@ -57,6 +57,7 @@ on:
           - vet-accept
           - vet-diagnose
           - factory-max
+          - lane-burst
           - pharmacy-paper
           - writing-cost-report
           - w1-repeat
