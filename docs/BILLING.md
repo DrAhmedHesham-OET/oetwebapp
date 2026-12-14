@@ -596,7 +596,7 @@ system receipt and admin alert all read "Fawaterak".
 
 ## 20. Fawaterk API v2 to v3 migration (owner hand-off 11 Dec 2026, section 07; v2 ends 31 Dec 2026)
 
-**Status: built, OFF, NOT PROVEN.** Nothing is marked PASS until a sandbox payment has completed end to end and the owner says go.
+**Status (14 Dec 2026): LIVE.** New Fawaterak payments use v3 since the owner approved the switch in section 20.3; 20 to 20.2 are the history.
 
 ### v2 inventory (what the platform called before)
 | Call | Where |
@@ -634,7 +634,7 @@ A declined or expired attempt cancels its quote, and a later successful one on t
 equivalent order is already paid: then the event fails with `billing_quote_cancelled` and the charge needs a refund.
 
 ### 20.3 Controlled live test, then switch (owner instruction of 14 Dec 2026; supersedes the staging precondition in 20.2)
-Reported by the owner: live v3 client id and secret saved, Ping `ok_v3` / live, Paid, Failed and Cancellation webhooks configured, a v3 payment webhook signature verified with the existing HASH key, v2 ends 1 Jan 2027. The production payment test below is still to be run; nothing is PASS until it is.
+Reported by the owner: live v3 client id and secret saved, Ping `ok_v3` / live, Paid, Failed and Cancellation webhooks configured, a v3 payment webhook signature verified with the existing HASH key, v2 ends 1 Jan 2027. Result of 14 Dec 2026: PASS (GBP 4 Listening Starter on the QA learner: webhook `fawaterak-v3-1388403-paid` verified and completed at 12:44 UTC, amount matched, package active, 3 Listening tests added once). The owner approved the switch the same day; `billing.fawaterak_api_version` = `v3`, pilot list empty. Not exercised live: the failed and cancellation webhooks.
 - **Test account only:** put the QA learner's account id in the tunable `billing.fawaterak_v3_pilot_user_ids` and leave `billing.fawaterak_api_version` on `v2`. Only that account's new Fawaterak payments use v3. Start from a fresh order (an open v2 checkout is reused for the same order) and check the stored transaction id is not all digits (all digits = v2).
 - **Proof:** Admin > Webhooks shows a `fawaterak-v3-{transaction_id}-paid` event for that transaction, verification `verified`, status `completed` (a `fawaterak-verify-…` event alone means the status poll fulfilled it, not the webhook); Admin > Billing shows the payment `completed` at GBP 4.00, the package item active and the Listening credits added.
 - **Switch:** only after the owner's final approval set the version to `v3` and clear the pilot list. **Rollback** while v2 is supported: version `v2` AND pilot list empty.
