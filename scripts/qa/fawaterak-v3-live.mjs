@@ -196,7 +196,7 @@ async function reconcileV2(admin) {
     report.data.reconcile.push({ payment: p, status: r.status, result: r.json });
     const key = r.ok ? String(r.json?.outcome).split(' ')[0] : brief(r); // the rest of an outcome can name an id
     tally[key] = (tally[key] ?? 0) + 1;
-    await sleep(2_000);
+    await sleep(8_000); // a faster pass on 14 Dec 2026 left 45 of 68 unanswered, which looked like provider throttling
   }
   console.log(`reconcile results: ${JSON.stringify(tally)}`);
 }
