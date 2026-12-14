@@ -29,6 +29,7 @@
 //                  uploaded, converted by the factory model, checked word for word against the document, and archived
 //   bulk-retry     paid (same approval, at most USD 1.50): makes two Writing copies fail for a technical reason at $0 (the Writing paid-call
 //                  switch is off for about a minute while the worker idles), retries them, waits for the reviews and archives the copies
+//   final-checks   read only (owner acceptance brief, 15 Dec 2026): Speaking scoring-alignment self-check, who served each AI feature, Paper overview, clean PDF export
 //   mic-evidence   read only (final engineer handoff, 10 Dec 2026, S1/S2): per profession the cards with a saved real-audio PASS and whether the two-card rule is met on the current route
 //   live-voice-telemetry  read only (S3): learner live-voice sessions: provider route, the provider's own echo of its model and voice, endpoint host, fallback legs, billed seconds (QA_VERSION_ID = one session id)
 //   pharmacy-stimulus  (W2) the learner Stimulus PDF of the two published Pharmacy tasks: read only, or with QA_CONFIRM_VET_APPROVE=yes attaches the case-notes sheet of each task's own approved version
@@ -1709,6 +1710,7 @@ async function materialsAccess() {
   const cases = [
     ...ALLIED.map((id) => ({ key: `paid-${id}`, profession: id, plan: 'full-allied-health' })),
     { key: 'paid-medicine', profession: 'medicine', plan: 'full-practice-medicine' },
+    ...['nursing', 'pharmacy', 'physiotherapy'].map((id) => ({ key: `paid-${id}`, profession: id, plan: `full-${id}` })),
     { key: 'free-veterinary', profession: 'veterinary', plan: null },
     { key: 'expired-veterinary', profession: 'veterinary', plan: 'full-allied-health', dates: expired },
   ];
@@ -3210,7 +3212,7 @@ async function vetWritingStatus() {
   out.folders = found;
   check('V1', `Course Materials folders whose path mentions Veterinary: ${found.length}`, 'INFO');
   for (const f of found) say(`    ${f.path}: id ${mask(f.id)}, status ${f.status ?? '-'}, audience ${JSON.stringify(f.audience)} ${f.audiences ? JSON.stringify(f.audiences) : ''}, ${f.fileCount} file(s)`);
-  const hasWriting = found.some((f) => /veterin[^/]*\/\s*writing/i.test(f.path));
+  const hasWriting = found.some((f) => /veterin[^/]*\/\s*writing|writing[^/]*\/\s*veterin/i.test(f.path));
   check('V2', `a "Veterinary Science > Writing" Course Materials folder exists: ${hasWriting}`, hasWriting ? 'PASS' : 'BLOCKED');
   const course = await adminTry('/v1/admin/materials/course-map');
   out.courseMapVet = JSON.stringify(course ?? {}).match(/veterin[a-z]*/gi)?.length ?? 0;
@@ -3536,6 +3538,7 @@ async function writingCostReport() {
   say(`    review runs by status/result: ${JSON.stringify(results)}`);
   const passed = (s) => [...s.versions].some((v) => (runsByVersion.get(v) ?? []).some((r) => /^pass/i.test(String(r.result ?? '')) && /complete|finish|done|settled/i.test(String(r.status ?? ''))));
   // Retry accounting: inside one (job, step, operation) or (run, role) group the last successful call is the productive one; every other call is a retry or a repeat.
+  let repeats = 0;
   const split = (list, groupKey) => {
     const groups = new Map();
     for (const c of list) { const k = groupKey(c); const v = groups.get(k) ?? []; v.push(c); groups.set(k, v); }
@@ -3544,7 +3547,8 @@ async function writingCostReport() {
     const duplicates = [];
     for (const g of groups.values()) {
       const ordered = [...g].sort((x, y) => String(x.createdAt).localeCompare(String(y.createdAt)));
-      const ok = ordered.filter((c) => String(c.outcome).toLowerCase() === 'success');
+      const ok = ordered.filter((c) => ['ok', 'success'].includes(String(c.outcome).toLowerCase()));
+      if (ok.length > 1) repeats += 1; // correction loops and simulation turns land here too, so this is shown, not failed
       const last = ok[ok.length - 1];
       for (const c of ordered) (c === last ? productive : retry).push(c);
       const charged = ok.filter((c) => c.actualChargeUsd !== null && c.actualChargeUsd !== undefined && Number(c.actualChargeUsd) > 0 && c.funding !== 'subscription');
@@ -3581,7 +3585,8 @@ async function writingCostReport() {
     }
   }
   const dup = rowsOut.flatMap((r) => r.duplicates.map((d) => ({ asset: r.assetId, ...d })));
-  check('K3', `possible duplicate charges (two successful, separately charged calls for the same job step or review role): ${dup.length}`, dup.length === 0 ? 'PASS' : 'INFO');
+  check('K3', `possible duplicate charges (two successful, separately BILLED calls for the same job step or review role): ${dup.length}`, dup.length === 0 ? 'PASS' : 'FAIL');
+  say(`    job steps or review roles with more than one successful call (subscription or estimate, includes correction loops and simulations): ${repeats}`);
   for (const d of dup.slice(0, 30)) {
     const chargesText = d.charges.map((c) => usd(c.usd) + ' ' + c.at).join(' | ');
     say(`    ${mask(d.asset)} ${d.key.slice(0, 80)}: ${chargesText}`);
@@ -3617,7 +3622,66 @@ async function laneBurst() {
   check('LB2', `${code}: three checks at once, slowest ${Math.max(...reviews.map((r) => r.ms))} ms`, reviews.every((r) => r.status === 'ok'));
 }
 
+// ───────────────────────── final-checks (owner acceptance brief 15 Dec 2026; read only, no model call, no write) ─────────────────────────
+async function finalChecks() {
+  const out = (report.data.finalChecks = {});
+  await section('F1', async () => {
+    const r = await admin.post('/v1/admin/speaking/scoring-alignment/self-check', {});
+    out.alignment = r;
+    check('F1', `Speaking scoring-alignment self-check ${r.passed}/${r.total} (grader ${r.graderVersion}, reviewer ${r.reviewerTemplate})`, r.failed === 0 && r.total > 0);
+    for (const c of (r.cases ?? []).filter((x) => !x.ok)) say(`    FAIL ${c.id} ${c.name}: ${clip(c.detail, 200)}`);
+    for (const b of (r.rulebooks ?? []).filter((x) => x.missingWording?.length)) say(`    ${b.profession} rulebook ${b.version}: ${b.missingWording.length} wording(s) missing`);
+  });
+  await section('F2', async () => {
+    const since = '2026-12-12';
+    const features = ['speaking.grade', 'speaking.grade.review', 'speaking.audio_assess', 'writing.grade', 'writing.grade.review', 'writing.canon.detect.v1',
+      'writing.coach.v1', 'writing.paraphrase.v1', 'writing.ask.v1', 'writing.outline.v1', 'writing.rewrite.v1', 'recalls.revision_plan', 'ai_assistant.learner',
+      'placement.speaking.listen', 'ocr.writing.handwriting', 'ocr.writing.verify_read', 'admin.aicc.generate', 'admin.aicc.review'];
+    out.usage = {};
+    for (const feature of features) {
+      const rows = (await adminTry(`/v1/admin/ai/usage?featureCode=${feature}&pageSize=200`))?.rows ?? [];
+      const by = {};
+      for (const x of rows.filter((u) => String(u.createdAt) >= since)) {
+        const k = `${x.providerId ?? '-'} ${x.model ?? '-'} ${x.outcome}${x.errorCode ? `/${x.errorCode}` : ''}`;
+        by[k] = (by[k] ?? 0) + 1;
+      }
+      out.usage[feature] = { since, by, newest: rows[0] ? { at: rows[0].createdAt, providerId: rows[0].providerId, outcome: rows[0].outcome } : null };
+      say(`    ${feature}: ${JSON.stringify(by)}`);
+    }
+    const gemini = (await adminTry('/v1/admin/ai/usage?providerId=gemini-text&pageSize=30'))?.rows ?? [];
+    out.gemini = gemini.map((x) => ({ at: x.createdAt, feature: x.featureCode, outcome: x.outcome, errorCode: x.errorCode, latencyMs: x.latencyMs, usd: x.costEstimateUsd }));
+    for (const x of out.gemini.slice(0, 8)) say(`    gemini-text ${x.at} ${x.feature} ${x.outcome}${x.errorCode ? `/${x.errorCode}` : ''} ${x.latencyMs}ms`);
+    check('F2', `who served each AI feature since ${since} was read`, 'INFO');
+  });
+  await section('F3', async () => {
+    out.paper = await admin.get('/v1/admin/writing/paper/overview?window=30d');
+    check('F3', `Paper-Based overview, 30 days: ${JSON.stringify(Object.fromEntries(Object.entries(out.paper ?? {}).filter(([, v]) => typeof v !== 'object')))}`, 'INFO');
+  });
+  await section('F4', async () => {
+    const list = (await admin.get(`${AICC}/assets?skill=writing&assetType=writing_task&take=200`)).items ?? [];
+    const published = list.find((a) => a.currentStatus === 'published');
+    if (!published) { check('F4', 'no published Command Centre Writing asset to export', 'BLOCKED'); return; }
+    out.cleanExport = { versionId: published.currentVersionId, files: [] };
+    const dir = mkdtempSync(join(tmpdir(), 'aicc-clean-'));
+    for (const kind of ['case-notes', 'model-answer', 'pack']) {
+      const file = await adminBytes(`${AICC}/writing/versions/${published.currentVersionId}/pdf?kind=${kind}`);
+      let marked = null;
+      let pages = null;
+      if (file.ok) {
+        const path = join(dir, `${kind}.pdf`);
+        writeFileSync(path, file.bytes);
+        const text = pdfPages(path);
+        pages = text.length;
+        marked = /draft( -)?( for review[.,])? not approved/i.test(text.join(' '));
+      }
+      out.cleanExport.files.push({ kind, ok: file.ok, status: file.status, bytes: file.ok ? file.bytes.length : 0, pages, draftMark: marked });
+      check(`F4-${kind}`, `clean ${kind} export of an approved, published version: ${file.ok ? `${file.bytes.length} bytes, ${pages} page(s), draft mark ${marked}` : `HTTP ${file.status} ${file.code}`}`, file.ok && marked === false);
+    }
+  });
+}
+
 const PHASES = {
+  'final-checks': finalChecks,
   'lane-burst': laneBurst,
   'paper-qa-account': paperQaAccount,
   'paper-compare': paperCompare,

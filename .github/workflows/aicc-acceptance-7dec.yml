@@ -58,6 +58,7 @@ on:
           - vet-diagnose
           - factory-max
           - lane-burst
+          - final-checks
           - pharmacy-paper
           - writing-cost-report
           - w1-repeat
@@ -139,8 +140,8 @@ jobs:
           curl -fsSL --retry 3 'https://raw.githubusercontent.com/google/fonts/main/ofl/kalam/Kalam-Regular.ttf' -o "$dir/Kalam-Regular.ttf" || rm -f "$dir/Kalam-Regular.ttf"
           ls -l "$dir"
           echo "QA_HANDWRITING_FONT_DIR=$dir" >> "$GITHUB_ENV"
-      - name: PDF text tools (export-check and vet-accept only)
-        if: ${{ github.event.inputs.phase == 'export-check' || github.event.inputs.phase == 'vet-accept' }}
+      - name: PDF text tools (export-check, vet-accept and final-checks)
+        if: ${{ github.event.inputs.phase == 'export-check' || github.event.inputs.phase == 'vet-accept' || github.event.inputs.phase == 'final-checks' }}
         run: command -v pdftotext >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils; }
       - name: Encrypted handoff fixtures (pharmacy-paper and vet-materials only)
         if: ${{ github.event.inputs.phase == 'pharmacy-paper' || github.event.inputs.phase == 'vet-materials' }}

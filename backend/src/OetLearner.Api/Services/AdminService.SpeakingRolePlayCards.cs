@@ -1789,31 +1789,28 @@ public partial class AdminService
         return fallback;
     }
 
-    private static string GuessCandidateRole(string profession) => profession switch
-    {
-        "nursing" => "Nurse",
-        "medicine" => "Doctor",
-        "pharmacy" => "Pharmacist",
-        "physiotherapy" => "Physiotherapist",
-        "dentistry" => "Dentist",
-        "occupational_therapy" => "Occupational therapist",
-        "radiography" => "Radiographer",
-        "optometry" => "Optometrist",
-        "podiatry" => "Podiatrist",
-        "speech_pathology" => "Speech pathologist",
-        "dietetics" => "Dietitian",
-        "veterinary_science" => "Veterinarian",
-        _ => "Health professional",
-    };
+    // The shared parser knows the hyphenated ids and every allied profession, so none of them is read as Medicine.
+    private static string GuessCandidateRole(string profession) => RulebookProfessionParser.TryParse(profession, out var parsed)
+        ? parsed switch
+        {
+            ExamProfession.Nursing => "Nurse",
+            ExamProfession.Medicine => "Doctor",
+            ExamProfession.Pharmacy => "Pharmacist",
+            ExamProfession.Physiotherapy => "Physiotherapist",
+            ExamProfession.Dentistry => "Dentist",
+            ExamProfession.OccupationalTherapy => "Occupational therapist",
+            ExamProfession.Radiography => "Radiographer",
+            ExamProfession.Optometry => "Optometrist",
+            ExamProfession.Podiatry => "Podiatrist",
+            ExamProfession.SpeechPathology => "Speech pathologist",
+            ExamProfession.Dietetics => "Dietitian",
+            ExamProfession.Veterinary => "Veterinarian",
+            _ => "Health professional",
+        }
+        : "Health professional";
 
-    private static ExamProfession ParseProfessionToExam(string profession) => profession switch
-    {
-        "nursing" => ExamProfession.Nursing,
-        "medicine" or "doctor" => ExamProfession.Medicine,
-        "pharmacy" => ExamProfession.Pharmacy,
-        "physiotherapy" => ExamProfession.Physiotherapy,
-        "dentistry" => ExamProfession.Dentistry,
-        "veterinary_science" => ExamProfession.Veterinary,
-        _ => ExamProfession.Medicine,
-    };
+    private static ExamProfession ParseProfessionToExam(string profession)
+        => string.Equals(profession, "doctor", StringComparison.OrdinalIgnoreCase)
+            ? ExamProfession.Medicine
+            : RulebookProfessionParser.Require(profession);
 }
