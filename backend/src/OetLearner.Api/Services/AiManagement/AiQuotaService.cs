@@ -287,7 +287,9 @@ public sealed class AiQuotaService(
                 || string.Equals(featureCode, AiFeatureCodes.SpeakingGradeReview, StringComparison.OrdinalIgnoreCase)
                 // The acoustic half of the same grade: the audio stage carries the grade's grant, so a funded session must not be
                 // refused here and silently fall back to a transcript-only Intelligibility (feature_not_in_plan on a free plan).
-                || string.Equals(featureCode, AiFeatureCodes.SpeakingAudioAssess, StringComparison.OrdinalIgnoreCase)))
+                || string.Equals(featureCode, AiFeatureCodes.SpeakingAudioAssess, StringComparison.OrdinalIgnoreCase)
+                // The Writing canon check is part of the same paid grade: refused here, its AI-checked rules are silently lost.
+                || string.Equals(featureCode, AiFeatureCodes.WritingCanonDetectV1, StringComparison.OrdinalIgnoreCase)))
         {
             return new AiQuotaDecision(
                 Allowed: true,
