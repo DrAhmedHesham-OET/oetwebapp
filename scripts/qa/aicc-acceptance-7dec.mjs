@@ -774,7 +774,8 @@ async function paperAttempt(learner, task, name, pages, font, dir) {
     return false;
   }
   attempt = submitted.json ?? attempt;
-  check('P4', `${name}: submitted (${attempt.state})`, 'INFO');
+  const submittedMs = Date.now();
+  check('P4', `${name}: submitted (${attempt.state}) at ${iso(submittedMs).slice(11, 19)}`, 'INFO');
 
   // The release hold is about 15 minutes; the harness waits up to 35.
   const deadline = Date.now() + 35 * 60_000;
@@ -782,7 +783,7 @@ async function paperAttempt(learner, task, name, pages, font, dir) {
   let released = false;
   let submissionId = attempt.submissionId ?? null;
   while (Date.now() < deadline) {
-    await sleep(60_000);
+    await sleep(20_000);
     try { attempt = await reread(); } catch (error) { say(`    poll: ${message(error)}`); continue; }
     const internal = (await adminTry(`/v1/admin/writing/paper/attempts/${id}`))?.attempt?.status ?? '-';
     if (`${attempt.state}/${internal}` !== lastState) {
@@ -804,7 +805,7 @@ async function paperAttempt(learner, task, name, pages, font, dir) {
   }
   out.state = attempt.state;
   out.released = released;
-  check('P6', `${name}: ${released ? 'result released' : `not released (${attempt.state})`} after ${Math.round((Date.now() - startedMs) / 60_000)} min`, released);
+  check('P6', `${name}: ${released ? 'result released' : `not released (${attempt.state})`} after ${Math.round((Date.now() - submittedMs) / 1000)} s from submit (${Math.round((Date.now() - startedMs) / 60_000)} min from start)`, released);
 
   const detail = await adminTry(`/v1/admin/writing/paper/attempts/${id}`);
   const transcript = await learner.call('GET', `/v1/writing/paper/attempts/${id}/transcript`);
