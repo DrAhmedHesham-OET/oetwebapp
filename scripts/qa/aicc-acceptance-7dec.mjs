@@ -77,7 +77,7 @@ const INHALER_V2 = 'e06bf45914b84b90bb297eb54c3cced8';
 const SPEAKING_TITLE = 'Discharge Home with a Lower-Leg Dressing';
 const AUDIO_GROUP = 'Speaking audio checks (7 Dec 2026)';
 const SYNTHETIC = 'synthetic handwriting-style font, not real handwriting';
-const PAID_PHASES = new Set(['review', 'assess-full', 'handwriting', 'paper-learner', 'vet-grade', 'radiography-grade', 'repeatability', 'coverage-sweep', 'bulk', 'bulk-convert', 'bulk-retry', 'w1-repeat', 'bd-check', 'sizing', 'vet-answer', 'vet-review', 'pharmacy-paper', 'vet-accept', 'prof-generate', 'prof-review', 'prof-card-test']);
+const PAID_PHASES = new Set(['review', 'assess-full', 'handwriting', 'paper-learner', 'vet-grade', 'radiography-grade', 'repeatability', 'coverage-sweep', 'bulk', 'bulk-convert', 'bulk-retry', 'w1-repeat', 'bd-check', 'sizing', 'vet-answer', 'vet-review', 'pharmacy-paper', 'vet-accept', 'prof-generate', 'prof-review', 'prof-card-test', 'prof-fix']);
 function inhalerChanges() {
   let edits = null;
   try { edits = JSON.parse(process.env.QA_INHALER_EDITS || 'null'); } catch { edits = null; }
@@ -3758,12 +3758,12 @@ async function skillOf(versionId) {
   return { detail, version: detail.version, skill: String(asset.asset?.skill ?? asset.skill ?? '').toLowerCase(), profession: asset.asset?.profession ?? asset.profession };
 }
 
-async function profReview() {
+async function profReview(ids = listedVersions()) {
   const out = (report.data.profReview = {});
   await claudeUse('PR0');
   const started = [];
   // "job:<jobId>" resumes a failed generation job from its failed step while the other reviews run, then reviews what it made.
-  const resumed = listedVersions().filter((v) => v.startsWith('job:')).map((v) => ({ name: `resumed ${v.slice(4, 12)}`, jobId: v.slice(4), startedMs: Date.now() }));
+  const resumed = ids.filter((v) => v.startsWith('job:')).map((v) => ({ name: `resumed ${v.slice(4, 12)}`, jobId: v.slice(4), startedMs: Date.now() }));
   for (const job of resumed) await section(`PR ${job.name}`, async () => { await admin.post(`${AICC}/jobs/${job.jobId}/resume`, {}); });
   const review = async (versionId) => {
     await section(`PR ${versionId}`, async () => {
@@ -3779,7 +3779,7 @@ async function profReview() {
       started.push({ versionId, runId: run.id, name: `${v.profession} ${v.skill}` });
     });
   };
-  for (const versionId of listedVersions().filter((v) => !v.startsWith('job:'))) await review(versionId);
+  for (const versionId of ids.filter((v) => !v.startsWith('job:'))) await review(versionId);
   if (resumed.length) {
     await waitJobs(resumed, (report.data.profResumed = {}));
     for (const job of Object.values(report.data.profResumed)) if (job.versionId) await review(job.versionId);
@@ -3803,6 +3803,82 @@ async function profReview() {
   }
   for (const s of open) check('PR3', `${s.name} ${s.versionId}: review was still running after 210 minutes`, 'BLOCKED');
   await claudeUse('PR9');
+}
+
+// prof-fix: with version_id "show:a+b" the versions' content and review findings are read into the evidence (free). Otherwise
+// QA_VERSION_EDITS { versionId: [ops] } is applied to that version's own content, saved as a new draft version, code-validated and sent to
+// the standard review. Ops: { old, next } replaces text in the one string that holds it; { remove } drops the one list entry whose text
+// holds it; { after, text } adds a list entry after it; { set: "a.b.0.c", value } sets one field. Nothing is approved.
+function applyOps(content, ops) {
+  const strings = [];
+  const entries = [];
+  const walk = (node) => {
+    for (const [key, value] of Object.entries(node)) {
+      if (key.startsWith('_')) continue;
+      if (typeof value === 'string') strings.push({ node, key });
+      else if (value && typeof value === 'object') {
+        if (Array.isArray(node) && typeof value.text === 'string') entries.push({ list: node, entry: value });
+        walk(value);
+      }
+    }
+  };
+  for (const [i, op] of ops.entries()) {
+    if (op.set !== undefined) {
+      const path = op.set.split('.');
+      const leaf = path.pop();
+      const target = path.reduce((node, key) => node?.[key], content);
+      if (!target) throw new Error(`edit ${i + 1}: no field ${op.set}`);
+      target[leaf] = op.value;
+      continue;
+    }
+    strings.length = 0;
+    entries.length = 0;
+    walk(content);
+    if (op.old !== undefined) {
+      const hits = strings.filter((s) => s.node[s.key].includes(op.old));
+      if (hits.length !== 1) throw new Error(`edit ${i + 1} matches ${hits.length} strings`);
+      hits[0].node[hits[0].key] = hits[0].node[hits[0].key].replace(op.old, () => op.next);
+    } else {
+      const hits = entries.filter((e) => e.entry.text.includes(op.remove ?? op.after));
+      if (hits.length !== 1) throw new Error(`edit ${i + 1} matches ${hits.length} entries`);
+      const { list, entry } = hits[0];
+      const at = list.indexOf(entry);
+      if (op.remove !== undefined) list.splice(at, 1);
+      else list.splice(at + 1, 0, { ...entry, ...(entry.id && { id: `${entry.id}b${i}` }), ...(entry.n !== undefined && { n: Math.max(...list.map((x) => Number(x.n) || 0)) + 1 }), text: op.text });
+    }
+  }
+}
+
+async function profFix() {
+  if (String(VERSION_ID ?? '').startsWith('show:')) {
+    const out = (report.data.profShow = {});
+    for (const versionId of VERSION_ID.slice(5).split('+').filter(Boolean)) {
+      await section(`PS ${versionId}`, async () => {
+        const { detail, content } = await versionContent(versionId);
+        const view = await admin.get(`${AICC}/versions/${versionId}/reviews`);
+        out[versionId] = { assetId: detail.version?.assetId, status: detail.version?.status, content, findings: (view.findings ?? []).filter((f) => f.status === 'open') };
+        check('PS', `${versionId} read; nothing saved`, 'INFO');
+      });
+    }
+    return;
+  }
+  let edits = {};
+  try { edits = JSON.parse(process.env.QA_VERSION_EDITS || '{}') ?? {}; } catch { edits = {}; }
+  const out = (report.data.profFix = {});
+  const made = [];
+  for (const [versionId, ops] of Object.entries(edits)) {
+    await section(`PX ${versionId}`, async () => {
+      const { detail, content } = await versionContent(versionId);
+      applyOps(content, ops);
+      const assetId = detail.version.assetId;
+      const added = await admin.post(`${AICC}/assets/${assetId}/versions`, { contentJson: JSON.stringify(content) });
+      const outcome = await admin.post(`${AICC}/versions/${added.id}/validate`, {});
+      out[versionId] = { assetId, newVersionId: added.id, validation: outcome };
+      check('PX', `${versionId} -> v${added.versionNumber} ${added.id}: ${ops.length} edit(s); code validation ${outcome.status}, ${outcome.issues} issue(s)`, outcome.status === 'code_validated' ? 'PASS' : 'BLOCKED');
+      if (outcome.status === 'code_validated') made.push(added.id);
+    });
+  }
+  if (made.length) await profReview(made);
 }
 
 async function profPublish() {
@@ -3891,6 +3967,7 @@ const PHASES = {
   'prof-review': profReview,
   'prof-publish': profPublish,
   'prof-card-test': profCardTest,
+  'prof-fix': profFix,
   'owner-fixes': ownerFixes,
   'lane-burst': laneBurst,
   'paper-qa-account': paperQaAccount,

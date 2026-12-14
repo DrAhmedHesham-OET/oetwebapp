@@ -63,6 +63,7 @@ on:
           - prof-review
           - prof-publish
           - prof-card-test
+          - prof-fix
           - owner-fixes
           - pharmacy-paper
           - writing-cost-report
