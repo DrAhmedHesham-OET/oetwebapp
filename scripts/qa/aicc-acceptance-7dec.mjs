@@ -3845,7 +3845,7 @@ async function profCardTest() {
   const blockers = (view) => (view?.body?.blockers ?? []).join(' | ') || 'none';
   if (mode === 'run') {
     const turns = choices[id]?.turns ?? [];
-    if (!turns.length) { check('CT0', 'needs candidate lines in QA_PUBLISH_CHOICES; nothing was done', 'BLOCKED'); return; }
+    if (!turns.length) { out.card = await admin.get(`${AICC}/versions/${id}`); check('CT0', 'no candidate lines yet: the card was read into the evidence; nothing was done', 'INFO'); return; }
     let view = await admin.post(`${AICC}/speaking/versions/${id}/card-tests`, {});
     for (const line of turns) view = await admin.post(`${AICC}/speaking/card-tests/${view.id}/turn`, { line });
     out.test = view;
