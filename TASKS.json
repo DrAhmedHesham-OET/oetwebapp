@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-10-26T03:30:00Z",
+  "updated": "2026-12-14T20:07:01.412Z",
   "statuses": [
     "pending",
     "in_progress",
@@ -979,6 +979,130 @@
         "scripts/reading/rebuild-jahshan-keys.py",
         ".github/workflows/reading-jahshan-keys.yml"
       ]
+    },
+    {
+      "id": "ASL-01",
+      "title": "Vendor anti-slop skills into .claude/skills and add the AGENTS.md rule",
+      "status": "in_progress",
+      "owner": "antislop",
+      "blockedBy": [],
+      "verify": "docs-only commit; ship stays private",
+      "evidence": [],
+      "files": []
+    },
+    {
+      "id": "ASL-02",
+      "title": "Read-only audit: mechanical scans + 8 surface subagents -> anti-slop/audit-001-2026-12-15.md",
+      "status": "pending",
+      "owner": "antislop",
+      "blockedBy": [
+        "ASL-01"
+      ],
+      "verify": "numbered findings file committed",
+      "evidence": [],
+      "files": []
+    },
+    {
+      "id": "ASL-03",
+      "title": "Wave 1: primitives and tokens (cursor, focus rings, contrast via -strong tokens, icon names, reduced motion)",
+      "status": "pending",
+      "owner": "antislop",
+      "blockedBy": [
+        "ASL-02"
+      ],
+      "verify": "Build images + live check",
+      "evidence": [],
+      "files": []
+    },
+    {
+      "id": "ASL-04",
+      "title": "Wave 2: frontend copy (em dashes in UI strings, generic CTAs, buzzwords, copy patterns)",
+      "status": "pending",
+      "owner": "antislop",
+      "blockedBy": [
+        "ASL-02"
+      ],
+      "verify": "Build images + live check",
+      "evidence": [],
+      "files": []
+    },
+    {
+      "id": "ASL-05",
+      "title": "Wave 3: learner + public page findings (R-24/26/27/03/39/40)",
+      "status": "pending",
+      "owner": "antislop",
+      "blockedBy": [
+        "ASL-02"
+      ],
+      "verify": "Build images + live check",
+      "evidence": [],
+      "files": []
+    },
+    {
+      "id": "ASL-06",
+      "title": "Wave 4: admin, tutor, sponsor findings",
+      "status": "pending",
+      "owner": "antislop",
+      "blockedBy": [
+        "ASL-02"
+      ],
+      "verify": "Build images + live check",
+      "evidence": [],
+      "files": []
+    },
+    {
+      "id": "ASL-07",
+      "title": "Wave 5: backend user text (emails, notifications, invoice text, error messages)",
+      "status": "pending",
+      "owner": "antislop",
+      "blockedBy": [
+        "ASL-02"
+      ],
+      "verify": "Build images + live check",
+      "evidence": [],
+      "files": []
+    },
+    {
+      "id": "ASL-08",
+      "title": "Wave 6: frontend comment hygiene (antislop-code)",
+      "status": "pending",
+      "owner": "antislop",
+      "blockedBy": [
+        "ASL-02"
+      ],
+      "verify": "Build images",
+      "evidence": [],
+      "files": []
+    },
+    {
+      "id": "ASL-09",
+      "title": "Wave 7: backend comment hygiene (antislop-code)",
+      "status": "pending",
+      "owner": "antislop",
+      "blockedBy": [
+        "ASL-02"
+      ],
+      "verify": "Build images",
+      "evidence": [],
+      "files": []
+    },
+    {
+      "id": "ASL-10",
+      "title": "Follow-up report with full Delivery Gate + owner-only list",
+      "status": "pending",
+      "owner": "antislop",
+      "blockedBy": [
+        "ASL-03",
+        "ASL-04",
+        "ASL-05",
+        "ASL-06",
+        "ASL-07",
+        "ASL-08",
+        "ASL-09"
+      ],
+      "verify": "anti-slop/audit-001-2026-12-15-followup.md",
+      "evidence": [],
+      "files": []
     }
   ]
 }

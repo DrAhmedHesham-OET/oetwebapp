@@ -10,6 +10,16 @@ Two skill packs are vendored in `.claude/skills/` (tracked; licences beside them
 - **Repo directives still win on conflict.** These skills are method, not authority: the NO AUTOMATED QA rule (so no skill writes or runs tests here; `implement`, `implement-spec` and `ask-matt` mention `tdd`, skip that step), local-compute ban, Ship-It workflow, redesign freeze, admin-configurable rule and every OET domain invariant above override any skill instruction. Skip only the conflicting step, never the skill.
 - Do not edit the vendored skill files for repo-specific behaviour; put repo rules in this file. Update them by re-copying from the upstream repos.
 
+## Installed project skill: anti-slop - ALWAYS USED for UI, copy and comments (owner directive 2026-12-15)
+
+`miqdadbadjuber/anti-slop` v4.1.1 (commit `823aa67e`, MIT, `.claude/skills/LICENSE-antislop`) is vendored as `antislop`, `antislop-ui`, `antislop-copywriting`, `antislop-human`, `antislop-layoutmobile` and `antislop-code` (`antislop-pixel` and the Python helpers were left out). Audit and follow-up reports: `anti-slop/`.
+
+- **When:** every task that writes or edits UI, user-visible copy (web, apps, emails, notifications, invoice text, API error messages) or code comments loads the core `antislop` plus the matching skill. Mode is fixed for this repo, never ask the mode question: new or edited work is `during`; an owner request to review existing work is `after`.
+- **Direction is `DESIGN.md`.** Owner overrides recorded under R-37 (keep, do not re-ask): the `eyebrow` / `tile-label` uppercase recipes (R-06), the ambient background blooms on learner pages (R-01), the Lucide icon set (R-04), and "Ultimate" in product names plus the owner's exact package card copy (R-16, and R-02 for any em dash inside that exact copy).
+- **Repo rules win on conflict; skip only the conflicting step:** R-35 "run the app" = `Build images` on GitHub Actions plus a live check on production with harness accounts, never a local run; never claim a test or a measured performance number ("not tested - owner QA", "not measured"); never run the skills' local scripts; the redesign freeze binds every Purpose-Gate or Quality-Lock fix (stay inside `DESIGN.md` and the existing primitives); exam players get accessibility and function fixes only; candidate Writing wording; admin hallmark discipline.
+- **Content it never rewrites:** `data/**`, `rulebooks/**`, AI prompts and grading or reviewer text, EF migrations, `scripts/**`, Model Answers, case notes and anything stored in the database. Comment cleanup (`antislop-code`) never removes a comment that records an owner directive, a reason, a constraint or a workaround, and never changes code.
+- Close UI work with the Delivery Gate report (scoped for a bounded edit, full for a new page or an audit).
+
 ## ⛔ FROZEN: learner UI/UX redesign ("New Frontend Designing V2") — NO AGENT MAY WORK ON IT (owner directive 2026-10-11, CRITICAL)
 
 The owner has paused the learner/auth UI/UX redesign and forbids **every** AI coding agent (Claude, Codex, Copilot, Gemini, Cursor, subagents, workflows, scheduled jobs) from touching it until the **owner personally says so in chat**. Many agents work on this repo daily; mixing redesign work into other tasks is the exact failure this rule prevents.

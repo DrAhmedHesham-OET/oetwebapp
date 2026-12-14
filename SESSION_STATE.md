@@ -1,11 +1,11 @@
 # SESSION STATE
 
-Session: mock-exam-centre-2026-12-07
-Goal: Owner brief v1.0 (7 Dec 2026): build the OET Mock Examination Centre (products, ledger, exclusive content, timed LRWS sitting, mentors, assessments, results, PDF, email, admin hub, Coming Soon on every surface), ship dark in coming_soon
-Mode: done
-Updated: 2026-12-07T17:13:20Z
+Session: antislop-2026-12-15
+Goal: Owner order 15 Dec 2026: apply the anti-slop skill (miqdadbadjuber/anti-slop v4.1.1) across the whole web app in AFTER mode with every finding pre-approved: vendor the skills + AGENTS.md rule, numbered audit, fix waves (primitives, copy, learner/public, admin/tutor/sponsor, backend user text, frontend + backend comments), live checks, Delivery Gate follow-up report
+Mode: execute
+Updated: 2026-12-14T20:06:49Z
 Branch: main
-HEAD: 548add180
+HEAD: 32093d324
 
 <!--
 The current run's working memory. This is layer 2 of three:
@@ -26,43 +26,40 @@ Rules
 
 ## Objective
 
-Owner brief v1.0 (7 Dec 2026, "OET Mock Examination System - Infrastructure Specification"): a separate, computer-based
-Mock Examination Centre with its own products, ledger, exclusive content, timed L/R/W/S sitting, mentors, assessments,
-results, PDF and e-mail, an admin hub, and Coming Soon on every surface. Ship it dark (`coming_soon`); the owner signs off.
+Apply anti-slop v4.1.1 (40 rules, Delivery Gate) to the whole web app: learner, public, admin, tutor, sponsor, backend user text, frontend and backend comments. Owner chose AFTER mode with every finding pre-approved (15 Dec 2026 popups). Plan: C:/Users/Admin/.claude/plans/apply-the-following-skill-memoized-wave-of-45c15396-1a6a-457e-8c1c-f39dd8bae2e9.md
 
 ## Acceptance criteria
 
-- [x] AC-1 Build images compiles the API and web with the Centre; Deploy production green for this SHA.
-- [x] AC-2 Release mode `coming_soon` live: /mock-exams shows Coming Soon, quotes with a Mock product refused, ads page and website show Coming Soon.
-- [ ] AC-3 Owner QA of docs/MOCK-EXAM-CENTRE-2026-12-07.md section 7 (not by the agent).
+- [ ] AC-1 Skills vendored + AGENTS.md rule committed
+- [ ] AC-2 Numbered audit anti-slop/audit-001-2026-12-15.md committed
+- [ ] AC-3 Every finding fixed or on the owner-only list, each wave live (Deploy production green)
+- [ ] AC-4 Follow-up report with a full four-block Delivery Gate, repo PRIVATE at the end
 
 ## Decisions (do not revisit)
 
-- D-1 Products are one-off BillingAddOns of kind `mock_exam_centre` - existing checkout, gateways, refunds and invoices apply unchanged. Reversing costs a second commerce path.
-- D-2 Centre L/R papers are Published + Candidate visible OFF, reached only through the candidate's own `exam_centre` MockAttempt - keeps them out of every practice surface. Reversing exposes the pool.
-- D-3 Existing practice "1/3/5 Full Mock" packages untouched (brief: no existing package changes); naming overlap left to the owner.
+- D-1 Keep owner overrides: eyebrow/tile-label (R-06), ambient blooms (R-01), Lucide (R-04), "Ultimate" + exact package copy (R-16/R-02). Owner popup 15 Dec.
+- D-2 No local runs or QA claims; R-35 = Build images + live check with harness accounts.
+- D-3 Redesign freeze binds every visual fix; exam players get a11y/function fixes only.
+- D-4 Never rewrite data/**, rulebooks/**, AI prompts, migrations, scripts/**, DB content.
 
 ## Touched files
 
 | Path | Change |
 | --- | --- |
-| backend/src/OetLearner.Api/Services/MockExams/** , Domain/MockExamCentreEntities.cs, Data/LearnerDbContext.MockExamCentre.cs, migration 20270327090000_MockExamCentre, Endpoints/MockExamEndpoints.cs, Tunables.MockExams.cs | new |
-| backend: Program.cs, AuthEntities, AdminRoleCatalog, snapshot, Reading/Listening/Writing/Speaking gates, media access, billing quote/fulfilment/checkout/refund, allocation guard, SAMI exam mode, ads landing, private-Speaking slots, MockService | edit |
-| app/(learner)/mock-exams/**, app/expert/mock-exams/**, app/admin/mock-exams/**, components/mock-exams/**, lib/api/mock-exams*.ts, lib/api/admin-mock-exams.ts | new |
-| players (listening/reading/speaking/mocks), sidebar, route policy, companion mount, expert layout, admin registry/permissions/navigation, ads page | edit |
-| docs/MOCK-EXAM-CENTRE-2026-12-07.md, AGENTS.md | new / edit |
+| .claude/skills/antislop*/, .claude/skills/LICENSE-antislop | new (vendored) |
+| AGENTS.md | edit (anti-slop section) |
 
 ## Verification gates
 
 | Gate | Command / workflow | Evidence | Result |
 | --- | --- | --- | --- |
-| ship-gate | pnpm run ship:gate | local:ship:gate | PASS |
-| deploy | production-deploy.yml | 47879542870 | PASS |
+| ship-gate | pnpm run ship:gate | NOT RUN | NOT RUN |
+| deploy | production-deploy.yml | NOT RUN | NOT RUN |
 
 ## Blockers
 
-- Owner decisions before public launch: docs/MOCK-EXAM-CENTRE-2026-12-07.md section 9.
+- None.
 
 ## Next action
 
-1. Owner: decide docs/MOCK-EXAM-CENTRE-2026-12-07.md section 9, then run the section 7 QA on a staff_only account; only the owner switches release mode to public.
+1. Commit ASL-01 (skills + AGENTS.md), then run the ASL-02 audit.
