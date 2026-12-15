@@ -28,6 +28,13 @@ internal static class WritingCreditReferences
     public static string Grade(Guid submissionId) => $"writing-grade:{submissionId:N}";
 
     /// <summary>
+    /// A Paper-Based attempt's own reference (15 Dec 2026 incident): its finite assessment credit is reserved under it when the
+    /// attempt starts, the letter's grade adopts it, and an attempt that never reaches a grade releases it. One per attempt, so a
+    /// release can never leak into a later attempt at the same task.
+    /// </summary>
+    public static string Paper(Guid attemptId) => $"writing-paper:{attemptId:N}";
+
+    /// <summary>
     /// Graded, non-mock, non-revision submissions of this learner at this task. Terminal =
     /// graded: a queued, grading or failed letter is still the same resumable attempt, so it
     /// must not advance the count. Mock submissions bill their own mock allowance, and a

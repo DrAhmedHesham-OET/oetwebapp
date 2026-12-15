@@ -241,6 +241,14 @@ public static class WritingPaperEndpoints
         group.MapPost("/attempts/{id:guid}/requeue", async (Guid id, WritingPaperAdminRequeueRequest? body, HttpContext http, IWritingPaperAdminService admin, CancellationToken ct)
             => Results.Ok(await admin.RequeueAsync(id, AdminId(http), body?.Reason, body?.KeepPagesAlreadyRead ?? false, ct)));
 
+        // Stalled or failed assessment (15 Dec 2026 incident): continue the SAME letter (no re-upload, no new charge beyond the reservation
+        // the learner's own balance already covers) or close the attempt with an audited reason. Both refuse a letter that is running or graded.
+        group.MapPost("/attempts/{id:guid}/retry-grading", async (Guid id, WritingPaperAdminActionRequest? body, HttpContext http, IWritingPaperAdminService admin, CancellationToken ct)
+            => Results.Ok(await admin.RetryGradingAsync(id, AdminId(http), body?.Reason, ct)));
+
+        group.MapPost("/attempts/{id:guid}/close", async (Guid id, WritingPaperAdminActionRequest? body, HttpContext http, IWritingPaperAdminService admin, CancellationToken ct)
+            => Results.Ok(await admin.CloseAsync(id, AdminId(http), body?.Reason ?? string.Empty, ct)));
+
         // On-demand golden-case check of the confidence gate: runs on the server on an admin click, calls no provider,
         // writes nothing and never runs on a schedule or in CI.
         group.MapPost("/self-check", (IWritingPaperAdminService admin) => Results.Ok(admin.RunSelfCheck()));

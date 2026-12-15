@@ -25,6 +25,7 @@ public sealed class WritingPaperProcessingCron(
     protected override async Task RunOnceAsync(CancellationToken ct)
     {
         await ExpireStaleAsync(ct);
+        await SyncFailedAssessmentsAsync(ct);
         await ReleaseLegacyCandidateGatesAsync(ct);
 
         List<Guid> due;
@@ -218,11 +219,41 @@ public sealed class WritingPaperProcessingCron(
         }
     }
 
+    /// <summary>
+    /// Keeps every attempt's status true to its letter (15 Dec 2026 incident): a failed linked submission moves its attempt out of
+    /// "Assessing", one that runs again moves it back, and the credit reserved by an attempt that ended with no letter is handed back.
+    /// Both are idempotent and bounded; neither ever touches a graded letter.
+    /// </summary>
+    private async Task SyncFailedAssessmentsAsync(CancellationToken ct)
+    {
+        try
+        {
+            using var scope = ScopeFactory.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<LearnerDbContext>();
+            var batch = Tunables.WritingPaperSweepBatchSize.Value;
+            var changed = await WritingPaperAssessmentSync.SyncBatchAsync(db, Clock.GetUtcNow(), batch, ct);
+            if (changed > 0) Logger.LogInformation("Paper status sync updated {Count} attempt(s) from their letters.", changed);
+
+            var released = await WritingPaperFunding.ReleaseOrphanedAsync(
+                db, scope.ServiceProvider.GetService<OetLearner.Api.Services.Ai.IAiCreditReservationService>(), Logger, batch, ct);
+            if (released > 0) Logger.LogInformation("Released {Count} unused paper assessment-credit hold(s).", released);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "The paper status and credit-hold sync failed.");
+        }
+    }
+
     /// <summary>Attempts nobody ever read again (the lazy expiry on read never ran) are closed here.</summary>
     private async Task ExpireStaleAsync(CancellationToken ct)
     {
         using var scope = ScopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<LearnerDbContext>();
+        var reservations = scope.ServiceProvider.GetService<OetLearner.Api.Services.Ai.IAiCreditReservationService>();
         var settings = await scope.ServiceProvider.GetRequiredService<IWritingPaperSettingsService>().GetAsync(ct);
         var now = Clock.GetUtcNow();
         var cutoff = now.AddHours(-Tunables.WritingPaperExpireLookbackHours.Value);
@@ -242,7 +273,13 @@ public sealed class WritingPaperProcessingCron(
             attempt.UpdatedAt = now;
             changed = true;
         }
-        if (changed) await db.SaveChangesAsync(ct);
+        if (!changed) return;
+        await db.SaveChangesAsync(ct);
+        // These attempts never reached an upload: the credit reserved at start goes back to the learner (nothing else is granted).
+        foreach (var attempt in candidates.Where(a => a.Status == WritingPaperStatuses.Abandoned && a.UpdatedAt == now))
+        {
+            await WritingPaperFunding.ReleaseUnusedAsync(db, reservations, attempt, Logger, ct);
+        }
     }
 }
 

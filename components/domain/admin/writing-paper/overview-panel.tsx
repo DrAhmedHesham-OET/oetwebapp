@@ -95,6 +95,7 @@ export function PaperOverviewPanel() {
             <KpiTile size="sm" tone="warning" label="Retakes" value={fmtCount(data.retakes)} hint="Pages flagged for retake" />
             <KpiTile size="sm" tone="warning" label="Held for review" value={fmtCount(data.heldForReview)} hint="Waiting for an admin" />
             <KpiTile size="sm" tone="danger" label="Unable" value={fmtCount(data.unable)} hint="Could not be assessed" />
+            <KpiTile size="sm" tone="danger" label="Assessment failed" value={fmtCount(data.assessmentFailed ?? 0)} hint="Uploaded, then the assessment stopped: retry or close" />
             <KpiTile size="sm" label="Late uploads" value={fmtCount(data.lateUploads)} hint="After the upload window" />
             <KpiTile
               size="sm"

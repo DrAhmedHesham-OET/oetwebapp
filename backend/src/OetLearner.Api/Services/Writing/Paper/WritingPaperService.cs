@@ -158,11 +158,17 @@ public sealed class WritingPaperService(
             await RefreshAsync(open, settings, now, ct);
             if (ResumeStatuses.Contains(open.Status))
             {
+                // An attempt that started before the funding rule existed holds no credit yet: take it now, while the pages can
+                // still be written (a refusal keeps the attempt open so the learner can top up and resume).
+                if (open.Status == WritingPaperStatuses.InProgress && open.SubmissionId is null)
+                {
+                    await EnsureFundedAsync(open, ct);
+                }
                 return await BuildResponseAsync(open, settings, now, ct);
             }
         }
 
-        await EnsureEntitledAsync(userId, scenarioId, scenario.Profession, ct);
+        var funding = await EnsureEntitledAsync(userId, scenarioId, scenario.Profession, ct);
 
         var attempt = new WritingPaperAttempt
         {
@@ -190,11 +196,9 @@ public sealed class WritingPaperService(
         });
         await db.SaveChangesAsync(ct);
 
-        // Two simultaneous starts for one task: the oldest open attempt wins; the other closes itself (nothing was charged).
-        var winner = await db.WritingPaperAttempts
-            .Where(a => a.UserId == userId && a.ScenarioId == scenarioId && ResumeStatuses.Contains(a.Status))
-            .OrderBy(a => a.CreatedAt).ThenBy(a => a.Id)
-            .FirstAsync(ct);
+        // Two simultaneous starts for one task: the oldest open attempt wins; the other closes itself (nothing was charged yet,
+        // because only the winner reserves the assessment credit).
+        var winner = await PickWinnerAsync(userId, scenarioId, ct);
         if (winner.Id != attempt.Id)
         {
             attempt.Status = WritingPaperStatuses.Abandoned;
@@ -202,20 +206,87 @@ public sealed class WritingPaperService(
             await db.SaveChangesAsync(ct);
             return await BuildResponseAsync(winner, settings, now, ct);
         }
+
+        // The assessment credit is reserved BEFORE the timer matters: a finite balance can no longer run out between the start and
+        // the grade (15 Dec 2026 incident). A refusal closes this attempt, so an unfunded timer never keeps running.
+        if (funding == WritingPaperFundingKind.FinitePaid)
+        {
+            try
+            {
+                await ReserveHoldAsync(attempt, ct);
+            }
+            catch
+            {
+                attempt.Status = WritingPaperStatuses.Abandoned;
+                attempt.StatusReason = "This attempt did not start because the assessment credit could not be reserved. No credit was used.";
+                attempt.UpdatedAt = clock.GetUtcNow();
+                await db.SaveChangesAsync(CancellationToken.None);
+                throw;
+            }
+
+            // A start that raced this one may have been older after all (it saved later than it read the clock): the older attempt
+            // keeps its hold and this one hands its own debit back, so the learner is never charged twice.
+            var again = await PickWinnerAsync(userId, scenarioId, ct);
+            if (again.Id != attempt.Id)
+            {
+                attempt.Status = WritingPaperStatuses.Abandoned;
+                attempt.StatusReason = "Duplicate start.";
+                attempt.UpdatedAt = clock.GetUtcNow();
+                await db.SaveChangesAsync(CancellationToken.None);
+                await WritingPaperFunding.ReleaseUnusedAsync(db, creditReservations, attempt, logger, CancellationToken.None);
+                return await BuildResponseAsync(again, settings, now, ct);
+            }
+        }
         return await BuildResponseAsync(attempt, settings, now, ct);
     }
 
+    private Task<WritingPaperAttempt> PickWinnerAsync(string userId, Guid scenarioId, CancellationToken ct)
+        => db.WritingPaperAttempts
+            .Where(a => a.UserId == userId && a.ScenarioId == scenarioId && ResumeStatuses.Contains(a.Status))
+            .OrderBy(a => a.CreatedAt).ThenBy(a => a.Id)
+            .FirstAsync(ct);
+
     /// <summary>
-    /// The start gate for a paper attempt: the SAME eligibility decision as Computer-Based
-    /// (<see cref="IWritingEntitlementService.CheckAsync"/>, the free-sample pin and the free-tier featured-task
-    /// rule) but WITHOUT a debit. The charge happens once, when verified text enters the grading pipeline
-    /// (docs/WRITING-PAPER-BASED.md section 2).
+    /// Reserves the finite assessment credit of an attempt under its own stable reference. Idempotent: a resume, a retry and a duplicate
+    /// request find the same hold and never debit twice; an unlimited balance, or a reference the ledger already paid, takes a
+    /// zero-unit hold. Throws the ledger's own 402 when the balance cannot fund the letter.
     /// </summary>
-    private async Task EnsureEntitledAsync(string userId, Guid scenarioId, string profession, CancellationToken ct)
+    private async Task ReserveHoldAsync(WritingPaperAttempt attempt, CancellationToken ct)
+    {
+        if (creditReservations is null) return;
+        await creditReservations.ReserveWritingAsync(
+            attempt.UserId, Guid.NewGuid().ToString("N"), WritingCreditReferences.Paper(attempt.Id), ct);
+    }
+
+    /// <summary>
+    /// Makes sure an open attempt that is paid for by a finite credit balance holds its credit (a resume of an attempt that started
+    /// before the rule existed, and the upload itself). Free, campaign, unlimited and free-tier attempts need nothing.
+    /// </summary>
+    private async Task EnsureFundedAsync(WritingPaperAttempt attempt, CancellationToken ct)
+    {
+        if (creditReservations is null || await WritingPaperFunding.HasLiveHoldAsync(db, attempt.Id, ct)) return;
+        var funding = await ClassifyFundingAsync(attempt.UserId, attempt.ScenarioId, attempt.Profession, ct);
+        if (funding.Kind == WritingPaperFundingKind.FinitePaid)
+        {
+            await ReserveHoldAsync(attempt, ct);
+        }
+        else if (funding.Kind == WritingPaperFundingKind.Unfunded && !funding.Promo.CoolingDown)
+        {
+            throw ApiException.PaymentRequired(
+                funding.Entitlement?.Reason ?? "no_ai_package_credits",
+                "You do not have enough credits to assess this letter. Your pages are saved: add credits, then submit again.");
+        }
+    }
+
+    private readonly record struct FundingDecision(
+        WritingPaperFundingKind Kind, WritingEntitlement? Entitlement, FreePracticeAvailability Promo);
+
+    /// <summary>What pays for a start on this task, in the same order as every other Writing path. Never throws for a funding refusal.</summary>
+    private async Task<FundingDecision> ClassifyFundingAsync(string userId, Guid scenarioId, string profession, CancellationToken ct)
     {
         if (await new FreeSampleService(db).IsOfferedAsync(userId, FreeSampleService.Writing, scenarioId.ToString("D"), ct))
         {
-            return;
+            return new(WritingPaperFundingKind.FreeSample, null, FreePracticeAvailability.None);
         }
 
         // Free Practice Campaign: a free attempt open to the account lets the paper start; the unit itself is taken when the
@@ -225,11 +296,33 @@ public sealed class WritingPaperService(
             : await freePractice.GetAvailabilityAsync(userId, FreePracticeSkills.Writing, "paper", scenarioId.ToString("D"), ct);
         if (promo.UnitAvailable)
         {
-            return;
+            return new(WritingPaperFundingKind.Campaign, null, promo);
         }
 
         var entitlement = await writingEntitlement.CheckAsync(userId, ct);
-        if (!entitlement.Allowed)
+        if (!entitlement.Allowed) return new(WritingPaperFundingKind.Unfunded, entitlement, promo);
+        if (string.Equals(entitlement.Tier, "free", StringComparison.OrdinalIgnoreCase))
+        {
+            return new(WritingPaperFundingKind.FreeTier, entitlement, promo);
+        }
+        return new(
+            entitlement.Remaining == int.MaxValue ? WritingPaperFundingKind.Unlimited : WritingPaperFundingKind.FinitePaid,
+            entitlement, promo);
+    }
+
+    /// <summary>
+    /// The start gate for a paper attempt: the SAME eligibility decision as Computer-Based
+    /// (<see cref="IWritingEntitlementService.CheckAsync"/>, the free-sample pin and the free-tier featured-task
+    /// rule). It returns what pays for the attempt; a finite paid balance is reserved by the caller as soon as the attempt exists, so
+    /// the grade can never be refused for funding after the upload (docs/WRITING-PAPER-BASED.md section 2).
+    /// </summary>
+    private async Task<WritingPaperFundingKind> EnsureEntitledAsync(string userId, Guid scenarioId, string profession, CancellationToken ct)
+    {
+        var decision = await ClassifyFundingAsync(userId, scenarioId, profession, ct);
+        var promo = decision.Promo;
+        var entitlement = decision.Entitlement;
+
+        if (decision.Kind == WritingPaperFundingKind.Unfunded && entitlement is not null)
         {
             // No free attempt left and no paid access: a covered account sees the free-limit answer, never the paywall.
             if (promo.CoolingDown)
@@ -246,7 +339,7 @@ public sealed class WritingPaperService(
             throw ApiException.PaymentRequired(entitlement.Reason ?? "no_ai_package_credits", message ?? "You do not have enough credits to start this activity. Please purchase another package or upgrade your plan.");
         }
 
-        if (string.Equals(entitlement.Tier, "free", StringComparison.OrdinalIgnoreCase))
+        if (decision.Kind == WritingPaperFundingKind.FreeTier)
         {
             var featured = await freeTierContent.ResolveWritingScenarioAsync(profession, ct);
             if (featured is null)
@@ -260,6 +353,8 @@ public sealed class WritingPaperService(
                 throw ApiException.PaymentRequired("free_tier_featured_item_only", "Free Writing access is limited to the featured case-note task for your profession.");
             }
         }
+
+        return decision.Kind;
     }
 
     // Reads
@@ -289,6 +384,7 @@ public sealed class WritingPaperService(
         var settings = await settingsService.GetAsync(ct);
         var now = clock.GetUtcNow();
         await RefreshAsync(attempt, settings, now, ct);
+        await WritingPaperAssessmentSync.SyncAsync(db, attempt, now, ct);
         return await BuildResponseAsync(attempt, settings, now, ct);
     }
 
@@ -298,7 +394,9 @@ public sealed class WritingPaperService(
             .FirstOrDefaultAsync(a => a.UserId == userId && a.SubmissionId == submissionId, ct);
         if (attempt is null) return null;
         var settings = await settingsService.GetAsync(ct);
-        return await BuildResponseAsync(attempt, settings, clock.GetUtcNow(), ct);
+        var now = clock.GetUtcNow();
+        await WritingPaperAssessmentSync.SyncAsync(db, attempt, now, ct);
+        return await BuildResponseAsync(attempt, settings, now, ct);
     }
 
     // Clock transitions
@@ -582,7 +680,16 @@ public sealed class WritingPaperService(
         // Free Practice Campaign, priority 1: the upload is accepted, so this is where a paper attempt spends its one free unit
         // (never at start, and never again on a re-submit: the unit is keyed to the same start reference the grade adopts).
         string? promoKey = null;
-        if (freePractice is not null)
+        // An attempt that already holds its own paid assessment credit (reserved at start) is paid for: it never spends a campaign
+        // unit as well, and the grade adopts that hold.
+        var holdsPaidCredit = await WritingPaperFunding.HasLiveHoldAsync(db, attempt.Id, ct);
+        if (freePractice is not null && holdsPaidCredit)
+        {
+            var paidReference = WritingCreditReferences.Start(
+                userId, attempt.ScenarioId, await WritingCreditReferences.GradedCountAsync(db, userId, attempt.ScenarioId, ct));
+            await freePractice.RecordFundingAsync(userId, FreePracticeSkills.Writing, "paper", paidReference, FreePracticeFunding.Paid, ct);
+        }
+        else if (freePractice is not null)
         {
             var reference = WritingCreditReferences.Start(
                 userId, attempt.ScenarioId, await WritingCreditReferences.GradedCountAsync(db, userId, attempt.ScenarioId, ct));
@@ -621,6 +728,15 @@ public sealed class WritingPaperService(
                     userId, FreePracticeSkills.Writing, "paper", reference,
                     permanentFree ? FreePracticeFunding.PermanentFree : FreePracticeFunding.Paid, ct);
             }
+        }
+
+        // Paid by a finite balance and no credit held yet (an attempt that started before the funding rule): reserve it now, BEFORE the
+        // upload is accepted, so the letter cannot fail for funding after submit. A refusal keeps the pages and the attempt as they are.
+        // Only the first upload: a retake after a quality failure follows an upload that already passed this gate (a campaign unit or a
+        // free sample may be spent on it since), and it must never be refused for funding.
+        if (promoKey is null && attempt.Status == WritingPaperStatuses.InProgress)
+        {
+            await EnsureFundedAsync(attempt, ct);
         }
 
         // A fresh upload on the same attempt (a retake after a page failed the quality check, or a re-upload) starts the review state clean:
@@ -687,6 +803,8 @@ public sealed class WritingPaperService(
         attempt.StatusReason = "This attempt was not submitted. No assessment credit was used.";
         attempt.UpdatedAt = clock.GetUtcNow();
         await db.SaveChangesAsync(ct);
+        // An attempt that never reached a grade gives the learner's own reserved credit back (nothing else is granted).
+        await WritingPaperFunding.ReleaseUnusedAsync(db, creditReservations, attempt, logger, ct);
     }
 
     /// <summary>Starts processing off the request path; the recovery cron picks the attempt up if this process dies.</summary>
@@ -920,17 +1038,25 @@ public sealed class WritingPaperService(
             dirty = true;
         }
 
+        var expired = false;
         if (ComputeClock(attempt, now, settings.LateGraceMinutes).Phase == "closed" && attempt.UploadCompletedAt is null)
         {
             attempt.Status = WritingPaperStatuses.Abandoned;
             attempt.StatusReason = "The upload time for this attempt ended before it was submitted. No assessment credit was used.";
             dirty = true;
+            expired = true;
         }
 
         if (dirty)
         {
             attempt.UpdatedAt = now;
             await db.SaveChangesAsync(ct);
+        }
+
+        // Nothing was uploaded, so the credit reserved at start goes back to the learner it was taken from.
+        if (expired)
+        {
+            await WritingPaperFunding.ReleaseUnusedAsync(db, creditReservations, attempt, logger, ct);
         }
     }
 
@@ -1024,6 +1150,12 @@ public sealed class WritingPaperService(
                 return ("temporary_delay",
                     "This is taking longer than usual. Your pages are safe and we will keep trying automatically.",
                     "No action is needed.");
+            case WritingPaperStatuses.AssessmentFailed:
+            {
+                // The letter was submitted and saved, but its assessment stopped: say so, truthfully, with the supported next step.
+                var (failedMessage, failedNext) = WritingPaperAssessmentSync.Describe(attempt.LastErrorCode);
+                return ("unable_to_assess", failedMessage, failedNext);
+            }
             case WritingPaperStatuses.Unable:
                 return ("unable_to_assess",
                     attempt.StatusReason ?? "We could not assess this submission. No credit has been used and your pages are saved.",

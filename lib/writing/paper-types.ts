@@ -189,6 +189,8 @@ export interface WritingPaperOverview {
   heldForReview: number;
   assessing: number;
   unable: number;
+  /** Letters whose assessment failed after upload: waiting for a retry or an admin close. */
+  assessmentFailed?: number;
   lateUploads: number;
   processingP50Seconds: number | null;
   processingP95Seconds: number | null;
@@ -370,6 +372,17 @@ export interface WritingPaperAdminAttemptDetail {
   trace?: WritingPaperAdminTraceRow[] | null;
   findingMap?: WritingPaperAdminFindingMap[] | null;
   pageOrderNote?: string | null;
+  /** Assessment-credit holds recorded for this attempt (kind, state, units); references are never shown. */
+  creditHolds?: WritingPaperAdminCreditHold[] | null;
+}
+
+export interface WritingPaperAdminCreditHold {
+  kind: 'paper' | 'start' | 'grade' | 'other';
+  state: 'Reserved' | 'Committed' | 'Released';
+  units: number;
+  bucketKind: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface WritingPaperAdminSubmissionSummary {

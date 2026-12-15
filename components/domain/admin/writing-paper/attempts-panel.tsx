@@ -29,6 +29,7 @@ const STATUS_OPTIONS = [
   { value: 'checking', label: 'Checking' },
   { value: 'reading_handwriting', label: 'Reading handwriting' },
   { value: 'assessing', label: 'Assessing' },
+  { value: 'assessment_failed', label: 'Assessment failed' },
   { value: 'delayed', label: 'Delayed' },
   { value: 'unable', label: 'Unable' },
   { value: 'in_progress', label: 'In progress' },
@@ -105,7 +106,7 @@ export function PaperAttemptsPanel() {
             }}
           />
           <Input
-            label="Search by user id"
+            label="Search by user, attempt or submission id"
             wrapperClassName="w-72"
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}

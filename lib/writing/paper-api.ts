@@ -215,6 +215,14 @@ export const requeueWritingPaperAttempt = (attemptId: string, reason?: string, k
     keepPagesAlreadyRead,
   });
 
+/** A failed or stalled assessment: continue the SAME letter (no re-upload, no new charge, no credit grant). Refused when no credit covers it. */
+export const retryGradingWritingPaperAttempt = (attemptId: string, reason?: string) =>
+  apiClient.post<WritingPaperAdminAttemptDetail>(`${ADMIN}/attempts/${id(attemptId)}/retry-grading`, { reason });
+
+/** Closes an attempt that cannot finish. The reason is required and audited; the learner's own reserved credit is returned. */
+export const closeWritingPaperAttempt = (attemptId: string, reason: string) =>
+  apiClient.post<WritingPaperAdminAttemptDetail>(`${ADMIN}/attempts/${id(attemptId)}/close`, { reason });
+
 /** P0-07: graded paper letters whose assessed text or feedback holds printed booklet wording. */
 export const getWritingPaperBookletAudit = () =>
   apiClient.get<WritingPaperBookletAudit>(`${ADMIN}/booklet-audit`);

@@ -2257,6 +2257,23 @@ private async Task AttachTaskModelAnswerAsync(
         if (!string.IsNullOrWhiteSpace(submission.CreditReference)) return submission.CreditReference;
 
         var reference = WritingCreditReferences.Grade(submission.Id);
+
+        // A Paper-Based letter adopts the credit its attempt reserved at start (by the key: grading can begin before the attempt row
+        // links the submission), so it is never charged again and a zero wallet cannot refuse it after the upload.
+        if (!freeSample
+            && string.Equals(submission.InputSource, "paper-ocr", StringComparison.Ordinal)
+            && OetLearner.Api.Services.Writing.Paper.WritingPaperGraderNote.AttemptIdFromKey(submission.IdempotencyKey) is { } paperAttemptId)
+        {
+            var paperReference = WritingCreditReferences.Paper(paperAttemptId);
+            if (await db.AiCreditReservations.AsNoTracking()
+                    .AnyAsync(r => r.BusinessReference == paperReference && r.State != AiCreditReservationState.Released, ct))
+            {
+                submission.CreditReference = paperReference;
+                await db.SaveChangesAsync(ct);
+                return paperReference;
+            }
+        }
+
         if (!freeSample && !submission.IsRevision)
         {
             var start = WritingCreditReferences.Start(

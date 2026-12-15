@@ -31,6 +31,8 @@ import { AdminPermission } from '@/lib/admin-permissions';
 import { fetchAuthorizedObjectUrl } from '@/lib/api';
 import {
   approveWritingPaperAttempt,
+  closeWritingPaperAttempt,
+  retryGradingWritingPaperAttempt,
   correctAndRegradeWritingPaperAttempt,
   rereadAndRegradeWritingPaperAttempt,
   correctWritingPaperAttempt,
@@ -52,7 +54,7 @@ import { DASH, errorText, fmtCount, fmtDateTime, fmtUsd } from './format';
 import { PaperIntegritySections } from './integrity-sections';
 import { wordReviewTaskHref } from './word-review/routes';
 
-export type AttemptActionKey = 'approve' | 'correct' | 'regrade' | 'reread' | 'reupload' | 'hold' | 'release' | 'requeue';
+export type AttemptActionKey = 'approve' | 'correct' | 'regrade' | 'reread' | 'reupload' | 'hold' | 'release' | 'requeue' | 'retryGrading' | 'close';
 
 const STAGE_ORDER: WritingPaperCallStage[] = ['ocr', 'grade', 'review', 'canon', 'advisory'];
 const STAGE_LABEL: Record<WritingPaperCallStage, string> = {
@@ -86,6 +88,13 @@ export function canRunAction(action: AttemptActionKey, row: WritingPaperAdminAtt
     case 'reupload':
     case 'requeue':
       return ['held', 'unable', 'delayed', 'checking', 'reading_handwriting', 'needs_confirmation'].includes(status);
+    case 'retryGrading':
+      return ['assessing', 'assessment_failed'].includes(status) && row.submissionId !== null;
+    case 'close':
+      return [
+        'assessing', 'assessment_failed', 'unable', 'delayed', 'held', 'needs_reupload', 'needs_confirmation',
+        'awaiting_word_review', 'checking', 'reading_handwriting',
+      ].includes(status);
   }
 }
 
@@ -99,6 +108,7 @@ export function statusVariant(status: string): 'success' | 'warning' | 'danger' 
     case 'delayed':
       return 'warning';
     case 'unable':
+    case 'assessment_failed':
       return 'danger';
     case 'checking':
     case 'reading_handwriting':
@@ -277,6 +287,16 @@ const CONFIRMATIONS: Partial<Record<AttemptActionKey, { title: string; body: str
     body: 'They are notified and the attempt waits for new pages.',
     confirm: 'Request re-upload',
   },
+  retryGrading: {
+    title: 'Retry the assessment of this letter?',
+    body: 'The same letter, pages and transcript are assessed again. Nothing is uploaded again and no credit is added. It runs only when the letter is already paid for (a held credit, unlimited or free access) or the learner\'s own balance covers it; otherwise it is refused and nothing is charged.',
+    confirm: 'Retry assessment',
+  },
+  close: {
+    title: 'Close this attempt?',
+    body: 'The attempt ends and the learner is told it could not be completed. A credit reserved for it goes back to the learner and a free-practice unit is returned; nothing is granted or charged. Pages and history are kept. A letter that is still running or already has a result cannot be closed, and this cannot be undone.',
+    confirm: 'Close attempt',
+  },
 };
 
 const ACTIONS: Array<{
@@ -291,6 +311,8 @@ const ACTIONS: Array<{
   { key: 'hold', label: 'Hold', variant: 'outline', reasonRequired: true, done: 'Attempt held.' },
   { key: 'release', label: 'Release', variant: 'outline', reasonRequired: false, done: 'Hold released.' },
   { key: 'requeue', label: 'Requeue', variant: 'outline', reasonRequired: false, done: 'Requeued for processing.' },
+  { key: 'retryGrading', label: 'Retry assessment', variant: 'outline', reasonRequired: false, done: 'The assessment was started again for the same letter.' },
+  { key: 'close', label: 'Close attempt', variant: 'destructive', reasonRequired: true, done: 'Attempt closed. The learner has been told.' },
 ];
 
 export function AttemptDetailDialog({
@@ -362,6 +384,8 @@ export function AttemptDetailDialog({
         hold: () => holdWritingPaperAttempt(attemptId, trimmed || undefined),
         release: () => releaseWritingPaperAttempt(attemptId, trimmed || undefined),
         requeue: () => requeueWritingPaperAttempt(attemptId, trimmed || undefined, keepRead),
+        retryGrading: () => retryGradingWritingPaperAttempt(attemptId, trimmed || undefined),
+        close: () => closeWritingPaperAttempt(attemptId, trimmed),
       };
       const result = await calls[key]();
       onChanged();
@@ -442,6 +466,16 @@ export function AttemptDetailDialog({
               <Fact label="OCR cost" value={fmtUsd(detail.ocrCostUsd)} />
               <Fact label="OCR version" value={detail.ocrVersion ?? DASH} />
               {row.statusReason ? <Fact label="Status reason" value={row.statusReason} /> : null}
+              {detail.creditHolds && detail.creditHolds.length > 0 ? (
+                <Fact
+                  label="Assessment credit"
+                  value={detail.creditHolds
+                    .map((h) => `${h.kind}: ${h.state}, ${h.units === 0 ? 'no units (unlimited or free)' : `${h.units} unit${h.units === 1 ? '' : 's'}`}`)
+                    .join(' | ')}
+                />
+              ) : (
+                <Fact label="Assessment credit" value="No hold recorded" />
+              )}
               {detail.submission ? (
                 <>
                   <Fact label="Letter status" value={detail.submission.status} />
@@ -580,7 +614,7 @@ export function AttemptDetailDialog({
               />
               <Textarea
                 label="Reason"
-                hint="Required for Correct transcript, Correct and regrade, Read again and regrade, Request re-upload and Hold. Optional for the rest. It is written to the audit trail."
+                hint="Required for Correct transcript, Correct and regrade, Read again and regrade, Request re-upload, Hold and Close attempt. Optional for the rest. It is written to the audit trail."
                 rows={2}
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}

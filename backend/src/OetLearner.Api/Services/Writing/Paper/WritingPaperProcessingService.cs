@@ -68,7 +68,8 @@ public sealed class WritingPaperProcessingService(
     WritingPaperVerifiedWordStore memory,
     WritingPaperWordReviewNotifier ownerNotifier,
     TimeProvider clock,
-    ILogger<WritingPaperProcessingService> logger) : IWritingPaperProcessingService
+    ILogger<WritingPaperProcessingService> logger,
+    OetLearner.Api.Services.Ai.IAiCreditReservationService? creditReservations = null) : IWritingPaperProcessingService
 {
     /// <summary>A claim older than this is presumed orphaned (the worker died mid-run) and the attempt is picked up again.</summary>
     private static TimeSpan ClaimLease => TimeSpan.FromMinutes(Tunables.WritingPaperClaimLeaseMinutes.Value);
@@ -1555,6 +1556,8 @@ public sealed class WritingPaperProcessingService(
         attempt.NextProcessAt = null;
         attempt.UpdatedAt = clock.GetUtcNow();
         await db.SaveChangesAsync(ct);
+        // No letter will be assessed, so the credit reserved at start goes back to the learner it was taken from.
+        await WritingPaperFunding.ReleaseUnusedAsync(db, creditReservations, attempt, logger, ct);
     }
 
     /// <summary>A transient provider problem is never the candidate's fault: back off and retry; give up (still no charge) after the cap.</summary>

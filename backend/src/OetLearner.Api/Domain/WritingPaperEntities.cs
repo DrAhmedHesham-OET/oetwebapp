@@ -34,6 +34,12 @@ public static class WritingPaperStatuses
     public const string AwaitingWordReview = "awaiting_word_review";
     /// <summary>Verified text was handed to the existing Writing grading pipeline (a WritingSubmission exists).</summary>
     public const string Assessing = "assessing";
+    /// <summary>
+    /// The linked submission failed (15 Dec 2026 incident: <c>credits_insufficient</c> left the attempt "Assessing" for ever). Set and cleared by
+    /// <c>WritingPaperAssessmentSync</c> from the submission's own status; the letter, pages and credit hold are kept so a Retry or an admin
+    /// recovery continues the SAME submission with no new charge and no re-upload. Not an open status: the learner may start another attempt.
+    /// </summary>
+    public const string AssessmentFailed = "assessment_failed";
     /// <summary>A transient provider problem; the recovery cron retries without any candidate action.</summary>
     public const string Delayed = "delayed";
     public const string Unable = "unable";

@@ -201,7 +201,9 @@ public sealed record WritingPaperOverviewResponse(
     IReadOnlyList<WritingPaperStageStat> Stages,
     IReadOnlyList<WritingPaperProfessionStat> Professions,
     /// <summary>Monitoring of the booklet-text controls (owner brief 10 Nov 2026, delivery item 09).</summary>
-    WritingPaperIntegrityStats? Integrity = null);
+    WritingPaperIntegrityStats? Integrity = null,
+    /// <summary>Attempts whose submitted letter failed to assess (15 Dec 2026 incident): not "Assessing" any more, waiting for a retry or an admin close.</summary>
+    int AssessmentFailed = 0);
 
 /// <summary>
 /// Window counts of the booklet-text controls: printed spans removed, photo checks, candidate checks and corrections, feedback
@@ -299,7 +301,14 @@ public sealed record WritingPaperAdminAttemptDetail(
     IReadOnlyList<WritingPaperAdminTraceRow>? Trace = null,
     /// <summary>Each published correction's quoted wording, mapped to the page line it came from (RC-03).</summary>
     IReadOnlyList<WritingPaperAdminFindingMap>? FindingMap = null,
-    string? PageOrderNote = null);
+    string? PageOrderNote = null,
+    /// <summary>The assessment-credit holds recorded for this attempt (reference redacted to its kind), so support can see what is reserved, committed or returned.</summary>
+    IReadOnlyList<WritingPaperAdminCreditHold>? CreditHolds = null);
+
+/// <summary>One credit hold of a Paper attempt. <c>Kind</c> is paper | start | grade | other; <c>State</c> is Reserved | Committed | Released; <c>Units</c> is 0 for an unlimited, free-sample or campaign hold.</summary>
+public sealed record WritingPaperAdminCreditHold(
+    string Kind, string State, int Units, string BucketKind, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
+
 
 public sealed record WritingPaperAdminProvenanceLine(string Text, string Origin, int[]? Box, bool NewParagraph);
 

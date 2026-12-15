@@ -29,6 +29,10 @@ public interface IWritingPaperAdminService
     Task<WritingPaperAdminAttemptDetail> HoldAsync(Guid attemptId, string adminId, string? reason, CancellationToken ct);
     Task<WritingPaperAdminAttemptDetail> ReleaseAsync(Guid attemptId, string adminId, string? reason, CancellationToken ct);
     Task<WritingPaperAdminAttemptDetail> RequeueAsync(Guid attemptId, string adminId, string? reason, bool keepPagesAlreadyRead, CancellationToken ct);
+    /// <summary>A failed or stalled assessment: resumes the SAME submission (no re-upload) when the learner's own balance or hold already covers it. Audited.</summary>
+    Task<WritingPaperAdminAttemptDetail> RetryGradingAsync(Guid attemptId, string adminId, string? reason, CancellationToken ct);
+    /// <summary>Closes an attempt that cannot finish (a failed or stalled assessment, an unreadable submission): terminal, audited, hands the learner's own reserved credit back, grants nothing. Refused while a run is live or once a result exists.</summary>
+    Task<WritingPaperAdminAttemptDetail> CloseAsync(Guid attemptId, string adminId, string reason, CancellationToken ct);
     WritingPaperSelfCheckResponse RunSelfCheck();
     /// <summary>P0-07: every graded paper letter whose assessed text or published feedback holds printed booklet wording.</summary>
     Task<WritingPaperBookletAuditResponse> BookletAuditAsync(CancellationToken ct);
@@ -40,8 +44,12 @@ public sealed class WritingPaperAdminService(
     IWritingPaperProcessingService processing,
     IWritingPaperVisionReader vision,
     IFileStorage storage,
+    IWritingSubmissionService submissions,
+    IWritingEntitlementService writingEntitlement,
     TimeProvider clock,
-    ILogger<WritingPaperAdminService> logger) : IWritingPaperAdminService
+    ILogger<WritingPaperAdminService> logger,
+    OetLearner.Api.Services.Ai.IAiCreditReservationService? creditReservations = null,
+    OetLearner.Api.Services.FreePractice.IFreePracticeService? freePractice = null) : IWritingPaperAdminService
 {
     private static readonly string[] OcrFeatureCodes = [AiFeatureCodes.OcrWritingHandwriting, AiFeatureCodes.OcrWritingVerifyRead, AiFeatureCodes.OcrWritingSourceCheck];
     // Every feature code one Writing grade run can record: the grade, the Codex/API reviewer, canon detection and the Jev advisory calls.
@@ -204,7 +212,8 @@ public sealed class WritingPaperAdminService(
             SubscriptionCostUsd: Math.Round(subscriptionCost, 4),
             Stages: stages,
             Professions: professions,
-            Integrity: await IntegrityStatsAsync(attempts, ct));
+            Integrity: await IntegrityStatsAsync(attempts, ct),
+            AssessmentFailed: attempts.Count(a => a.Status == WritingPaperStatuses.AssessmentFailed));
     }
 
     private async Task<WritingPaperIntegrityStats> IntegrityStatsAsync(IReadOnlyList<WritingPaperAttempt> attempts, CancellationToken ct)
@@ -270,7 +279,15 @@ public sealed class WritingPaperAdminService(
         if (!string.IsNullOrWhiteSpace(search))
         {
             var term = search.Trim();
-            query = query.Where(a => a.UserId == term || a.Profession.Contains(term));
+            // An attempt id or a submission id finds one attempt directly (support starts from the id in a report).
+            if (Guid.TryParse(term, out var termId))
+            {
+                query = query.Where(a => a.Id == termId || a.SubmissionId == termId || a.UserId == term);
+            }
+            else
+            {
+                query = query.Where(a => a.UserId == term || a.Profession.Contains(term));
+            }
         }
 
         var total = await query.CountAsync(ct);
@@ -337,6 +354,7 @@ public sealed class WritingPaperAdminService(
 
         var trace = await BuildTraceAsync(attempt, pages.Where(p => !p.IsRemoved).ToList(), flags, submission, ocrCallRows, gradingCalls, ct);
         var findingMap = await BuildFindingMapAsync(attempt, flags, ct);
+        var creditHolds = await LoadCreditHoldsAsync(attempt, ct);
 
         return new WritingPaperAdminAttemptDetail(
             ToRow(attempt, pages.Count(p => !p.IsRemoved)),
@@ -377,7 +395,37 @@ public sealed class WritingPaperAdminService(
                 r.Kind, r.At, r.ChangedWords, r.ChangedPercent, r.Outcome, r.Message)).ToList(),
             Trace: trace,
             FindingMap: findingMap,
-            PageOrderNote: flags.PageOrderNote);
+            PageOrderNote: flags.PageOrderNote,
+            CreditHolds: creditHolds);
+    }
+
+    /// <summary>Every credit hold tied to this attempt (its own reference, the letter's reference), shown by kind and never by raw reference.</summary>
+    private async Task<List<WritingPaperAdminCreditHold>> LoadCreditHoldsAsync(WritingPaperAttempt attempt, CancellationToken ct)
+    {
+        var references = await HoldReferencesAsync(attempt, ct);
+        if (references.Count == 0) return [];
+        var rows = await db.AiCreditReservations.AsNoTracking()
+            .Where(r => r.UserId == attempt.UserId && references.Contains(r.BusinessReference))
+            .OrderBy(r => r.CreatedAt)
+            .ToListAsync(ct);
+        return rows.Select(r => new WritingPaperAdminCreditHold(
+            r.BusinessReference.StartsWith("writing-paper:", StringComparison.Ordinal) ? "paper"
+                : r.BusinessReference.StartsWith("writing-v2:", StringComparison.Ordinal) ? "start"
+                : r.BusinessReference.StartsWith("writing-grade:", StringComparison.Ordinal) ? "grade" : "other",
+            r.State.ToString(), r.Units, r.BucketKind, r.CreatedAt, r.UpdatedAt)).ToList();
+    }
+
+    private async Task<List<string>> HoldReferencesAsync(WritingPaperAttempt attempt, CancellationToken ct)
+    {
+        var references = new List<string> { WritingCreditReferences.Paper(attempt.Id) };
+        if (!string.IsNullOrWhiteSpace(attempt.CreditReference)) references.Add(attempt.CreditReference);
+        if (attempt.SubmissionId is { } submissionId)
+        {
+            var submissionReference = await db.WritingSubmissions.AsNoTracking()
+                .Where(s => s.Id == submissionId).Select(s => s.CreditReference).FirstOrDefaultAsync(ct);
+            if (!string.IsNullOrWhiteSpace(submissionReference)) references.Add(submissionReference);
+        }
+        return references.Distinct(StringComparer.Ordinal).ToList();
     }
 
     /// <summary>
@@ -1184,6 +1232,192 @@ public sealed class WritingPaperAdminService(
         attempt.AdminHold = false;
         attempt.UpdatedAt = clock.GetUtcNow();
         Audit(adminId, "writing.paper.requeued", attempt, new { reason, previousFlags = previousFlagsJson, keepPagesAlreadyRead, pagesKept });
+        await db.SaveChangesAsync(ct);
+        return await GetDetailAsync(attemptId, ct);
+    }
+
+    // Stalled or failed assessment (15 Dec 2026 incident)
+
+    private static readonly string[] CloseableStatuses =
+    [
+        WritingPaperStatuses.Assessing, WritingPaperStatuses.AssessmentFailed, WritingPaperStatuses.Unable, WritingPaperStatuses.Delayed,
+        WritingPaperStatuses.Held, WritingPaperStatuses.NeedsReupload, WritingPaperStatuses.NeedsConfirmation,
+        WritingPaperStatuses.AwaitingWordReview, WritingPaperStatuses.Checking, WritingPaperStatuses.ReadingHandwriting,
+    ];
+
+    public async Task<WritingPaperAdminAttemptDetail> RetryGradingAsync(Guid attemptId, string adminId, string? reason, CancellationToken ct)
+    {
+        var attempt = await LoadAsync(attemptId, ct);
+        EnsureStatus(attempt, "retry the assessment of", WritingPaperStatuses.Assessing, WritingPaperStatuses.AssessmentFailed);
+        if (attempt.SubmissionId is not { } submissionId)
+        {
+            throw ApiException.Conflict("writing_paper_not_assessed", "This attempt has not gone to assessment yet. Use Requeue instead.");
+        }
+        var submission = await db.WritingSubmissions.AsNoTracking().FirstOrDefaultAsync(s => s.Id == submissionId, ct)
+            ?? throw ApiException.NotFound("writing_submission_not_found", "Submission was not found.");
+        if (submission.Status == WritingSubmissionStatuses.Graded || await db.WritingGrades.AnyAsync(g => g.SubmissionId == submissionId, ct))
+        {
+            throw ApiException.Conflict("writing_paper_already_assessed", "This letter already has a result. Use Correct and regrade if it must change.");
+        }
+
+        // No unauthorised debit and no credit grant: the letter continues only when it is already paid for (a live hold) or the learner's
+        // OWN balance covers the one assessment they submitted it for. Otherwise the admin is told why and can close the attempt instead.
+        var holdReferences = await HoldReferencesAsync(attempt, ct);
+        var holdLive = await db.AiCreditReservations.AsNoTracking().AnyAsync(r =>
+            r.UserId == attempt.UserId && r.State != AiCreditReservationState.Released
+            && holdReferences.Contains(r.BusinessReference), ct);
+        string funding = holdLive ? "live_hold" : "none";
+        if (!holdLive)
+        {
+            if (await new OetLearner.Api.Services.FreeSamples.FreeSampleService(db).IsOfferedAsync(
+                    attempt.UserId, OetLearner.Api.Services.FreeSamples.FreeSampleService.Writing, attempt.ScenarioId.ToString("D"), ct))
+            {
+                funding = "free_sample";
+            }
+            else
+            {
+                var entitlement = await writingEntitlement.CheckAsync(attempt.UserId, ct);
+                if (entitlement.Allowed && !string.Equals(entitlement.Tier, "free", StringComparison.OrdinalIgnoreCase))
+                {
+                    funding = entitlement.Remaining == int.MaxValue ? "unlimited" : "learner_balance";
+                }
+            }
+        }
+        if (funding == "none")
+        {
+            throw ApiException.Conflict("writing_paper_not_funded",
+                "This letter has no assessment credit reserved and the learner's balance cannot cover it. Nothing was charged or granted. "
+                + "Ask the learner to add credits and choose Retry in My Writing Submissions, or close the attempt.");
+        }
+
+        // The learner's own Retry, run for them: same submission, same pages and transcript, same hold.
+        await submissions.RetryGradeAsync(attempt.UserId, submissionId, ct);
+        db.ChangeTracker.Clear();
+        attempt = await LoadAsync(attemptId, ct);
+        await WritingPaperAssessmentSync.SyncAsync(db, attempt, clock.GetUtcNow(), ct);
+        Audit(adminId, "writing.paper.admin_retry_grading", attempt, new
+        {
+            reason,
+            submissionId,
+            previousSubmissionStatus = submission.Status,
+            previousFailureCode = submission.FailureCode,
+            funding,
+        });
+        await db.SaveChangesAsync(ct);
+        return await GetDetailAsync(attemptId, ct);
+    }
+
+    public async Task<WritingPaperAdminAttemptDetail> CloseAsync(Guid attemptId, string adminId, string reason, CancellationToken ct)
+    {
+        reason = (reason ?? string.Empty).Trim();
+        if (reason.Length < 5)
+        {
+            throw ApiException.Validation("writing_paper_close_reason_required",
+                "Write the reason for closing this attempt. It is kept in the audit trail.");
+        }
+
+        var attempt = await LoadAsync(attemptId, ct);
+        EnsureStatus(attempt, "close", CloseableStatuses);
+        var now = clock.GetUtcNow();
+        var previousStatus = attempt.Status;
+
+        // A processing run in flight would write its own result after this close.
+        if (attempt.ProcessingClaimedAt is { } claimedAt
+            && claimedAt > now - TimeSpan.FromMinutes(Tunables.WritingPaperClaimLeaseMinutes.Value))
+        {
+            throw ApiException.Conflict("writing_paper_processing_running",
+                "This attempt is being processed right now. Close it when that run has finished or its claim has expired.");
+        }
+
+        string? submissionStatus = null;
+        string? failureCode = null;
+        if (attempt.SubmissionId is { } submissionId)
+        {
+            var submission = await db.WritingSubmissions.AsNoTracking().FirstOrDefaultAsync(s => s.Id == submissionId, ct);
+            if (submission is not null)
+            {
+                if (submission.Status == WritingSubmissionStatuses.Graded
+                    || await db.WritingGrades.AnyAsync(g => g.SubmissionId == submissionId, ct))
+                {
+                    throw ApiException.Conflict("writing_paper_already_assessed",
+                        "This letter already has a result, so it cannot be closed. Use Correct and regrade if the result must change.");
+                }
+                var stalled = submission.Status == WritingSubmissionStatuses.Failed
+                    || WritingGradeRecovery.IsStaleQueued(submission, now)
+                    || WritingGradeRecovery.IsStaleGrading(submission, now);
+                if (!stalled)
+                {
+                    throw ApiException.Conflict("writing_paper_assessment_running",
+                        "This letter is being assessed right now (or is waiting for its automatic retry). Close it only after it has failed or stalled.");
+                }
+
+                submissionStatus = submission.Status;
+                failureCode = submission.FailureCode;
+                // Terminal and fenced on the state just read: a grade that lands first (status graded) or a new claim leaves the row alone,
+                // and clearing the claim fences a late write from the grader this close outlived.
+                var owner = submission.ClaimOwner;
+                var terminalCode = submission.FailureCode ?? WritingGradeFailureCodes.ManualReview;
+                var written = await db.WritingSubmissions
+                    .Where(s => s.Id == submissionId && s.Status != WritingSubmissionStatuses.Graded
+                        && s.Status == submission.Status && s.ClaimOwner == owner)
+                    .ExecuteUpdateAsync(set => set
+                        .SetProperty(s => s.Status, WritingSubmissionStatuses.Failed)
+                        .SetProperty(s => s.FailureCode, terminalCode)
+                        .SetProperty(s => s.FailureRetryable, false)
+                        .SetProperty(s => s.ClaimOwner, (string?)null)
+                        .SetProperty(s => s.ClaimedAt, (DateTimeOffset?)null)
+                        .SetProperty(s => s.NextAutoRetryAt, (DateTimeOffset?)null), CancellationToken.None);
+                if (written == 0)
+                {
+                    throw ApiException.Conflict("writing_paper_assessment_running",
+                        "The letter changed while it was being closed. Open it again and check its status.");
+                }
+            }
+        }
+
+        // The learner's own reserved credit goes back (their own debit refunded; nothing new is granted). A zero-unit hold (unlimited,
+        // free sample, campaign) is just closed, and a campaign unit is given back by its own ledger.
+        var references = await HoldReferencesAsync(attempt, ct);
+        var released = new List<object>();
+        if (creditReservations is not null)
+        {
+            var holds = await db.AiCreditReservations.AsNoTracking()
+                .Where(r => r.UserId == attempt.UserId && r.State == AiCreditReservationState.Reserved && references.Contains(r.BusinessReference))
+                .Select(r => new { r.Id, r.BusinessReference, r.Units, r.BucketKind })
+                .ToListAsync(ct);
+            foreach (var hold in holds)
+            {
+                await creditReservations.ReleaseAsync(hold.Id, ct);
+                released.Add(new { kind = hold.BusinessReference.Split(':')[0], hold.Units, hold.BucketKind });
+            }
+        }
+        if (freePractice is not null)
+        {
+            // The campaign / trial unit of a Paper letter is keyed to the Start reference (see WritingPaperService.SubmitAsync); no result
+            // exists, so the learner's own unit goes back. A key that holds nothing is a no-op.
+            var promoKey = WritingCreditReferences.Start(
+                attempt.UserId, attempt.ScenarioId, await WritingCreditReferences.GradedCountAsync(db, attempt.UserId, attempt.ScenarioId, ct));
+            await freePractice.ReleaseAsync(promoKey, "admin_closed", ct);
+        }
+
+        db.ChangeTracker.Clear();
+        attempt = await LoadAsync(attemptId, ct);
+        attempt.Status = WritingPaperStatuses.Abandoned;
+        attempt.StatusReason = released.Count > 0
+            ? "This attempt was closed by our team because its assessment could not be completed. The assessment credit reserved for it has been returned to your account. Your pages are kept, and you can start a new attempt at any time."
+            : "This attempt was closed by our team because its assessment could not be completed. No assessment credit was used. Your pages are kept, and you can start a new attempt at any time.";
+        attempt.ProcessingClaimedAt = null;
+        attempt.NextProcessAt = null;
+        attempt.UpdatedAt = now;
+        Audit(adminId, "writing.paper.admin_closed", attempt, new
+        {
+            reason,
+            previousStatus,
+            submissionId = attempt.SubmissionId,
+            submissionStatus,
+            failureCode,
+            holdsReleased = released,
+        });
         await db.SaveChangesAsync(ct);
         return await GetDetailAsync(attemptId, ct);
     }
