@@ -74,7 +74,7 @@ await get('readingOps', '/v1/admin/ai/usage?featureCode=reading.reasoning&pageSi
 
 // Per-provider, per-day (UTC day key) aggregates by feature / model / outcome, paged read-only from the usage ledger.
 out.aggregates = {};
-const AGG = (process.env.AGG_PROVIDERS || 'writing-codex-sub,writing-codex-sub-2,writing-codex-sub-3,anthropic').split(',');
+const AGG = (process.env.AGG_PROVIDERS || 'writing-codex-sub,writing-codex-sub-2,writing-codex-sub-3,writing-codex-sub-4,anthropic').split(',');
 const DAYS = (process.env.AGG_DAYS || '2026-10-21,2026-10-22,2026-10-23,2026-10-24').split(',');
 for (const p of AGG) {
   for (const day of DAYS) {

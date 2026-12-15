@@ -2,6 +2,37 @@
 
 Admin page: **Admin → AI → More → OpenAI funding pool** (`/admin/ai-pipelines/openai-pool`).
 
+Code: `backend/src/OetLearner.Api/Services/AiPipeline/OpenAiPoolRegistry.cs`, `OpenAiPoolAlerts.cs`,
+`Endpoints/OpenAiPoolAdminEndpoints.cs`, `Services/Speaking/OpenAiFundingPool.cs`,
+`app/admin/ai-pipelines/openai-pool/page.tsx`, `lib/api/openai-pool.ts`, `Services/TunableConfig/Tunables.OpenAiPool.cs`.
+Shipped in `4499e8dcd` (Build images `49477526851`, Deploy production `49478490000`, Writing sidecars `49477526980`).
+
+## Live state at 15 Dec 2026 (owner-managed — update this section when accounts or grants change)
+
+- **Live-voice priority pool:** ON (`speaking.openai_funding_pool_enabled=true`).
+- **API account 1 — Support $8:** account label `Support — $8 API credit (16 Dec 2026)`, key hint `…q34A`,
+  grant **$8.00**, kind promo, active 10 Dec 2026 → **17 Dec 2026 04:59 local (16 Dec 2026 23:59 UTC)**.
+- **API account 2 — Dr Hager $33:** account label `Dr Hager — $33 API credit (5 Jan 2027)`, key hint `…ETkA`,
+  grant **$33.00**, kind promo, active 10 Dec 2026 → **6 Jan 2027 04:59 local (5 Jan 2027 23:59 UTC)**.
+  The $33 is the real remaining balance of the offer advertised as $40; the page tracks real grants, never the
+  advertised figure. Both accounts are under **AI Providers → OpenAI funding sources (live voice key pool)**.
+- **Ordering confirmed in the live page:** 1 = Support $8 (saved priority 10), 2 = Dr Hager $33 (priority 20),
+  then the configured paid key. A future earlier-expiring grant re-sorts automatically.
+- **Codex seats:** `writing-codex-sub` (Faisal/sales, token `…OSUo`), `writing-codex-sub-2`
+  (drahmedhesham222, token `…Eq8c`), `writing-codex-sub-3` (Support, token `…ulTE`) are active and serving;
+  **`writing-codex-sub-4` (Dr Hager) is deployed and inactive** pending a token.
+- **Seat 4 blocker (OpenAI side):** creating a token as Dr Hager returns HTTP 403 from
+  `POST https://chatgpt.com/backend-api/wham/auth-credentials/workspace-bound` with
+  `{"detail":{"message":"Access token creation is temporarily disabled", ...}}`. The workspace setting
+  “Allow users to create personal access tokens” is ON and the ChatGPT session was refreshed; retry later when
+  OpenAI re-enables creation, paste the token in the seat-4 panel, Verify now, then enable the provider row and
+  add it as an enabled reviewer hop. Do not use Faisal's spare `main2` token as a fourth seat: it belongs to the
+  same account already used by seat 1 and gives no extra quota.
+- **Alerts:** quota-reset and paid-fallback alerts enabled; single recipient `mindreader420123@gmail.com`.
+- **Token rotation:** the three existing seat tokens were exposed in chat on 15 Dec 2026. Rotate them at
+  `chatgpt.com/admin/access-tokens`, then Replace token + Verify now on each seat card. Never paste a token into
+  chat, docs or commits.
+
 The pool is one control plane, not one merged balance. OpenAI does not let API credits pay ChatGPT/Codex usage or let Codex seats pay API calls, and credits cannot be transferred between organizations. The pool chooses an eligible source for each new call:
 
 1. **API credit accounts** — active grants are tried earliest expiry first, then other funding accounts by saved priority. The configured paid key is always last. Live voice uses this order now.

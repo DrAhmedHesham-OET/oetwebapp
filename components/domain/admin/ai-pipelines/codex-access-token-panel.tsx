@@ -85,7 +85,11 @@ export function CodexAccessTokenPanel({
   const current = local && local.at >= stamp(fromProps) ? local.status : fromProps;
   const remember = (res: Pick<CodexAccessTokenResponse, 'status'>) => setLocal({ status: res.status, at: Date.now() });
 
-  const badge = STATE_BADGE[current.state];
+  // Seat 4 has its own sidecar with no device-code login: an absent token means the seat cannot serve, not "stored login".
+  const tokenOnly = providerCode.toLowerCase().endsWith('-4');
+  const badge = current.state === 'none' && tokenOnly
+    ? { variant: 'warning' as const, label: () => 'No token — token required' }
+    : STATE_BADGE[current.state];
 
   async function save() {
     if (!token.trim()) {
@@ -159,11 +163,15 @@ export function CodexAccessTokenPanel({
   }
 
   async function remove() {
-    if (!window.confirm('Remove the saved access token? This account goes back to its stored device-code login.')) return;
+    if (!window.confirm(tokenOnly
+      ? 'Remove the saved access token? This seat stops serving until another token is pasted.'
+      : 'Remove the saved access token? This account goes back to its stored device-code login.')) return;
     setBusy('remove');
     try {
       remember(await removeCodexAccessToken(providerCode));
-      toast.success('Access token removed. The stored login serves this account again.');
+      toast.success(tokenOnly
+        ? 'Access token removed. This seat is inactive until another token is added.'
+        : 'Access token removed. The stored login serves this account again.');
       await onChanged();
     } catch (err) {
       toast.error(errorText(err));
@@ -218,8 +226,9 @@ export function CodexAccessTokenPanel({
 
       {!current.hasToken && (
         <p className="text-2xs text-admin-fg-muted">
-          This account uses its stored device-code login. Paste an access token to use that instead; the login stays as the
-          fallback.
+          {tokenOnly
+            ? 'This seat has no stored device-code login and stays inactive until its own access token is pasted and verified.'
+            : 'This account uses its stored device-code login. Paste an access token to use that instead; the login stays as the fallback.'}
         </p>
       )}
 

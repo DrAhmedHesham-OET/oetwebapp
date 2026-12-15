@@ -59,6 +59,7 @@ grade per letter.
 | ChatGPT Business (primary) | `oet-writing-codex` | `oet_writing_codex_home` (**dedicated, not shared**) | The agent console's `/etc/codex/requirements.toml` forces `approval_policy=UnlessTrusted`, which hangs headless `codex exec`; the sidecars run `--ignore-user-config` so each can use its own login. |
 | ChatGPT Business account 2 | `oet-writing-codex-2` | `oet_writing_codex_home_2` (**own**) | One-time `codex login --device-auth` as the second business account. |
 | ChatGPT Business account 3 | `oet-writing-codex-3` | `oet_writing_codex_home_3` (**own**) | Same as account 2. |
+| ChatGPT Business account 4 | `oet-writing-codex-4` | `oet_writing_codex_home_4` (**own**) | Added 15 Dec 2026 for the OpenAI funding pool; seeded inactive until a Dr Hager access token is pasted and verified (OpenAI token creation was temporarily disabled at setup time). |
 
 **Why no API keys:** consumer Claude/ChatGPT subscriptions include no API access
 (verified 21 Sep 2026 benchmark §4.2). The sidecars run the vendor CLIs headless
@@ -206,7 +207,7 @@ device-code login for that account. Content is never persisted outside the CLI's
   `docker-compose.production.yml` defaults to exactly this, and the VPS `.env.production` can carry
   the list while the repo default is updated in the same commit:
   ```
-  OET_INTERNAL_AI_HOSTS=ubag-vps-gateway-1,oet-writing-claude,oet-writing-claude-2,oet-writing-codex,oet-writing-codex-2,oet-writing-codex-3
+  OET_INTERNAL_AI_HOSTS=ubag-vps-gateway-1,oet-writing-claude,oet-writing-claude-2,oet-writing-codex,oet-writing-codex-2,oet-writing-codex-3,oet-writing-codex-4
   ```
   Without this the SSRF guard refuses the plain-HTTP internal base URLs.
 - **Keyless rows:** the seeded rows store the literal marker `subscription-sidecar` (not
@@ -366,7 +367,7 @@ switch threshold.
   `docker exec -it -u 10002 oet-writing-claude claude auth login`. Accounts 2 and 3:
   `docker exec -it -u 10002 oet-writing-claude-2 claude auth login`.
 - **Codex accounts:** `docker exec -it -u 10002 oet-writing-codex codex login --device-auth`
-  (and `oet-writing-codex-2`, `oet-writing-codex-3`). Each has its own volume, so each needs its own
+  (and `oet-writing-codex-2`, `oet-writing-codex-3`, `oet-writing-codex-4`). Each has its own volume, so each needs its own
   device-code flow.
 
 ---
