@@ -135,9 +135,16 @@ public static class AiPipelineDefaults
 {
     public const string MaxProvider = "writing-claude-sub";
 
-    /// <summary>The second Claude Max subscription account (the "Max pool"). Seeded inactive, so a plan only
-    /// includes it once an admin has activated the row after its sidecar login.</summary>
+    /// <summary>The second Claude Max account entry. RETIRED (owner acceptance of 15 Dec 2026: ONE Claude Max account only):
+    /// not in any built-in order, never in the account capacity pool, and refused at run time through the admin tunable
+    /// <c>ai.retired_provider_codes</c> (<see cref="IsRetired"/>). The record, its history and any saved hop are preserved.</summary>
     public const string MaxProvider2 = "writing-claude-sub-2";
+
+    /// <summary>True when an admin-visible tunable lists the provider code as retired: no AI pipeline stage runs it.</summary>
+    public static bool IsRetired(string? providerCode)
+        => !string.IsNullOrWhiteSpace(providerCode)
+           && OetLearner.Api.Services.TunableConfig.Tunables.AiRetiredProviderCodes.Value
+               .Any(c => string.Equals(c?.Trim(), providerCode.Trim(), StringComparison.OrdinalIgnoreCase));
 
     public const string ClaudeApiProvider = "anthropic";
     public const string CodexProvider = "writing-codex-sub";
@@ -196,14 +203,12 @@ public static class AiPipelineDefaults
         [
             new(ClaudeApiProvider, ClaudeModel, true, 1, 300),
             new(MaxProvider, ClaudeModel, true, 2, 420),
-            new(MaxProvider2, ClaudeModel, true, 2, 420),
             new(GeminiProvider, GeminiModel, true, 2, 240),
         ],
         AiPipelineStageKeys.SpeakingGrade =>
         [
             new(ClaudeApiProvider, ClaudeModel, true, 1, 900),
             new(MaxProvider, ClaudeModel, true, 1, 900),
-            new(MaxProvider2, ClaudeModel, true, 1, 900),
             new(GeminiProvider, GeminiModel, true, 1, 300),
         ],
         AiPipelineStageKeys.WritingReview or AiPipelineStageKeys.SpeakingReview =>

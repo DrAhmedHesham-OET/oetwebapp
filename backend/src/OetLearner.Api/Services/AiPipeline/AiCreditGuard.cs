@@ -19,8 +19,9 @@ public enum AiCreditGuardMode
     Demoted = 1,
     /// <summary>Remaining credit at or below the floor, or the grant has expired: the API hop is left out of the plan.</summary>
     Skipped = 2,
-    /// <summary>No active API-credit grant, so the balance cannot be verified: the API hop is demoted behind Max
-    /// rather than assuming the paid API is free (owner directive 2026-10-15).</summary>
+    /// <summary>No active API-credit grant, so the balance cannot be verified: the API hop is left out of the plan
+    /// rather than assuming the paid API is free (owner directive 2026-10-15; acceptance of 15 Dec 2026: no chargeable
+    /// usage while credit is exhausted or unverified). A recorded grant with usable credit restores API-first by itself.</summary>
     Unverified = 3,
 }
 
@@ -52,9 +53,13 @@ public sealed record AiCreditGuardState(
 /// <item>An operator-entered <c>api_credit</c> grant with meaningful remaining credit: the saved order stands.</item>
 /// <item>Remaining at/below the reserve: the API hop is demoted behind the Claude Max subscription for the run.</item>
 /// <item>Remaining at/below the floor, or the grant has expired: the API hop is dropped from the plan.</item>
-/// <item>No verifiable grant at all: the API hop is demoted behind Max — an unverifiable balance is never
+/// <item>No verifiable grant at all: the API hop is left out of the plan — an unverifiable balance is never
 /// treated as free credit (set <see cref="AiPipelineCreditGuardOptions.GuardUnverifiedCredit"/> to false to
 /// allow a genuine pay-as-you-go provider to stay first).</item>
+/// <item>The secondary-reviewer stages are guarded the same way for their paid API fallback: dropped when the credit is
+/// exhausted, expired or unverified, never reordered.</item>
+/// <item>Automatic return: recording a new grant with usable credit makes the next run API-first again; nothing else
+/// (a subscription renewal, a calendar date) is ever assumed to create credit.</item>
 /// </list>
 ///
 /// It never writes <see cref="AiPipelineStages"/>: the saved order is untouched; this is a runtime protection
@@ -96,7 +101,7 @@ public sealed class AiPipelineCreditGuardOptions
 
     /// <summary>
     /// When true (default, owner directive 2026-10-15) and no active API-credit grant exists for the provider,
-    /// the API hop is demoted behind Max instead of running first: an unverifiable balance must never be treated
+    /// the API hop is left out of the run instead of running first: an unverifiable balance must never be treated
     /// as free credit. Set false only when the provider is genuinely pay-as-you-go and the paid API should stay
     /// first with no grant recorded.
     /// </summary>
@@ -331,7 +336,7 @@ public sealed class AiCreditGuard(
 
     public async Task<AiPipelinePlan> ApplyAsync(AiPipelinePlan plan, ILogger runLogger, CancellationToken ct)
     {
-        if (!AiPipelineStageKeys.IsGrading(plan.StageKey)) return plan;
+        if (!AiPipelineStageKeys.IsGrading(plan.StageKey) && !AiPipelineStageKeys.IsReviewer(plan.StageKey)) return plan;
         var state = await GetStateAsync(ct);
         return Transform(plan, state, Options.ProviderCode, Options.PromoteProviderCode, runLogger);
     }
@@ -341,27 +346,29 @@ public sealed class AiCreditGuard(
     internal static AiPipelinePlan Transform(
         AiPipelinePlan plan, AiCreditGuardState state, string apiProviderCode, string promoteProviderCode, ILogger runLogger)
     {
-        if (!AiPipelineStageKeys.IsGrading(plan.StageKey)) return plan;
+        var grading = AiPipelineStageKeys.IsGrading(plan.StageKey);
+        var reviewer = AiPipelineStageKeys.IsReviewer(plan.StageKey);
+        if (!grading && !reviewer) return plan;
         if (state.Mode == AiCreditGuardMode.None) return plan;
 
         var o = (ProviderCode: apiProviderCode, PromoteProviderCode: promoteProviderCode);
-        // The permanent order (owner directive 2026-10-15) is the paid Anthropic API FIRST, then the Claude Max pool,
-        // then Gemini — so this guard ACTS on the grading stages by design: it demotes the API hop behind Max and
-        // finally drops it once the monthly credit runs low, so an exhausted credit can never cause unexpected paid
-        // spending. It stands down only when a Max hop already precedes the API hop (the guard's own earlier demotion,
-        // or a deliberate admin reorder), so it never fights a saved order that already puts Max first.
-        if (MaxPrecedesApi(plan, o.ProviderCode)) return plan;
 
-        if (state.Mode == AiCreditGuardMode.Skipped)
+        // Skipped (credit at/below the floor, or the grant expired) and Unverified (no grant recorded, so the balance cannot be
+        // confirmed): the paid API hop is left OUT of the run, wherever it sits and even behind Max (owner acceptance of 15 Dec 2026:
+        // never enable chargeable usage while credit is exhausted or unverified). It returns by itself the moment a grant with
+        // usable credit is recorded, because this guard re-reads the grant on every run; nothing is written to the saved order.
+        if (state.Mode is AiCreditGuardMode.Skipped or AiCreditGuardMode.Unverified)
         {
             var kept = plan.Hops.Where(h => !string.Equals(h.Provider, o.ProviderCode, StringComparison.OrdinalIgnoreCase)).ToList();
             if (kept.Count == plan.Hops.Count) return plan;
-            var reason = state.GrantExpiresAt is { } exp && exp <= state.CheckedAt
-                ? $"{o.ProviderCode}: API credit expired (credit guard)"
-                : $"{o.ProviderCode}: API credit exhausted (credit guard)";
+            var reason = state.Mode == AiCreditGuardMode.Unverified
+                ? $"{o.ProviderCode}: API credit not verified (credit guard)"
+                : state.GrantExpiresAt is { } exp && exp <= state.CheckedAt
+                    ? $"{o.ProviderCode}: API credit expired (credit guard)"
+                    : $"{o.ProviderCode}: API credit exhausted (credit guard)";
             runLogger.LogWarning(
-                "Credit guard: API credit at/below the floor or expired (remaining {Remaining} USD) — {Provider} hops left out of {Stage} this run.",
-                state.RemainingUsd, o.ProviderCode, plan.StageKey);
+                "Credit guard: API credit {Mode} (remaining {Remaining} USD) — {Provider} hops left out of {Stage} this run.",
+                state.Mode, state.RemainingUsd, o.ProviderCode, plan.StageKey);
             return plan with
             {
                 Hops = kept,
@@ -369,8 +376,18 @@ public sealed class AiCreditGuard(
             };
         }
 
-        // Demoted (or Unverified — the balance cannot be verified, so the paid API must not run first): move the
-        // API hop behind the last Max hop, keeping every other hop in saved order.
+        // A reviewer stage is never reordered: its API hop is only the last-resort fallback after the Codex seats, so the reserve
+        // (Demoted) leaves it where the saved order put it; only the drop above applies to it.
+        if (reviewer) return plan;
+
+        // The permanent order (owner directive 2026-10-15) is the paid Anthropic API FIRST, then the Claude Max pool,
+        // then Gemini — so this guard ACTS on the grading stages by design: it demotes the API hop behind Max and
+        // drops it once the monthly credit runs low or cannot be verified, so an exhausted credit can never cause unexpected
+        // paid spending. The demotion stands down only when a Max hop already precedes the API hop (an earlier demotion,
+        // or a deliberate admin reorder), so it never fights a saved order that already puts Max first.
+        if (MaxPrecedesApi(plan, o.ProviderCode)) return plan;
+
+        // Demoted: move the API hop behind the last Max hop, keeping every other hop in saved order.
         var apiHops = plan.Hops.Where(h => string.Equals(h.Provider, o.ProviderCode, StringComparison.OrdinalIgnoreCase)).ToList();
         if (apiHops.Count == 0) return plan;
         var hasPromote = false;
@@ -390,9 +407,7 @@ public sealed class AiCreditGuard(
         result.AddRange(apiHops);
         result.AddRange(without.Skip(insertAt));
         runLogger.LogWarning(
-            state.Mode == AiCreditGuardMode.Unverified
-                ? "Credit guard: no verifiable API-credit grant — {Provider} demoted behind {Promote} for {Stage} this run (never assume the paid API is free)."
-                : "Credit guard: API credit at/below the reserve (remaining {Remaining} USD) — {Provider} demoted behind {Promote} for {Stage} this run.",
+            "Credit guard: API credit at/below the reserve (remaining {Remaining} USD) — {Provider} demoted behind {Promote} for {Stage} this run.",
             state.RemainingUsd, o.ProviderCode, o.PromoteProviderCode, plan.StageKey);
         return result.SequenceEqual(plan.Hops) ? plan : plan with { Hops = result };
     }

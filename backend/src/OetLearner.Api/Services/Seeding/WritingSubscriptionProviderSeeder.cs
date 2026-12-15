@@ -73,8 +73,9 @@ public static class WritingSubscriptionProviderDefaults
     public const string CodexBaseUrl4 = "http://oet-writing-codex-4:8080";
 
     /// <summary>The Claude Max subscription accounts, primary first. The pool rotates inside this
-    /// group only; the Max class is never skipped (owner directive 2026-10-10).</summary>
-    public static readonly IReadOnlyList<string> ClaudeGroupCodes = [ClaudeCode, ClaudeCode2];
+    /// group only; the Max class is never skipped (owner directive 2026-10-10). ONE account only since the owner's acceptance of
+    /// 15 Dec 2026: <see cref="ClaudeCode2"/> stays a preserved, inactive record but is out of capacity sampling and routing.</summary>
+    public static readonly IReadOnlyList<string> ClaudeGroupCodes = [ClaudeCode];
 
     /// <summary>The Codex / ChatGPT Business subscription accounts, primary first.</summary>
     public static readonly IReadOnlyList<string> CodexGroupCodes = [CodexCode, CodexCode2, CodexCode3, CodexCode4];

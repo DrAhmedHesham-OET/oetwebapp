@@ -67,7 +67,6 @@ internal static class AiPipelineOwnerSchedules
 
             AiPipelineHop Api() => new(AiPipelineDefaults.ClaudeApiProvider, AiPipelineDefaults.ClaudeModel, true, 1, apiSeconds);
             AiPipelineHop Max1() => new(AiPipelineDefaults.MaxProvider, AiPipelineDefaults.ClaudeModel, true, maxAttempts, maxSeconds);
-            AiPipelineHop Max2() => new(AiPipelineDefaults.MaxProvider2, AiPipelineDefaults.ClaudeModel, true, maxAttempts, maxSeconds);
             AiPipelineHop Gemini() => new(AiPipelineDefaults.GeminiProvider, AiPipelineDefaults.GeminiModel, true, geminiAttempts, geminiSeconds);
             AiPipelineHop CodexOff() => new(AiPipelineDefaults.CodexProvider, AiPipelineDefaults.CodexModel, false, maxAttempts, maxSeconds);
             AiPipelineHop ZaiOff() => new(AiPipelineDefaults.ZaiProvider, AiPipelineDefaults.ZaiModel, false, 1, 180);
@@ -78,7 +77,7 @@ internal static class AiPipelineOwnerSchedules
                 PromoOrderAt,
                 "Permanent order: Anthropic API first, then the Claude Max pool, then Gemini",
                 "Owner order 2026-10-15 (FINAL, permanent): the paid Anthropic API first, then the Claude Max subscription pool, then Gemini as the final fallback. The credit guard demotes or skips the API hop once the monthly credit runs low.",
-                [Api(), Max1(), Max2(), Gemini(), CodexOff(), ZaiOff()]));
+                [Api(), Max1(), Gemini(), CodexOff(), ZaiOff()]));
         }
 
         return seeds;

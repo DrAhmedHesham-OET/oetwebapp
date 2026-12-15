@@ -633,6 +633,12 @@ Scoring rules:
         SpeakingReviewTrace review;
         // Owner-saved reviewer stage (admin Pipeline page): its own switch, steps and order. Absent store = legacy behaviour.
         var reviewPlan = pipelineStore is null ? null : await pipelineStore.ResolvePlanAsync(OetLearner.Api.Services.AiPipeline.AiPipelineStageKeys.SpeakingReview, ct);
+        // The paid API fallback of the reviewer is left out while the API credit is exhausted, expired or unverified
+        // (acceptance of 15 Dec 2026); the Codex seats are untouched.
+        if (reviewPlan is not null && creditGuard is not null)
+        {
+            reviewPlan = await creditGuard.ApplyAsync(reviewPlan, logger, ct);
+        }
         if (reviewPlan is not null && accountPool is not null && accountState is not null)
         {
             reviewPlan = await accountPool.OrderAsync(accountState, reviewPlan, ct);

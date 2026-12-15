@@ -736,7 +736,9 @@ public sealed record AiGatewaySettings(
     /// <summary>Owner order 2026-10-23: Claude Max side work runs Sonnet 5.5 at extra-high thinking, never Opus.</summary>
     public const string DefaultClaudeMaxModel = "claude-sonnet-5-5";
     public const string DefaultClaudeMaxEffort = "xhigh";
-    public const string DefaultClaudeMaxAccountsCsv = "writing-claude-sub,writing-claude-sub-2";
+    // One Claude Max account only (owner acceptance of 15 Dec 2026). A stored value that still lists the retired
+    // second account is filtered at every parse site through AiPipelineDefaults.IsRetired.
+    public const string DefaultClaudeMaxAccountsCsv = "writing-claude-sub";
 }
 
 /// <summary>

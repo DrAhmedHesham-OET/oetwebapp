@@ -289,8 +289,13 @@ public static partial class Tunables
 
     public static readonly Tunable<bool> AiCreditGuardUnverifiedGuard = Bool(
         "ai.credit_guard_unverified_guard", AreaAiCore, "Guard unverified credit",
-        "With no active API-credit grant on record, demote the paid API hop behind Claude Max instead of assuming the API is free.",
+        "With no active API-credit grant on record, leave the paid API hop out of grading and reviewer runs (Claude Max, then Gemini, serve) instead of assuming the API is free. Recording a grant with usable credit brings the API back first on the next run.",
         true, configKey: "AiPipeline:CreditGuard:GuardUnverifiedCredit");
+
+    public static readonly Tunable<IReadOnlyList<string>> AiRetiredProviderCodes = Csv(
+        "ai.retired_provider_codes", AreaAiCore, "Retired provider accounts",
+        "Provider codes that no AI pipeline stage may run, even when a saved order still lists them. Default: writing-claude-sub-2, because the owner authorises ONE Claude Max account (writing-claude-sub) only. The record, its history and the saved hop are kept; clear the value only on the owner's written word.",
+        "writing-claude-sub-2");
 
     public static readonly Tunable<int> AiCreditGuardCacheSeconds = Int(
         "ai.credit_guard_cache_seconds", AreaAiCore, "Credit balance cache",

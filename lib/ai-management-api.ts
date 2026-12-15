@@ -493,7 +493,7 @@ export const updateAiProvider = (id: string, body: Record<string, unknown>) =>
 export const deactivateAiProvider = (id: string) =>
   aiApi<void>(`/v1/admin/ai/providers/${id}`, { method: 'DELETE' });
 
-/** Claude Max subscription route. Pool accounts (writing-claude-sub-2, ...) share the prefix, as on the Pipelines page. */
+/** Claude Max subscription route. The account codes share this prefix, as on the Pipelines page (one account is authorised; writing-claude-sub-2 is retired). */
 export const CLAUDE_MAX_PROVIDER_CODE = 'writing-claude-sub';
 /** Typed phrase asked before Claude Max is switched off; mirrors AiPipelineStore.DisableMaxConfirmation (the server stays the real guard). */
 export const DISABLE_CLAUDE_MAX_CONFIRMATION = 'DISABLE CLAUDE MAX';

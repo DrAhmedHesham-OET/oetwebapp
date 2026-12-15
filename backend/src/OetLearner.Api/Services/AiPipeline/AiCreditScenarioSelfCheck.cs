@@ -83,8 +83,9 @@ public static class AiCreditScenarioSelfCheck
         => AiCreditGuard.Transform(plan, state, Api, AiPipelineDefaults.MaxProvider, NullLogger.Instance);
 
     private const string Max = AiPipelineDefaults.MaxProvider;
-    private const string Max2 = AiPipelineDefaults.MaxProvider2;
     private const string Gem = AiPipelineDefaults.GeminiProvider;
+    private const string Codex = AiPipelineDefaults.CodexProvider;
+    private const string Zai = AiPipelineDefaults.ZaiProvider;
 
     public static async Task<AiCreditScenarioResult> RunAsync()
     {
@@ -92,10 +93,10 @@ public static class AiCreditScenarioSelfCheck
         void Row(string id, string title, string expected, string actual)
             => rows.Add(new AiCreditScenarioRow(id, title, string.Equals(expected, actual, StringComparison.Ordinal), expected, actual));
 
-        var apiFirst = GradingPlan(Api, Max, Max2, Gem);
+        var apiFirst = GradingPlan(Api, Max, Gem);
         var apiFirstOrder = Order(apiFirst);
-        var demotedOrder = $"{Max} > {Api} > {Max2} > {Gem}";
-        var droppedOrder = $"{Max} > {Max2} > {Gem}";
+        var demotedOrder = $"{Max} > {Api} > {Gem}";
+        var droppedOrder = $"{Max} > {Gem}";
 
         try
         {
@@ -133,8 +134,8 @@ public static class AiCreditScenarioSelfCheck
 
             // S04 no grant: nothing to price, and the unverified state never runs the paid API first.
             var none = await Latest(Array.Empty<AiCreditGrant>(), T0, Spend());
-            Row("S04", "No grant recorded: no balance, and the API hop runs behind Claude Max (never assumed free)",
-                $"no balance, {demotedOrder}",
+            Row("S04", "No grant recorded: no balance, and the API hop is left out (never assumed free; Claude Max then Gemini serve)",
+                $"no balance, {droppedOrder}",
                 $"{(none is null ? "no balance" : "a balance")}, {Order(Apply(apiFirst, State(AiCreditGuardMode.Unverified, 0m, T0)))}");
 
             // S05 overlap: a renewed grant starts on 10 Dec while the first runs to 27 Dec. Each usage row counts once.
@@ -204,12 +205,43 @@ public static class AiCreditScenarioSelfCheck
                 "[] | EARLY WARNING | EARLY WARNING,URGENT | []",
                 $"[{Levels(7.01m)}] | {Levels(7m)} | {Levels(5m)} | [{string.Join(",", AiCreditGuard.AlertLevelsReached(1m, 0m, 0m).Select(l => l.Label))}]");
 
-            // S13 a saved order that already puts Claude Max first is never fought; a reviewer stage is never touched.
+            // S13 a saved order that already puts Claude Max first is never reordered by the reserve (Demoted), but an exhausted or
+            // unverified credit still removes the API hop behind it (no chargeable usage while credit is exhausted or unverified).
             var maxFirst = GradingPlan(Max, Api, Gem);
-            var reviewer = Plan(AiPipelineStageKeys.WritingReview, Api, Max);
-            Row("S13", "Guard stands down when Max is already first, and never touches a reviewer stage",
-                $"{Order(maxFirst)} | {Order(reviewer)}",
-                $"{Order(Apply(maxFirst, State(AiCreditGuardMode.Demoted, 4m, T0)))} | {Order(Apply(reviewer, State(AiCreditGuardMode.Skipped, 0m, T0)))}");
+            Row("S13", "Max already first: Demoted leaves the order, Skipped and Unverified still drop the API hop behind it",
+                $"{Order(maxFirst)} | {Max} > {Gem} | {Max} > {Gem}",
+                $"{Order(Apply(maxFirst, State(AiCreditGuardMode.Demoted, 4m, T0)))} | {Order(Apply(maxFirst, State(AiCreditGuardMode.Skipped, 0m, T0)))} | {Order(Apply(maxFirst, State(AiCreditGuardMode.Unverified, 0m, T0)))}");
+
+            // S14 Max unavailable (not in the plan) and the API unusable: Gemini is what is left.
+            var noMax = GradingPlan(Api, Gem);
+            Row("S14", "Credit exhausted and no Claude Max hop usable: the run falls to Gemini, never to the paid API",
+                Gem,
+                Order(Apply(noMax, State(AiCreditGuardMode.Skipped, 0m, T0))));
+
+            // S15 secondary reviewer: the paid API fallback follows the same credit guard; the Codex seats and the order are untouched.
+            var reviewerPlan = Plan(AiPipelineStageKeys.WritingReview, Codex, Api, Zai);
+            var reviewerOrder = Order(reviewerPlan);
+            Row("S15", "Reviewer plan: None and Demoted keep the saved order; Skipped, Unverified and expired drop only the API fallback",
+                $"{reviewerOrder} | {reviewerOrder} | {Codex} > {Zai} | {Codex} > {Zai}",
+                $"{Order(Apply(reviewerPlan, State(AiCreditGuardMode.None, 20m, T0)))} | {Order(Apply(reviewerPlan, State(AiCreditGuardMode.Demoted, 4m, T0)))} | "
+                + $"{Order(Apply(reviewerPlan, State(AiCreditGuardMode.Skipped, 0m, T0)))} | {Order(Apply(reviewerPlan, State(AiCreditGuardMode.Unverified, 0m, T0)))}");
+
+            // S16 the automatic return: the first run after a grant with usable credit is recorded is API-first again, with no other trigger.
+            var drained = (await Latest(funded, T0.AddDays(5), Spend((T0.AddDays(1), 30m))))!;
+            var dDrained = AiCreditGuard.Decide(drained, Reserve, Floor);
+            var topUp = new[] { Grant("g1", 30m, T0, T30), Grant("g2", 30m, T0.AddDays(5), T30.AddDays(30)) };
+            var back = (await Latest(topUp, T0.AddDays(5).AddMinutes(1), Spend((T0.AddDays(1), 30m))))!;
+            var dBack = AiCreditGuard.Decide(back, Reserve, Floor);
+            Row("S16", "Automatic return: exhausted credit drops the API hop; a newly recorded grant restores API-first on the next run",
+                $"Skipped {droppedOrder} | None {apiFirstOrder}",
+                $"{dDrained.Mode} {Order(Apply(apiFirst, State(dDrained.Mode, dDrained.Remaining, T0.AddDays(5))))} | "
+                + $"{dBack.Mode} {Order(Apply(apiFirst, State(dBack.Mode, dBack.Remaining, T0.AddDays(5).AddMinutes(1))))}");
+
+            // S17 one Claude Max account: the retired second account is refused by the tunable's default, the primary never is.
+            Row("S17", "One Claude Max account only: the second account code is retired, the primary is not",
+                "retired writing-claude-sub-2 | not retired writing-claude-sub",
+                $"{(AiPipelineDefaults.IsRetired(AiPipelineDefaults.MaxProvider2) ? "retired" : "not retired")} {AiPipelineDefaults.MaxProvider2} | "
+                + $"{(AiPipelineDefaults.IsRetired(Max) ? "retired" : "not retired")} {Max}");
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

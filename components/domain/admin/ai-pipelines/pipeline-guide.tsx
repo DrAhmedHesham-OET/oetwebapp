@@ -366,7 +366,7 @@ export function PipelineGuide({ stages, providerNames }: PipelineGuideProps) {
                   label="Writing grading flow"
                   nodes={stageFlow(
                     stage('writing.grade'),
-                    [{ provider: 'anthropic' }, { provider: 'writing-claude-sub' }, { provider: 'writing-claude-sub-2' }, { provider: 'gemini-text' }],
+                    [{ provider: 'anthropic' }, { provider: 'writing-claude-sub' }, { provider: 'gemini-text' }],
                     { title: 'Letter submitted', tone: 'start' },
                     { title: 'Grade saved and shown', tone: 'result' },
                     { title: 'Letter stays saved and can be retried', detail: 'The candidate is not charged twice.', tone: 'warn' },
@@ -401,7 +401,7 @@ export function PipelineGuide({ stages, providerNames }: PipelineGuideProps) {
                   label="Speaking grading flow"
                   nodes={stageFlow(
                     stage('speaking.grade'),
-                    [{ provider: 'anthropic' }, { provider: 'writing-claude-sub' }, { provider: 'writing-claude-sub-2' }, { provider: 'gemini-text' }],
+                    [{ provider: 'anthropic' }, { provider: 'writing-claude-sub' }, { provider: 'gemini-text' }],
                     { title: 'Transcript saved', tone: 'start' },
                     { title: 'Provisional band shown', detail: 'Labelled as a provisional score while calibration is in progress.', tone: 'result' },
                     { title: 'Retryable; nothing is lost', tone: 'warn' },
@@ -620,7 +620,7 @@ export function PipelineGuide({ stages, providerNames }: PipelineGuideProps) {
               nodes={[
                 { title: 'Submission arrives', detail: 'Saved first, so nothing is lost.', tone: 'start' },
                 { title: '1. Claude API (Anthropic)', detail: 'Paid per token, spending the monthly API credit first.', tone: 'step', arrow: 'starts here' },
-                { title: '2. Claude Max pool', detail: 'Your Max subscription accounts; the one with the most quota left goes first.', tone: 'backup', arrow: 'API failed' },
+                { title: '2. Claude Max', detail: 'Your one Max subscription account; it serves whenever the API is low, unverified or unavailable.', tone: 'backup', arrow: 'API failed' },
                 { title: '3. Google Gemini API', detail: 'Final fallback. Codex and Z.AI are switched off in grading.', tone: 'backup', arrow: 'Max failed' },
                 { title: 'Grade saved', tone: 'result', arrow: 'a step succeeds' },
                 { title: 'Retryable; nothing is lost', tone: 'warn', arrow: 'every step fails' },

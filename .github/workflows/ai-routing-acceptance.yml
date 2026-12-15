@@ -1,0 +1,49 @@
+name: ai-routing-acceptance
+
+# Owner order (15 Dec 2026 engineering handover, "implement 100%"): acceptance evidence for AI routing and funding, and the one guarded
+# configuration correction. Manual dispatch only: never add a push, pull_request or schedule trigger. Stored admin login, audited
+# admin saves only. phase=report is read only (plus the server credit scenario self-check, which calls no provider). phase=apply
+# needs confirm_apply yes and a passing self-check: it switches the paid Anthropic hop back on in writing.grade and speaking.grade
+# (the credit guard leaves it out at run time while credit is exhausted, expired or unverified), switches the retired second Claude Max
+# hop off and deactivates its provider record (kept, never deleted). It buys nothing, tops nothing up and calls no AI provider. The log
+# carries provider codes, models, states, counts and dollar figures only.
+on:
+  workflow_dispatch:
+    inputs:
+      phase:
+        description: 'report = read only evidence; apply = the guarded configuration correction (then the same evidence)'
+        required: true
+        type: choice
+        default: 'report'
+        options: ['report', 'apply']
+      confirm_apply:
+        description: 'yes = write (apply phase only); no = preview only'
+        required: true
+        type: choice
+        default: 'no'
+        options: ['no', 'yes']
+
+permissions:
+  contents: read
+
+# One admin session at a time: a second admin sign-in revokes the first.
+concurrency:
+  group: writing-qa-admin-singleton
+  cancel-in-progress: false
+
+jobs:
+  acceptance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - name: AI routing and funding acceptance
+        env:
+          QA_PHASE: ${{ github.event.inputs.phase }}
+          QA_CONFIRM_APPLY: ${{ github.event.inputs.confirm_apply }}
+          OET_ADMIN_EMAIL: ${{ secrets.OET_ADMIN_EMAIL }}
+          OET_ADMIN_PASSWORD: ${{ secrets.OET_ADMIN_PASSWORD }}
+        run: node scripts/qa/ai-routing-acceptance.mjs

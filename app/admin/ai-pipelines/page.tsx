@@ -534,16 +534,18 @@ export default function AiPipelinesPage() {
   // The permanent order is the paid Anthropic API FIRST, then the Claude Max pool, then Gemini (owner directive
   // 2026-10-15). The promotional-credit guard therefore ACTS on the grading stages by design: it demotes the API
   // hop behind Max and finally drops it once the monthly credit runs low, so an exhausted credit can never cause
-  // unexpected paid spending. It is idle only once a Max hop already stands ahead of the API hop.
+  // unexpected paid spending. The reserve demotion is idle once a Max hop already stands ahead of the API hop, but an
+  // exhausted, expired or unverified credit removes the API hop wherever it stands (acceptance of 15 Dec 2026).
   const guardProvider = overview?.creditGuard?.providerCode ?? API_CODE;
   // The server sends the enum name (e.g. "Unverified"); normalise so the copy below can compare plainly.
   const guardMode = (overview?.creditGuard?.mode ?? '').toLowerCase();
+  const guardDropsApi = guardMode === 'skipped' || guardMode === 'unverified';
   const guardActsOnAGradingStage = data.stages.some((s) => {
     if (s.kind !== 'grading') return false;
     let seenMax = false;
     for (const h of s.hops) {
       if (!h.enabled) continue;
-      if (h.provider === guardProvider) return !seenMax;
+      if (h.provider === guardProvider) return guardDropsApi || !seenMax;
       if (h.provider.startsWith(MAX_CODE)) seenMax = true;
     }
     return false;
@@ -1400,9 +1402,10 @@ export default function AiPipelinesPage() {
             <strong className="font-semibold">Credit guard {guardMode}:</strong>{' '}
             {guardMode === 'unverified' ? (
               <>
-                No verifiable API-credit grant is recorded, so the {overview.creditGuard.providerCode} grading hop runs
-                after the Claude Max subscription instead of first. An unverifiable balance is never treated as free
-                credit. Enter the confirmed allocation under Credits &amp; entitlements.
+                No verifiable API-credit grant is recorded, so the {overview.creditGuard.providerCode} hop is left out of
+                grading and reviewer runs and Claude Max, then Gemini, serve. An unverifiable balance is never treated
+                as free credit. Recording a grant with usable credit under Credits &amp; entitlements brings the API back
+                first on the next run, with no other step.
               </>
             ) : (
               <>
@@ -1416,9 +1419,9 @@ export default function AiPipelinesPage() {
                   : ''}
                 , so the {overview.creditGuard.providerCode} grading hop{' '}
                 {guardMode === 'skipped'
-                  ? 'is left out of the plan and'
+                  ? 'is left out of grading and reviewer runs and'
                   : 'runs after the Claude Max subscription instead of first, and'}{' '}
-                Claude Max is effectively primary. The saved order is unchanged.
+                Claude Max is effectively primary. The saved order is unchanged, and a newly recorded grant restores API-first by itself.
               </>
             )}
           </p>

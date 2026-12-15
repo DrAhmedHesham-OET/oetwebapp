@@ -964,16 +964,9 @@ public sealed class AiAssistantGateway(
         // used for Sami without asking). An explicit per-thread pin stays exactly that — an admin
         // act, not an automatic takeover.
         //
-        // Two hops are added, both owner-controlled:
-        //  * a primary on the Claude Max subscription may fail over to the SECOND Max account (same
-        //    subscription class, same model, no new vendor);
-        //  * the FALLBACK model an admin chose on /admin/ai-assistant/config for this audience, if any.
-        // With neither set the chain is the primary only.
-        if (AssistantModelCatalog.IsClaudeSubscriptionCode(primaryProviderCode))
-        {
-            Add(AssistantModelCatalog.ClaudeSubscriptionProviderCode2, primaryModel);
-        }
-
+        // One hop is added, owner-controlled: the FALLBACK model an admin chose on /admin/ai-assistant/config for
+        // this audience, if any. (The second Claude Max account was retired on 15 Dec 2026: ONE Max account only,
+        // so a Max primary no longer fails over to a second one.) With none set the chain is the primary only.
         var fallbackModel = skipConfiguredFallback ? null : await ReadConfiguredFallbackModelAsync(featureCode, ct);
         if (fallbackModel is not null
             && AssistantModelCatalog.IsSelectable(fallbackModel)

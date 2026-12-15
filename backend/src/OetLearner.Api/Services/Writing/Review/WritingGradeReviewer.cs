@@ -59,7 +59,10 @@ public sealed class WritingGradeReviewer(
     // Subscription-account rotation (owner directive 2026-10-10): permutes the Codex accounts of the
     // reviewer plan per run by remaining quota. Optional LAST parameters, absent = the saved order runs as saved.
     OetLearner.Api.Services.AiPipeline.ISubscriptionAccountPool? accountPool = null,
-    OetLearner.Api.Services.AiPipeline.ISubscriptionAccountStateProvider? accountState = null) : IWritingGradeReviewer
+    OetLearner.Api.Services.AiPipeline.ISubscriptionAccountStateProvider? accountState = null,
+    // Acceptance of 15 Dec 2026: the paid API fallback of the reviewer is left out while the API credit is exhausted,
+    // expired or unverified. Optional LAST parameter, absent = the plan runs exactly as resolved.
+    OetLearner.Api.Services.AiPipeline.IAiCreditGuard? creditGuard = null) : IWritingGradeReviewer
 {
     /// <summary>FeatureFlags row, Enabled = false turns the reviewer Off (absent row = on while the Codex row is active).</summary>
     public const string ReviewerFlagKey = "writing_ai_reviewer";
@@ -366,6 +369,10 @@ public sealed class WritingGradeReviewer(
         // their order. Subscription-account rotation (owner directive 2026-10-10) permutes the Codex
         // accounts of this plan in memory, best-remaining-quota first, and writes nothing back.
         var reviewPlan = pipelineStore is null ? null : await pipelineStore.ResolvePlanAsync(OetLearner.Api.Services.AiPipeline.AiPipelineStageKeys.WritingReview, ct);
+        if (reviewPlan is not null && creditGuard is not null)
+        {
+            reviewPlan = await creditGuard.ApplyAsync(reviewPlan, logger, ct);
+        }
         if (reviewPlan is not null && accountPool is not null && accountState is not null)
         {
             reviewPlan = await accountPool.OrderAsync(accountState, reviewPlan, ct);

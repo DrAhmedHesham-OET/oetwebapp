@@ -222,6 +222,13 @@ public sealed class AiPipelineStore(
                 continue;
             }
 
+            // One Claude Max account only (owner acceptance of 15 Dec 2026): a retired code never runs, whatever the saved order says.
+            if (AiPipelineDefaults.IsRetired(hop.Provider))
+            {
+                skipped.Add($"{hop.Provider}: retired (one Claude Max account only)");
+                continue;
+            }
+
             var effort = stageEffort ?? AiPipelineEffort.Normalise(hop.Effort);
 
             if (!AiPipelineStageKeys.UsesProviderRegistry(stageKey))

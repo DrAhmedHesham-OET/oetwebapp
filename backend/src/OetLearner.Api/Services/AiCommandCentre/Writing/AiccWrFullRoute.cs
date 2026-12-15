@@ -62,7 +62,7 @@ public sealed class AiccWrFullRouteResolver(
         IReadOnlyList<AiccRouteHop> review = [];
         if (reviewWouldRun)
         {
-            var reviewPlan = await store.ResolvePlanAsync(AiPipelineStageKeys.WritingReview, ct);
+            var reviewPlan = await creditGuard.ApplyAsync(await store.ResolvePlanAsync(AiPipelineStageKeys.WritingReview, ct), logger, ct);
             review = await ledger.CheckRouteAsync(reviewPlan.Hops.Select(h => h.Provider), ct);
         }
 

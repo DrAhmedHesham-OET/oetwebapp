@@ -860,9 +860,9 @@ public sealed class RuntimeSettingsProvider : IRuntimeSettingsProvider
             ClaudeMaxFallbackEnabled: r.AiProviderClaudeMaxFallbackEnabled ?? true,
             ClaudeMaxFallbackModel: NullIfEmpty(r.AiProviderClaudeMaxFallbackModel) ?? AiGatewaySettings.DefaultClaudeMaxModel,
             ClaudeMaxFallbackEffort: EffortOrDefault(r.AiProviderClaudeMaxFallbackEffort),
-            ClaudeMaxFallbackAccountsCsv: NullIfEmpty(r.AiProviderClaudeMaxFallbackAccountsCsv) ?? AiGatewaySettings.DefaultClaudeMaxAccountsCsv,
+            ClaudeMaxFallbackAccountsCsv: WithoutRetiredAccounts(NullIfEmpty(r.AiProviderClaudeMaxFallbackAccountsCsv)),
             ReadingReasoningEnabled: r.ReadingReasoningEnabled ?? true,
-            ReadingReasoningProvidersCsv: NullIfEmpty(r.ReadingReasoningProvidersCsv) ?? AiGatewaySettings.DefaultClaudeMaxAccountsCsv,
+            ReadingReasoningProvidersCsv: WithoutRetiredAccounts(NullIfEmpty(r.ReadingReasoningProvidersCsv)),
             ReadingReasoningModel: NullIfEmpty(r.ReadingReasoningModel) ?? AiGatewaySettings.DefaultClaudeMaxModel,
             ReadingReasoningEffort: EffortOrDefault(r.ReadingReasoningEffort),
             ReadingReasoningMaxParallel: r.ReadingReasoningMaxParallel is >= 1 and <= 16 ? r.ReadingReasoningMaxParallel.Value : 4,
@@ -1158,6 +1158,17 @@ public sealed class RuntimeSettingsProvider : IRuntimeSettingsProvider
 
     private static string? NullIfEmpty(string? s)
         => string.IsNullOrWhiteSpace(s) ? null : s;
+
+    /// <summary>The stored Claude Max account list without any retired account (one Max account only, 15 Dec 2026);
+    /// the primary account when nothing is stored or everything stored is retired. The stored value is never rewritten.</summary>
+    private static string WithoutRetiredAccounts(string? stored)
+    {
+        if (stored is null) return AiGatewaySettings.DefaultClaudeMaxAccountsCsv;
+        var kept = stored.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(code => !OetLearner.Api.Services.AiPipeline.AiPipelineDefaults.IsRetired(code))
+            .ToArray();
+        return kept.Length == 0 ? AiGatewaySettings.DefaultClaudeMaxAccountsCsv : string.Join(',', kept);
+    }
 
     private string? ResolveStoredSecretOrFallback(string? cipher, string? fallback, string key)
     {

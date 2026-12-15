@@ -65,8 +65,8 @@ public static class AssistantModelCatalog
     /// <summary>
     /// The owner's Claude Max subscription accounts, reached through the existing subscription
     /// sidecars (owner decision 12 Oct 2026: "use that same account"; no new sidecar). Staff Sami
-    /// (admin and tutor) only; a candidate is never served by Claude. Primary account first, the second
-    /// account is the in-class failover.
+    /// (admin and tutor) only; a candidate is never served by Claude. ONE Max account (15 Dec 2026): the second
+    /// account code below is retired and kept only so a previously stored choice still reads as a Max code.
     /// </summary>
     public const string ClaudeSubscriptionProviderCode = "writing-claude-sub";
     public const string ClaudeSubscriptionProviderCode2 = "writing-claude-sub-2";
