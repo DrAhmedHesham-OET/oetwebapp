@@ -3878,7 +3878,8 @@ async function profFix() {
       if (outcome.status === 'code_validated') made.push(added.id);
     });
   }
-  if (made.length) await profReview(made);
+  const again = listedVersions();
+  if (made.length || again.length) await profReview([...made, ...again]);
 }
 
 async function profPublish() {
