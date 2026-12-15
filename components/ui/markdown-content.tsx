@@ -76,20 +76,21 @@ function renderBlock(block: MarkdownBlock, index: number): ReactNode {
 
   switch (block.type) {
     case 'heading': {
+      // Rendered two levels down (markdown # is h3): this content sits inside a page or chat that already has its own h1 and h2.
       const headingClasses = 'font-bold tracking-tight text-current';
       const dir = blockDir(block.text);
       const inline = renderInline(block.text, `${key}-inline`, dir === 'rtl');
       switch (block.level) {
         case 1:
-          return <h1 key={key} dir={dir} className={cn(headingClasses, 'text-xl')}>{inline}</h1>;
+          return <h3 key={key} dir={dir} className={cn(headingClasses, 'text-xl')}>{inline}</h3>;
         case 2:
-          return <h2 key={key} dir={dir} className={cn(headingClasses, 'text-lg')}>{inline}</h2>;
+          return <h4 key={key} dir={dir} className={cn(headingClasses, 'text-lg')}>{inline}</h4>;
         case 3:
-          return <h3 key={key} dir={dir} className={cn(headingClasses, 'text-base')}>{inline}</h3>;
+          return <h5 key={key} dir={dir} className={cn(headingClasses, 'text-base')}>{inline}</h5>;
         case 4:
-          return <h4 key={key} dir={dir} className={cn(headingClasses, 'text-sm')}>{inline}</h4>;
+          return <h6 key={key} dir={dir} className={cn(headingClasses, 'text-sm')}>{inline}</h6>;
         case 5:
-          return <h5 key={key} dir={dir} className={cn(headingClasses, 'text-sm')}>{inline}</h5>;
+          return <h6 key={key} dir={dir} className={cn(headingClasses, 'text-sm')}>{inline}</h6>;
         case 6:
         default:
           return <h6 key={key} dir={dir} className={cn(headingClasses, 'eyebrow')}>{inline}</h6>;

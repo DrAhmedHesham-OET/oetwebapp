@@ -63,13 +63,14 @@ export function Timer({ mode = 'countdown', initialSeconds = 0, running = true, 
       className={cn(
         'font-mono font-bold rounded tabular-nums',
         sizeStyles[size],
-        isWarning ? 'bg-red-50 text-red-700 border border-red-200 dark:bg-red-950 dark:text-red-300 dark:border-red-800' : 'bg-background-light text-navy border border-border dark:text-white',
+        isWarning ? 'bg-danger/10 text-danger-strong border border-danger/30' : 'bg-background-light text-navy border border-border',
         className,
       )}
       role="timer"
       aria-label={mode === 'countdown' ? 'Time remaining' : 'Time elapsed'}
     >
       {formatTime(seconds)}
+      {isWarning ? <span className="sr-only">, less than 5 minutes left</span> : null}
     </div>
   );
 }

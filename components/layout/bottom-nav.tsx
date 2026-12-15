@@ -43,7 +43,7 @@ export function BottomNav({ className, items = mobileNavItems }: { className?: s
       className={cn(
         // Floating pill, centred and capped so it never stretches across a tablet; the surface is
         // near-opaque so page text cannot show through the labels; side offsets honour landscape insets.
-        'lg:hidden fixed z-40 mx-auto max-w-md bottom-bar-surface rounded-[1.25rem] border border-border/60 px-1 py-1 shadow-[0_18px_40px_rgba(15,23,42,0.18)] keyboard-safe-floating-bottom',
+        'lg:hidden fixed z-40 mx-auto max-w-md bottom-bar-surface rounded-surface border border-border/60 px-1 py-1 shadow-lg keyboard-safe-floating-bottom',
         'start-[max(0.5rem,var(--safe-area-inset-left))] end-[max(0.5rem,var(--safe-area-inset-right))]',
         className,
       )}
@@ -64,7 +64,7 @@ export function BottomNav({ className, items = mobileNavItems }: { className?: s
                 }}
                 className={cn(
                   // px-0.5 + tracking-tight: with seven items on a 375 px phone each cell is ~47 px wide, so the short labels (Home, Listen, Read ...) must not be cut off.
-                  'pressable relative flex min-h-12 flex-col items-center justify-center gap-0.5 overflow-hidden rounded-[0.85rem] px-0.5 py-0.5 text-2xs font-semibold leading-none tracking-tight',
+                  'pressable relative flex min-h-12 flex-col items-center justify-center gap-0.5 overflow-hidden rounded-card px-0.5 py-0.5 text-2xs font-semibold leading-none tracking-tight',
                   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
                   active ? 'text-white shadow-md' : 'text-muted hover-primary',
                 )}
@@ -77,15 +77,23 @@ export function BottomNav({ className, items = mobileNavItems }: { className?: s
                 {active && (
                   <motion.span
                     aria-hidden="true"
-                    className="absolute inset-0 rounded-[1rem] bg-primary"
+                    className="absolute inset-0 rounded-card bg-primary dark:bg-primary-700"
                     layoutId={reducedMotion ? undefined : 'bottom-nav-active-pill'}
                     transition={reducedMotion ? { duration: motionTokens.duration.instant } : motionTokens.spring.layout}
                   />
                 )}
                 <div className={cn('relative z-10 rounded-full p-1 transition-colors [&_svg]:h-[18px] [&_svg]:w-[18px]', active ? 'bg-white/15' : 'bg-transparent')}>
                   {item.icon}
+                  {/* A ~47px cell has no room for the side menu's "Coming Soon" pill, so an
+                      unreleased area gets a dot on its icon and the status in its name. */}
+                  {item.statusLabel ? (
+                    <span aria-hidden="true" className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-primary ring-2 ring-surface" />
+                  ) : null}
                 </div>
-                <span className="relative z-10 block max-w-full truncate" title={item.label}>{item.mobileLabel ?? item.label}</span>
+                <span className="relative z-10 block max-w-full truncate" title={item.statusLabel ? `${item.label} (${item.statusLabel})` : item.label}>
+                  {item.mobileLabel ?? item.label}
+                  {item.statusLabel ? <span className="sr-only"> ({item.statusLabel})</span> : null}
+                </span>
               </Link>
             </li>
           );

@@ -2,7 +2,7 @@
 
 import { ChevronDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { type InputHTMLAttributes, type SelectHTMLAttributes, type TextareaHTMLAttributes, forwardRef } from 'react';
+import { type InputHTMLAttributes, type SelectHTMLAttributes, type TextareaHTMLAttributes, forwardRef, useId } from 'react';
 import { AnimatePresence, motion, useReducedMotionConfig } from 'motion/react';
 import { motionTokens, prefersReducedMotion } from '@/lib/motion';
 
@@ -32,7 +32,11 @@ export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
 
 export const Input = forwardRef<HTMLInputElement, InputProps>(
   ({ label, error, hint, className, id, ...props }, ref) => {
-    const inputId = id ?? label?.toLowerCase().replace(/\s+/g, '-');
+    const generatedId = useId();
+    const inputId = id ?? generatedId;
+    const errorId = `${inputId}-error`;
+    const hintId = `${inputId}-hint`;
+    const describedBy = [error ? errorId : hint ? hintId : null, props['aria-describedby']].filter(Boolean).join(' ') || undefined;
     const errorReveal = useErrorReveal();
     return (
       <div className="flex flex-col gap-1.5">
@@ -44,19 +48,20 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
             // text-base (16px) on phones: iOS Safari zooms the page when a field under 16px is focused.
             'min-h-11 rounded-control border border-border bg-background-light px-4 py-3 text-base text-navy shadow-sm transition-[border-color,box-shadow,color,background-color] duration-200 sm:text-sm',
             'focus:outline-none focus:ring-4 focus:ring-primary/15 focus:border-primary focus:bg-surface',
+            'disabled:cursor-not-allowed disabled:opacity-60',
             error ? 'border-danger focus:ring-danger/20' : 'hover:border-border-hover',
             className,
           )}
           aria-invalid={!!error}
-          aria-describedby={error ? `${inputId}-error` : undefined}
           {...props}
+          aria-describedby={describedBy}
         />
         <AnimatePresence mode="wait" initial={false}>
           {error && (
-            <motion.p key="error" {...errorReveal} id={`${inputId}-error`} className="text-xs text-danger-strong overflow-hidden">{error}</motion.p>
+            <motion.p key="error" {...errorReveal} id={errorId} className="text-xs text-danger-strong overflow-hidden">{error}</motion.p>
           )}
           {hint && !error && (
-            <motion.p key="hint" {...errorReveal} className="text-xs leading-5 text-muted overflow-hidden">{hint}</motion.p>
+            <motion.p key="hint" {...errorReveal} id={hintId} className="text-xs leading-5 text-muted overflow-hidden">{hint}</motion.p>
           )}
         </AnimatePresence>
       </div>
@@ -74,7 +79,11 @@ export interface TextareaProps extends TextareaHTMLAttributes<HTMLTextAreaElemen
 
 export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
   ({ label, error, hint, className, id, ...props }, ref) => {
-    const inputId = id ?? label?.toLowerCase().replace(/\s+/g, '-');
+    const generatedId = useId();
+    const inputId = id ?? generatedId;
+    const errorId = `${inputId}-error`;
+    const hintId = `${inputId}-hint`;
+    const describedBy = [error ? errorId : hint ? hintId : null, props['aria-describedby']].filter(Boolean).join(' ') || undefined;
     const errorReveal = useErrorReveal();
     return (
       <div className="flex flex-col gap-1.5">
@@ -85,19 +94,20 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
           className={cn(
             'min-h-[80px] resize-y rounded-control border border-border bg-background-light px-4 py-3 text-base text-navy shadow-sm transition-[border-color,box-shadow,color,background-color] duration-200 sm:text-sm',
             'focus:outline-none focus:ring-4 focus:ring-primary/15 focus:border-primary focus:bg-surface',
+            'disabled:cursor-not-allowed disabled:opacity-60',
             error ? 'border-danger focus:ring-danger/20' : 'hover:border-border-hover',
             className,
           )}
           aria-invalid={!!error}
-          aria-describedby={error ? `${inputId}-error` : undefined}
           {...props}
+          aria-describedby={describedBy}
         />
         <AnimatePresence mode="wait" initial={false}>
           {error && (
-            <motion.p key="error" {...errorReveal} id={`${inputId}-error`} className="text-xs text-danger-strong overflow-hidden">{error}</motion.p>
+            <motion.p key="error" {...errorReveal} id={errorId} className="text-xs text-danger-strong overflow-hidden">{error}</motion.p>
           )}
           {hint && !error && (
-            <motion.p key="hint" {...errorReveal} className="text-xs leading-5 text-muted overflow-hidden">{hint}</motion.p>
+            <motion.p key="hint" {...errorReveal} id={hintId} className="text-xs leading-5 text-muted overflow-hidden">{hint}</motion.p>
           )}
         </AnimatePresence>
       </div>
@@ -118,7 +128,11 @@ export interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
 
 export const Select = forwardRef<HTMLSelectElement, SelectProps>(
   ({ label, error, hint, options, placeholder, className, id, ...props }, ref) => {
-    const inputId = id ?? label?.toLowerCase().replace(/\s+/g, '-');
+    const generatedId = useId();
+    const inputId = id ?? generatedId;
+    const errorId = `${inputId}-error`;
+    const hintId = `${inputId}-hint`;
+    const describedBy = [error ? errorId : hint ? hintId : null, props['aria-describedby']].filter(Boolean).join(' ') || undefined;
     const errorReveal = useErrorReveal();
     return (
       <div className="flex flex-col gap-1.5">
@@ -131,11 +145,13 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
             className={cn(
               'min-h-11 w-full appearance-none rounded-control border border-border bg-background-light py-3 ps-4 pe-10 text-base text-navy shadow-sm transition-[border-color,box-shadow,color,background-color] duration-200 sm:text-sm',
               'focus:outline-none focus:ring-4 focus:ring-primary/15 focus:border-primary focus:bg-surface',
+              'disabled:cursor-not-allowed disabled:opacity-60',
               error ? 'border-danger focus:ring-danger/20' : 'hover:border-border-hover',
               className,
             )}
             aria-invalid={!!error}
             {...props}
+            aria-describedby={describedBy}
           >
             {placeholder && <option value="">{placeholder}</option>}
             {options
@@ -158,10 +174,10 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
         </div>
         <AnimatePresence mode="wait" initial={false}>
           {error && (
-            <motion.p key="error" {...errorReveal} className="text-xs text-danger-strong overflow-hidden">{error}</motion.p>
+            <motion.p key="error" {...errorReveal} id={errorId} className="text-xs text-danger-strong overflow-hidden">{error}</motion.p>
           )}
           {hint && !error && (
-            <motion.p key="hint" {...errorReveal} className="text-xs leading-5 text-muted overflow-hidden">{hint}</motion.p>
+            <motion.p key="hint" {...errorReveal} id={hintId} className="text-xs leading-5 text-muted overflow-hidden">{hint}</motion.p>
           )}
         </AnimatePresence>
       </div>
@@ -177,18 +193,23 @@ export interface CheckboxProps extends Omit<InputHTMLAttributes<HTMLInputElement
 }
 
 export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(
-  ({ label, error, className, ...props }, ref) => (
-    <label className={cn('flex items-start gap-3 rounded-2xl border border-border bg-background-light px-4 py-3 shadow-sm transition-colors hover:border-border-hover', className)}>
-      <input
-        ref={ref}
-        type="checkbox"
-        className="mt-0.5 h-4 w-4 rounded border-border text-primary focus:ring-primary"
-        {...props}
-      />
-      <span className="flex-1 text-sm text-navy">{label}</span>
-      {error && <span className="text-xs text-danger-strong">{error}</span>}
-    </label>
-  ),
+  ({ label, error, className, ...props }, ref) => {
+    const errorId = useId();
+    return (
+      <label className={cn('flex items-start gap-3 rounded-2xl border border-border bg-background-light px-4 py-3 shadow-sm transition-colors hover:border-border-hover', className)}>
+        <input
+          ref={ref}
+          type="checkbox"
+          className="mt-0.5 h-4 w-4 rounded border-border accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed"
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? errorId : undefined}
+          {...props}
+        />
+        <span className="flex-1 text-sm text-navy">{label}</span>
+        {error && <span id={errorId} className="text-xs text-danger-strong">{error}</span>}
+      </label>
+    );
+  },
 );
 Checkbox.displayName = 'Checkbox';
 
@@ -222,7 +243,7 @@ export function CheckboxGroup({ label, options, values, onChange, error, classNa
               type="checkbox"
               checked={values.includes(opt.value)}
               onChange={() => toggle(opt.value)}
-              className="mt-0.5 h-4 w-4 rounded border-border text-primary focus:ring-primary"
+              className="mt-0.5 h-4 w-4 rounded border-border accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             />
             <div>
               <span className="text-sm font-medium text-navy">{opt.label}</span>
@@ -266,7 +287,7 @@ export function RadioGroup({ name, label, options, value, onChange, error, class
               value={opt.value}
               checked={value === opt.value}
               onChange={() => onChange?.(opt.value)}
-              className="mt-0.5 h-4 w-4 text-primary focus:ring-primary"
+              className="mt-0.5 h-4 w-4 accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             />
             <div>
               <span className="text-sm font-medium text-navy">{opt.label}</span>

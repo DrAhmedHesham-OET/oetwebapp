@@ -104,10 +104,6 @@ export function MobileFilterSheet({ groups, selected, onChange, onClear, classNa
 
       <Drawer open={open} onClose={() => setOpen(false)} title="Filters" className="max-w-none sm:max-w-md">
         <div className="space-y-5">
-          <div className="rounded-2xl border border-border/60 bg-background-light px-4 py-3 text-sm text-muted">
-            Adjust the filter groups below to narrow the current list.
-          </div>
-
           {groups.map((group) => {
             const selectedCount = selected[group.id]?.length || 0;
 

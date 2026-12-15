@@ -82,48 +82,48 @@ export function StatCard({
       border: 'border border-success/30 dark:border-success/30',
       bg: 'bg-success/5 dark:bg-success/10',
       text: 'text-success-strong',
-      label: 'text-success-strong/70',
+      label: 'text-success-strong',
       iconFill: 'bg-success/20 dark:bg-success/20',
       iconText: 'text-success-strong',
       trendUp: 'text-success-strong',
       trendDown: 'text-danger-strong',
-      trendNeutral: 'text-success-strong/60',
+      trendNeutral: 'text-success-strong',
       sparkline: 'text-success-strong/40 dark:text-success-strong/50',
     },
     warning: {
       border: 'border border-warning/30 dark:border-warning/30',
       bg: 'bg-warning/5 dark:bg-warning/10',
       text: 'text-warning-strong',
-      label: 'text-warning-strong/70',
+      label: 'text-warning-strong',
       iconFill: 'bg-warning/20 dark:bg-warning/20',
       iconText: 'text-warning-strong',
       trendUp: 'text-danger-strong',
       trendDown: 'text-success-strong',
-      trendNeutral: 'text-warning-strong/60',
+      trendNeutral: 'text-warning-strong',
       sparkline: 'text-warning-strong/50',
     },
     danger: {
       border: 'border border-danger/30 dark:border-danger/30',
       bg: 'bg-danger/5 dark:bg-danger/10',
       text: 'text-danger-strong',
-      label: 'text-danger-strong/70',
+      label: 'text-danger-strong',
       iconFill: 'bg-danger/20 dark:bg-danger/20',
       iconText: 'text-danger-strong',
       trendUp: 'text-danger-strong',
       trendDown: 'text-success-strong',
-      trendNeutral: 'text-danger-strong/60',
+      trendNeutral: 'text-danger-strong',
       sparkline: 'text-danger-strong/40 dark:text-danger-strong/50',
     },
     info: {
       border: 'border border-info/30 dark:border-info/30',
       bg: 'bg-info/5 dark:bg-info/10',
       text: 'text-info dark:text-info',
-      label: 'text-info/70 dark:text-info/70',
+      label: 'text-info',
       iconFill: 'bg-info/20 dark:bg-info/20',
       iconText: 'text-info dark:text-info',
       trendUp: 'text-success-strong',
       trendDown: 'text-danger-strong',
-      trendNeutral: 'text-info/60 dark:text-info/60',
+      trendNeutral: 'text-info',
       sparkline: 'text-info/40 dark:text-info/50',
     },
   };
@@ -133,7 +133,7 @@ export function StatCard({
   return (
     <Card 
       className={cn(
-        'relative overflow-hidden flex flex-col p-3 shadow-sm transition-shadow hover:shadow-md rounded-2xl',
+        'relative overflow-hidden flex flex-col p-3 shadow-sm rounded-2xl',
         activeTone.border,
         activeTone.bg,
         className
@@ -141,9 +141,9 @@ export function StatCard({
     >
       {/* Top Header: Label & Icon */}
       <div className="flex items-start justify-between gap-2">
-        <h3 className={cn('eyebrow min-w-0 break-words', activeTone.label)}>
+        <p className={cn('eyebrow min-w-0 break-words', activeTone.label)}>
           {label}
-        </h3>
+        </p>
         {icon && (
           <div className={cn('flex h-5 w-5 shrink-0 items-center justify-center rounded-md', activeTone.iconFill, activeTone.iconText)}>
             {/* Clone icon to enforce smaller size */}

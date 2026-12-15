@@ -13,14 +13,12 @@ import {
   ChevronRight,
   CreditCard,
   FileText,
-  GraduationCap,
   Inbox,
   Info,
   Megaphone,
   RefreshCw,
   Settings,
   Shield,
-  Sparkles,
   Target,
   UserCog,
   WifiOff,
@@ -82,8 +80,8 @@ const CATEGORY_ICONS: Record<string, ReactNode> = {
   reviews:     <FileText className="h-4 w-4" />,
   study_plan:  <BookOpen className="h-4 w-4" />,
   reminders:   <Calendar className="h-4 w-4" />,
-  readiness:   <Sparkles className="h-4 w-4" />,
-  engagement:  <Sparkles className="h-4 w-4" />,
+  readiness:   <Target className="h-4 w-4" />,
+  engagement:  <Megaphone className="h-4 w-4" />,
   billing:     <CreditCard className="h-4 w-4" />,
   account:     <UserCog className="h-4 w-4" />,
   freeze:      <AlertTriangle className="h-4 w-4" />,
@@ -162,7 +160,7 @@ function HeaderIconButton({
   children: ReactNode;
 }) {
   const className =
-    'touch-expand inline-flex h-9 w-9 items-center justify-center rounded-lg text-muted/70 transition-colors hover:bg-background-light hover:text-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50';
+    'touch-expand inline-flex h-9 w-9 items-center justify-center rounded-lg text-muted transition-colors hover:bg-background-light hover:text-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50';
   if (href) {
     return (
       <Link href={href} onClick={onClick} aria-label={label} className={className}>
@@ -251,18 +249,17 @@ function NotificationItem({
           <p className={cn('text-sm leading-snug', item.isRead ? 'font-medium text-navy/75' : 'font-semibold text-navy')}>
             {item.title}
           </p>
-          <span className="mt-0.5 shrink-0 text-2xs tabular-nums text-muted/70">{relativeTime(item.createdAt, timeZone)}</span>
+          <span className="mt-0.5 shrink-0 text-2xs tabular-nums text-muted">{relativeTime(item.createdAt, timeZone)}</span>
         </div>
         <p className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-muted">{item.body}</p>
         <div className="mt-1.5 flex items-center gap-2">
-          <span className="inline-flex items-center gap-1 rounded-md bg-background-light px-1.5 py-0.5 text-2xs font-medium text-muted/70">
-            <GraduationCap className="h-3 w-3" />
+          <span className="inline-flex items-center gap-1 rounded-md bg-background-light px-1.5 py-0.5 text-2xs font-medium text-muted">
             {humanizeCategory(item.category)}
           </span>
           {item.actionUrl && (
-            <span className="inline-flex items-center gap-0.5 text-2xs font-medium text-primary/0 transition-colors group-hover:text-primary/70">
+            <span className="inline-flex items-center gap-0.5 text-2xs font-medium text-primary">
               View
-              <ChevronRight className="h-3 w-3" />
+              <ChevronRight className="h-3 w-3" aria-hidden="true" />
             </span>
           )}
         </div>
@@ -270,7 +267,7 @@ function NotificationItem({
 
       {/* ── Unread dot ── */}
       {!item.isRead && (
-        <span className="absolute right-3 top-3 h-2 w-2 rounded-full bg-primary shadow-sm shadow-primary/30" />
+        <span className="absolute right-3 top-3 h-2 w-2 rounded-full bg-primary" />
       )}
     </motion.button>
   );
@@ -363,7 +360,7 @@ function NotificationCenterContent({
           </div>
           <div className="min-w-0">
             <h2 className="truncate text-sm font-semibold tracking-tight text-navy">Notifications</h2>
-            <p className="mt-0.5 text-2xs text-muted/70">
+            <p className="mt-0.5 text-2xs text-muted">
               {/* Keep the header in step with the bell pill, which counts
                   `totalAlertCount` — the pinned admin alerts are not inbox
                   rows, so they never appear in `unreadCount` or the Unread
@@ -405,8 +402,9 @@ function NotificationCenterContent({
               key={value}
               type="button"
               onClick={() => setTab(value)}
+              aria-pressed={tab === value}
               className={cn(
-                'rounded-md px-3 py-1.5 text-xs font-semibold transition-[color,background-color,box-shadow] duration-150',
+                'touch-expand rounded-md px-3 py-1.5 text-xs font-semibold transition-[color,background-color,box-shadow] duration-150',
                 tab === value
                   ? 'bg-surface text-navy shadow-sm'
                   : 'text-muted hover:text-navy',
@@ -420,10 +418,9 @@ function NotificationCenterContent({
           type="button"
           onClick={() => void markAllRead()}
           disabled={unreadCount === 0}
-          className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-primary transition-colors hover:bg-primary/5 disabled:cursor-default disabled:text-muted/40 disabled:hover:bg-transparent"
-          aria-label="Mark all read"
+          className="touch-expand inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-primary transition-colors hover:bg-primary/5 disabled:cursor-not-allowed disabled:text-muted/40 disabled:hover:bg-transparent"
         >
-          <CheckCheck className="h-3.5 w-3.5" />
+          <CheckCheck className="h-3.5 w-3.5" aria-hidden="true" />
           Mark all read
         </button>
       </div>
@@ -434,9 +431,10 @@ function NotificationCenterContent({
           <button
             type="button"
             onClick={() => setCategory(null)}
+            aria-pressed={category === null}
             className={cn(
-              'shrink-0 rounded-full px-3 py-1 text-xs font-medium transition-colors',
-              category === null ? 'bg-primary text-white shadow-sm shadow-primary/20' : 'bg-background-light text-muted hover:text-navy',
+              'touch-expand shrink-0 rounded-full px-3 py-1 text-xs font-medium transition-colors',
+              category === null ? 'bg-primary text-white dark:bg-primary-700' : 'bg-background-light text-muted hover:text-navy',
             )}
           >
             All
@@ -446,9 +444,10 @@ function NotificationCenterContent({
               key={facet.key}
               type="button"
               onClick={() => setCategory(facet.key)}
+              aria-pressed={category === facet.key}
               className={cn(
-                'inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors',
-                category === facet.key ? 'bg-primary text-white shadow-sm shadow-primary/20' : 'bg-background-light text-muted hover:text-navy',
+                'touch-expand inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors',
+                category === facet.key ? 'bg-primary text-white dark:bg-primary-700' : 'bg-background-light text-muted hover:text-navy',
               )}
             >
               {facet.label}
@@ -487,7 +486,7 @@ function NotificationCenterContent({
             <p className="tile-label text-warning-strong">
               Admin alerts
             </p>
-            <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-warning px-1 text-3xs font-bold tabular-nums leading-none text-white">
+            <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-warning-strong px-1 text-3xs font-bold tabular-nums leading-none text-white dark:bg-amber-700">
               {adminAlerts.length}
             </span>
           </div>
@@ -512,8 +511,9 @@ function NotificationCenterContent({
       {/* ━━ Notification list ━━ */}
       <div className="mt-2 flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
         {isLoading && filtered.length === 0 && (
-          <div className="flex flex-1 items-center justify-center py-16">
-            <div className="h-7 w-7 animate-spin rounded-full border-[2.5px] border-primary/20 border-t-primary" />
+          <div className="flex flex-1 items-center justify-center py-16" role="status">
+            <div className="h-7 w-7 animate-spin rounded-full border-[2.5px] border-primary/20 border-t-primary" aria-hidden="true" />
+            <span className="sr-only">Loading notifications</span>
           </div>
         )}
 
@@ -534,19 +534,19 @@ function NotificationCenterContent({
                   ? `No ${humanizeCategory(category)} notifications`
                   : tab === 'unread' ? "You're all caught up" : 'No notifications yet'}
               </p>
-              <p className="mx-auto mt-1 max-w-[15rem] text-xs leading-relaxed text-muted">
-                {category
-                  ? 'Try a different category or clear the filter.'
-                  : tab === 'unread'
-                    ? 'Nice work! Check back later for new updates.'
+              {tab === 'unread' && !category ? null : (
+                <p className="mx-auto mt-1 max-w-[15rem] text-xs leading-relaxed text-muted">
+                  {category
+                    ? 'Try a different category or clear the filter.'
                     : "When something needs your attention, it'll appear here."}
-              </p>
+                </p>
+              )}
             </div>
             {category && (
               <button
                 type="button"
                 onClick={() => setCategory(null)}
-                className="rounded-full bg-background-light px-4 py-1.5 text-xs font-medium text-navy transition-colors hover:bg-border/60"
+                className="touch-expand rounded-full bg-background-light px-4 py-1.5 text-xs font-medium text-navy transition-colors hover:bg-border/60"
               >
                 Clear filter
               </button>
@@ -556,8 +556,8 @@ function NotificationCenterContent({
 
         {dateGroups.map((group) => (
           <div key={group.label} className="mb-1">
-            <div className="sticky top-0 z-10 bg-surface/90 px-3 pb-1 pt-2 backdrop-blur-md">
-              <p className="tile-label text-muted/50">{group.label}</p>
+            <div className="sticky top-0 z-10 bg-surface px-3 pb-1 pt-2">
+              <p className="tile-label text-muted">{group.label}</p>
             </div>
             <div className="space-y-0.5 px-1">
               {group.items.map((item) => {
@@ -587,16 +587,15 @@ function NotificationCenterContent({
             size="sm"
             onClick={() => void loadMore()}
             loading={isRefreshing}
-            aria-label="Load older items"
             className="mb-1 w-full text-xs"
           >
             Load older notifications
           </Button>
         ) : filtered.length > 0 ? (
-          <p className="pb-1 text-center text-2xs text-muted/50">You&apos;re all caught up — end of notifications</p>
+          <p className="pb-1 text-center text-2xs text-muted">No older notifications.</p>
         ) : null}
         <div className="flex items-center justify-between px-1 pb-0.5">
-          <span className="inline-flex items-center gap-1.5 text-2xs text-muted/60">
+          <span className="inline-flex items-center gap-1.5 text-2xs text-muted">
             <span
               className={cn(
                 'h-1.5 w-1.5 rounded-full',
@@ -612,9 +611,9 @@ function NotificationCenterContent({
           <Link
             href="/settings/notifications"
             onClick={() => onNavigate?.()}
-            className="inline-flex items-center gap-1 text-2xs font-medium text-muted/70 transition-colors hover:text-primary"
+            className="inline-flex items-center gap-1 text-2xs font-medium text-muted transition-colors hover:text-primary"
           >
-            <Settings className="h-3 w-3" />
+            <Settings className="h-3 w-3" aria-hidden="true" />
             Settings
           </Link>
         </div>
@@ -668,7 +667,7 @@ const NotificationBellButton = forwardRef<HTMLButtonElement, NotificationBellBut
                     .filter(Boolean)
                     .join(', ')})`
               : ''
-          }${isDegraded ? ' — live updates paused' : ''}`
+          }${isDegraded ? ', live updates paused' : ''}`
         }
         title="Notifications"
         aria-expanded={open ?? buttonProps['aria-expanded']}
@@ -729,7 +728,7 @@ export function NotificationCenter({ triggerClassName }: { triggerClassName?: st
             <Popover.Content
               align="end"
               sideOffset={12}
-              className="z-[100] w-[24rem] max-w-[calc(100vw-2rem)] origin-[var(--radix-popover-content-transform-origin)] rounded-2xl border border-border bg-surface p-4 shadow-2xl shadow-black/[0.12] data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.97] data-[state=open]:slide-in-from-top-3 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-[0.97] duration-200"
+              className="z-[100] w-[24rem] max-w-[calc(100vw-2rem)] origin-[var(--radix-popover-content-transform-origin)] rounded-2xl border border-border bg-surface p-4 shadow-lg data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.97] data-[state=open]:slide-in-from-top-3 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-[0.97] duration-200"
             >
               <NotificationCenterContent variant="popover" onNavigate={() => setDesktopOpen(false)} />
             </Popover.Content>
@@ -745,6 +744,7 @@ export function NotificationCenter({ triggerClassName }: { triggerClassName?: st
         <Drawer
           open={mobileOpen}
           onClose={() => setMobileOpen(false)}
+          ariaLabel="Notifications"
           className="max-w-full sm:max-w-md"
         >
           <NotificationCenterContent

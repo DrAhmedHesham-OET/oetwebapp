@@ -336,7 +336,7 @@ export function useAiAssistant(
       if (Date.now() - startedAt > MAX_RECOVERY_WAIT_MS) {
         turnRunningRef.current = false;
         resetStreaming();
-        setError('Sami is taking longer than usual. Your message is saved — reopen the conversation in a moment to see the reply.');
+        setError('Sami is taking longer than usual. Your message is saved. Reopen the conversation in a moment to see the reply.');
         finish();
         return;
       }
@@ -1028,7 +1028,7 @@ export function useAiAssistant(
       pendingUserMessageIdRef.current = null;
       setMessages((prev) => prev.map((m) => (m.id === messageId ? { ...m, delivery: 'failed' } : m)));
       resetStreaming();
-      setError('Not connected to Sami yet. Your message is kept — tap Retry once the connection returns.');
+      setError('Not connected to Sami yet. Your message is kept. Tap Retry once the connection returns.');
       return;
     }
 
@@ -1090,7 +1090,7 @@ export function useAiAssistant(
         pendingUserMessageIdRef.current = null;
         setMessages((prev) => prev.map((m) => (m.id === messageId ? { ...m, delivery: 'failed' } : m)));
         resetStreaming();
-        setError(`That message did not send (${describeSendFailure(err)}). Your text is kept — tap Retry to send it again.`);
+        setError(`That message did not send (${describeSendFailure(err)}). Your text is kept. Tap Retry to send it again.`);
       }
     }
   }, [resetStreaming]);

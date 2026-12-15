@@ -36,12 +36,17 @@ export function Tabs({ tabs, activeTab, onChange, className, scrollable = true, 
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
-    if (event.key === 'ArrowRight') {
+    // Under right-to-left text the next tab is on the left.
+    const rtl = getComputedStyle(event.currentTarget).direction === 'rtl';
+    const nextKey = rtl ? 'ArrowLeft' : 'ArrowRight';
+    const previousKey = rtl ? 'ArrowRight' : 'ArrowLeft';
+
+    if (event.key === nextKey) {
       event.preventDefault();
       selectTab((index + 1) % tabs.length);
     }
 
-    if (event.key === 'ArrowLeft') {
+    if (event.key === previousKey) {
       event.preventDefault();
       selectTab((index - 1 + tabs.length) % tabs.length);
     }
@@ -61,8 +66,8 @@ export function Tabs({ tabs, activeTab, onChange, className, scrollable = true, 
     <div
       className={cn(
         'inline-flex w-full items-center gap-2 rounded-2xl border border-border bg-background-light p-2',
-        // The right-edge fade tells the learner the row scrolls (the scrollbar is hidden); it only fades the end padding.
-        scrollable ? 'flex-nowrap overflow-x-auto scrollbar-hide [-webkit-overflow-scrolling:touch] [mask-image:linear-gradient(to_right,#000_calc(100%_-_1.75rem),transparent)]' : 'flex-wrap',
+        // The end-edge fade tells the learner the row scrolls (the scrollbar is hidden); it only fades the end padding.
+        scrollable ? 'flex-nowrap overflow-x-auto scrollbar-hide [-webkit-overflow-scrolling:touch] [mask-image:linear-gradient(to_right,#000_calc(100%_-_1.75rem),transparent)] rtl:[mask-image:linear-gradient(to_left,#000_calc(100%_-_1.75rem),transparent)]' : 'flex-wrap',
         className,
       )}
       role="tablist"

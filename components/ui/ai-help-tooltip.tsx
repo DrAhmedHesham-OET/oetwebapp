@@ -2,9 +2,11 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Sparkles, X } from 'lucide-react';
+import { HelpCircle, X } from 'lucide-react';
 
-export type AiHelpVariant = 'class' | 'reading' | 'listening' | 'vocabulary';
+// No class-recording variant: none of its claimed abilities (class summaries,
+// section explanations, recall questions) exist on that page (owner, 15 Dec 2026).
+export type AiHelpVariant = 'reading' | 'listening' | 'vocabulary';
 
 interface AiHelpTooltipProps {
   variant: AiHelpVariant;
@@ -16,16 +18,6 @@ const GUIDANCE: Record<
   AiHelpVariant,
   { title: string; intro: string; points: string[] }
 > = {
-  class: {
-    title: 'AI study assistant',
-    intro: 'Ask Sami to make sense of any class, right from the recording.',
-    points: [
-      'Summarise a live or past class into clear revision notes.',
-      'Explain a tricky section or concept in plain language.',
-      'Generate quick recall questions to test yourself afterwards.',
-      'Answers are generated from the class content and are advisory only.',
-    ],
-  },
   reading: {
     title: 'AI reading helper',
     intro: 'Stuck on a Reading passage? The AI helper explains it without changing your marks.',
@@ -98,7 +90,7 @@ export function AiHelpTooltip({ variant, className }: AiHelpTooltipProps) {
         aria-label={`About the ${guide.title}`}
         className="inline-flex items-center gap-1.5 rounded-full border border-primary/20 bg-primary/5 px-2.5 py-1 text-xs font-medium text-primary transition-colors hover:bg-primary/10 active:scale-[0.98] motion-reduce:active:scale-100 dark:bg-violet-700/10 dark:text-violet-300 dark:border-violet-400/20"
       >
-        <Sparkles className="h-3.5 w-3.5" />
+        <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
         AI help
       </button>
 
@@ -112,20 +104,17 @@ export function AiHelpTooltip({ variant, className }: AiHelpTooltipProps) {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 6, scale: 0.98 }}
             transition={{ duration: 0.15 }}
-            className="absolute right-0 top-full z-50 mt-2 w-72 max-w-[90vw] rounded-2xl border border-border bg-surface p-4 text-left shadow-xl"
+            className="absolute right-0 top-full z-50 mt-2 w-72 max-w-[90vw] rounded-2xl border border-border bg-surface p-4 text-left shadow-lg"
           >
             <div className="mb-2 flex items-start justify-between gap-3">
-              <div className="flex items-center gap-2">
-                <Sparkles className="h-4 w-4 text-primary" />
-                <span className="text-sm font-semibold text-navy dark:text-white">{guide.title}</span>
-              </div>
+              <span className="text-sm font-semibold text-navy">{guide.title}</span>
               <button
                 type="button"
                 onClick={() => setOpen(false)}
                 aria-label="Close"
-                className="rounded-full p-1 text-muted hover:bg-background-light hover:text-navy"
+                className="touch-expand rounded-full p-1 text-muted hover:bg-background-light hover:text-navy"
               >
-                <X className="h-4 w-4" />
+                <X className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
             <p className="text-xs leading-5 text-muted">{guide.intro}</p>

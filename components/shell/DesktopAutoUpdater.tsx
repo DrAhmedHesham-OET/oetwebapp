@@ -79,7 +79,7 @@ export function DesktopAutoUpdater() {
         </span>
         <h2 className="text-base font-bold text-navy">
           {state.phase === 'ready'
-            ? 'Update ready — restarting…'
+            ? 'Update ready. Restarting…'
             : `Updating${state.version ? ` to v${state.version}` : ''}…`}
         </h2>
         {state.phase === 'ready' ? (

@@ -41,7 +41,7 @@ export function ProgressBar({ value, max = 100, label, ariaLabel, showValue, siz
         aria-valuenow={pct}
         aria-valuemin={0}
         aria-valuemax={100}
-        aria-label={ariaLabel ?? label}
+        aria-label={ariaLabel ?? label ?? 'Progress'}
       >
         {/* A full-width fill slid into the clipped track: transform-only, so it
             stays on the compositor and keeps its rounded leading edge. */}

@@ -105,7 +105,7 @@ const apiWebSocketOrigins = apiOrigins.map((origin) =>
 );
 
 export const metadata: Metadata = {
-  title: 'OET with Dr Ahmed Hesham',
+  title: { default: 'OET with Dr Ahmed Hesham', template: '%s | OET with Dr Ahmed Hesham' },
   description: 'OET preparation for healthcare professionals with courses, practice and smart study tools.',
   manifest: '/manifest.json?v=2',
   // ?v=2 forces browsers to drop the old tab icon (9 Nov 2026: emblem only, no OET text); bump it when the artwork changes again.

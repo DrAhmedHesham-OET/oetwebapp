@@ -49,10 +49,9 @@ export interface AppShellProps {
 function ShellFallback() {
   return (
     <div className="flex min-h-[var(--app-viewport-height,100dvh)] items-center justify-center px-6 pt-[var(--safe-area-inset-top)] pb-[var(--safe-area-inset-bottom)]">
-      <div className="page-surface w-full max-w-sm rounded-[2rem] px-6 py-8 text-center shadow-lg" role="status" aria-live="polite">
+      <div className="page-surface w-full max-w-sm rounded-surface px-6 py-8 text-center shadow-lg" role="status" aria-live="polite">
         <div className="mx-auto mb-4 h-8 w-8 rounded-full border-2 border-primary/30 border-t-primary animate-spin" aria-hidden="true" />
         <p className="text-sm font-semibold text-navy">Loading workspace...</p>
-        <p className="mt-1 text-xs text-muted">Preparing your authenticated session.</p>
       </div>
     </div>
   );
@@ -92,6 +91,18 @@ export function AppShell({
   const isLearnerWorkspace = (workspaceRole ?? requiredRole) === 'learner' && !isAdminWorkspace;
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
+  // Most signed-in pages set no metadata title, so name the tab after the page heading.
+  // Restore on leave only if nothing else (route metadata) has replaced the title since.
+  useEffect(() => {
+    if (!pageTitle) return;
+    const previous = document.title;
+    const next = `${pageTitle} | OET with Dr Ahmed Hesham`;
+    document.title = next;
+    return () => {
+      if (document.title === next) document.title = previous;
+    };
+  }, [pageTitle]);
+
   // Ctrl/⌘K palette: one per shell (staff shells render two TopNavs), signed-in
   // only (public pages render this shell too), never on exam/live routes.
   const searchRole = workspaceRole ?? requiredRole;
@@ -127,7 +138,7 @@ export function AppShell({
         {shellBackdrop}
         <a
           href="#main-content"
-          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-2xl focus:bg-primary focus:px-4 focus:py-2 focus:text-white focus:shadow-lg"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-2xl focus:bg-primary focus:px-4 focus:py-2 focus:text-white focus:shadow-lg dark:focus:bg-primary-700"
         >
           Skip to content
         </a>
@@ -161,7 +172,7 @@ export function AppShell({
       {shellBackdrop}
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-2xl focus:bg-primary focus:px-4 focus:py-2 focus:text-white focus:shadow-lg"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-2xl focus:bg-primary focus:px-4 focus:py-2 focus:text-white focus:shadow-lg dark:focus:bg-primary-700"
       >
         Skip to content
       </a>
@@ -217,7 +228,7 @@ export function AppShell({
       {shellBackdrop}
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-2xl focus:bg-primary focus:px-4 focus:py-2 focus:text-white focus:shadow-lg"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-2xl focus:bg-primary focus:px-4 focus:py-2 focus:text-white focus:shadow-lg dark:focus:bg-primary-700"
       >
         Skip to content
       </a>

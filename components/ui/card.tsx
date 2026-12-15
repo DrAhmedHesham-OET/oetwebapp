@@ -59,11 +59,12 @@ export function CardHeader({ className, children, ...props }: HTMLAttributes<HTM
   );
 }
 
-export function CardTitle({ className, children, ...props }: HTMLAttributes<HTMLHeadingElement>) {
+/** `as` picks the heading level so a card fits the page outline (default h3). */
+export function CardTitle({ as: Heading = 'h3', className, children, ...props }: HTMLAttributes<HTMLHeadingElement> & { as?: 'h2' | 'h3' | 'h4' }) {
   return (
-    <h3 className={cn('text-lg font-bold text-navy', className)} {...props}>
+    <Heading className={cn('text-lg font-bold text-navy', className)} {...props}>
       {children}
-    </h3>
+    </Heading>
   );
 }
 

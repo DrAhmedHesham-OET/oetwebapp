@@ -207,7 +207,7 @@
   --admin-bg-canvas:            var(--admin-bg-page);
   --admin-bg-inset:             var(--admin-bg-subtle);
   --admin-border:               var(--admin-border-default);
-  --admin-warning-strong:       var(--admin-warning-hover); /* AA text on light surfaces */
+  --admin-warning-strong:       var(--admin-warning-active); /* AA text: #b45309 light, light amber dark */
 
   /* ---------- Radii -------------------------------------------------- */
   --admin-radius-sm:            4px;

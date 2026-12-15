@@ -15,9 +15,11 @@ interface EmptyStateProps {
   /** Next step. Pass `href` for navigation (renders a link), `onClick` for an in-page action. */
   action?: { label: string; onClick?: () => void; href?: string };
   className?: string;
+  /** Heading level for the title so it fits the page outline (default h3). */
+  headingLevel?: 'h2' | 'h3' | 'h4';
 }
 
-export function EmptyState({ icon, title, description, action, className }: EmptyStateProps) {
+export function EmptyState({ icon, title, description, action, className, headingLevel: Heading = 'h3' }: EmptyStateProps) {
   const reducedMotion = prefersReducedMotion(useReducedMotionConfig());
   const motionProps = getSurfaceMotion('section', reducedMotion);
 
@@ -35,7 +37,7 @@ export function EmptyState({ icon, title, description, action, className }: Empt
           {icon}
         </div>
       ) : null}
-      <h3 className="mb-1 text-lg font-bold tracking-tight text-navy">{title}</h3>
+      <Heading className="mb-1 text-lg font-bold tracking-tight text-navy">{title}</Heading>
       {description && <p className="mb-4 max-w-sm text-sm leading-6 text-muted">{description}</p>}
       {action?.href ? (
         <Button asChild>
@@ -55,9 +57,11 @@ interface ErrorStateProps {
   onRetry?: () => void;
   retryLabel?: string;
   className?: string;
+  /** Heading level for the title so it fits the page outline (default h3). */
+  headingLevel?: 'h2' | 'h3' | 'h4';
 }
 
-export function ErrorState({ title = 'This page could not be loaded', message = 'Unable to complete this action. Please retry or check your connection.', onRetry, retryLabel = 'Retry this page', className }: ErrorStateProps) {
+export function ErrorState({ title = 'This page could not be loaded', message = 'Unable to complete this action. Please retry or check your connection.', onRetry, retryLabel = 'Retry this page', className, headingLevel: Heading = 'h3' }: ErrorStateProps) {
   const reducedMotion = prefersReducedMotion(useReducedMotionConfig());
   const motionProps = getSurfaceMotion('section', reducedMotion);
 
@@ -73,7 +77,7 @@ export function ErrorState({ title = 'This page could not be loaded', message = 
       <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-surface text-danger-strong shadow-sm" aria-hidden="true">
         <svg className="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
       </div>
-      <h3 className="mb-1 text-lg font-bold tracking-tight text-navy">{title}</h3>
+      <Heading className="mb-1 text-lg font-bold tracking-tight text-navy">{title}</Heading>
       <p className="mb-4 max-w-sm text-sm leading-6 text-muted">{message}</p>
       {onRetry && <Button variant="outline" onClick={onRetry}>{retryLabel}</Button>}
     </motion.div>

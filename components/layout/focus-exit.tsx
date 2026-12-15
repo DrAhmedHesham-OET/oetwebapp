@@ -166,7 +166,8 @@ export function FocusExitControl() {
         }}
       >
         <LayoutDashboard className="h-[18px] w-[18px] lg:h-5 lg:w-5" aria-hidden="true" />
-        <span className="hidden text-xs font-semibold sm:inline lg:text-sm">Dashboard</span>
+        {/* Visible from sm up; sr-only below so phones still name the link. */}
+        <span className="sr-only text-xs font-semibold sm:not-sr-only lg:text-sm">Dashboard</span>
       </Link>
     </div>
   );

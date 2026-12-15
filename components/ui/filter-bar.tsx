@@ -55,10 +55,9 @@ export function FilterBar({ groups, selected, onChange, onClear, className }: Fi
                       'flex items-center gap-2 rounded-xl border px-3.5 py-2 text-sm font-medium shadow-sm transition-[color,background-color,border-color,box-shadow,transform] duration-200 active:scale-95',
                       isActive
                         ? 'border-primary/25 bg-primary/6 text-primary'
-                        : 'border-border bg-surface text-navy hover:border-border hover:bg-surface',
+                        : 'border-border bg-surface text-navy hover:border-border-hover hover:bg-background-light',
                     )}
                     aria-label={`Filter by ${group.label}${isActive ? `, ${selectedCount} selected` : ''}`}
-                    aria-expanded={undefined}
                   >
                     {group.label}
                     {isActive && (
@@ -66,12 +65,12 @@ export function FilterBar({ groups, selected, onChange, onClear, className }: Fi
                         {selectedCount}
                       </span>
                     )}
-                    <ChevronDown className="h-4 w-4 shrink-0 text-muted" />
+                    <ChevronDown className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
                   </button>
                 </Popover.Trigger>
                 <Popover.Portal>
                   <Popover.Content
-                    className="z-50 w-60 origin-[var(--radix-popover-content-transform-origin)] rounded-2xl border border-border bg-surface p-2 shadow-xl data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.98] data-[state=open]:slide-in-from-top-1 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-[0.98] data-[state=closed]:slide-out-to-top-1 duration-200"
+                    className="z-50 w-60 origin-[var(--radix-popover-content-transform-origin)] rounded-2xl border border-border bg-surface p-2 shadow-lg data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.98] data-[state=open]:slide-in-from-top-1 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-[0.98] data-[state=closed]:slide-out-to-top-1 duration-200"
                     sideOffset={4}
                     align="start"
                   >

@@ -265,7 +265,7 @@ function SearchPanel({
         <button
           type="button"
           onClick={onClose}
-          className="shrink-0 rounded-md p-1 text-muted transition-colors hover:bg-background-light hover:text-navy"
+          className="touch-expand shrink-0 rounded-md p-1 text-muted transition-colors hover:bg-background-light hover:text-navy"
           aria-label="Close search"
         >
           <X className="h-4 w-4" aria-hidden="true" />
@@ -319,7 +319,7 @@ function SearchPanel({
         </p>
       )}
       {failed ? (
-        <p className="px-5 pb-3 text-2xs text-muted">{isAdmin ? 'People and paper search is unavailable right now' : 'Content search is unavailable right now'} — showing pages only.</p>
+        <p className="px-5 pb-3 text-2xs text-muted">{isAdmin ? 'People and paper search is unavailable right now' : 'Content search is unavailable right now'}. Showing pages only.</p>
       ) : null}
       <p className="sr-only" aria-live="polite">{`${rows.length} result${rows.length === 1 ? '' : 's'}`}</p>
     </>
@@ -354,7 +354,7 @@ export function SearchTrigger({
         aria-label="Search"
         aria-keyshortcuts="Control+K Meta+K"
         title={apple ? 'Search (⌘K)' : 'Search (Ctrl+K)'}
-        className={cn('inline-flex items-center justify-center rounded-lg p-2.5 text-muted transition-colors hover:bg-primary/10 hover:text-primary', className)}
+        className={cn('touch-expand inline-flex items-center justify-center rounded-lg p-2.5 text-muted transition-colors hover:bg-primary/10 hover:text-primary', className)}
       >
         <Search className="size-5" aria-hidden="true" />
       </button>
@@ -365,7 +365,7 @@ export function SearchTrigger({
     <button
       type="button"
       onClick={handleClick}
-      aria-label="Search anything"
+      aria-label="Search"
       aria-keyshortcuts="Control+K Meta+K"
       className={cn(
         'group flex h-11 w-full items-center gap-2.5 rounded-xl px-3.5 text-left text-sm text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40',
@@ -375,7 +375,7 @@ export function SearchTrigger({
       )}
     >
       <Search className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
-      <span className="flex-1 truncate">Search anything...</span>
+      <span className="flex-1 truncate">Search…</span>
       <kbd className="hidden shrink-0 items-center gap-0.5 rounded-md border border-border bg-background-light px-1.5 py-0.5 text-2xs font-semibold text-muted sm:inline-flex">
         {apple ? '⌘ K' : 'Ctrl K'}
       </kbd>

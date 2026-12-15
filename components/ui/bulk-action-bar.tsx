@@ -55,7 +55,7 @@ export function BulkActionBar({
           transition={{ duration: 0.18, ease: 'easeOut' }}
           className={cn('sticky bottom-[calc(var(--bottom-nav-height)+var(--safe-area-inset-bottom)+0.5rem)] z-30 mt-4 px-2 sm:px-0 lg:bottom-4', className)}
         >
-          <div className="mx-auto flex max-w-4xl flex-col gap-3 rounded-xl border border-border bg-surface/95 p-3 shadow-xl shadow-navy/10 backdrop-blur sm:flex-row sm:items-center sm:justify-between">
+          <div className="mx-auto flex max-w-4xl flex-col gap-3 rounded-xl border border-border bg-surface p-3 shadow-lg sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-3">
               <span className="inline-flex h-8 min-w-8 items-center justify-center rounded-full bg-primary px-2 text-sm font-bold text-white dark:bg-violet-700">
                 {selectedCount}
@@ -95,7 +95,7 @@ export function BulkActionBar({
               <button
                 type="button"
                 onClick={onClearSelection}
-                className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-muted transition-colors hover:bg-background-light hover:text-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                className="touch-expand inline-flex h-9 w-9 items-center justify-center rounded-lg text-muted transition-colors hover:bg-background-light hover:text-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 aria-label="Clear selection"
               >
                 <X className="h-4 w-4" aria-hidden="true" />

@@ -183,6 +183,21 @@ function queueFocusRestore(element: HTMLElement | null, descriptor: FocusRestore
 
 const FOCUSABLE_SELECTOR = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
 
+/** Tab stops only: a disabled or hidden control must not count as the trap's first or last element. */
+function getFocusable(container: HTMLElement): HTMLElement[] {
+  return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
+    (element) =>
+      element.tabIndex >= 0 &&
+      !element.hasAttribute('disabled') &&
+      element.getAttribute('aria-hidden') !== 'true' &&
+      element.getClientRects().length > 0,
+  );
+}
+
+// Open overlays, newest last. Only the top one answers Escape and traps Tab, so one
+// Escape closes only the overlay in front (every overlay listens on the document).
+const openOverlays: object[] = [];
+
 /**
  * Shared open/close lifecycle for Modal and Drawer: Escape closes, Tab is
  * trapped inside `containerRef`, body scroll is locked (refcounted), the first
@@ -190,7 +205,7 @@ const FOCUSABLE_SELECTOR = 'button, [href], input, select, textarea, [tabindex]:
  * once the exit animation completes. Returns the AnimatePresence
  * `onExitComplete` handler.
  */
-function useOverlayLifecycle(
+export function useOverlayLifecycle(
   open: boolean,
   onClose: () => void,
   containerRef: RefObject<HTMLDivElement | null>,
@@ -214,10 +229,17 @@ function useOverlayLifecycle(
     if (!open) return;
     restoreFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     restoreFocusDescriptorRef.current = describeFocusTarget(restoreFocusRef.current);
+    const overlayToken = {};
+    openOverlays.push(overlayToken);
     const handler = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !event.defaultPrevented) onCloseRef.current();
+      if (openOverlays[openOverlays.length - 1] !== overlayToken) return;
+      if (event.key === 'Escape' && !event.defaultPrevented) {
+        onCloseRef.current();
+        event.preventDefault();
+        return;
+      }
       if (event.key !== 'Tab' || !containerRef.current) return;
-      const focusable = containerRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR);
+      const focusable = getFocusable(containerRef.current);
       if (focusable.length === 0) return;
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
@@ -234,10 +256,12 @@ function useOverlayLifecycle(
     document.addEventListener('keydown', handler);
     const releaseScrollLock = lockBodyScroll();
     requestAnimationFrame(() => {
-      containerRef.current?.querySelector<HTMLElement>(FOCUSABLE_SELECTOR)?.focus();
+      if (containerRef.current) getFocusable(containerRef.current)[0]?.focus();
     });
     return () => {
       document.removeEventListener('keydown', handler);
+      const index = openOverlays.indexOf(overlayToken);
+      if (index !== -1) openOverlays.splice(index, 1);
       releaseScrollLock();
     };
   }, [open, containerRef]);
@@ -315,7 +339,7 @@ export function Modal({ open, onClose: requestClose, title, children, className,
           aria-label={title ? undefined : (ariaLabel ?? 'Dialog')}
         >
           <motion.div
-            className="fixed inset-0 bg-navy/25 backdrop-blur-[2px]"
+            className="fixed inset-0 bg-black/40"
             onClick={() => {
               void triggerImpactHaptic('LIGHT');
               onClose();
@@ -326,7 +350,7 @@ export function Modal({ open, onClose: requestClose, title, children, className,
           <motion.div
             ref={dialogRef}
             className={cn(
-              'relative flex max-h-[calc(100dvh-1rem-var(--safe-area-inset-top)-var(--safe-area-inset-bottom))] w-full flex-col overflow-hidden rounded-3xl border border-border bg-surface shadow-2xl sm:max-h-[calc(100dvh-2rem-var(--safe-area-inset-top)-var(--safe-area-inset-bottom))]',
+              'relative flex max-h-[calc(100dvh-1rem-var(--safe-area-inset-top)-var(--safe-area-inset-bottom))] w-full flex-col overflow-hidden rounded-surface border border-border bg-surface shadow-lg sm:max-h-[calc(100dvh-2rem-var(--safe-area-inset-top)-var(--safe-area-inset-bottom))]',
               sizeStyles[size],
               className,
             )}
@@ -363,9 +387,13 @@ interface DrawerProps {
    * `onExitComplete` callback — see admin audit-logs.
    */
   restoreFocusOnClose?: boolean;
+  /** Accessible name when there is no visible `title`. */
+  ariaLabel?: string;
+  /** `false` for editors: a stray click outside must not throw away unsaved edits (Escape and the X still close). */
+  closeOnBackdrop?: boolean;
 }
 
-export function Drawer({ open, onClose, title, children, side = 'right', className, restoreFocusOnClose = true }: DrawerProps) {
+export function Drawer({ open, onClose, title, children, side = 'right', className, restoreFocusOnClose = true, ariaLabel, closeOnBackdrop = true }: DrawerProps) {
   const portalTarget = useBodyPortalTarget();
   const drawerTitleId = useId();
   const drawerRef = useRef<HTMLDivElement>(null);
@@ -402,11 +430,12 @@ export function Drawer({ open, onClose, title, children, side = 'right', classNa
           role="dialog"
           aria-modal="true"
           aria-labelledby={title ? drawerTitleId : undefined}
-          aria-label={title ? undefined : 'Drawer'}
+          aria-label={title ? undefined : (ariaLabel ?? 'Panel')}
         >
           <motion.div
-            className="fixed inset-0 bg-navy/25 backdrop-blur-[2px]"
+            className="fixed inset-0 bg-black/40"
             onClick={() => {
+              if (!closeOnBackdrop) return;
               void triggerImpactHaptic('LIGHT');
               onClose();
             }}
@@ -416,7 +445,7 @@ export function Drawer({ open, onClose, title, children, side = 'right', classNa
           <motion.div
             ref={drawerRef}
             className={cn(
-              'fixed bottom-0 top-0 flex w-full max-w-md flex-col border-l border-border bg-surface pb-[var(--safe-area-inset-bottom)] pt-[var(--safe-area-inset-top)] shadow-2xl',
+              'fixed bottom-0 top-0 flex w-full max-w-md flex-col border-l border-border bg-surface pb-[var(--safe-area-inset-bottom)] pt-[var(--safe-area-inset-top)] shadow-lg',
               side === 'right' ? 'right-0' : 'left-0 border-l-0 border-r',
               className,
             )}

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { Bell, Mail, MoonStar, Save, Smartphone, Volume2, Wifi } from 'lucide-react';
 import { cloneNotificationPreferences, useNotificationCenter } from '@/contexts/notification-center-context';
 import { InlineAlert } from '@/components/ui/alert';
@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { TimeZonePicker } from '@/components/settings/time-zone-picker';
 import { Input, Select } from '@/components/ui/form-controls';
+import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
 import type { NotificationEmailMode, NotificationPreferencePayload } from '@/lib/types/notifications';
 
@@ -31,32 +32,43 @@ const CHANNEL_TABS: { key: ChannelFilter; label: string; icon: typeof Bell }[] =
   { key: 'web_push', label: 'Web push', icon: Wifi },
 ];
 
+/** Event keys arrive as `learner_task_reminder` or `LearnerTaskReminder`; show them in sentence case. */
 function formatEventLabel(eventKey: string): string {
-  return eventKey
+  const words = eventKey
     .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
-    .replace(/_/g, ' ')
-    .trim();
+    .replace(/[_.-]+/g, ' ')
+    .trim()
+    .toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 function ensureEmailMode(value: NotificationEmailMode | null | undefined): NotificationEmailMode {
   return value ?? 'immediate';
 }
 
+function describePushPermission(permission: string): string {
+  if (permission === 'granted') return 'Allowed';
+  if (permission === 'denied') return 'Blocked';
+  return 'Not asked yet';
+}
+
 function PreferenceToggle({
   checked,
   label,
   hint,
+  accessibleLabel,
   onToggle,
 }: {
   checked: boolean;
   label: string;
   hint?: string;
+  /** Fuller name for screen readers when `label` repeats (one "Email" per event). */
+  accessibleLabel?: string;
   onToggle: () => void;
 }) {
+  const id = useId();
   return (
-    <button
-      type="button"
-      onClick={onToggle}
+    <div
       className={cn(
         'flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-colors',
         checked
@@ -64,19 +76,12 @@ function PreferenceToggle({
           : 'border-border bg-surface text-navy hover:border-border-hover',
       )}
     >
-      <div className="min-w-0 space-y-0.5">
-        <p className="text-sm font-semibold leading-tight">{label}</p>
-        {hint ? <p className="text-2xs leading-snug text-muted">{hint}</p> : null}
-      </div>
-      <span
-        className={cn(
-          'inline-flex min-w-10 shrink-0 items-center justify-center rounded-full px-2 py-0.5 tile-label',
-          checked ? 'bg-primary text-white dark:bg-violet-700' : 'bg-background-light text-muted',
-        )}
-      >
-        {checked ? 'On' : 'Off'}
-      </span>
-    </button>
+      <label htmlFor={id} className="min-w-0 space-y-0.5">
+        <span className="block text-sm font-semibold leading-tight">{label}</span>
+        {hint ? <span className="block text-2xs leading-snug text-muted">{hint}</span> : null}
+      </label>
+      <Switch id={id} checked={checked} onChange={onToggle} label={accessibleLabel ?? label} size="sm" />
+    </div>
   );
 }
 
@@ -185,8 +190,8 @@ function NotificationPreferencesInner({ compact = false }: Pick<NotificationPref
       {saveMessage ? <InlineAlert variant="success">{saveMessage}</InlineAlert> : null}
 
       <div
-        role="tablist"
-        aria-label="Filter notification controls by channel"
+        role="group"
+        aria-label="Show settings for"
         className="-mx-1 flex flex-nowrap gap-1.5 overflow-x-auto px-1 pb-1"
       >
         {CHANNEL_TABS.map((tab) => {
@@ -196,17 +201,16 @@ function NotificationPreferencesInner({ compact = false }: Pick<NotificationPref
             <button
               key={tab.key}
               type="button"
-              role="tab"
-              aria-selected={active}
+              aria-pressed={active}
               onClick={() => setFilter(tab.key)}
               className={cn(
-                'inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors',
+                'touch-expand inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors',
                 active
-                  ? 'bg-primary text-white shadow-sm shadow-primary/20 dark:bg-violet-700'
+                  ? 'bg-primary text-white dark:bg-violet-700'
                   : 'bg-background-light text-muted hover:text-navy',
               )}
             >
-              <TabIcon className="h-3.5 w-3.5" />
+              <TabIcon className="h-3.5 w-3.5" aria-hidden="true" />
               {tab.label}
             </button>
           );
@@ -221,23 +225,23 @@ function NotificationPreferencesInner({ compact = false }: Pick<NotificationPref
               <PreferenceToggle
                 checked={draft.globalInAppEnabled}
                 label="In-app notifications"
-                hint="Shared inbox and realtime badge."
+                hint="Shown in the app, with a count on the bell."
                 onToggle={() => updateDraft((current) => ({ ...current, globalInAppEnabled: !current.globalInAppEnabled }))}
               />
             ) : null}
             {showEmail ? (
               <PreferenceToggle
                 checked={draft.globalEmailEnabled}
-                label="Email delivery"
-                hint="Transactional notification email."
+                label="Email notifications"
+                hint="Sent to your account email address."
                 onToggle={() => updateDraft((current) => ({ ...current, globalEmailEnabled: !current.globalEmailEnabled }))}
               />
             ) : null}
             {showPush ? (
               <PreferenceToggle
                 checked={draft.globalPushEnabled}
-                label="Push delivery policy"
-                hint="Fan out browser push for supported events."
+                label="Push notifications"
+                hint="Alerts on your phone or browser, where supported."
                 onToggle={() => updateDraft((current) => ({ ...current, globalPushEnabled: !current.globalPushEnabled }))}
               />
             ) : null}
@@ -245,7 +249,7 @@ function NotificationPreferencesInner({ compact = false }: Pick<NotificationPref
               <PreferenceToggle
                 checked={draft.quietHoursEnabled}
                 label="Quiet hours"
-                hint="Reminder push respects local quiet hours."
+                hint="No reminder alerts during the hours you set below."
                 onToggle={() => updateDraft((current) => ({ ...current, quietHoursEnabled: !current.quietHoursEnabled }))}
               />
             ) : null}
@@ -290,14 +294,14 @@ function NotificationPreferencesInner({ compact = false }: Pick<NotificationPref
               </Badge>
               {pushSupported ? (
                 <Badge variant={pushPermission === 'denied' ? 'danger' : pushPermission === 'granted' ? 'info' : 'muted'}>
-                  Permission: {pushPermission}
+                  Permission: {describePushPermission(pushPermission)}
                 </Badge>
               ) : (
                 <Badge variant="muted">Not available on this device</Badge>
               )}
             </div>
             <p className="text-sm text-muted">
-              Prompting for browser push only happens from this preferences panel or the notification center.
+              Your browser asks for permission only when you turn push on.
             </p>
           </div>
           {pushSupported && pushPublicKeyConfigured ? (
@@ -308,17 +312,17 @@ function NotificationPreferencesInner({ compact = false }: Pick<NotificationPref
               loading={isUpdatingPush}
               className="gap-2"
             >
-              <Smartphone className="h-4 w-4" />
+              <Smartphone className="h-4 w-4" aria-hidden="true" />
               {pushEnabled ? 'Disable Push' : 'Enable Push'}
             </Button>
           ) : null}
         </div>
         {!pushSupported ? (
-          <p className="mt-3 text-xs text-muted">This browser does not support the Push API or service workers.</p>
+          <p className="mt-3 text-xs text-muted">This browser cannot receive push notifications.</p>
         ) : null}
         {pushSupported && !pushPublicKeyConfigured ? (
           <p className="mt-3 text-xs text-muted">
-            Push is available, but the public VAPID key is not configured in this environment yet.
+            Browser push notifications are not available yet.
           </p>
         ) : null}
       </div>
@@ -326,16 +330,11 @@ function NotificationPreferencesInner({ compact = false }: Pick<NotificationPref
 
       {showEventMatrix ? (
       <section className="space-y-2">
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <h3 className="eyebrow text-muted">Per-event delivery overrides</h3>
-            <p className="text-2xs leading-snug text-muted">
-              Stored per account; applies across learner, expert, and admin shells.
-            </p>
-          </div>
-          {!compact && draft.legacyLearnerSettings && Object.keys(draft.legacyLearnerSettings).length > 0 ? (
-            <Badge variant="info">Legacy mirrored</Badge>
-          ) : null}
+        <div>
+          <h3 className="eyebrow text-muted">Settings for each notification</h3>
+          <p className="text-2xs leading-snug text-muted">
+            Saved to your account, so they apply on every device you use.
+          </p>
         </div>
 
         <div className={cn('space-y-2 rounded-xl border border-border bg-background-light/60 p-2.5', compact && 'max-h-80 overflow-y-auto')}>
@@ -349,6 +348,7 @@ function NotificationPreferencesInner({ compact = false }: Pick<NotificationPref
                     <PreferenceToggle
                       checked={Boolean(eventPreference.inAppEnabled)}
                       label="In-app"
+                      accessibleLabel={`${formatEventLabel(eventKey)}: in-app`}
                       onToggle={() =>
                         updateDraft((current) => ({
                           ...current,
@@ -367,6 +367,7 @@ function NotificationPreferencesInner({ compact = false }: Pick<NotificationPref
                     <PreferenceToggle
                       checked={Boolean(eventPreference.emailEnabled)}
                       label="Email"
+                      accessibleLabel={`${formatEventLabel(eventKey)}: email`}
                       onToggle={() =>
                         updateDraft((current) => ({
                           ...current,
@@ -385,6 +386,7 @@ function NotificationPreferencesInner({ compact = false }: Pick<NotificationPref
                     <PreferenceToggle
                       checked={Boolean(eventPreference.pushEnabled)}
                       label="Push"
+                      accessibleLabel={`${formatEventLabel(eventKey)}: push`}
                       onToggle={() =>
                         updateDraft((current) => ({
                           ...current,
@@ -434,7 +436,7 @@ function NotificationPreferencesInner({ compact = false }: Pick<NotificationPref
 
         {compact && eventEntries.length > visibleEventEntries.length ? (
           <p className="text-xs text-muted">
-            Showing the first {visibleEventEntries.length} event overrides here. Open Settings -&gt; Notifications for the full shared matrix.
+            Showing the first {visibleEventEntries.length} notifications here. See them all in Settings &gt; Notifications.
           </p>
         ) : null}
       </section>
@@ -442,7 +444,7 @@ function NotificationPreferencesInner({ compact = false }: Pick<NotificationPref
 
       <div className="flex justify-end border-t border-border pt-3.5">
         <Button type="button" onClick={handleSave} loading={isUpdatingPreferences} className="gap-2">
-          <Save className="h-4 w-4" />
+          <Save className="h-4 w-4" aria-hidden="true" />
           Save Preferences
         </Button>
       </div>
@@ -454,7 +456,7 @@ export function NotificationPreferencesPanel({
   compact = false,
   className,
   title = 'Notification Preferences',
-  description = 'Manage delivery channels, quiet hours, and browser push from one shared account-level panel.',
+  description = 'Choose how and when we notify you.',
   showCard = true,
 }: NotificationPreferencesPanelProps) {
   if (!showCard) {

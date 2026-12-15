@@ -36,8 +36,9 @@ const variantStyles: Record<string, string> = {
   // foreground in dark mode so the button reaches ~13:1.
   secondary: 'bg-navy text-white hover:bg-navy/90 shadow-sm dark:text-slate-900',
   ghost: 'text-navy hover:bg-lavender/40 dark:hover:bg-white/5',
-  destructive: 'bg-danger text-white hover:bg-danger/90 shadow-sm',
-  outline: 'border border-border text-navy hover:bg-surface hover:border-border-hover',
+  // White on base danger (#ef4444) is ~3.8:1; the strong fill reaches AA in both themes.
+  destructive: 'bg-danger-strong text-white hover:bg-danger-strong/90 shadow-sm dark:bg-red-700 dark:hover:bg-red-600',
+  outline: 'border border-border text-navy hover:bg-background-light hover:border-border-hover',
 };
 
 const sizeStyles: Record<string, string> = {
@@ -72,7 +73,7 @@ type AsChildProps = Record<string, unknown> & {
 
 export function buttonClassName({ variant = 'primary', size = 'md', fullWidth, className }: ButtonClassNameOptions = {}) {
   return cn(
-    'inline-flex items-center justify-center gap-2 rounded-control font-medium transition-[background-color,border-color,color,box-shadow,opacity] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50',
+    'inline-flex items-center justify-center gap-2 rounded-control font-medium transition-[background-color,border-color,color,box-shadow,opacity] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50',
     variantStyles[variant],
     sizeStyles[size],
     fullWidth && 'w-full',

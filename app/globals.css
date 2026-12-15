@@ -518,9 +518,7 @@
   /* Bottom bars: a solid-enough surface (text must never show through it) that
      still clears the home indicator. Used by the mobile bottom nav. */
   .bottom-bar-surface {
-    background: color-mix(in srgb, var(--color-surface) 96%, transparent);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+    background: var(--color-surface);
   }
 
   .touch-target {
@@ -684,6 +682,8 @@
       --color-warning-strong: #fbbf24;
       --color-success-strong: #34d399;
       --color-danger-strong: #f87171;
+      --color-info: #60a5fa;
+      --color-gold-fg: #d4a44f;
       --color-skill-listening: #4fb3d3;
       --color-skill-reading: #60a5fa;
       --color-skill-writing: #fb7185;
@@ -770,8 +770,7 @@
     scroll-behavior: smooth;
   }
 
-  body::before,
-  body::after {
+  body::before {
     content: '';
     position: fixed;
     inset: 0;
@@ -786,15 +785,6 @@
       radial-gradient(circle at 52% 100%, rgba(96, 165, 250, 0.1), transparent 28%);
   }
 
-  body::after {
-    z-index: -1;
-    background-image:
-      linear-gradient(rgba(255, 255, 255, 0.22) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(255, 255, 255, 0.16) 1px, transparent 1px);
-    background-size: 100% 100%, 88px 88px;
-    opacity: 0.1;
-  }
-
   :root.dark body {
       background-color: var(--color-background-light);
     }
@@ -806,13 +796,6 @@
         radial-gradient(circle at 52% 100%, rgba(96, 165, 250, 0.08), transparent 26%);
     }
 
-    :root.dark body::after {
-      background-image:
-        linear-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
-      opacity: 0.14;
-    }
-
   a,
   button,
   input,
@@ -820,6 +803,27 @@
   textarea {
     -webkit-tap-highlight-color: transparent;
     touch-action: manipulation;
+  }
+
+  a[href],
+  button:not(:disabled),
+  summary,
+  select:not(:disabled),
+  label[for],
+  label:has(> input[type='checkbox'], > input[type='radio']),
+  input[type='checkbox']:not(:disabled),
+  input[type='radio']:not(:disabled),
+  [role='button']:not([aria-disabled='true']),
+  [role='tab']:not([aria-disabled='true']),
+  [role='switch']:not([aria-disabled='true']),
+  [role='menuitem']:not([aria-disabled='true']),
+  [role='option']:not([aria-disabled='true']) {
+    cursor: pointer;
+  }
+
+  :disabled,
+  [aria-disabled='true'] {
+    cursor: not-allowed;
   }
 
   :focus {
@@ -1050,6 +1054,11 @@ html[data-runtime-kind='desktop'][data-desktop-platform='win32'] [class*='backdr
   background-color: #f3f4f6; /* gray-100 */
 }
 
+:root.dark .writing-annotation--canon-violation { background-color: rgb(239 68 68 / 0.18); }
+:root.dark .writing-annotation--coach-hint { background-color: rgb(217 119 6 / 0.2); }
+:root.dark .writing-annotation--feedback { background-color: rgb(96 165 250 / 0.18); }
+:root.dark .writing-annotation--info { background-color: rgb(148 163 184 / 0.18); }
+
 /* High-contrast / forced-colors mode (Windows High Contrast, etc.) — fall back
  * to system colours so the underline is still visible against the OS palette. */
 @media (forced-colors: active) {
@@ -1088,6 +1097,12 @@ html[data-runtime-kind='desktop'][data-desktop-platform='win32'] [class*='backdr
  * ------------------------------------------------------------------------- */
 .part-a-notes-editor-surface:focus {
   outline: none;
+}
+
+/* The editing surface still shows where keyboard focus is, as a text field does. */
+.part-a-notes-editor-surface:focus-visible {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 20%, transparent);
 }
 .part-a-notes-editor-surface h2 {
   margin: 0.75rem 0 0.25rem;

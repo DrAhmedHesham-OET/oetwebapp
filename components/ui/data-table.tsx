@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useRef, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
+import { useId, useMemo, useRef, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { useVirtualizer, type VirtualItem } from '@tanstack/react-virtual';
 
 import { cn } from '@/lib/utils';
@@ -58,7 +58,7 @@ export function DataTable<T>({
   keyExtractor,
   onRowClick,
   mobileCardRender,
-  emptyMessage = 'No data',
+  emptyMessage = 'Nothing to show yet.',
   className,
   'aria-label': ariaLabel,
   virtualize,
@@ -66,6 +66,7 @@ export function DataTable<T>({
   selectedKeys,
   onSelectionChange,
 }: DataTableProps<T>) {
+  const baseId = useId();
   const rowKeys = useMemo(() => data.map((row, idx) => keyExtractor(row, idx)), [data, keyExtractor]);
   const selectedRowKeys = selectedKeys ?? new Set<string>();
   const allSelected = selectable && rowKeys.length > 0 && rowKeys.every((key) => selectedRowKeys.has(key));
@@ -106,14 +107,16 @@ export function DataTable<T>({
   const displayColumns = mobileColumns.length > 0 ? mobileColumns : columns;
   const primaryColumn = displayColumns[0] ?? columns[0];
 
-  const renderSelectionCheckbox = (rowKey: string, checked: boolean, label: string) => (
+  // Named by the row's own title cell when there is one, otherwise by its position.
+  const renderSelectionCheckbox = (rowKey: string, checked: boolean, name: { label?: string; labelledBy?: string }) => (
     <input
       type="checkbox"
       checked={checked}
       onChange={() => toggleRow(rowKey)}
       onClick={(event) => event.stopPropagation()}
-      aria-label={label}
-      className="h-4 w-4 cursor-pointer rounded border-border text-primary focus:ring-primary/30"
+      aria-label={name.labelledBy ? undefined : name.label}
+      aria-labelledby={name.labelledBy}
+      className="h-4 w-4 cursor-pointer rounded border-border accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
     />
   );
 
@@ -131,7 +134,7 @@ export function DataTable<T>({
         tabIndex={onRowClick ? 0 : undefined}
         data-testid="data-table-mobile-card"
         data-row-key={rowKey}
-        aria-labelledby={`${rowKey}-mobile-title`}
+        aria-labelledby={`${baseId}-m${index}`}
         onClick={(event) => onRowClick?.(row, event)}
         onKeyDown={(event) => {
           if (!onRowClick) return;
@@ -141,7 +144,7 @@ export function DataTable<T>({
           }
         }}
         className={cn(
-          onRowClick && 'cursor-pointer focus-visible:bg-primary/[0.03]',
+          onRowClick && 'cursor-pointer focus-visible:bg-primary/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary',
           isSelected && 'ring-2 ring-primary/40',
         )}
       >
@@ -149,14 +152,14 @@ export function DataTable<T>({
           <div className="flex items-start justify-between gap-3">
             {selectable ? (
               <div className="pt-1">
-                {renderSelectionCheckbox(rowKey, isSelected, `Select row ${rowKey}`)}
+                {renderSelectionCheckbox(rowKey, isSelected, { labelledBy: `${baseId}-m${index}` })}
               </div>
             ) : null}
             <div className="min-w-0 flex-1">
               <p className="eyebrow text-muted">
                 {primaryColumn?.header ?? 'Item'}
               </p>
-              <div id={`${rowKey}-mobile-title`} className="mt-1 break-words text-sm font-bold text-navy dark:text-slate-100">
+              <div id={`${baseId}-m${index}`} className="mt-1 break-words text-sm font-bold text-navy">
                 {primaryColumn?.render(row, index)}
               </div>
             </div>
@@ -168,14 +171,14 @@ export function DataTable<T>({
                 <div
                   key={column.key}
                   className={cn(
-                    'flex items-start justify-between gap-3 rounded-xl bg-background-light px-3 py-2 dark:bg-slate-900/60',
+                    'flex items-start justify-between gap-3 rounded-xl bg-background-light px-3 py-2',
                     column.className,
                   )}
                 >
                   <span className="eyebrow text-muted">
                     {column.header}
                   </span>
-                  <div className="text-right text-sm text-navy dark:text-slate-100">{column.render(row, index)}</div>
+                  <div className="text-right text-sm text-navy">{column.render(row, index)}</div>
                 </div>
               ))}
             </div>
@@ -189,7 +192,7 @@ export function DataTable<T>({
     <div className={cn('overflow-hidden rounded-2xl border border-border bg-surface shadow-sm', className)}>
       <div className="md:hidden p-3">
         {selectable ? (
-          <label className="mb-3 flex items-center gap-2 rounded-xl bg-background-light px-3 py-2 text-sm font-semibold text-navy dark:bg-slate-900/60 dark:text-slate-100">
+          <label className="mb-3 flex items-center gap-2 rounded-xl bg-background-light px-3 py-2 text-sm font-semibold text-navy">
             <input
               type="checkbox"
               checked={allSelected}
@@ -198,7 +201,7 @@ export function DataTable<T>({
               }}
               onChange={toggleAll}
               aria-label="Select all rows"
-              className="h-4 w-4 cursor-pointer rounded border-border text-primary focus:ring-primary/30"
+              className="h-4 w-4 cursor-pointer rounded border-border accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             />
             Select all
           </label>
@@ -225,14 +228,14 @@ export function DataTable<T>({
                   }
                 }}
                 className={cn(
-                  onRowClick && 'cursor-pointer focus-visible:bg-primary/[0.03]',
+                  onRowClick && 'cursor-pointer focus-visible:bg-primary/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary',
                   isSelected && 'ring-2 ring-primary/40',
                 )}
               >
                 <div className="flex items-start gap-3">
                   {selectable ? (
                     <div className="pt-1">
-                      {renderSelectionCheckbox(rowKey, isSelected, `Select row ${rowKey}`)}
+                      {renderSelectionCheckbox(rowKey, isSelected, { label: `Select item ${idx + 1}` })}
                     </div>
                   ) : null}
                   <div className="min-w-0 flex-1">{mobileCardRender?.(row, idx)}</div>
@@ -276,7 +279,7 @@ export function DataTable<T>({
                         }}
                         onChange={toggleAll}
                         aria-label="Select all rows"
-                        className="h-4 w-4 cursor-pointer rounded border-border text-primary focus:ring-primary/30"
+                        className="h-4 w-4 cursor-pointer rounded border-border accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                       />
                     </th>
                   ) : null}
@@ -313,21 +316,21 @@ export function DataTable<T>({
                       }
                     }}
                     tabIndex={onRowClick ? 0 : undefined}
-                    role={onRowClick ? 'button' : undefined}
                     className={cn(
                       'border-b border-border/30 hover:bg-background-light/70 transition-colors focus:outline-none',
-                      onRowClick && 'cursor-pointer hover:bg-primary/[0.03] focus-visible:bg-primary/[0.03] focus-visible:outline-none',
+                      onRowClick && 'cursor-pointer hover:bg-primary/[0.03] focus-visible:bg-primary/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary',
                       isSelected && 'bg-primary/[0.05]',
                     )}
                   >
                     {selectable ? (
                       <td className="w-10 px-3 py-3 align-middle">
-                        {renderSelectionCheckbox(rowKey, isSelected, `Select row ${rowKey}`)}
+                        {renderSelectionCheckbox(rowKey, isSelected, { labelledBy: `${baseId}-r${idx}` })}
                       </td>
                     ) : null}
-                    {columns.map((column) => (
+                    {columns.map((column, columnIndex) => (
                       <td
                         key={column.key}
+                        id={columnIndex === 0 ? `${baseId}-r${idx}` : undefined}
                         className={cn(
                           'px-4 py-3 text-sm whitespace-nowrap align-middle',
                           column.hideOnMobile && 'hidden md:table-cell',
@@ -380,6 +383,7 @@ function VirtualizedDesktopView<T>({
 }: VirtualizedDesktopViewProps<T>) {
   const { rowHeight, containerHeight = 640, overscan = 8 } = options;
   const parentRef = useRef<HTMLDivElement>(null);
+  const baseId = useId();
   // `useVirtualizer` is a third-party hook whose dependencies are managed
   // internally by TanStack Virtual; the eslint react-hooks rule's
   // incompatible-library check flags it in Next.js strict mode.
@@ -418,7 +422,7 @@ function VirtualizedDesktopView<T>({
                 }}
                 onChange={onToggleAll}
                 aria-label="Select all rows"
-                className="h-4 w-4 cursor-pointer rounded border-border text-primary focus:ring-primary/30"
+                className="h-4 w-4 cursor-pointer rounded border-border accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               />
             </div>
           ) : null}
@@ -459,7 +463,7 @@ function VirtualizedDesktopView<T>({
               tabIndex={onRowClick ? 0 : undefined}
               className={cn(
                 'grid border-b border-border/30 hover:bg-background-light/70 transition-colors focus:outline-none',
-                onRowClick && 'cursor-pointer focus-visible:bg-primary/[0.03]',
+                onRowClick && 'cursor-pointer focus-visible:bg-primary/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary',
                 isSelected && 'bg-primary/[0.05]',
               )}
               style={{
@@ -479,15 +483,16 @@ function VirtualizedDesktopView<T>({
                     checked={isSelected}
                     onChange={() => onToggleRow(rowKey)}
                     onClick={(event) => event.stopPropagation()}
-                    aria-label={`Select row ${rowKey}`}
-                    className="h-4 w-4 cursor-pointer rounded border-border text-primary focus:ring-primary/30"
+                    aria-labelledby={`${baseId}-v${virtualRow.index}`}
+                    className="h-4 w-4 cursor-pointer rounded border-border accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                   />
                 </div>
               ) : null}
-              {columns.map((column) => (
+              {columns.map((column, columnIndex) => (
                 <div
                   key={column.key}
                   role="cell"
+                  id={columnIndex === 0 ? `${baseId}-v${virtualRow.index}` : undefined}
                   className={cn('px-4 py-3 text-sm whitespace-nowrap align-middle', column.className)}
                 >
                   {column.render(row, virtualRow.index)}

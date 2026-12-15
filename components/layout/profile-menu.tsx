@@ -10,7 +10,7 @@ import { ChevronDown, HelpCircle, LogOut, Settings } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotionConfig } from 'motion/react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { HEADER_CHIP, HEADER_CHIP_HOVER } from './header-chrome';
 
 const MENU_ITEM_CLASS =
@@ -47,6 +47,7 @@ export function ProfileMenu({
   }
   const containerRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const panelId = useId();
   const reducedMotion = prefersReducedMotion(useReducedMotionConfig());
   const menuMotion = getSurfaceMotion('overlay', reducedMotion);
 
@@ -80,11 +81,12 @@ export function ProfileMenu({
         // here with it.
         data-tour="learner-help-launcher"
         onClick={() => setOpen((current) => !current)}
-        aria-haspopup="menu"
         aria-expanded={open}
-        title={displayName ? `Account — ${displayName}` : 'Account'}
+        aria-controls={open ? panelId : undefined}
+        aria-label={displayName ? `${displayName}, account menu` : 'Account menu'}
+        title={displayName ? `Account: ${displayName}` : 'Account'}
         className={cn(
-          'flex items-center gap-2.5 rounded-full p-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 lg:rounded-xl lg:p-1.5 lg:pr-3',
+          'touch-expand flex items-center gap-2.5 rounded-full p-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 lg:rounded-xl lg:p-1.5 lg:pr-3',
           HEADER_CHIP,
           HEADER_CHIP_HOVER,
         )}
@@ -103,7 +105,7 @@ export function ProfileMenu({
       <AnimatePresence initial={false}>
         {open ? (
           <motion.div
-            role="menu"
+            id={panelId}
             {...menuMotion}
             style={{ transformOrigin: 'top right' }}
             className="absolute right-0 top-[calc(100%+0.5rem)] z-50 w-56 overflow-hidden rounded-xl border border-border bg-surface p-1.5 shadow-lg"
@@ -115,7 +117,6 @@ export function ProfileMenu({
             <Link
               href={settingsHref}
               prefetch={false}
-              role="menuitem"
               onClick={() => setOpen(false)}
               className={cn(MENU_ITEM_CLASS, 'mt-1 text-navy hover:bg-background-light')}
             >
@@ -124,7 +125,6 @@ export function ProfileMenu({
             </Link>
             <button
               type="button"
-              role="menuitem"
               onClick={() => {
                 setOpen(false);
                 setHelpOpen(true);
@@ -142,7 +142,6 @@ export function ProfileMenu({
             {onSignOut ? (
               <button
                 type="button"
-                role="menuitem"
                 onClick={() => {
                   setOpen(false);
                   onSignOut();

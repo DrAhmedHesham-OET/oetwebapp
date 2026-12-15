@@ -50,7 +50,10 @@ export function Switch({
         'after:absolute after:-inset-x-1',
         size === 'sm' ? 'after:-inset-y-3' : 'after:-inset-y-2.5',
         track,
-        checked ? 'bg-primary dark:bg-primary-600' : 'bg-border dark:bg-border-hover',
+        checked
+          ? 'bg-primary hover:bg-primary-dark dark:bg-primary-600 dark:hover:bg-primary-700'
+          // OFF track at 3:1 against the surface and the white knob (non-text contrast).
+          : 'bg-muted/70 hover:bg-muted',
       )}
     >
       <span

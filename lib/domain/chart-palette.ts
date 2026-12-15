@@ -23,6 +23,17 @@ export const chartPalette = {
 
 export type ChartSeriesKey = 'overall' | 'writing' | 'speaking' | 'reading' | 'listening' | 'vocabulary';
 
+// SVG charts (recharts) accept CSS variables, so these follow the theme; the
+// fixed hexes above stay for canvas. Vocabulary has no theme token yet.
+const seriesVariable: Record<ChartSeriesKey, string> = {
+  overall: 'var(--color-navy)',
+  writing: 'var(--color-skill-writing)',
+  speaking: 'var(--color-skill-speaking)',
+  reading: 'var(--color-skill-reading)',
+  listening: 'var(--color-skill-listening)',
+  vocabulary: chartPalette.vocabulary,
+};
+
 export function seriesColor(series: ChartSeriesKey): string {
-  return chartPalette[series];
+  return seriesVariable[series];
 }

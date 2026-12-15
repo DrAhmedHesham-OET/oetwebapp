@@ -18,7 +18,7 @@ export function ThemeToggle({ className = '' }: { className?: string }) {
     <button
       type="button"
       onClick={() => setTheme(isDark ? 'light' : 'dark')}
-      className={`inline-flex items-center justify-center rounded-lg p-2.5 text-muted hover:bg-primary/10 hover:text-primary transition-colors cursor-pointer ${className}`}
+      className={`touch-expand inline-flex items-center justify-center rounded-lg p-2.5 text-muted hover:bg-primary/10 hover:text-primary transition-colors cursor-pointer ${className}`}
       aria-label="Toggle theme"
       title="Toggle theme"
       suppressHydrationWarning

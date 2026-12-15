@@ -76,7 +76,7 @@ export function UpdateDialog({ open, onClose }: { open: boolean; onClose: () => 
           <>
             <Status
               icon={<Download className="h-9 w-9 text-primary" />}
-              title={state.version ? `Update available — v${state.version}` : 'Update available'}
+              title={state.version ? `Update available: v${state.version}` : 'Update available'}
               subtitle={state.notes || undefined}
             />
             <div className="flex flex-col items-center gap-2">

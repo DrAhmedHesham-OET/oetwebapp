@@ -71,7 +71,7 @@ export function useLearnerTimeZone(): LearnerTimeZone {
   const timeZone = isLearner && mode ? resolveDisplayTimeZone(storedTimeZone, mode) : deviceZone;
 
   const format = useCallback(
-    (value: LocalTimeInput, kind: LocalTimeKind = 'dateTime', fallback = '—') => formatInTimeZone(value, timeZone, kind, fallback),
+    (value: LocalTimeInput, kind: LocalTimeKind = 'dateTime', fallback = 'No date') => formatInTimeZone(value, timeZone, kind, fallback),
     [timeZone],
   );
 
@@ -81,7 +81,7 @@ export function useLearnerTimeZone(): LearnerTimeZone {
       kind: NativeFormatKind = 'dateTime',
       locale?: string | string[],
       options?: Intl.DateTimeFormatOptions,
-      fallback = '—',
+      fallback = 'No date',
     ) => formatLocaleInTimeZone(value, timeZone, kind, locale, options, fallback),
     [timeZone],
   );

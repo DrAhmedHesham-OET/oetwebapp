@@ -61,7 +61,7 @@ export function InlineAlert({ variant = 'info', title, children, dismissible, on
                 setVisible(false);
                 onDismiss?.();
               }}
-              className={cn('rounded-xl p-2.5 -m-1 transition-colors', config.textClass, 'hover:bg-navy/5 dark:hover:bg-white/10')}
+              className={cn('touch-expand rounded-xl p-2.5 -m-1 transition-colors', config.textClass, 'hover:bg-navy/5 dark:hover:bg-white/10')}
               aria-label="Dismiss"
             >
               <X className="w-4 h-4" aria-hidden="true" />
@@ -98,7 +98,7 @@ export function Toast({ variant = 'info', message, onClose, className, duration 
       role="status"
       aria-live="polite"
       {...celebrateProps}
-      className={cn('fixed bottom-[calc(var(--bottom-nav-height,6rem)+var(--safe-area-inset-bottom)+0.75rem)] right-4 left-4 sm:left-auto sm:right-6 sm:bottom-6 sm:max-w-sm z-[var(--z-toast)] flex items-center gap-3 rounded-2xl border px-5 py-3.5 shadow-xl', config.bgClass, config.borderClass, className)}
+      className={cn('fixed bottom-[calc(var(--bottom-nav-height,6rem)+var(--safe-area-inset-bottom)+0.75rem)] right-4 left-4 sm:left-auto sm:right-6 sm:bottom-6 sm:max-w-sm z-[var(--z-toast)] flex items-center gap-3 rounded-2xl border px-5 py-3.5 shadow-lg', config.bgClass, config.borderClass, className)}
     >
       <Icon className={cn('h-5 w-5 shrink-0', config.textClass)} aria-hidden="true" />
       <span className={cn('text-sm font-medium', config.textClass)}>{message}</span>
@@ -109,7 +109,7 @@ export function Toast({ variant = 'info', message, onClose, className, duration 
             void triggerImpactHaptic('LIGHT');
             onClose();
           }}
-          className={cn('rounded-xl p-2.5 -m-1 transition-colors', config.textClass, 'hover:bg-navy/5 dark:hover:bg-white/10')}
+          className={cn('touch-expand rounded-xl p-2.5 -m-1 transition-colors', config.textClass, 'hover:bg-navy/5 dark:hover:bg-white/10')}
           aria-label="Dismiss"
         >
           <X className="w-4 h-4" aria-hidden="true" />

@@ -28,7 +28,7 @@ export type SpeakingRecorderStatus =
   | 'rejected'
   | 'error';
 
-export const RECORDING_UPLOAD_FAILED = 'Upload failed — Retry upload';
+export const RECORDING_UPLOAD_FAILED = 'Upload failed. Retry the upload.';
 /** Shown when the server permanently refused the recording and gave no message of its own. */
 const RECORDING_NOT_SAVED = 'The recording could not be saved.';
 

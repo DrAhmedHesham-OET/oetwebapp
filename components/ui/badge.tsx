@@ -1,6 +1,5 @@
 import { cn } from '@/lib/utils';
 import { formatLocaleInTimeZone } from '@/lib/domain/local-time';
-import { Sparkles } from 'lucide-react';
 import { type HTMLAttributes } from 'react';
 
 /* ─── Generic Badge ─── */
@@ -66,7 +65,7 @@ export function StatusBadge({ status, className }: { status: StatusType; classNa
 export function ScoreRangeBadge({ low, high, label, className }: { low: number; high: number; label?: string; className?: string }) {
   return (
     <span className={cn('inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary/10 text-primary font-bold text-sm', className)}>
-      {label && <span className="text-xs font-bold text-primary/70">{label}</span>}
+      {label && <span className="text-xs font-bold text-primary">{label}</span>}
       {low}–{high}
     </span>
   );
@@ -92,8 +91,9 @@ export function CriterionChip({ label, active, onClick, className }: { label: st
     <button
       type="button"
       onClick={onClick}
+      aria-pressed={Boolean(active)}
       className={cn(
-        'px-3.5 py-2.5 rounded-full text-xs font-bold border transition-[color,background-color,border-color,box-shadow,transform] duration-200 active:scale-95 shadow-sm',
+        'touch-expand px-3.5 py-2.5 rounded-full text-xs font-bold border transition-[color,background-color,border-color,box-shadow,transform] duration-200 active:scale-95 shadow-sm',
         active
           ? 'bg-primary text-white dark:bg-violet-700 border-primary ring-2 ring-primary/20 ring-offset-1'
           : 'bg-surface text-navy border-border hover:border-primary/50 hover:bg-background-light hover:text-primary dark:text-white dark:border-border dark:hover:bg-background-light dark:hover:border-primary/50',
@@ -145,9 +145,9 @@ export function CategoryBadge({ category, size }: { category: string; size?: 'sm
  * counted, rather than appearing again and again — and its audio is reused
  * rather than regenerated. Tiered styling escalates the visual weight with the
  * count so high-frequency words stand out at a glance:
- *  - 2x  → calm sky pill
- *  - 3x  → elevated violet pill with a ring
- *  - 4x+ → top-tier amber→rose gradient with a sparkle and ring/shadow
+ *  - 2x  → info tint
+ *  - 3x  → primary tint with a ring
+ *  - 4x+ → warning tint with a ring
  *
  * Renders nothing for counts below 2 (a word seen once is not "repeated").
  */
@@ -190,9 +190,9 @@ export function RecallTierBadge({
 
   const tier = shown >= 4 ? 'top' : shown === 3 ? 'mid' : 'base';
   const tierClasses: Record<typeof tier, string> = {
-    base: 'bg-sky-100 text-sky-700 dark:bg-sky-900/30 dark:text-sky-300',
-    mid: 'bg-violet-100 text-violet-700 ring-1 ring-violet-300/60 dark:bg-violet-900/30 dark:text-violet-300 dark:ring-violet-700/50',
-    top: 'bg-gradient-to-r from-amber-200 to-rose-200 text-rose-800 ring-1 ring-rose-300/70 shadow-sm dark:from-amber-900/40 dark:to-rose-900/40 dark:text-rose-200 dark:ring-rose-700/50',
+    base: 'bg-info/10 text-info',
+    mid: 'bg-primary/10 text-primary ring-1 ring-primary/30',
+    top: 'bg-warning/15 text-warning-strong ring-1 ring-warning/40',
   };
 
   const breakdown = occurrences
@@ -207,12 +207,12 @@ export function RecallTierBadge({
         const d = new Date(lastUpdatedAt);
         return Number.isNaN(d.getTime())
           ? ''
-          : ` — last repeated ${formatLocaleInTimeZone(d, timeZone, 'date', undefined, { day: 'numeric', month: 'short', year: 'numeric' })}`;
+          : `; last repeated ${formatLocaleInTimeZone(d, timeZone, 'date', undefined, { day: 'numeric', month: 'short', year: 'numeric' })}`;
       })()
     : '';
   const where = inSet ? `in ${setLabels?.[inSet] ?? inSet} (${count} across all recall exams)` : 'across recall exams';
   const title = breakdown
-    ? `Appeared ${shown} times ${where} — ${breakdown}${lastRepeated}`
+    ? `Appeared ${shown} times ${where}: ${breakdown}${lastRepeated}`
     : `Appeared ${shown} times ${where}${lastRepeated}`;
 
   return (
@@ -224,7 +224,6 @@ export function RecallTierBadge({
         className,
       )}
     >
-      {tier === 'top' && <Sparkles size={12} className="text-rose-500 dark:text-rose-300" aria-hidden="true" />}
       ×{shown}
     </span>
   );

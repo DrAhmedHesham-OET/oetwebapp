@@ -11,7 +11,7 @@ import { ArrowDownToLine, HelpCircle, LogOut, Menu, RefreshCw, Settings, X } fro
 import dynamic from 'next/dynamic';
 import Image from 'next/image';
 import Link from 'next/link';
-import { type ReactNode, useContext, useMemo, useState } from 'react';
+import { type ReactNode, useContext, useMemo, useRef, useState } from 'react';
 import { SearchTrigger } from './global-search';
 import { HEADER_CHIP, HEADER_CHIP_HOVER } from './header-chrome';
 import { getWorkspaceSettingsHref, mainNavItems, NavStatusPill, type NavItem, type ShellUserSummary } from './sidebar';
@@ -23,6 +23,7 @@ import { AnimatePresence, motion, useReducedMotionConfig } from 'motion/react';
 import { triggerImpactHaptic } from '@/lib/mobile/haptics';
 import { getSurfaceTransition } from '@/lib/motion';
 import { ThemeToggle } from '@/components/ui/theme-toggle';
+import { useOverlayLifecycle } from '@/components/ui/modal';
 import { TourLauncher } from '@/components/onboarding/tour-launcher';
 import { getAppRuntimeKind } from '@/lib/runtime-signals';
 import { hardReload } from '@/lib/shell/hard-reload';
@@ -193,6 +194,10 @@ export function TopNav({
   const closeMobileMenu = () => {
     setMobileMenuOpen(false);
   };
+  // Same dialog behaviour as Modal/Drawer: Escape closes, Tab stays inside, focus moves
+  // in on open and back to the menu button after it closes.
+  const mobileMenuRef = useRef<HTMLDivElement>(null);
+  const handleMobileMenuExitComplete = useOverlayLifecycle(mobileMenuOpen, closeMobileMenu, mobileMenuRef);
 
   const handleMobileItemClick = () => {
     void triggerImpactHaptic('LIGHT');
@@ -301,7 +306,7 @@ export function TopNav({
                   className="hidden items-center gap-2 sm:flex"
                   {...getSurfaceMotion('state', reducedMotion)}
                 >
-                  <span className="text-muted/40">/</span>
+                  <span className="text-muted/40" aria-hidden="true">/</span>
                   <span className="text-sm font-semibold text-navy">{pageTitle}</span>
                 </motion.div>
               )}
@@ -351,19 +356,21 @@ export function TopNav({
         </div>
       </motion.header>
 
-      <AnimatePresence mode={presenceMode}>
+      <AnimatePresence mode={presenceMode} onExitComplete={handleMobileMenuExitComplete}>
         {mobileMenuOpen && (
           // Drawer layer: above the bottom nav and the Sami launcher (both z-40), so the open menu
           // is never cut off or covered by them.
-          <div className="lg:hidden fixed inset-0 z-[var(--z-drawer)]" role="dialog" aria-modal="true">
+          <div ref={mobileMenuRef} className="lg:hidden fixed inset-0 z-[var(--z-drawer)]" role="dialog" aria-modal="true" aria-label="Menu">
+            {/* Pointer-only backdrop: keyboard and screen-reader users close with Escape or the Close button. */}
             <motion.button
               type="button"
-              className="absolute inset-0 bg-navy/25 backdrop-blur-[2px]"
+              tabIndex={-1}
+              aria-hidden="true"
+              className="absolute inset-0 bg-black/40"
               onClick={() => {
                 void triggerImpactHaptic('LIGHT');
                 closeMobileMenu();
               }}
-              aria-label="Close mobile menu"
               {...overlayMotionProps}
             />
             <motion.nav
@@ -372,7 +379,7 @@ export function TopNav({
               className={cn(
                 // Starts 0.5rem below the real header row (3.5rem learner / 2.75rem staff) + the status-bar inset,
                 // and stops 0.5rem above the home indicator.
-                'bottom-bar-surface absolute left-[max(0.75rem,var(--safe-area-inset-left))] right-[max(0.75rem,var(--safe-area-inset-right))] overflow-hidden rounded-[1.75rem] border border-border/60 shadow-[0_24px_60px_rgba(15,23,42,0.18)]',
+                'bottom-bar-surface absolute left-[max(0.75rem,var(--safe-area-inset-left))] right-[max(0.75rem,var(--safe-area-inset-right))] overflow-hidden rounded-surface border border-border/60 shadow-lg',
                 showBrand
                   ? 'top-[calc(4rem+var(--safe-area-inset-top))] max-h-[calc(var(--app-viewport-height,100dvh)-4.5rem-var(--safe-area-inset-top)-var(--safe-area-inset-bottom))]'
                   : 'top-[calc(3.25rem+var(--safe-area-inset-top))] max-h-[calc(var(--app-viewport-height,100dvh)-3.75rem-var(--safe-area-inset-top)-var(--safe-area-inset-bottom))]',
@@ -380,9 +387,16 @@ export function TopNav({
               {...menuMotionProps}
             >
               <div className="flex max-h-[inherit] flex-col">
-                <div className="border-b border-border/60 px-4 py-4">
+                <div className="flex items-center justify-between border-b border-border/60 py-2 pe-2 ps-4">
                   <p className="eyebrow text-muted">Navigation</p>
-                  <p className="mt-1 text-sm font-semibold text-navy">Move quickly between practice areas.</p>
+                  <button
+                    type="button"
+                    onClick={handleMobileItemClick}
+                    className="touch-target inline-flex items-center justify-center rounded-xl text-muted transition-colors hover:bg-background-light hover:text-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                    aria-label="Close menu"
+                  >
+                    <X className="h-5 w-5" aria-hidden="true" />
+                  </button>
                 </div>
 
                 <div className="flex-1 overflow-y-auto px-3 py-3">

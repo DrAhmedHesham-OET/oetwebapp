@@ -36,7 +36,7 @@ import {
   MessageSquare,
   AlertTriangle,
   FolderOpen,
-  Sparkles,
+  Package,
 } from 'lucide-react';
 
 export interface NavItem {
@@ -72,7 +72,8 @@ export interface NavItem {
   keywords?: string;
   /**
    * Short status pill beside the label (e.g. "Coming Soon"), shown on the desktop rail, the side menu and the mobile
-   * NAVIGATION sheet. The bottom nav stays pill-free. The learner shell drops it once the area is released.
+   * NAVIGATION sheet. The bottom nav shows a dot plus the status in the link name. The learner shell drops it once the
+   * area is released.
    */
   statusLabel?: string;
 }
@@ -112,11 +113,11 @@ export const mainNavItems: NavItem[] = [
   { href: '/speaking', label: 'Speaking', icon: <Mic className="w-5 h-5" />, matchPrefix: '/speaking' },
   { href: '/reading', label: 'Reading', icon: <BookOpen className="w-5 h-5" />, matchPrefix: '/reading' },
   { href: '/listening', label: 'Listening', icon: <Headphones className="w-5 h-5" />, matchPrefix: '/listening' },
-  { href: '/mock-exams', label: 'Mock Exams', icon: <ClipboardList className="w-5 h-5" />, matchPrefix: '/mock-exams', statusLabel: 'Coming Soon' },
+  { href: '/mock-exams', label: 'Mock Exams', mobileLabel: 'Mocks', icon: <ClipboardList className="w-5 h-5" />, matchPrefix: '/mock-exams', statusLabel: 'Coming Soon' },
   { href: '/materials', label: 'Materials', icon: <FolderOpen className="w-5 h-5" />, matchPrefix: '/materials' },
   { href: '/readiness', label: 'Readiness', icon: <Target className="w-5 h-5" />, matchPrefix: '/readiness' },
   { href: '/progress', label: 'Progress', icon: <TrendingUp className="w-5 h-5" />, matchPrefix: '/progress' },
-  { href: '/subscriptions', label: 'Subscriptions & Packages', icon: <Sparkles className="w-5 h-5" />, matchPrefix: '/subscriptions' },
+  { href: '/subscriptions', label: 'Subscriptions & Packages', icon: <Package className="w-5 h-5" />, matchPrefix: '/subscriptions' },
   { href: '/billing', label: 'Billing', icon: <CreditCard className="w-5 h-5" />, matchPrefix: '/billing' },
   { href: '/submissions', label: 'History', icon: <History className="w-5 h-5" />, matchPrefix: '/submissions' },
   { href: '/escalations', label: 'Escalations', icon: <AlertTriangle className="w-5 h-5" />, matchPrefix: '/escalations' },
@@ -149,7 +150,7 @@ export const learnerMainNavItems: NavItem[] = [
   // Owner addendum v1.2 (8 Dec 2026): the legacy "Mocks" entry is gone from every learner menu (its old links still work, see
   // app/(learner)/mocks/page.tsx). Mock Exams (the Mock Examination Centre) sits after Speaking Practice and Tutor Book after
   // Recalls, both marked Coming Soon until released (useLearnerNavComingSoon drops the pill).
-  { href: '/mock-exams', label: 'Mock Exams', icon: <ClipboardList className="w-5 h-5" />, matchPrefix: '/mock-exams', statusLabel: 'Coming Soon', keywords: 'full mock exam centre' },
+  { href: '/mock-exams', label: 'Mock Exams', mobileLabel: 'Mocks', icon: <ClipboardList className="w-5 h-5" />, matchPrefix: '/mock-exams', statusLabel: 'Coming Soon', keywords: 'full mock exam centre' },
   { href: '/recalls', label: 'Recalls', icon: <Brain className="w-5 h-5" />, matchPrefix: '/recalls' },
   { href: '/tutor-book', label: 'Tutor Book', icon: <BookMarked className="w-5 h-5" />, matchPrefix: '/tutor-book', statusLabel: 'Coming Soon', keywords: 'tutorbook digital edition paper book' },
   { href: '/materials', label: 'Materials', sidebarLabel: 'Course Materials', icon: <FolderOpen className="w-5 h-5" />, matchPrefix: '/materials' },
@@ -158,7 +159,7 @@ export const learnerMainNavItems: NavItem[] = [
   { href: '/my-webinars', label: 'Webinars', icon: <Presentation className="w-5 h-5" />, matchPrefix: '/my-webinars' },
   { href: '/progress', label: 'Progress', icon: <TrendingUp className="w-5 h-5" />, matchPrefix: '/progress' },
   { href: '/submissions', label: 'History', icon: <History className="w-5 h-5" />, matchPrefix: '/submissions' },
-  { href: '/subscriptions', label: 'Subscriptions & Packages', icon: <Sparkles className="w-5 h-5" />, matchPrefix: '/subscriptions' },
+  { href: '/subscriptions', label: 'Subscriptions & Packages', icon: <Package className="w-5 h-5" />, matchPrefix: '/subscriptions' },
   { href: '/billing', label: 'Billing', icon: <CreditCard className="w-5 h-5" />, matchPrefix: '/billing' },
 ];
 
@@ -231,7 +232,7 @@ export function NavStatusPill({ label, compact = false, className }: { label: st
     <span
       className={cn(
         'inline-flex items-center rounded-full bg-primary/10 font-bold uppercase tracking-wide text-primary dark:text-violet-300',
-        compact ? 'px-1.5 py-px text-[8px] leading-tight' : 'px-2 py-0.5 text-3xs',
+        compact ? 'px-1.5 py-px text-3xs leading-tight' : 'px-2 py-0.5 text-3xs',
         className,
       )}
     >
@@ -331,11 +332,11 @@ function NavSection({
                 )}
                 aria-current={active ? 'page' : undefined}
               >
-                {!reducedMotion && active && (
+                {active && (
                   <motion.span
                     aria-hidden="true"
-                    className="absolute inset-0 rounded-2xl bg-primary/12 shadow-[0_12px_28px_rgba(124,58,237,0.12)] ring-1 ring-primary/15"
-                    layoutId={getSharedLayoutId('sidebar-nav-active', 'pill')}
+                    className="absolute inset-0 rounded-2xl bg-primary/12 ring-1 ring-primary/15"
+                    layoutId={reducedMotion ? undefined : getSharedLayoutId('sidebar-nav-active', 'pill')}
                     transition={reducedMotion ? { duration: motionTokens.duration.instant } : motionTokens.spring.layout}
                   />
                 )}
@@ -345,7 +346,7 @@ function NavSection({
                 <span className="relative z-10">{item.sidebarLabel ?? item.label}</span>
                 {item.statusLabel ? <NavStatusPill label={item.statusLabel} className="relative z-10 ml-auto" /> : null}
                 {typeof item.badge === 'number' && item.badge > 0 && (
-                  <span className="relative z-10 ml-auto inline-flex min-w-[20px] items-center justify-center rounded-full bg-warning px-1.5 py-0.5 text-3xs font-bold tabular-nums text-white shadow-sm">
+                  <span className="relative z-10 ml-auto inline-flex min-w-[20px] items-center justify-center rounded-full bg-warning-strong px-1.5 py-0.5 text-3xs font-bold tabular-nums text-white shadow-sm dark:bg-amber-700">
                     {item.badge > 99 ? '99+' : item.badge}
                   </span>
                 )}
@@ -423,7 +424,7 @@ export function Sidebar({
     <motion.aside
       className={cn(
         'hidden shrink-0 flex-col overflow-hidden border-r border-border bg-surface lg:flex',
-        hideBrand ? 'h-full w-[104px] border-black/[0.06] dark:border-white/[0.08]' : 'glass-panel sticky top-0 h-screen w-72 border-border/60 bg-surface/90',
+        hideBrand ? 'h-full w-[104px] border-black/[0.06] dark:border-white/[0.08]' : 'sticky top-0 h-screen w-72 border-border/60',
         className,
       )}
       layout={!reducedMotion}
@@ -530,13 +531,15 @@ export function Sidebar({
         {activeWorkspaceRole === 'admin' ? (
           // Admin: the card is a plain label. A stray click on your own name must never sign you out;
           // admins sign out from the profile menu in the top bar.
-          <div className="flex w-full items-center gap-3 rounded-[1.25rem] border border-border/60 bg-surface/90 px-3 py-3 text-left shadow-sm">
+          <div className="flex w-full items-center gap-3 rounded-card border border-border/60 bg-surface/90 px-3 py-3 text-left shadow-sm">
             {userCardBody}
           </div>
         ) : (
           <button
             type="button"
-            className="pressable flex w-full items-center gap-3 rounded-[1.25rem] border border-border/60 bg-surface/90 px-3 py-3 text-left shadow-sm"
+            className="pressable flex w-full items-center gap-3 rounded-card border border-border/60 bg-surface/90 px-3 py-3 text-left shadow-sm"
+            aria-label={`Sign out (${displayName})`}
+            title="Sign out"
             onClick={() => {
               void triggerImpactHaptic('MEDIUM');
               void handleSignOut();
