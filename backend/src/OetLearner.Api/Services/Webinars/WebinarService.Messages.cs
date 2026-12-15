@@ -406,7 +406,7 @@ public sealed partial class WebinarService
     {
         ics = null;
         icsCancel = false;
-        var brand = Tunables.WebinarBrandName.Value.Trim().Length > 0 ? Tunables.WebinarBrandName.Value.Trim() : "OET With Dr Hesham";
+        var brand = Tunables.WebinarBrandName.Value.Trim().Length > 0 ? Tunables.WebinarBrandName.Value.Trim() : "OET with Dr Ahmed Hesham";
         var support = Tunables.WebinarSupportEmail.Value.Trim();
         var now = clock.GetUtcNow();
 

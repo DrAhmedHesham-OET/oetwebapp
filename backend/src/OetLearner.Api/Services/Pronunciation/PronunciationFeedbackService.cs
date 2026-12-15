@@ -170,10 +170,10 @@ public sealed class PronunciationFeedbackService(
     private static PronunciationFeedback FallbackFeedback(PronunciationAssessment a, PronunciationDrill d)
     {
         var summary = a.OverallScore >= 80
-            ? "Strong attempt — clear articulation across most of the reference."
+            ? "Strong attempt: clear articulation across most of the reference."
             : a.OverallScore >= 65
-                ? "Good progress — most of the target phoneme lands clearly but a few words need more shaping."
-                : "Keep practising — the target phoneme is not yet consistent. Slow down and exaggerate the articulation.";
+                ? "Good progress. Most of the target phoneme lands clearly, but a few words need more shaping."
+                : "Keep practising. The target phoneme is not yet consistent. Slow down and exaggerate the articulation.";
         var strengths = new List<string>();
         if (a.CompletenessScore >= 85) strengths.Add("You read every word of the reference text.");
         if (a.FluencyScore >= 80) strengths.Add("Pacing is natural.");
@@ -184,7 +184,7 @@ public sealed class PronunciationFeedbackService(
         var primary = string.IsNullOrWhiteSpace(d.PrimaryRuleId) ? "P01.1" : d.PrimaryRuleId!;
         improvements.Add(new PronunciationImprovement(
             primary,
-            $"Focus on the {d.TargetPhoneme} phoneme — re-record slowly and compare with the model audio.",
+            $"Focus on the {d.TargetPhoneme} phoneme. Re-record slowly and compare with the model audio.",
             DrillSuggestion: "Try the same drill again after 10 minutes of targeted practice."));
 
         return new PronunciationFeedback(summary, strengths, improvements,

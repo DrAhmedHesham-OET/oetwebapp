@@ -683,7 +683,7 @@ public sealed partial class WritingSubmissionEvaluationPipeline(
                     await db.SaveChangesAsync(ct);
                     throw ApiException.Conflict(
                         "writing_submission_flagged",
-                        "This submission was flagged for manual review. No grade has been recorded — our team will follow up.");
+                        "This submission was flagged for manual review. No grade has been recorded. Our team will follow up.");
                 }
 
                 logger.LogWarning(
@@ -2605,7 +2605,7 @@ private async Task AttachTaskModelAnswerAsync(
             TopThreePrioritiesJson = JsonSerializer.Serialize(new[]
             {
                 "Submit a complete letter: an empty response cannot be assessed on any criterion.",
-                "Address the writing task directly — state the purpose of the letter in the opening lines.",
+                "Address the writing task directly: state the purpose of the letter in the opening lines.",
                 "Select relevant information from the case notes and organise it for the stated recipient.",
             }),
             ConfidenceFlag = "high",

@@ -162,12 +162,12 @@ public static class AssistantModelCatalog
     /// <summary>Plain-language label for the config selector; unknown ids show as themselves.</summary>
     public static string SamiModelLabel(string model)
     {
-        if (string.Equals(model, "chatgpt_web|GPT-6", StringComparison.Ordinal)) return "OpenAI (ChatGPT) — GPT-6";
-        if (string.Equals(model, "gemini_web|3.8 Flash High", StringComparison.Ordinal)) return "Google Gemini — 3.8 Flash High";
-        if (string.Equals(model, "gemini_web|4 Argon Low", StringComparison.Ordinal)) return "Google Gemini — 4 Argon (Low thinking)";
-        if (string.Equals(model, "gemini_web|4 Argon Low", StringComparison.Ordinal)) return "Google Gemini — 4 Argon (Low thinking)";
+        if (string.Equals(model, "chatgpt_web|GPT-6", StringComparison.Ordinal)) return "OpenAI (ChatGPT): GPT-6";
+        if (string.Equals(model, "gemini_web|3.8 Flash High", StringComparison.Ordinal)) return "Google Gemini: 3.8 Flash High";
+        if (string.Equals(model, "gemini_web|4 Argon Low", StringComparison.Ordinal)) return "Google Gemini: 4 Argon (Low thinking)";
+        if (string.Equals(model, "gemini_web|4 Argon Low", StringComparison.Ordinal)) return "Google Gemini: 4 Argon (Low thinking)";
         if (string.Equals(model, ZaiProviderDefaults.DefaultModel, StringComparison.OrdinalIgnoreCase)) return "GLM-5.3-Flash (Z.AI)";
-        if (IsClaudeApiModel(model)) return $"Claude — {NativeClaudeModel(model)}";
+        if (IsClaudeApiModel(model)) return $"Claude: {NativeClaudeModel(model)}";
         if (IsOpenCodeGoModel(model))
         {
             // Free preview and Contributor-tier models let the provider train on what is sent; say so

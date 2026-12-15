@@ -184,9 +184,9 @@ public sealed class FinalDayService(LearnerDbContext db, IErrorDnaService errorD
         {
             return drillCount == 0
                 ? $"{when} Final day: no new content. Nothing evidenced as a recurring error is on file, so there is no "
-                  + "personal drill pack — rehearse what you already know."
+                  + "personal drill pack. Rehearse what you already know."
                 : $"{when} Final day: no new content. These {drillCount} drills are your own evidenced recurring errors, "
-                  + "weakest first — rehearse them, do not start anything new.";
+                  + "weakest first. Rehearse them, and do not start anything new.";
         }
 
         return $"{when} The final-24-hours mode switches on the day before the sitting. Until then, keep to the plan.";

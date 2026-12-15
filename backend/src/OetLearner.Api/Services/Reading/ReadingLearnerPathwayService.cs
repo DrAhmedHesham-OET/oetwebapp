@@ -61,7 +61,7 @@ public sealed class ReadingLearnerPathwayService(
     {
         var profile = await db.LearnerReadingProfiles
             .FirstOrDefaultAsync(p => p.UserId == userId, ct)
-            ?? throw new InvalidOperationException("Learner profile not found — start the reading flow first.");
+            ?? throw new InvalidOperationException("Learner profile not found. Start the reading flow first.");
 
         var skillScores = await skillScoring.GetCurrentScoresAsync(userId, ct);
 

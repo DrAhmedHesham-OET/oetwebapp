@@ -86,7 +86,7 @@ public sealed class PronunciationAdminDraftService(
             }, ct);
 
             parsed = ParseDraft(result.Completion, request, prompt.Metadata.RulebookVersion);
-            if (parsed is null) warning = "AI response could not be parsed — using deterministic fallback template.";
+            if (parsed is null) warning = "AI response could not be parsed. Using the deterministic fallback template.";
         }
         catch (PromptNotGroundedException)
         {
@@ -124,7 +124,7 @@ public sealed class PronunciationAdminDraftService(
         catch (RulebookNotFoundException)
         {
             warning = (warning is null ? "" : warning + " ") +
-                      $"No pronunciation rulebook found for profession '{profession}' — applied rule IDs not validated.";
+                      $"No pronunciation rulebook found for profession '{profession}'. Applied rule IDs were not validated.";
         }
 
         return parsed with { Warning = warning };
@@ -159,7 +159,7 @@ public sealed class PronunciationAdminDraftService(
             var root = doc.RootElement;
 
             string target = S(root, "targetPhoneme") ?? req.Phoneme ?? "";
-            string label = S(root, "label") ?? $"Drill — /{target}/";
+            string label = S(root, "label") ?? $"Drill: /{target}/";
             string difficulty = S(root, "difficulty") ?? req.Difficulty ?? "medium";
             string focus = S(root, "focus") ?? req.Focus ?? "phoneme";
             string tips = OetLearner.Api.Services.Content.HtmlSanitizerService.SanitizePassageHtml(S(root, "tipsHtml"));
@@ -207,7 +207,7 @@ public sealed class PronunciationAdminDraftService(
         var focus = string.IsNullOrWhiteSpace(r.Focus) ? "phoneme" : r.Focus!;
         return new PronunciationDrillDraftResult(
             TargetPhoneme: phoneme,
-            Label: $"Drill — /{phoneme}/",
+            Label: $"Drill: /{phoneme}/",
             Difficulty: string.IsNullOrWhiteSpace(r.Difficulty) ? "medium" : r.Difficulty!,
             Focus: focus,
             ExampleWords: new[] { "patient", "therapy", "method" },
@@ -222,7 +222,7 @@ public sealed class PronunciationAdminDraftService(
                 ? Array.Empty<string>()
                 : new[] { r.PrimaryRuleId! },
             PrimaryRuleId: r.PrimaryRuleId,
-            Warning: "Deterministic fallback used — AI draft was not available.",
+            Warning: "Deterministic fallback used. The AI draft was not available.",
             SelfCheckNotes: null);
     }
 

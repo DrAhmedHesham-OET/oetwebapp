@@ -615,8 +615,8 @@ public sealed partial class AiPackageCreditService(LearnerDbContext db, ILogger<
             {
                 return new(true, null, null, referenceId, BalanceSource: normalized,
                     FeedbackMessage: normalized == "listening"
-                        ? "Unlimited Listening practice — no credits consumed."
-                        : "Unlimited Reading practice — no credits consumed.");
+                        ? "Unlimited Listening practice. No credits used."
+                        : "Unlimited Reading practice. No credits used.");
             }
 
             if (await TransactionExistsAsync(userId, referenceId, AiPackageCreditReason.ObjectivePracticeDeduct, ct))
@@ -639,7 +639,7 @@ public sealed partial class AiPackageCreditService(LearnerDbContext db, ILogger<
             {
                 if (HasLiveRealUnlimited(account, "listening"))
                 {
-                    return new(true, null, null, referenceId, BalanceSource: "listening", FeedbackMessage: "Unlimited Listening practice — no credits consumed.");
+                    return new(true, null, null, referenceId, BalanceSource: "listening", FeedbackMessage: "Unlimited Listening practice. No credits used.");
                 }
 
                 if ((account.ListeningTestsRemaining ?? 0) > 0)
@@ -665,7 +665,7 @@ public sealed partial class AiPackageCreditService(LearnerDbContext db, ILogger<
             {
                 if (HasLiveRealUnlimited(account, "reading"))
                 {
-                    return new(true, null, null, referenceId, BalanceSource: "reading", FeedbackMessage: "Unlimited Reading practice — no credits consumed.");
+                    return new(true, null, null, referenceId, BalanceSource: "reading", FeedbackMessage: "Unlimited Reading practice. No credits used.");
                 }
 
                 if ((account.ReadingTestsRemaining ?? 0) > 0)

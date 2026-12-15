@@ -3310,7 +3310,7 @@ app.UseExceptionHandler(handler =>
                 code = "invalid_request",
                 message = app.Environment.IsDevelopment()
                     ? badHttpRequestException.Message
-                    : "The request body, route values, or query string are invalid.",
+                    : "Something in this request was not valid. Refresh the page and try again.",
                 retryable = false,
                 correlationId
             };

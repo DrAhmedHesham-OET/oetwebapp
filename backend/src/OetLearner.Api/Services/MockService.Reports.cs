@@ -538,7 +538,7 @@ public sealed partial class MockService
         {
             message = pledge.Status switch
             {
-                "claim_approved" => "Your Score Guarantee claim was approved — check billing for the refund status.",
+                "claim_approved" => "Your Score Guarantee claim was approved. Check billing for the refund status.",
                 "claim_rejected" => "Your Score Guarantee claim was reviewed. Visit billing for details.",
                 "claim_submitted" => "Your Score Guarantee claim is under review by the admin team.",
                 "expired" => "Your Score Guarantee window has closed.",
@@ -551,12 +551,12 @@ public sealed partial class MockService
         }
         else if (onTrack)
         {
-            message = $"You're on track — latest mock ({latestScore}) is at or above the guaranteed {guaranteedScore}/500.";
+            message = $"Your latest mock ({latestScore}) is at or above the guaranteed {guaranteedScore}/500.";
         }
         else
         {
             var gap = guaranteedScore - latestScore.Value;
-            message = $"Latest mock is {latestScore}/500 — {gap} points under the guaranteed {guaranteedScore}. Keep practising.";
+            message = $"Your latest mock is {latestScore}/500, {gap} points under the guaranteed {guaranteedScore}. Keep practising.";
         }
 
         return new

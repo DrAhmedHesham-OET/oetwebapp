@@ -301,9 +301,9 @@ public sealed class WritingPathwayServiceV2(
 
     private static string BuildTitle(WritingPathwayItem item) => item.ItemKind switch
     {
-        "lesson" => $"Lesson — {item.FocusSkill}",
+        "lesson" => $"Lesson: {item.FocusSkill}",
         "drill" => "Drill",
-        "letter" => $"Letter — {item.ContentRefId ?? "LT-RR"}",
+        "letter" => $"Letter: {item.ContentRefId ?? "LT-RR"}",
         "mock" => "Mock exam",
         "exemplar-review" => "Model answer review",
         "canon-refresher" => "Canon refresher",

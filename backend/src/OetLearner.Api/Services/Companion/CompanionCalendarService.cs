@@ -507,7 +507,7 @@ public sealed class CompanionCalendarService(
         cache.Remove(CacheKey(userId));
 
         var note = pushed + updated + removed + moved + skippedDeclined == 0
-            ? "Nothing to sync in this window — your plan has no upcoming sessions."
+            ? "Nothing to sync in this window: your plan has no upcoming sessions."
             : $"Pushed {pushed}, updated {updated}. You deleted {removed} in Google, and those stay deleted. "
               + (moved > 0 ? $"{moved} you moved are recorded at your new time. " : string.Empty)
               + "Your plan is never rewritten around your edits.";
@@ -551,7 +551,7 @@ public sealed class CompanionCalendarService(
     private object BuildStudyEventBody(StudyPlanItem item, string userId, DateTimeOffset start) => new
     {
         summary = item.Title,
-        description = "Study session from your OET plan. Move or delete it and the plan respects that — it will not be re-created.",
+        description = "Study session from your OET plan. Move or delete it and the plan respects that: it will not be re-created.",
         start = new { dateTime = start.UtcDateTime.ToString("O"), timeZone = "UTC" },
         end = new { dateTime = start.AddMinutes(Math.Max(5, item.DurationMinutes)).UtcDateTime.ToString("O"), timeZone = "UTC" },
         transparency = "opaque",

@@ -237,7 +237,7 @@ public partial class LearnerService
                         && attempt.UserId == user.Id
                         && attempt.State == AttemptState.Completed))))
             .SingleOrDefaultAsync(cancellationToken)
-            ?? throw ApiException.Forbidden("learner_profile_not_found", "Learner profile not found.");
+            ?? throw ApiException.Forbidden("learner_profile_not_found", "We could not load your learner profile. Sign out and in again, or contact support.");
 
         if (!string.Equals(totals.AccountStatus, "active", StringComparison.OrdinalIgnoreCase))
         {

@@ -231,8 +231,8 @@ public sealed class ListeningPartAExtractionService(
         var jevFlags = await JevReviewFlagsAsync(manifest, answerMarkdown, adminId, paperId, ct);
         var isStub = warnings.Count > 0;
         var summary = isStub
-            ? $"AI extraction with {warnings.Count} issue(s) to review — A1 {gapsA1} gaps / {ansA1} answers, A2 {gapsA2} gaps / {ansA2} answers."
-            : $"AI extraction OK — A1 {gapsA1} gaps / {ansA1} answers, A2 {gapsA2} gaps / {ansA2} answers.";
+            ? $"AI extraction with {warnings.Count} issue(s) to review: A1 {gapsA1} gaps / {ansA1} answers, A2 {gapsA2} gaps / {ansA2} answers."
+            : $"AI extraction OK: A1 {gapsA1} gaps / {ansA1} answers, A2 {gapsA2} gaps / {ansA2} answers.";
         if (jevFlags.Count > 0) summary += " " + string.Join(" ", jevFlags);
 
         var draft = new ListeningExtractionDraft
@@ -384,8 +384,8 @@ public sealed class ListeningPartAExtractionService(
             manifest, answerBytes is { Length: > 0 } ? answerMarkdown : null, adminId, paperId, ct);
         var isStub = warnings.Count > 0;
         var summary = isStub
-            ? $"AI import with {warnings.Count} issue(s) to review — A1 {gapsA1} gaps / {ansA1} answers, A2 {gapsA2} gaps / {ansA2} answers."
-            : $"AI import OK — A1 {gapsA1} gaps / {ansA1} answers, A2 {gapsA2} gaps / {ansA2} answers.";
+            ? $"AI import with {warnings.Count} issue(s) to review: A1 {gapsA1} gaps / {ansA1} answers, A2 {gapsA2} gaps / {ansA2} answers."
+            : $"AI import OK: A1 {gapsA1} gaps / {ansA1} answers, A2 {gapsA2} gaps / {ansA2} answers.";
         if (jevFlags.Count > 0) summary += " " + string.Join(" ", jevFlags);
 
         // Stage a Pending draft so the import is auditable and can still be
@@ -533,7 +533,7 @@ public sealed class ListeningPartAExtractionService(
     {
         var warnings = new List<string>();
         if (manifest.PartB is not null || manifest.PartC is not null)
-            warnings.Add("Manifest unexpectedly included Part B/C — only Part A is used.");
+            warnings.Add("Manifest unexpectedly included Part B/C. Only Part A is used.");
 
         var extracts = manifest.PartA?.Extracts ?? Array.Empty<ListeningExtractManifest>();
         if (extracts.Count != 2)

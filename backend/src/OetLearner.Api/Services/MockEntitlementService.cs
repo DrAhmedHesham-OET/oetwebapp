@@ -66,8 +66,8 @@ public sealed class MockEntitlementService(
             return new MockEntitlementCheck(true, normalised, int.MaxValue, int.MaxValue,
                 ReasonAllowedSubscription,
                 resolved.IsTrial
-                    ? "Trial subscription — unlimited mock attempts."
-                    : "Active subscription — unlimited mock attempts.");
+                    ? "Trial subscription: unlimited mock attempts."
+                    : "Active subscription: unlimited mock attempts.");
         }
 
         var (granted, _) = await SumGrantedAsync(userId, normalised, ct);
@@ -79,7 +79,7 @@ public sealed class MockEntitlementService(
         if (remaining <= 0)
         {
             return new MockEntitlementCheck(false, normalised, 0, granted, ReasonNoCredits,
-                "No remaining mock credits — purchase a mock add-on to continue.");
+                "No mock credits left. Buy a mock add-on to continue.");
         }
 
         return new MockEntitlementCheck(true, normalised, remaining, granted, ReasonAllowedCredits,
@@ -107,7 +107,7 @@ public sealed class MockEntitlementService(
         if (await HasUnlimitedMockSubscriptionAsync(resolved, ct))
         {
             return new MockEntitlementDebit(true, normalised, int.MaxValue, int.MaxValue, null,
-                ReasonAllowedSubscription, "Subscription covers mock attempt — no credit consumed.");
+                ReasonAllowedSubscription, "Your subscription covers this mock attempt. No credit used.");
         }
 
         if (!string.IsNullOrWhiteSpace(mockAttemptId))
@@ -117,7 +117,7 @@ public sealed class MockEntitlementService(
             if (existing is not null)
             {
                 return new MockEntitlementDebit(true, normalised, 0, 0, existing.Id,
-                    ReasonAllowedCredits, "Mock attempt already reserved — resume does not charge again.");
+                    ReasonAllowedCredits, "This mock attempt is already reserved. Resuming it does not use another credit.");
             }
         }
 
@@ -129,7 +129,7 @@ public sealed class MockEntitlementService(
         if (remaining <= 0)
         {
             return new MockEntitlementDebit(false, normalised, 0, granted, null, ReasonNoCredits,
-                "No remaining mock credits — purchase a mock add-on to continue.");
+                "No mock credits left. Buy a mock add-on to continue.");
         }
 
         var entry = new MockEntitlementLedger

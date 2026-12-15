@@ -186,7 +186,7 @@ public sealed class ReadingAnalyticsService(LearnerDbContext db) : IReadingAnaly
                     $"Only {correct}/{rows.Count} learners answered correctly ({rate:P0})."));
             else if (rate >= TooEasyThreshold)
                 risks.Add(new ReadingRiskLabel(q.Id, "too_easy",
-                    $"{correct}/{rows.Count} learners ({rate:P0}) answered correctly — consider raising difficulty."));
+                    $"{correct}/{rows.Count} learners ({rate:P0}) answered correctly. Consider raising difficulty."));
         }
 
         // Hardest-first sort, take top 10
@@ -203,7 +203,7 @@ public sealed class ReadingAnalyticsService(LearnerDbContext db) : IReadingAnaly
             if (d.SampleSize >= MinSampleSize && d.DiscriminationIndex <= LowDiscriminationThreshold)
             {
                 risks.Add(new ReadingRiskLabel(d.QuestionId, "low_discrimination",
-                    $"Discrimination index {d.DiscriminationIndex:F2} — weak separation between strong and weak learners."));
+                    $"Discrimination index {d.DiscriminationIndex:F2}: weak separation between strong and weak learners."));
             }
         }
 

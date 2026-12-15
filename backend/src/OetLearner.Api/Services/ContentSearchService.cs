@@ -265,7 +265,7 @@ public class ContentSearchService(LearnerDbContext db, IMemoryCache? cache = nul
             {
                 c.Id, c.Title, c.SubtestCode, c.Difficulty, c.ProfessionId,
                 c.ScenarioType, c.EstimatedDurationMinutes, c.QualityScore,
-                reason = c.SubtestCode == weakest ? "Weakest subtest — needs more practice"
+                reason = c.SubtestCode == weakest ? "Weakest subtest: needs more practice"
                     : "Not yet attempted"
             })
             .ToListAsync(ct);

@@ -161,7 +161,7 @@ public static class DocumentationCenterAdminEndpoints
 
                 var evidence = await LoadEvidence(db, exportMode, moduleId: null, ct);
                 var pdfModel = BuildPdfModel(
-                    reportName: "Master Technical & Innovation Dossier — Complete Evidence Pack",
+                    reportName: "Master Technical & Innovation Dossier (Complete Evidence Pack)",
                     modeLabel: DescribeMode(exportMode),
                     modules: moduleModels,
                     evidence: evidence,
@@ -223,8 +223,8 @@ public static class DocumentationCenterAdminEndpoints
 
     private static string DescribeMode(DocumentationExportMode mode)
         => mode == DocumentationExportMode.External
-            ? "External — Immigration / Innovation Review"
-            : "Internal — Confidential, Owner/Super-Admin Only";
+            ? "External: Immigration / Innovation Review"
+            : "Internal: Confidential, Owner/Super-Admin Only";
 
     private static DocumentationPdfModuleModel BuildModuleModel(DocumentationModule module, DocumentationVersion version, DocumentationExportMode mode)
     {
@@ -264,7 +264,7 @@ public static class DocumentationCenterAdminEndpoints
             $"{v.ModuleId} v{v.VersionNumber}",
             v.GeneratedAt.UtcDateTime.ToString("dd MMM yyyy"),
             "Technical lead",
-            v.ApprovedByName ?? "—",
+            v.ApprovedByName ?? "Not approved",
             v.Status.ToString(),
             v.Status == DocumentationVersionStatus.Published ? "Published" : "Superseded")).ToList();
     }
@@ -281,8 +281,8 @@ public static class DocumentationCenterAdminEndpoints
         List<DocumentationPdfSignOffRow> signOffs = includeSignOff
             ?
             [
-                new DocumentationPdfSignOffRow("Founder / Product Owner", "Dr Ahmed Hesham", "—"),
-                new DocumentationPdfSignOffRow("Technical Lead", "Dr Faisal Maqsood Anwar", "—"),
+                new DocumentationPdfSignOffRow("Founder / Product Owner", "Dr Ahmed Hesham", "Not signed"),
+                new DocumentationPdfSignOffRow("Technical Lead", "Dr Faisal Maqsood Anwar", "Not signed"),
             ]
             : [];
 

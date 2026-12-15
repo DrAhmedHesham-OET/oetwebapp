@@ -74,7 +74,7 @@ public class StudyPlanTemplateSeeder(LearnerDbContext db, ILogger<StudyPlanTempl
         {
             Id = "tmpl-free-8wk-standard",
             Slug = "free-8wk-standard",
-            Name = "Free Tier — Standard 8-Week",
+            Name = "Free Tier: Standard 8-Week",
             Description = "Balanced 8-week plan across all four OET subtests for free-tier learners.",
             ExamTypeCode = "OET",
             ExamFamilyCode = "oet",
@@ -100,7 +100,7 @@ public class StudyPlanTemplateSeeder(LearnerDbContext db, ILogger<StudyPlanTempl
             Weeks = Enumerable.Range(0, 12).Select(w => new StudyPlanTemplateWeek
             {
                 WeekIndex = w,
-                Label = $"Block {w / 4 + 1} — Week {(w % 4) + 1}",
+                Label = $"Block {w / 4 + 1}, Week {(w % 4) + 1}",
                 Days = BuildPremiumWeek(w)
             }).ToList(),
             Checkpoints = new List<StudyPlanTemplateCheckpoint>
@@ -115,7 +115,7 @@ public class StudyPlanTemplateSeeder(LearnerDbContext db, ILogger<StudyPlanTempl
         {
             Id = "tmpl-prem-12wk-targeted",
             Slug = "premium-12wk-targeted",
-            Name = "Premium — 12-Week Targeted",
+            Name = "Premium: 12-Week Targeted",
             Description = "Premium-tier 12-week plan with heavier weak-skill focus, weekly mini-mocks and expert review cadence.",
             ExamTypeCode = "OET",
             ExamFamilyCode = "oet",
@@ -156,7 +156,7 @@ public class StudyPlanTemplateSeeder(LearnerDbContext db, ILogger<StudyPlanTempl
         {
             Id = "tmpl-prem-4wk-retake",
             Slug = "premium-4wk-retake",
-            Name = "Premium — Retake Rescue 4-Week",
+            Name = "Premium: Retake Rescue 4-Week",
             Description = "High-intensity 4-week plan for retakes: daily expert review, diagnostic-first, mock-heavy.",
             ExamTypeCode = "OET",
             ExamFamilyCode = "oet",

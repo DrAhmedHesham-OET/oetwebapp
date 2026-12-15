@@ -219,7 +219,7 @@ public sealed class ListeningPathwayService(LearnerDbContext db) : IListeningPat
             stage = "exam_ready";
             nextAction = new ListeningPathwayAction(
                 Kind: "book_exam",
-                Label: "You're ready — book your OET sitting",
+                Label: "You're ready: book your OET sitting",
                 DrillId: null,
                 PaperId: null,
                 Route: "/exam-booking");

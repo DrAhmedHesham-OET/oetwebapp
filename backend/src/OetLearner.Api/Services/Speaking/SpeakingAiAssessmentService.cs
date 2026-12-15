@@ -627,7 +627,7 @@ Scoring rules:
             // AiUsageRecord.Outcome=ProviderError (mirrors Q3 fail-loud in
             // SpeakingEvaluationPipeline). DO NOT swallow.
             throw ApiException.Conflict("speaking_ai_unavailable",
-                "We couldn't complete the assessment. Please retry shortly — your free-tier counter has not been consumed.");
+                "We couldn't complete the assessment. Please try again shortly. No free assessment was used.");
         }
 
         // ── Parse, clamp, and validate evidence quotes ──

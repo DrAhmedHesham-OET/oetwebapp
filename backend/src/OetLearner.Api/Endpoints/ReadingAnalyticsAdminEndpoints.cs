@@ -297,13 +297,13 @@ public static class ReadingAnalyticsAdminEndpoints
                     $"Only {correct}/{rows.Count} learners answered correctly ({rate:P0})."));
             else if (rate >= tooEasy)
                 labels.Add(new ReadingRiskLabel(q.Id, "too_easy",
-                    $"{correct}/{rows.Count} learners ({rate:P0}) answered correctly — consider raising difficulty."));
+                    $"{correct}/{rows.Count} learners ({rate:P0}) answered correctly. Consider raising difficulty."));
         }
         foreach (var d in discrimination)
         {
             if (d.SampleSize >= minSample && d.DiscriminationIndex <= lowDiscrimination)
                 labels.Add(new ReadingRiskLabel(d.QuestionId, "low_discrimination",
-                    $"Discrimination index {d.DiscriminationIndex:F2} — weak separation between strong and weak learners."));
+                    $"Discrimination index {d.DiscriminationIndex:F2}: weak separation between strong and weak learners."));
         }
         return labels;
     }

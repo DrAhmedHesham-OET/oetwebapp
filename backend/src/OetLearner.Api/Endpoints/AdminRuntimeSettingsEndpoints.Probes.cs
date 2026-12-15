@@ -131,7 +131,7 @@ public static partial class AdminRuntimeSettingsEndpoints
             "pdfextraction" => settings.PdfExtraction.Provider.Equals("azure", StringComparison.OrdinalIgnoreCase)
                     || settings.PdfExtraction.Provider.Equals("auto", StringComparison.OrdinalIgnoreCase)
                 ? (string.IsNullOrWhiteSpace(settings.PdfExtraction.AzureEndpoint) || string.IsNullOrWhiteSpace(settings.PdfExtraction.AzureApiKey)
-                    ? Ok(sectionId, $"PDF extraction provider '{settings.PdfExtraction.Provider}' — Azure OCR not configured; PdfPig-only extraction will be used.", testedAt)
+                    ? Ok(sectionId, $"PDF extraction provider '{settings.PdfExtraction.Provider}': Azure OCR not configured; PdfPig-only extraction will be used.", testedAt)
                     : Ok(sectionId, $"PDF extraction provider '{settings.PdfExtraction.Provider}' with Azure OCR configured. No document was processed.", testedAt))
                 : Ok(sectionId, $"PDF extraction provider is '{settings.PdfExtraction.Provider}'.", testedAt),
             "pronunciation" => Ok(sectionId, $"Pronunciation provider '{settings.Pronunciation.Provider}' (locale {settings.Pronunciation.AzureLocale}). API keys are managed in Admin → AI Providers. Free tier: {settings.Pronunciation.FreeTierWeeklyAttemptLimit} attempts / {settings.Pronunciation.FreeTierWindowDays}d.", testedAt),
@@ -234,9 +234,9 @@ public static partial class AdminRuntimeSettingsEndpoints
             {
                 var cards = b.PayPalAdvancedCardsEnabled ? "embedded card fields on" : "buttons only";
                 var webhookWarn = string.IsNullOrWhiteSpace(b.PayPalWebhookId)
-                    ? " ⚠ No Webhook ID set — refunds/disputes won't be recorded until you add it."
+                    ? " ⚠ No Webhook ID set. Refunds and disputes won't be recorded until you add it."
                     : string.Empty;
-                return Ok(sectionId, $"Verified — PayPal authenticated against the {hostLabel} host ({cards}). Learners will be offered PayPal at checkout. No order was created.{webhookWarn}", testedAt);
+                return Ok(sectionId, $"Verified: PayPal authenticated against the {hostLabel} host ({cards}). Learners will be offered PayPal at checkout. No order was created.{webhookWarn}", testedAt);
             }
 
             if (resp.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden)
@@ -287,7 +287,7 @@ public static partial class AdminRuntimeSettingsEndpoints
 
         var attestationNote = attestation.IsConfigured
             ? $" Attestation keys configured: {attestation.Keys.Count}."
-            : " ⚠ No video attestation keys set — native playback sessions will return 403 attestation_unavailable.";
+            : " ⚠ No video attestation keys set. Native playback sessions will return 403 attestation_unavailable.";
         var result = await ProbeAsync(httpClientFactory, sectionId, testedAt, s.ApiKey!, ct, () =>
         {
             var req = new HttpRequestMessage(
@@ -328,7 +328,7 @@ public static partial class AdminRuntimeSettingsEndpoints
         var unsafeReason = AiProviderConnectionTester.GetUnsafeBaseUrlReason(s.ApiBaseUrl);
         if (unsafeReason is not null) return Failed(sectionId, unsafeReason, testedAt);
         var mode = s.ConvertToEgp ? "convert to EGP" : "charge quote currency";
-        return Ok(sectionId, $"EasyKash is configured ({mode}). No live payment was created — run a real checkout to fully verify.", testedAt);
+        return Ok(sectionId, $"EasyKash is configured ({mode}). No live payment was created. Run a real checkout to fully verify.", testedAt);
     }
 
     // The support number is only ever rendered into a wa.me/<number> deep link the
@@ -345,7 +345,7 @@ public static partial class AdminRuntimeSettingsEndpoints
         if (number.Length is < 6 or > 20 || !number.All(char.IsAsciiDigit))
             return Failed(sectionId, $"\"{s.WhatsAppNumber}\" is not wa.me-dialable. Use 6-20 digits in international format without '+' (e.g. 447961725989).", testedAt);
         var template = string.IsNullOrWhiteSpace(s.WhatsAppProofTemplate) ? "built-in wording" : "custom wording";
-        return Ok(sectionId, $"Support WhatsApp number is configured and wa.me-dialable (https://wa.me/{number}), proof message uses {template}. This is a deep link the learner taps — no message is sent from the server, so nothing was contacted.", testedAt);
+        return Ok(sectionId, $"Support WhatsApp number is configured and wa.me-dialable (https://wa.me/{number}), proof message uses {template}. This is a deep link the learner taps. No message is sent from the server, so nothing was contacted.", testedAt);
     }
 
     private static RuntimeSettingsIntegrationTestResponse TestFirebaseOtp(

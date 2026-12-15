@@ -600,69 +600,6 @@ public sealed class AiQuotaService(
         var parts = csv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         return parts.Any(p => string.Equals(p, featureCode, StringComparison.OrdinalIgnoreCase));
     }
-
-    private static AiQuotaDecision ApplyOveragePolicy(
-        AiQuotaPlan plan,
-        AiGlobalPolicy global,
-        AiUserQuotaOverride? userOverride,
-        string scope,
-        int used,
-        int cap)
-    {
-        switch (plan.OveragePolicy)
-        {
-            case AiOveragePolicy.Deny:
-                return new AiQuotaDecision(
-                    Allowed: false,
-                    ErrorCode: "quota_exhausted",
-                    ErrorMessage: $"{(scope == "daily" ? "Daily" : "Monthly")} AI credits exhausted on plan {plan.Code}.",
-                    PolicyTrace: $"plan.{plan.Code}.{scope}.deny",
-                    GlobalPolicy: global, Plan: plan, Override: userOverride,
-                    TokensUsedThisPeriod: used, TokensCapThisPeriod: cap);
-
-            case AiOveragePolicy.AllowWithCharge:
-                // Pre-consent wiring lands in Slice 6. Until then this
-                // degrades to deny with a distinct error code so the UI can
-                // surface the upsell path separately from hard denial.
-                return new AiQuotaDecision(
-                    Allowed: false,
-                    ErrorCode: "overage_consent_required",
-                    ErrorMessage: "Quota exceeded. Upgrade or top up to continue.",
-                    PolicyTrace: $"plan.{plan.Code}.{scope}.allow_with_charge.not_yet_consented",
-                    GlobalPolicy: global, Plan: plan, Override: userOverride,
-                    TokensUsedThisPeriod: used, TokensCapThisPeriod: cap);
-
-            case AiOveragePolicy.AutoUpgrade:
-                // Auto-upgrade workflow requires billing webhook hand-off
-                // (Slice 6). Until then, same safe fallback.
-                return new AiQuotaDecision(
-                    Allowed: false,
-                    ErrorCode: "auto_upgrade_pending",
-                    ErrorMessage: "Quota exceeded. Auto-upgrade is pending — try again shortly.",
-                    PolicyTrace: $"plan.{plan.Code}.{scope}.auto_upgrade.pending",
-                    GlobalPolicy: global, Plan: plan, Override: userOverride,
-                    TokensUsedThisPeriod: used, TokensCapThisPeriod: cap);
-
-            case AiOveragePolicy.DegradeToSmallerModel:
-                // Degrade path is a gateway-level decision carried in the
-                // policy trace; the caller switches model when it sees this.
-                return new AiQuotaDecision(
-                    Allowed: true,
-                    ErrorCode: null, ErrorMessage: null,
-                    PolicyTrace: $"plan.{plan.Code}.{scope}.degrade.{plan.DegradeModel ?? "(unset)"}",
-                    GlobalPolicy: global, Plan: plan, Override: userOverride,
-                    TokensUsedThisPeriod: used, TokensCapThisPeriod: cap);
-
-            default:
-                return new AiQuotaDecision(
-                    Allowed: false,
-                    ErrorCode: "quota_exhausted",
-                    ErrorMessage: "Quota exceeded.",
-                    PolicyTrace: $"plan.{plan.Code}.{scope}.unknown_overage",
-                    GlobalPolicy: global, Plan: plan, Override: userOverride,
-                    TokensUsedThisPeriod: used, TokensCapThisPeriod: cap);
-        }
-    }
 }
 
 /// <summary>

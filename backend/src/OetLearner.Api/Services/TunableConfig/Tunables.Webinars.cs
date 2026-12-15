@@ -31,7 +31,7 @@ public static partial class Tunables
     public static readonly Tunable<string> WebinarBrandName = Text(
         "webinars.brand_name", AreaWebinars, "Brand name in webinar emails",
         "Shown in the header of every webinar email.",
-        "OET With Dr Hesham");
+        "OET with Dr Ahmed Hesham");
 
     public static readonly Tunable<string> WebinarSupportEmail = Text(
         "webinars.support_email", AreaWebinars, "Support address ({{support_email}})",

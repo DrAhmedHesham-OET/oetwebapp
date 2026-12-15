@@ -153,7 +153,7 @@ public sealed class WritingPathwayGenerator : IWritingPathwayGenerator
                 focusSkill, CriterionLabel.GetValueOrDefault(focusCriterion, focusCriterion),
                 ItemKind: "lesson", ContentRefId: null,
                 EstimatedMinutes: 10,
-                Title: $"Lesson — focus {focusSkill}",
+                Title: $"Lesson: focus {focusSkill}",
                 Description: $"Targeted lesson for weakest criterion {focusCriterion}."));
 
             items.Add(new WritingPathwayPlannedItem(order++, stage, phase, week,
@@ -179,7 +179,7 @@ public sealed class WritingPathwayGenerator : IWritingPathwayGenerator
                 focusSkill, CriterionLabel.GetValueOrDefault(focusCriterion, focusCriterion),
                 ItemKind: "letter", ContentRefId: letterType,
                 EstimatedMinutes: 45,
-                Title: $"Full letter — {letterType}",
+                Title: $"Full letter: {letterType}",
                 Description: "Write a complete letter and submit for grading."));
 
             if (includeMocks && week == weeks)

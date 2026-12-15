@@ -53,7 +53,7 @@ public class ContentPicker(LearnerDbContext db, IContentEntitlementService? enti
             StudyPlanSlotKinds.WeakSkillFocus
                 => await ResolveUnattemptedAsync(slot, $"{slot.Subtest} focus practice", userId, professionId, alreadyPicked, cancellationToken),
             StudyPlanSlotKinds.FullMock or StudyPlanSlotKinds.MiniMock
-                => Fallback(slot, $"{(slot.Kind == StudyPlanSlotKinds.FullMock ? "Full" : "Mini")} mock — {slot.Subtest}", StudyPlanRoutes.Mock(slot.Subtest)),
+                => Fallback(slot, $"{(slot.Kind == StudyPlanSlotKinds.FullMock ? "Full" : "Mini")} mock: {slot.Subtest}", StudyPlanRoutes.Mock(slot.Subtest)),
             StudyPlanSlotKinds.ExpertReviewSubmission
                 => Fallback(slot,
                     slot.Subtest is StudyPlanSubtestCodes.Writing or StudyPlanSubtestCodes.Speaking

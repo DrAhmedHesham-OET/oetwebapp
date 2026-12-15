@@ -47,11 +47,11 @@ public sealed class ListeningCurriculumService(LearnerDbContext db) : IListening
         ("names_spelling",         "Patient names and spelling",      "Capturing names letter-by-letter without losing pace.", "Part A", 20),
         ("times_dates",            "Times, dates and frequencies",    "Distinguishing 'every 4 hours' vs '4 a.m.' vs '4-hourly'.", "Part A", 20),
         ("symptoms_meds",          "Symptoms and medications",        "Hearing the exact medical term, not a paraphrase.", "Part A", 30),
-        ("paraphrase_traps",       "Paraphrase traps",                "When the speaker re-words the prompt — write THEIR word.", "Part A", 25),
+        ("paraphrase_traps",       "Paraphrase traps",                "When the speaker re-words the prompt, write THEIR word.", "Part A", 25),
         ("plurals_articles",       "Plurals, articles and number",    "Plural / singular and a / the only when meaning changes.", "Part A", 15),
-        ("mcq_too_strong_too_weak", "MCQ — too strong vs too weak",   "Reading qualifiers (always / often / rarely) under pressure.", "Part B", 25),
-        ("mcq_wrong_speaker",      "MCQ — wrong speaker",             "Tracking which speaker held an opinion, not just what was said.", "Part B", 20),
-        ("mcq_opposite_meaning",   "MCQ — opposite meaning",          "Negation flips ('didn't refuse' = 'agreed').", "Part C", 20),
+        ("mcq_too_strong_too_weak", "MCQ: too strong vs too weak",   "Reading qualifiers (always / often / rarely) under pressure.", "Part B", 25),
+        ("mcq_wrong_speaker",      "MCQ: wrong speaker",             "Tracking which speaker held an opinion, not just what was said.", "Part B", 20),
+        ("mcq_opposite_meaning",   "MCQ: opposite meaning",          "Negation flips ('didn't refuse' = 'agreed').", "Part C", 20),
         ("attitude_tags",          "Speaker attitude (Part C)",       "Concerned / optimistic / doubtful / critical / neutral.", "Part C", 25),
         ("listening_loop",         "The post-attempt listening loop", "Re-listen with the transcript to fix one weakness.", "Part A/B/C", 30),
         ("full_mock",              "Full Listening mock",             "End-to-end one-play simulation under exam conditions.", "Mock", 50),
@@ -104,7 +104,7 @@ public sealed class ListeningCurriculumService(LearnerDbContext db) : IListening
 
         return new ListeningCurriculumDto(
             Headline: attempts == 0
-                ? "Start at stage 1 — Numbers, dosages and units."
+                ? "Start at stage 1: Numbers, dosages and units."
                 : $"You've completed {attempts} Listening attempt{(attempts == 1 ? string.Empty : "s")}. Keep moving through the curriculum.",
             CompletedStages: stages.Count(s => s.Completed),
             TotalStages: stages.Count,

@@ -160,7 +160,7 @@ public sealed class SpeakingToneAssessor(
         notes.Add($"Mean inter-segment gap: {m.MeanGapMs:N0} ms; p90 = {m.P90GapMs:N0} ms.");
         notes.Add(band switch
         {
-            SpeakingToneBand.Adept => "Tone reads soft, low, and deliberate — strong pause discipline supports the 3–4s RULE_44 silence.",
+            SpeakingToneBand.Adept => "Tone reads soft, low, and deliberate. Strong pause discipline supports the 3–4s silence after the diagnosis.",
             SpeakingToneBand.Competent => "Tone is professional but the pause discipline around the diagnosis could be stronger.",
             SpeakingToneBand.PartiallyEffective => "Tone reads rushed; the gap between warning-shot and diagnosis is short.",
             _ => "Tone is flat or uncertain. Practise softening the voice and leaving 3–4s of silence after the diagnosis.",

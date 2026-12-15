@@ -381,7 +381,7 @@ public sealed class VideoLibraryAdminService(
         if (video.EncodeStatus != VideoEncodeStatus.Ready)
             errors.Add("Video must finish encoding on Bunny Stream before publishing.");
         if (video.DurationSeconds <= 0)
-            errors.Add("Video duration is unknown — refresh the encode status first.");
+            errors.Add("Video duration is unknown. Refresh the encode status first.");
         if (string.IsNullOrWhiteSpace(video.Title))
             errors.Add("Video title is required.");
         if (!ValidAccessTiers.Contains(video.AccessTier?.Trim().ToLowerInvariant() ?? string.Empty, StringComparer.Ordinal))
@@ -424,7 +424,7 @@ public sealed class VideoLibraryAdminService(
 
         var settings = (await settingsProvider.GetAsync(ct)).BunnyStream;
         if (!settings.IsConfigured)
-            errors.Add("Bunny Stream is not configured — playback would be impossible.");
+            errors.Add("Bunny Stream is not configured, so playback would be impossible.");
 
         if (string.IsNullOrWhiteSpace(video.CustomThumbnailMediaAssetId) && string.IsNullOrWhiteSpace(video.BunnyThumbnailUrl))
             warnings.Add("No thumbnail is set.");

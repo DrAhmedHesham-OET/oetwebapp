@@ -388,7 +388,7 @@ public sealed class ListeningStructureService(LearnerDbContext db) : IListeningS
                 var extraPart = extra.Length > 0 ? $"out-of-range #{string.Join(", #", extra.OrderBy(n => n))}" : null;
                 var detail = string.Join(" + ", new[] { missingPart, extraPart }.Where(s => s != null));
                 warnings.Add(new("listening_numbering_not_contiguous", "error",
-                    $"Listening rule L01.1 — every authored paper must have exactly questions 1..42; {detail}."));
+                    $"Listening rule L01.1: every authored paper must have exactly questions 1..42; {detail}."));
             }
         }
 
@@ -406,7 +406,7 @@ public sealed class ListeningStructureService(LearnerDbContext db) : IListeningS
         if (missingTranscriptEvidence > 0)
         {
             warnings.Add(new("listening_transcript_evidence_missing", "error",
-                $"Listening rule L06.1 — every audio-authored item must carry a verbatim transcript excerpt that supports the correct answer; {missingTranscriptEvidence} item(s) have no TranscriptEvidenceText."));
+                $"Listening rule L06.1: every audio-authored item must carry a verbatim transcript excerpt that supports the correct answer; {missingTranscriptEvidence} item(s) have no TranscriptEvidenceText."));
         }
 
         if (a1 is not 0 and not 12 || a2 is not 0 and not 12)

@@ -83,7 +83,7 @@ public class AdminAlertService(LearnerDbContext db, IAiMonitoringService monitor
             .Where(e => e.Kind == SecurityEventKinds.AuthRefreshReuseDetected && e.OccurredAt >= last24h)
             .CountAsync(ct);
         if (reuseCount > 0)
-            alerts.Add(new AdminAlertItemResponse("refresh_reuse_detected", "critical", "Refresh Token Reuse", $"{reuseCount} refresh-token reuse event(s) in the last 24h — possible session theft", "/admin/security", now));
+            alerts.Add(new AdminAlertItemResponse("refresh_reuse_detected", "critical", "Refresh Token Reuse", $"{reuseCount} refresh-token reuse event(s) in the last 24h: possible session theft", "/admin/security", now));
 
         // Device churn: change attempts blocked by the cooldown, last 7 days
         var deviceChurnDays = OetLearner.Api.Services.TunableConfig.Tunables.NotifyAlertDeviceChurnDays.Value;
@@ -228,7 +228,7 @@ public class AdminAlertService(LearnerDbContext db, IAiMonitoringService monitor
             && (r.ErrorCode == "provider_429" || r.ErrorCode == "quota_exhausted"), ct);
         if (throttled > 0)
             alerts.Add(new AdminAlertItemResponse("sami_provider_throttled", "critical", "Sami Provider Throttled",
-                $"{throttled} Sami call(s) were throttled or hit a quota in the last 24h — check the OpenCode console allowance and balance", route, now));
+                $"{throttled} Sami call(s) were throttled or hit a quota in the last 24h. Check the OpenCode console allowance and balance", route, now));
 
         var priorHourly = await sami.CountAsync(r => r.CreatedAt >= dayAgo && r.CreatedAt < hourAgo, ct) / 23.0;
         if (hourCalls >= OetLearner.Api.Services.TunableConfig.Tunables.AiMonitorSamiSpikeMinCalls.Value

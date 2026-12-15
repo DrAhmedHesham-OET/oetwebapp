@@ -197,7 +197,6 @@ public static class NotificationCatalog
             NotificationEventKey.LearnerPlacementResultReady => "Your placement test result is ready",
             NotificationEventKey.LearnerWritingResultUpdated => "Your Writing Assessment Score has been updated",
             NotificationEventKey.LearnerReadingResultReleased => "Your Reading result is ready",
-            NotificationEventKey.LearnerWritingPaperCheckTranscript => "Please check your handwritten letter's transcript",
             NotificationEventKey.AdminWritingPaperHeldAlert => "A handwritten letter's result is held",
             // The subject is fixed and carries no candidate, letter or crop (owner directive 13 Nov 2026).
             NotificationEventKey.AdminWritingPaperWordReview => "Paper Writing: handwriting word review required",
@@ -208,7 +207,23 @@ public static class NotificationCatalog
             NotificationEventKey.ExpertMockReminder24h or NotificationEventKey.ExpertMockReminder2h or NotificationEventKey.ExpertMockReminder1h
                 or NotificationEventKey.ExpertMockReminder30m or NotificationEventKey.ExpertMockReminder15m
                 => $"A mock exam you are assigned to starts in {ReadMinutesUntil(tokens)}",
-            _ when Entries.TryGetValue(key, out var entry) => entry.Label,
+            // Learner events whose callers send their own wording use it; the rest state only what happened (owner, 15 Dec 2026).
+            NotificationEventKey.LearnerPaymentSucceeded => "Your payment was successful",
+            NotificationEventKey.LearnerPaymentFailed => "Your payment did not go through",
+            NotificationEventKey.LearnerRenewalComing => "Your subscription renews soon",
+            NotificationEventKey.LearnerCreditsLow => "Your review credits are running low",
+            NotificationEventKey.LearnerInactiveNudge => "Continue your OET preparation",
+            NotificationEventKey.LearnerSubscriptionCancelled => "Your subscription cancellation is confirmed",
+            NotificationEventKey.LearnerStreakReminder => ReadToken(tokens, "title", "Keep your study streak going"),
+            NotificationEventKey.LearnerDailyStudyReminder => ReadToken(tokens, "title", "Today's plan is ready"),
+            NotificationEventKey.LearnerWeakSkillReminder => ReadToken(tokens, "title", "Practise your weak-skill focus today"),
+            NotificationEventKey.LearnerClassBookingConfirmed => $"Class booking confirmed: {ReadToken(tokens, "classTitle", "your class")}",
+            NotificationEventKey.LearnerLiveClassCancelled => $"Class cancelled: {ReadToken(tokens, "classTitle", "your class")}",
+            NotificationEventKey.LearnerLiveClassReminder => $"Upcoming class: {ReadToken(tokens, "classTitle", "your class")}",
+            NotificationEventKey.LearnerLiveClassRecordingReady => $"Recording ready: {ReadToken(tokens, "classTitle", "your class")}",
+            _ when Entries.TryGetValue(key, out var entry) => entry.AudienceRole == ApplicationUserRoles.Learner
+                ? ReadToken(tokens, "title", entry.Label)
+                : entry.Label,
             _ => "Notification update"
         };
 
@@ -221,14 +236,14 @@ public static class NotificationCatalog
             NotificationEventKey.LearnerMockScheduled => $"Your session is scheduled for {ReadToken(tokens, "scheduledStartAt", "the confirmed time")}. Join from {ReadToken(tokens, "joinUrl", "your speaking room")}. Zoom: {ReadToken(tokens, "zoomJoinUrl", "the room link will appear when ready")}.",
             NotificationEventKey.ExpertSpeakingSessionAssigned => $"A Full Mock Speaking session is scheduled for {ReadToken(tokens, "scheduledStartAt", "the confirmed time")}. Open booking {ReadToken(tokens, "bookingId", string.Empty)} to start the tutor session.",
             NotificationEventKey.LearnerReviewRequested => "We have queued your tutor review request and will notify you when status changes.",
-            NotificationEventKey.LearnerReviewCompleted => "Your tutor feedback bundle has been published in the learner workspace.",
+            NotificationEventKey.LearnerReviewCompleted => "Your tutor's feedback is ready. Open your submission to read it.",
             NotificationEventKey.LearnerReviewReworkRequested => ReadToken(tokens, "message", "A reviewer requested another pass before final sign-off."),
             NotificationEventKey.LearnerStudyPlanRegenerated => ReadToken(tokens, "message", "Your latest evaluated work changed the recommended next tasks."),
             NotificationEventKey.LearnerStudyPlanDueReminder => $"The task \"{ReadToken(tokens, "itemTitle", "next task")}\" is due {ReadToken(tokens, "dueLabel", "soon")}.",
-            NotificationEventKey.LearnerCompanionReminder => $"{ReadToken(tokens, "itemTitle", "your reminder")} — {ReadToken(tokens, "dueLabel", "as you asked")}. Set by Sami at your request.",
+            NotificationEventKey.LearnerCompanionReminder => $"{ReadToken(tokens, "itemTitle", "your reminder")}, {ReadToken(tokens, "dueLabel", "as you asked")}. Set by Sami at your request.",
             NotificationEventKey.LearnerCompanionWeeklyProgress => $"{ReadToken(tokens, "summary", "Your week at a glance")}",
             NotificationEventKey.LearnerCompanionPositiveMoment => $"{ReadToken(tokens, "achievement", "A real milestone")}. {ReadToken(tokens, "invite", "")}",
-            NotificationEventKey.LearnerReadinessUpdated => ReadToken(tokens, "message", "Readiness indicators were recalculated from your latest scored evidence."),
+            NotificationEventKey.LearnerReadinessUpdated => ReadToken(tokens, "message", "Your readiness was updated from your latest results."),
             NotificationEventKey.LearnerInvoiceFailed => ReadToken(tokens, "message", "Update billing details to avoid subscription interruption."),
             NotificationEventKey.LearnerSubscriptionChanged => ReadToken(tokens, "message", "A subscription or plan change was recorded on your account."),
             NotificationEventKey.LearnerAccountStatusChanged => ReadToken(tokens, "message", "Your learner account access or status was updated."),
@@ -249,7 +264,7 @@ public static class NotificationCatalog
             NotificationEventKey.AdminReviewOpsAction => ReadToken(tokens, "message", "A review-ops action changed queue state or ownership."),
             NotificationEventKey.AdminUserLifecycleAction => ReadToken(tokens, "message", "A user lifecycle action was completed from admin."),
             NotificationEventKey.AdminBillingFailureAlert => ReadToken(tokens, "message", "Failed invoices crossed the configured alert threshold."),
-            NotificationEventKey.AdminAiBudgetAlert => ReadToken(tokens, "message", $"AI budget reached {ReadToken(tokens, "thresholdPct", "—")}% for {ReadToken(tokens, "scope", "scope")} ({ReadToken(tokens, "periodKey", "period")})."),
+            NotificationEventKey.AdminAiBudgetAlert => ReadToken(tokens, "message", $"AI budget reached {ReadToken(tokens, "thresholdPct", "unknown")}% for {ReadToken(tokens, "scope", "scope")} ({ReadToken(tokens, "periodKey", "period")})."),
             NotificationEventKey.AdminFeatureFlagChanged => ReadToken(tokens, "message", "A feature flag was created, activated, deactivated, or updated."),
             NotificationEventKey.AdminManualPaymentProofSubmitted => ReadToken(tokens, "message", "A learner submitted a payment proof. Verify the funds, then approve or reject it."),
             NotificationEventKey.AdminOnlinePaymentVerified => ReadToken(tokens, "message", "An online payment was confirmed by the payment provider."),
@@ -260,13 +275,13 @@ public static class NotificationCatalog
             NotificationEventKey.AdminFreezeLifecycleAction => ReadToken(tokens, "message", "A freeze lifecycle action was processed."),
             NotificationEventKey.AdminSecurityRiskAlert => ReadToken(tokens, "message", "The sign-in risk engine blocked a high-risk attempt."),
             NotificationEventKey.AdminPlacementAlert => ReadToken(tokens, "message", "A placement test launch alert rule fired. Open Admin > Placement."),
-            NotificationEventKey.LearnerPrivateSpeakingBooked => $"Your session with {ReadToken(tokens, "tutorName", "your tutor")} is confirmed for {ReadToken(tokens, "sessionTime", "the scheduled time")}. Join from your OET dashboard when the LiveKit room opens.",
-            NotificationEventKey.LearnerPrivateSpeakingReminder => $"Your private speaking session starts in {ReadReminderTimeUntil(tokens)}. Open your OET dashboard to join the LiveKit room.",
+            NotificationEventKey.LearnerPrivateSpeakingBooked => $"Your session with {ReadToken(tokens, "tutorName", "your tutor")} is confirmed for {ReadToken(tokens, "sessionTime", "the scheduled time")}. Join from your OET dashboard when the session room opens.",
+            NotificationEventKey.LearnerPrivateSpeakingReminder => $"Your private speaking session starts in {ReadReminderTimeUntil(tokens)}. Open your OET dashboard to join the session room.",
             NotificationEventKey.LearnerPrivateSpeakingCancelled => ReadToken(tokens, "message", "Your private speaking session has been cancelled. If you paid, a refund will be processed."),
             NotificationEventKey.LearnerPrivateSpeakingRescheduled => $"Your private speaking session has been rescheduled to {ReadToken(tokens, "sessionTime", "the new time")}.{ReadToken(tokens, "penalty", string.Empty)}",
             NotificationEventKey.LearnerPrivateSpeakingNoShow => ReadToken(tokens, "message", "You were marked as a no-show for your private speaking session. No refund applies."),
             NotificationEventKey.ExpertPrivateSpeakingAssigned => $"A learner has booked a private session for {ReadToken(tokens, "sessionTime", "an upcoming time")}. Check your schedule for details.",
-            NotificationEventKey.ExpertPrivateSpeakingReminder => $"Your private speaking session starts in {ReadReminderTimeUntil(tokens)}. Open your OET dashboard to join the LiveKit room.",
+            NotificationEventKey.ExpertPrivateSpeakingReminder => $"Your private speaking session starts in {ReadReminderTimeUntil(tokens)}. Open your OET dashboard to join the session room.",
             NotificationEventKey.ExpertPrivateSpeakingCancelled => ReadToken(tokens, "message", "A private speaking session has been cancelled by the learner or admin."),
             NotificationEventKey.ExpertPrivateSpeakingRescheduled => $"A private speaking session has been rescheduled to {ReadToken(tokens, "sessionTime", "the new time")}.",
             NotificationEventKey.ExpertPrivateSpeakingNoShow => ReadToken(tokens, "message", "A learner was marked as a no-show for a private speaking session."),
@@ -278,7 +293,7 @@ public static class NotificationCatalog
             NotificationEventKey.LearnerClassCancelledByTutor => $"{ReadToken(tokens, "classTitle", "Your live class")} on {ReadToken(tokens, "sessionTime", "the scheduled time")} has been cancelled by the tutor. {ReadToken(tokens, "refundMessage", "Any credits charged have been refunded to your wallet.")}",
             NotificationEventKey.LearnerClassCancelledByUser => $"Your cancellation of {ReadToken(tokens, "classTitle", "the class")} on {ReadToken(tokens, "sessionTime", "the scheduled time")} has been processed. {ReadToken(tokens, "refundMessage", "Refund details are reflected on your wallet.")}",
             NotificationEventKey.LearnerClassWaitlistOpening => $"You're next on the waitlist for {ReadToken(tokens, "classTitle", "this class")}. Claim your seat within {ReadToken(tokens, "claimWindow", "60 minutes")} or it will roll to the next learner.",
-            NotificationEventKey.LearnerClassFeedbackRequest => $"Thanks for joining {ReadToken(tokens, "classTitle", "the class")}. Tap to share a quick rating and short comment — it helps the tutor and the next learner.",
+            NotificationEventKey.LearnerClassFeedbackRequest => $"Thanks for joining {ReadToken(tokens, "classTitle", "the class")}. Tap to share a quick rating and short comment. It helps the tutor and the next learner.",
             NotificationEventKey.TutorClassStarting15Min => $"Your class {ReadToken(tokens, "classTitle", string.Empty)} starts in 15 minutes. Open the host link to join early and check audio.",
             NotificationEventKey.TutorRecordingReady => $"The recording and transcript for {ReadToken(tokens, "classTitle", "your class")} on {ReadToken(tokens, "sessionTime", "the scheduled time")} have finished processing and are available in your tutor workspace.",
             NotificationEventKey.TutorFeedbackReceivedDigest => $"Daily summary: you received {ReadToken(tokens, "feedbackCount", "new")} learner feedback responses across your classes in the last 24 hours.",
@@ -287,7 +302,6 @@ public static class NotificationCatalog
             NotificationEventKey.LearnerPlacementResultReady => "Your responses have been assessed. Open your placement test to see your Indicative CEFR Placement Estimate.",
             NotificationEventKey.LearnerWritingResultUpdated => "We assessed your letter again. Open your result to see your latest score and feedback.",
             NotificationEventKey.LearnerReadingResultReleased => "Your Reading attempt has been marked. Open your result to see your score and review your answers.",
-            NotificationEventKey.LearnerWritingPaperCheckTranscript => "We could not confirm every part of your handwriting from the photos. Check the marked words against your pages, then confirm. Nothing has been assessed yet and no credit has been used.",
             NotificationEventKey.AdminWritingPaperHeldAlert => ReadToken(tokens, "message", "A handwritten letter's release checks have not finished. Open Admin > Writing > Paper-Based."),
             NotificationEventKey.AdminWritingPaperWordReview => ReadToken(tokens, "words", "1") == "1"
                 ? "1 handwriting word could not be settled and needs your decision. Sign in and open the Admin Home to review it. Nothing else in the letter needs checking, and grading continues by itself afterwards."
@@ -298,7 +312,23 @@ public static class NotificationCatalog
             NotificationEventKey.ExpertMockReminder24h or NotificationEventKey.ExpertMockReminder2h or NotificationEventKey.ExpertMockReminder1h
                 or NotificationEventKey.ExpertMockReminder30m or NotificationEventKey.ExpertMockReminder15m
                 => "Open the booking from your schedule to join the session when it opens.",
-            _ when Entries.TryGetValue(key, out var entry) => entry.Description,
+            NotificationEventKey.LearnerPaymentSucceeded => "We received your payment.",
+            NotificationEventKey.LearnerPaymentFailed => ReadToken(tokens, "message", "Your payment could not be processed."),
+            NotificationEventKey.LearnerRenewalComing => ReadToken(tokens, "message", "Your subscription renews soon."),
+            NotificationEventKey.LearnerCreditsLow => ReadToken(tokens, "message", "Your review credits are running low."),
+            NotificationEventKey.LearnerInactiveNudge => ReadToken(tokens, "message", "You have not studied for a few days."),
+            NotificationEventKey.LearnerSubscriptionCancelled => ReadToken(tokens, "message", "Your subscription has been cancelled."),
+            NotificationEventKey.LearnerStreakReminder => ReadToken(tokens, "message", "You have not studied yet today."),
+            NotificationEventKey.LearnerDailyStudyReminder => ReadToken(tokens, "message", "You have tasks on your study plan today."),
+            NotificationEventKey.LearnerWeakSkillReminder => ReadToken(tokens, "message", "A task on your plan today targets your weakest area."),
+            NotificationEventKey.LearnerClassBookingConfirmed => $"Your place in {ReadToken(tokens, "classTitle", "the class")} on {ReadToken(tokens, "sessionTime", "the scheduled time")} is confirmed.",
+            NotificationEventKey.LearnerLiveClassCancelled => $"{ReadToken(tokens, "classTitle", "Your live class")} on {ReadToken(tokens, "sessionTime", "the scheduled time")} has been cancelled.",
+            NotificationEventKey.LearnerLiveClassReminder => $"{ReadToken(tokens, "classTitle", "Your live class")} is scheduled for {ReadToken(tokens, "sessionTime", "the scheduled time")}.",
+            NotificationEventKey.LearnerLiveClassRecordingReady => $"The recording of {ReadToken(tokens, "classTitle", "your class")} is ready to watch.",
+            // A learner never sees the admin description of an event (owner, 15 Dec 2026).
+            _ when Entries.TryGetValue(key, out var entry) => entry.AudienceRole == ApplicationUserRoles.Learner
+                ? ReadToken(tokens, "message", "There is a new update on your account.")
+                : entry.Description,
             _ => "A new notification is available."
         };
 

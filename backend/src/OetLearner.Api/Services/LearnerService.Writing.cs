@@ -600,8 +600,8 @@ public partial class LearnerService
             "instructor" or "dr-ahmed" or "doctor-ahmed" or "human" or "tutor" => "instructor",
             _ => throw ApiException.Validation(
                 "invalid_writing_assessor",
-                "Choose either AI assessment or Dr. Ahmed instructor assessment.",
-                [new ApiFieldError("assessorType", "invalid", "Use ai or instructor.")])
+                "Choose a Writing Assessment or an assessment by Dr Ahmed.",
+                [new ApiFieldError("assessorType", "invalid", "Choose a Writing Assessment or an assessment by Dr Ahmed.")])
         };
     }
 
@@ -843,7 +843,7 @@ public partial class LearnerService
                 {
                     id = "ai-patient-practice",
                     title = "AI patient conversation practice",
-                    description = "Launch the existing conversation module for a grounded patient practice session.",
+                    description = "Practise a patient conversation.",
                     route = "/conversation"
                 }
             },

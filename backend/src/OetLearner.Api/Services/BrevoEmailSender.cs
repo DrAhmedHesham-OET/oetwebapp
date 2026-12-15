@@ -69,7 +69,7 @@ public sealed class BrevoEmailSender(
         {
             Sender = new BrevoSender(fromAddress, fromName),
             To = [new BrevoRecipient(message.To)],
-            Subject = string.IsNullOrWhiteSpace(message.Subject) ? "OET Learner" : message.Subject,
+            Subject = string.IsNullOrWhiteSpace(message.Subject) ? "OET with Dr Ahmed Hesham" : message.Subject,
             Tags = EmailLanes.TagsFor(lane, message),
             Headers = new Dictionary<string, string>
             {

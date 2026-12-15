@@ -608,7 +608,7 @@ public partial class AdminService
                     BalanceAfter = wallet.CreditBalance,
                     ReferenceType = "manual",
                     ReferenceId = pledge.Id,
-                    Description = "Score guarantee claim approved — refund",
+                    Description = "Score guarantee claim approved: refund",
                     CreatedBy = actorId,
                     CreatedAt = DateTimeOffset.UtcNow
                 });

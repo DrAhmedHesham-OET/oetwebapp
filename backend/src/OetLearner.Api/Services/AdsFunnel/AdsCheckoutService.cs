@@ -330,7 +330,7 @@ public sealed class AdsCheckoutService(
 
         try
         {
-            const string subject = "Your OET with Dr Hesham checkout code";
+            const string subject = "Your OET with Dr Ahmed Hesham checkout code";
             var encoder = HtmlEncoder.Default;
             var expires = challenge.ExpiresAt.ToString("HH:mm 'UTC'", CultureInfo.InvariantCulture);
             await emailSender.SendAsync(new EmailMessage(

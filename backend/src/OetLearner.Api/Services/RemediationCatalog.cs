@@ -38,11 +38,11 @@ public static class RemediationCatalog
         {
             new RemediationDrillRef("reading.partC.scan", "Reading Part C scan-and-locate", "One Part C text with explanations after each item.", "reading", "/reading", 1),
             new RemediationDrillRef("reading.vocabulary.review", "Reading vocabulary review", "Top distractors from your last mock, in context.", "reading", "/reading", 2),
-            new RemediationDrillRef("reading.timed.run", "Reading timed run", "20-minute Part B + Part C set — exam pace.", "reading", "/reading", 3),
+            new RemediationDrillRef("reading.timed.run", "Reading timed run", "20-minute Part B + Part C set at exam pace.", "reading", "/reading", 3),
         },
         ["low_writing"] = new[]
         {
-            new RemediationDrillRef("writing.planning", "Writing planning skill", "Sketch a referral letter outline in 5 minutes — no full draft.", "writing", "/writing", 1),
+            new RemediationDrillRef("writing.planning", "Writing planning skill", "Sketch a referral letter outline in 5 minutes. No full draft.", "writing", "/writing", 1),
             new RemediationDrillRef("writing.linkers", "Linker practice", "Rewrite three sentences using exam-grade linkers.", "writing", "/writing", 2),
             new RemediationDrillRef("writing.structure.audit", "Letter structure check", "Audit a past letter against the rubric headings.", "writing", "/writing", 3),
         },

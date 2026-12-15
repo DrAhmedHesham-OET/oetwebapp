@@ -69,7 +69,7 @@ public sealed class GrammarEntitlementService(
                 LimitPerWindow: int.MaxValue,
                 WindowDays: WindowDays,
                 ResetAt: null,
-                Reason: "Active subscription — unlimited grammar lessons.");
+                Reason: "Active subscription: unlimited grammar lessons.");
         }
 
         var windowStart = now - TimeSpan.FromDays(WindowDays);

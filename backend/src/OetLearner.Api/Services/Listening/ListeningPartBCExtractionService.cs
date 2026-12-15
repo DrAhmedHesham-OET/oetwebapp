@@ -126,7 +126,7 @@ public sealed class ListeningPartBCExtractionService(
                 $"Upload the Part {part} question paper to extract.");
         if (answerBytes is null || answerBytes.Length == 0)
             throw ApiException.Validation("listening_partbc_missing_answer_key",
-                "Upload the answer-key PDF — Part B/C correct options are read from it.");
+                "Upload the answer-key PDF. Part B/C correct options are read from it.");
 
         // Projection-only Part B/C imports do not create a review draft, so
         // record each permitted attempt in the existing audit ledger before
@@ -187,8 +187,8 @@ public sealed class ListeningPartBCExtractionService(
         var jevFlags = await JevReviewFlagsAsync(answers, answerMarkdown, adminId, paperId, part, ct);
         var isStub = warnings.Count > 0;
         var summary = isStub
-            ? $"AI extraction for Part {part} with {warnings.Count} issue(s) to review — {answers.Count} answer(s)."
-            : $"AI extraction OK for Part {part} — {answers.Count} answer(s).";
+            ? $"AI extraction for Part {part} with {warnings.Count} issue(s) to review: {answers.Count} answer(s)."
+            : $"AI extraction OK for Part {part}: {answers.Count} answer(s).";
         if (jevFlags.Count > 0) summary += " " + string.Join(" ", jevFlags);
 
         // Projection-only: there is no draft row to point at, so the operation

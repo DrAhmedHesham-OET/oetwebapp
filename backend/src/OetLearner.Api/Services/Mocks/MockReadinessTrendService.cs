@@ -79,7 +79,7 @@ public sealed class MockReadinessTrendService(LearnerDbContext db)
                 AttemptsConsidered: 0,
                 OverallTrend: "flat",
                 ConsistentGreen: false,
-                Message: "No completed mocks yet — finish a full mock to start a trend.");
+                Message: "No completed mocks yet. Finish a full mock to start a trend.");
         }
 
         if (attemptsConsidered < MinAttemptsForTrend)
@@ -88,7 +88,7 @@ public sealed class MockReadinessTrendService(LearnerDbContext db)
                 AttemptsConsidered: attemptsConsidered,
                 OverallTrend: "flat",
                 ConsistentGreen: false,
-                Message: "One mock on record — complete another full mock to confirm the trend.");
+                Message: "One mock on record. Complete another full mock to confirm the trend.");
         }
 
         // `scores` is ordered most-recent first. Compare the most-recent two
@@ -128,14 +128,14 @@ public sealed class MockReadinessTrendService(LearnerDbContext db)
     {
         if (consistentGreen)
         {
-            return $"Consistent green across last {attemptsConsidered} mocks — exam-ready signal.";
+            return $"Your last two mocks both scored {GradeBScaledThreshold} or above (Grade B).";
         }
 
         return overallTrend switch
         {
-            "up" => "Trend is improving across recent mocks — keep practising before booking the official OET.",
-            "down" => "Recent mocks are trending down — complete remediation before booking.",
-            _ => "Mixed results — complete remediation before booking."
+            "up" => "Your recent mock scores are improving. Keep practising before booking the official OET.",
+            "down" => "Your recent mock scores are going down. Complete remediation before booking.",
+            _ => "Your recent mock scores are mixed. Complete remediation before booking."
         };
     }
 

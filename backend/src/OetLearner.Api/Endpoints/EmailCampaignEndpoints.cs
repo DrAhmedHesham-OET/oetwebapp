@@ -249,7 +249,7 @@ public static class EmailCampaignEndpoints
             <meta name="robots" content="noindex" /><title>{WebUtility.HtmlEncode(title)}</title></head>
             <body style="margin:0;background:#eef1f7;font-family:Arial,Helvetica,sans-serif;color:#0f1b3d;">
             <div style="max-width:520px;margin:48px auto;padding:0 16px;"><div style="background:#fff;border:1px solid #dfe4ef;border-radius:16px;padding:28px;">
-            <div style="font-weight:700;font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:#7c3aed;margin-bottom:12px;">OET With Dr Hesham</div>
+            <div style="font-weight:700;font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:#7c3aed;margin-bottom:12px;">OET with Dr Ahmed Hesham</div>
             <h1 style="font-size:24px;margin:0 0 12px;">{WebUtility.HtmlEncode(title)}</h1>
             <p style="font-size:16px;line-height:1.6;margin:0;">{WebUtility.HtmlEncode(message)}</p>{extraHtml}</div></div></body></html>
             """;

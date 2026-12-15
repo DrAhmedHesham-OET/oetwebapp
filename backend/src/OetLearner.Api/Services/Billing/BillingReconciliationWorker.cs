@@ -472,7 +472,7 @@ public sealed class BillingReconciliationWorker(
             amount: txn.Amount,
             currency: txn.Currency,
             detail: $"Provider reports {reported} {reportedCurrency} but the ledger row records {recorded} "
-                + $"{recordedCurrency} in the same currency — the amount the provider took does not match the ledger.",
+                + $"{recordedCurrency} in the same currency. The amount the provider took does not match the ledger.",
             ct: ct,
             providerAmount: providerAmount,
             providerCurrency: status.Currency);

@@ -323,7 +323,7 @@ public sealed class ContentPaperService(
                 Action = "ContentPaperRejected",
                 ResourceType = "ContentPaper",
                 ResourceId = paper.Id,
-                Details = $"{paper.Title} — {reason.Trim()}",
+                Details = $"{paper.Title}: {reason.Trim()}",
             });
         }
         await db.SaveChangesAsync(ct);
@@ -1158,7 +1158,7 @@ public sealed class ContentPaperService(
         await WriteAuditAsync(
             "ContentPaperPublishConformanceWarning",
             paper.Id,
-            $"{paper.Title} — {messages.Count} conformance warning(s): {string.Join(" | ", messages.Take(50))}",
+            $"{paper.Title}. {messages.Count} conformance warning(s): {string.Join(" | ", messages.Take(50))}",
             adminId, ct);
     }
 

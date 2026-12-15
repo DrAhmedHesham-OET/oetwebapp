@@ -144,7 +144,7 @@ public sealed class MockBookingZoomProvisioner(
                 ? bundle.EstimatedDurationMinutes
                 : DefaultMeetingMinutes;
             var result = await zoomService.CreateMeetingAsync(
-                topic: $"OET Speaking Mock — {booking.MockBundle?.Title ?? "Scheduled mock"}",
+                topic: $"OET Speaking Mock: {booking.MockBundle?.Title ?? "Scheduled mock"}",
                 startTime: booking.ScheduledStartAt,
                 durationMinutes: minutes,
                 timezone: booking.TimezoneIana,

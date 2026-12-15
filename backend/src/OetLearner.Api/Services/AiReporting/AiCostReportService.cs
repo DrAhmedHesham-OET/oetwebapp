@@ -447,7 +447,7 @@ public sealed class AiCostReportService(
                 RenewalMonths: null,
                 VerificationNote: probe.Status switch
                 {
-                    AnthropicCreditStatus.Available => "A minimal request was accepted: the account has usable credit. Availability only — not a balance.",
+                    AnthropicCreditStatus.Available => "A minimal request was accepted: the account has usable credit. Availability only, not a balance.",
                     AnthropicCreditStatus.Exhausted => "Anthropic reported the credit balance is too low.",
                     AnthropicCreditStatus.KeyInvalid => "The stored Anthropic key was rejected.",
                     AnthropicCreditStatus.KeyMissing => "No Anthropic key is configured.",

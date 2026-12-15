@@ -204,7 +204,7 @@ public sealed partial class MockExamService
 
     public static byte[] RenderStatement(MockExamResult r, string candidateName, string? timezone)
     {
-        var brand = string.IsNullOrWhiteSpace(Tunables.MockExamsBrandName.Value) ? "OET with Dr Hesham" : Tunables.MockExamsBrandName.Value.Trim();
+        var brand = string.IsNullOrWhiteSpace(Tunables.MockExamsBrandName.Value) ? "OET with Dr Ahmed Hesham" : Tunables.MockExamsBrandName.Value.Trim();
         var complete = r.Status == MockExamResultStatuses.Complete;
         TimeZoneInfo tz;
         try { tz = TimeZoneInfo.FindSystemTimeZoneById(string.IsNullOrWhiteSpace(timezone) ? "UTC" : timezone); }
@@ -298,7 +298,7 @@ public sealed partial class MockExamService
     public static string ResultEmailHtml(MockExamResult r, string candidateName, string link)
     {
         var enc = System.Text.Encodings.Web.HtmlEncoder.Default;
-        var brand = string.IsNullOrWhiteSpace(Tunables.MockExamsBrandName.Value) ? "OET with Dr Hesham" : Tunables.MockExamsBrandName.Value.Trim();
+        var brand = string.IsNullOrWhiteSpace(Tunables.MockExamsBrandName.Value) ? "OET with Dr Ahmed Hesham" : Tunables.MockExamsBrandName.Value.Trim();
         var complete = r.Status == MockExamResultStatuses.Complete;
         var rows = new (string Label, int? Scaled, string? Grade, string Note)[]
         {

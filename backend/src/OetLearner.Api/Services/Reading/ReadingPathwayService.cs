@@ -239,7 +239,7 @@ public sealed class ReadingPathwayService(LearnerDbContext db) : IReadingPathway
             stage = "exam_ready";
             nextAction = new ReadingPathwayAction(
                 Kind: "book_exam",
-                Label: "You're ready — book your OET sitting",
+                Label: "You're ready: book your OET sitting",
                 DrillCode: null,
                 PaperId: null,
                 Route: "/exam-booking");

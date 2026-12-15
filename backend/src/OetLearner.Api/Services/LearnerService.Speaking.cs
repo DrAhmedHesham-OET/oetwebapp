@@ -113,7 +113,7 @@ public partial class LearnerService
             supportEntries = new[]
             {
                 new { id = "recalls-audio", title = "Recalls Audio", description = "Click vocabulary words to hear British clinical pronunciation before the next role play.", route = "/recalls/words" },
-                new { id = "conversation", title = "AI Conversation Practice", description = "Use the server-authoritative conversation module for interactive AI patient practice.", route = "/conversation" },
+                new { id = "conversation", title = "AI Conversation Practice", description = "Practise a role-play conversation with an AI patient.", route = "/conversation" },
                 new { id = "private-speaking", title = "Private Speaking Sessions", description = "Book human-led speaking support when you need live coaching.", route = "/private-speaking" }
             },
             featuredTasks = tasks.Take(3),
@@ -701,7 +701,7 @@ public partial class LearnerService
                 {
                     id = "ai-patient-practice",
                     title = "AI patient conversation practice",
-                    description = "Launch the existing conversation module for a grounded patient practice session.",
+                    description = "Practise a patient conversation.",
                     route = "/conversation"
                 }
             },

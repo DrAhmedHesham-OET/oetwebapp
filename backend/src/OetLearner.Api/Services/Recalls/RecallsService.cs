@@ -407,7 +407,7 @@ public sealed class RecallsService(
         "transposition" => "Two adjacent letters were swapped.",
         "double_letter" => "A double letter was reduced to a single (or vice versa).",
         "hyphen" => "Hyphenation differs.",
-        "homophone" => "Sounds similar — different word.",
+        "homophone" => "Sounds similar, different word.",
         _ => "Spelling does not match the canonical British medical term.",
     };
 
@@ -529,7 +529,7 @@ public sealed class RecallsService(
         if (today.VocabDueToday > 0)
             steps.Add($"Review {Math.Min(10, today.VocabDueToday)} due vocabulary words.");
         foreach (var w in weak.Take(2))
-            steps.Add($"Focus on {w.Topic} — {w.WeakCount} item(s) below 70% accuracy.");
+            steps.Add($"Focus on {w.Topic}: {w.WeakCount} item(s) below 70% accuracy.");
         if (today.Starred > 0)
             steps.Add($"Revisit {Math.Min(10, today.Starred)} of your favourited word(s).");
         if (steps.Count == 0)

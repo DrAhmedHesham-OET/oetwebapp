@@ -266,10 +266,10 @@ public sealed class SpeakingDrillService(
         var score = Math.Clamp(baseScore + bonus, 0, 100);
 
         var summary = $"Solid attempt on the '{content?.Title ?? drill.DrillKind.ToString()}' drill. "
-                  + "The scorer heard a clear opening and at least one structural marker — keep building on that.";
+                  + "The scorer heard a clear opening and at least one structural marker. Keep building on that.";
         var specificComments = new[]
         {
-            $"You hit the {drill.DrillKind} focus in your opening — keep that structure.",
+            $"You hit the {drill.DrillKind} focus in your opening. Keep that structure.",
             "Pace was steady; one or two natural pauses would lift the fluency score further.",
             "Pronunciation of the key clinical terms was intelligible.",
         };

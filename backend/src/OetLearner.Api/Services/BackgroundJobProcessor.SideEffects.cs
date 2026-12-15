@@ -384,7 +384,7 @@ public partial class BackgroundJobProcessor
                 SubtestCode = genJob.SubtestCode,
                 ContentType = "practice_task",
                 ProfessionId = genJob.ProfessionId,
-                Title = $"[AI Generated] {genJob.SubtestCode} Task — {genJob.Difficulty}",
+                Title = $"[AI Generated] {genJob.SubtestCode} Task: {genJob.Difficulty}",
                 Difficulty = genJob.Difficulty ?? "medium",
                 DetailJson = JsonSupport.Serialize(new
                 {

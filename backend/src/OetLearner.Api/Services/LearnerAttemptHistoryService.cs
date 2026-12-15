@@ -6,7 +6,7 @@ using OetLearner.Api.Services.Speaking;
 namespace OetLearner.Api.Services;
 
 /// <param name="ResultLabel">Speaking only: "{n}/500" once scored, "Marking in progress" while the
-/// card or exam is finished but not graded yet, "Grading didn't finish — retry is free" when the grade
+/// card or exam is finished but not graded yet, "Grading didn't finish. Retry is free." when the grade
 /// failed, otherwise null. Never a raw state token.</param>
 /// <param name="Grade">Speaking only: the OET letter for the scored number (A/B/C+/C/D/E), null until scored.</param>
 /// <param name="EndKind">Speaking only: "exam" or "practice" when the learner may end this still-open attempt for good
@@ -46,7 +46,7 @@ public sealed class LearnerAttemptHistoryService(LearnerDbContext db) : ILearner
 {
     private const string SpeakingMockTitle = "Full Speaking Mock";
     private const string MarkingInProgress = "Marking in progress";
-    private const string GradingFailed = "Grading didn't finish — retry is free";
+    private const string GradingFailed = "Grading didn't finish. Retry is free.";
     private const string EndedStatus = "ended";
 
     /// <summary>A Speaking attempt that was ended for good: by the candidate's "End session", or expired unstarted.</summary>
@@ -323,7 +323,7 @@ public sealed class LearnerAttemptHistoryService(LearnerDbContext db) : ILearner
         {
             var label = string.IsNullOrWhiteSpace(row.SubtestCode)
                 ? $"Full Mock ({row.MockType})"
-                : $"Full Mock — {row.SubtestCode} section";
+                : $"Full Mock: {row.SubtestCode} section";
             items.Add(new LearnerAttemptHistoryItem(
                 row.Id,
                 "mock",

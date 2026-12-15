@@ -1085,7 +1085,7 @@ public sealed partial class AuthService(
 
             if (learner is null || !string.Equals(learner.AccountStatus, "active", StringComparison.OrdinalIgnoreCase))
             {
-                throw ApiException.Forbidden("account_suspended", "This account is suspended.");
+                throw ApiException.Forbidden("account_suspended", $"This account is suspended. Contact support at {EmailLanes.DefaultSupportFromAddress} for help.");
             }
 
             // Admin-set master access expiry (see LearnerUser.AccessExpiresAt). When
@@ -1110,7 +1110,7 @@ public sealed partial class AuthService(
 
             if (expert is null || !expert.IsActive)
             {
-                throw ApiException.Forbidden("account_suspended", "This account is suspended.");
+                throw ApiException.Forbidden("account_suspended", $"This account is suspended. Contact support at {EmailLanes.DefaultSupportFromAddress} for help.");
             }
         }
 
@@ -1127,7 +1127,7 @@ public sealed partial class AuthService(
 
             if (admin is not null && !admin.IsActive)
             {
-                throw ApiException.Forbidden("account_suspended", "This account is suspended.");
+                throw ApiException.Forbidden("account_suspended", $"This account is suspended. Contact support at {EmailLanes.DefaultSupportFromAddress} for help.");
             }
         }
 

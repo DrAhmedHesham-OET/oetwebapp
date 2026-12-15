@@ -619,7 +619,7 @@ public static class BillingExpansionEndpoints
             && !staleProcessing)
         {
             return subscription.FulfilmentStatus == FulfilmentStatuses.Processing
-                ? new ApiErrorResult(400, "fulfilment_in_progress", "This order is currently being processed. Wait a minute, refresh, and try again — a stuck order can also be reopened from the payment proofs tab.")
+                ? new ApiErrorResult(400, "fulfilment_in_progress", "This order is currently being processed. Wait a minute, refresh, and try again. A stuck order can also be reopened from the payment proofs tab.")
                 : new ApiErrorResult(400, "fulfilment_not_pending", "Only an order awaiting fulfilment can be marked fulfilled.");
         }
 

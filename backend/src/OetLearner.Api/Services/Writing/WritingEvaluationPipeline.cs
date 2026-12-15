@@ -229,7 +229,7 @@ public sealed class WritingEvaluationPipeline(
         {
             logger.LogWarning(ex, "Writing AI provider error for attempt {AttemptId}; marking Failed (Retryable=true).", attempt.Id);
             MarkFailed(db, attempt, evaluation, profession, letterType, ruleFindings, "ai_provider_error",
-                "We couldn't complete the assessment. Please retry — your free-tier counter has not been consumed.",
+                "We couldn't complete the assessment. Please try again. No free assessment was used.",
                 retryable: true, retryAfterMs: 60_000);
             attempt.State = AttemptState.Submitted;
             await RefundAiPackageCreditAsync(attempt, evaluation, "ai_provider_error", cancellationToken);

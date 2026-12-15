@@ -320,11 +320,11 @@ public sealed class SpeakingPdfService : ISpeakingPdfService
         doc.WithMetadata(new DocumentMetadata
         {
             Title = $"OET Speaking Practice - {evaluationShort}",
-            Author = "OET Practice Platform",
+            Author = "OET with Dr Ahmed Hesham",
             Subject = "Practice speaking result summary (watermarked)",
             Keywords = $"oet,speaking,practice,{watermarkToken}",
-            Creator = "OET Practice Platform",
-            Producer = "OET Practice Platform",
+            Creator = "OET with Dr Ahmed Hesham",
+            Producer = "OET with Dr Ahmed Hesham",
             CreationDate = new DateTimeOffset(generatedAtUtc, TimeSpan.Zero),
             ModifiedDate = new DateTimeOffset(generatedAtUtc, TimeSpan.Zero),
         });

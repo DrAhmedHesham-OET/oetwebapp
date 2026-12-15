@@ -165,7 +165,7 @@ public partial class LearnerService(
         var user = await db.Users.FirstOrDefaultAsync(x => x.Id == userId, cancellationToken);
         if (user is null)
         {
-            throw ApiException.Forbidden("learner_profile_not_found", "Learner profile not found.");
+            throw ApiException.Forbidden("learner_profile_not_found", "We could not load your learner profile. Sign out and in again, or contact support.");
         }
 
         if (!string.Equals(user.AccountStatus, "active", StringComparison.OrdinalIgnoreCase))
@@ -208,7 +208,7 @@ public partial class LearnerService(
 
         if (loaded is null)
         {
-            throw ApiException.Forbidden("learner_profile_not_found", "Learner profile not found.");
+            throw ApiException.Forbidden("learner_profile_not_found", "We could not load your learner profile. Sign out and in again, or contact support.");
         }
 
         if (!string.Equals(loaded.User.AccountStatus, "active", StringComparison.OrdinalIgnoreCase))

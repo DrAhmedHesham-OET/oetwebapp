@@ -1386,7 +1386,7 @@ public partial class AdminService
             warning is null ? "AiDrafted" : "AiDraftedWithFallback",
             "RolePlayCard", cardId,
             $"AI-drafted role-play card: {card.ScenarioTitle} ({profession})"
-            + (warning is null ? "" : $" — warning: {warning}"),
+            + (warning is null ? "" : $". Warning: {warning}"),
             ct);
         await CommitIfOwnedAsync(tx, ct);
 

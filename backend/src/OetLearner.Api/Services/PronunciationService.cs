@@ -381,7 +381,7 @@ public class PronunciationService(
 
             throw string.Equals(ex.ErrorCode, "ai_credits_insufficient", StringComparison.OrdinalIgnoreCase)
                 ? ApiException.PaymentRequired(ex.ErrorCode, ex.Message)
-                : ApiException.TooManyRequests(ex.ErrorCode, ex.Message);
+                : ApiException.TooManyRequests(ex.ErrorCode, "Pronunciation scoring is unavailable right now. Try again later or contact support.");
         }
         catch (PronunciationAsrUnavailableException ex)
         {

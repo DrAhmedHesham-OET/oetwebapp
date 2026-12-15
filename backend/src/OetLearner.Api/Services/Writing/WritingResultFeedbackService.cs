@@ -210,7 +210,7 @@ public sealed class WritingResultFeedbackService(
 
         if (steps.Count == 0)
         {
-            steps.Add("Strong attempt — review the model answer and refine your phrasing.");
+            steps.Add("Strong attempt. Review the model answer and refine your phrasing.");
         }
 
         return steps;

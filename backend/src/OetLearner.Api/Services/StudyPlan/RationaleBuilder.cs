@@ -21,25 +21,25 @@ public static class RationaleBuilder
         var baseLine = slot.Kind switch
         {
             StudyPlanSlotKinds.SpacedRepReview =>
-                "Review items due today — catching them before they decay keeps long-term recall steady.",
+                "Review items due today: catching them before they fade keeps long-term recall steady.",
             StudyPlanSlotKinds.NextUnattemptedPaper =>
                 contentTitle is null
-                    ? $"Next unattempted {subtest} paper — builds pacing under real exam conditions."
-                    : $"{contentTitle} — next paper in your {subtest} ladder.",
+                    ? $"Next unattempted {subtest} paper: practise your pacing under real exam conditions."
+                    : $"{contentTitle}: next paper in your {subtest} ladder.",
             StudyPlanSlotKinds.DrillByTag =>
-                $"Targeted {subtest} drill — narrow focus on one skill at a time.",
+                $"Targeted {subtest} drill: one skill at a time.",
             StudyPlanSlotKinds.WeakSkillFocus =>
-                $"{subtest} is your highest-gap area right now — concentrating reps here moves the needle fastest.",
+                $"{subtest} is your highest-gap area right now, so this task focuses your practice there.",
             StudyPlanSlotKinds.MiniMock =>
-                $"Mini mock — a short timed checkpoint to surface what to fix before the next block.",
+                $"Mini mock: a short timed checkpoint that shows what to fix before the next block.",
             StudyPlanSlotKinds.FullMock =>
-                "Full mock — simulates exam conditions end-to-end and refreshes your readiness score.",
+                "Full mock: practise under full exam conditions and refresh your readiness status.",
             StudyPlanSlotKinds.ExpertReviewSubmission =>
-                "Send your latest attempt to a tutor — human feedback finds the blind spots practice alone misses.",
+                "Send your latest attempt to a tutor for feedback.",
             StudyPlanSlotKinds.PronunciationDrill =>
-                "Pronunciation drill — fluency markers improve fastest with daily short reps.",
+                "Pronunciation drill: a short daily practice for clearer speech.",
             StudyPlanSlotKinds.VocabularyFlashcards =>
-                "Vocabulary recall — spaced cards keep your active vocabulary growing without cramming.",
+                "Vocabulary recall: spaced cards help your active vocabulary grow without cramming.",
             StudyPlanSlotKinds.CustomContent =>
                 contentTitle is null ? "Coach-recommended task." : $"Coach-recommended: {contentTitle}.",
             _ => $"{subtest} task."
@@ -51,12 +51,12 @@ public static class RationaleBuilder
         }
         else if (weight >= 0.35)
         {
-            baseLine += " High priority this week based on your readiness gap.";
+            baseLine += " High priority in this week's plan.";
         }
 
         if (hint is not null)
         {
-            baseLine = $"{hint} — {baseLine}";
+            baseLine = $"{hint}: {baseLine}";
         }
 
         // Hard cap to fit the 1024-char Rationale column with headroom.

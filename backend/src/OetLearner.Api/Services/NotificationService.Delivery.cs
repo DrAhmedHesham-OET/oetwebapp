@@ -197,13 +197,13 @@ public sealed partial class NotificationService
             .FirstOrDefaultAsync(existingAccount => existingAccount.Id == payload.AuthAccountId, ct)
             ?? throw ApiException.NotFound("auth_account_not_found", "Notification account not found.");
 
-        var subject = $"Your OET Prep daily digest for {payload.LocalDateBucket}";
+        var subject = $"Your OET with Dr Ahmed Hesham daily digest for {payload.LocalDateBucket}";
         var textBody = string.Join(
             Environment.NewLine + Environment.NewLine,
             digestEvents.Select(notificationEvent =>
                 $"- {notificationEvent.Title}{Environment.NewLine}{notificationEvent.Body}{Environment.NewLine}{platformLinks.BuildWebUrl(notificationEvent.ActionUrl ?? "/")}"));
         var htmlBody = "<ul>" + string.Join(string.Empty, digestEvents.Select(notificationEvent =>
-            $"<li><strong>{notificationEvent.Title}</strong><br />{notificationEvent.Body}<br /><a href=\"{platformLinks.BuildWebUrl(notificationEvent.ActionUrl ?? "/")}\">Open</a></li>")) + "</ul>";
+            $"<li><strong>{notificationEvent.Title}</strong><br />{notificationEvent.Body}<br /><a href=\"{platformLinks.BuildWebUrl(notificationEvent.ActionUrl ?? "/")}\">View details</a></li>")) + "</ul>";
 
         try
         {

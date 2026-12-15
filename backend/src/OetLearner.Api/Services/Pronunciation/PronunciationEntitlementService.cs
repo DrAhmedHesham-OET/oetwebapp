@@ -74,7 +74,7 @@ public sealed class PronunciationEntitlementService(
                 LimitPerWindow: int.MaxValue,
                 WindowDays: windowDays,
                 ResetAt: null,
-                Reason: "Active subscription — unlimited pronunciation practice.");
+                Reason: "Active subscription: unlimited pronunciation practice.");
         }
 
         if (opts.FreeTierWeeklyAttemptLimit < 0)

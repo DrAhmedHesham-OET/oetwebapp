@@ -138,7 +138,8 @@ public sealed class StudyPlanReminderWorker(
                         bucket: $"due-{localDate:yyyyMMdd}-{item.Id}",
                         title: "Plan task still open",
                         message: $"\"{item.Title}\" is due today.",
-                        ct);
+                        ct,
+                        itemTitle: item.Title);
                 }
             }
 
@@ -174,21 +175,30 @@ public sealed class StudyPlanReminderWorker(
         string bucket,
         string title,
         string message,
-        CancellationToken ct)
+        CancellationToken ct,
+        string? itemTitle = null)
     {
         try
         {
+            var payload = new Dictionary<string, object?>
+            {
+                ["title"] = title,
+                ["message"] = message
+            };
+            // The due reminder's catalog wording reads itemTitle / dueLabel, so the task name shows (audit 15 Dec 2026).
+            if (itemTitle is not null)
+            {
+                payload["itemTitle"] = itemTitle;
+                payload["dueLabel"] = "today";
+            }
+
             await notifications.CreateForLearnerAsync(
                 key,
                 userId,
                 "study_plan",
                 resourceId,
                 bucket,
-                new Dictionary<string, object?>
-                {
-                    ["title"] = title,
-                    ["message"] = message
-                },
+                payload,
                 ct);
             return 1;
         }

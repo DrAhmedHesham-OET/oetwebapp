@@ -262,7 +262,7 @@ public partial class LearnerService
             heldForCandidate is not null
                 ? $"Payment received. This order is for {heldForCandidate.Name}, so nothing was added to your account. We will assign it to them and confirm by e-mail."
                 : verificationRequired
-                    ? "Payment received — your order is Pending Verification. An admin will approve it shortly; you can also send your receipt on WhatsApp."
+                    ? "Payment received. Your order is Pending Verification. An admin will approve it shortly; you can also send your receipt on WhatsApp."
                     : null,
             ActivationHeldForSetup: quote.ActivationHeldForSetup);
     }
@@ -539,7 +539,7 @@ public partial class LearnerService
                 features.Add(access);
                 break;
             case "mock":
-                features.Add($"{mocks} full mock exam{(mocks == 1 ? string.Empty : "s")} — all 4 subtests");
+                features.Add($"{mocks} full mock exam{(mocks == 1 ? string.Empty : "s")}: all 4 subtests");
                 features.Add("Writing + Speaking assessed with detailed feedback");
                 features.Add("Listening + Reading auto-marked");
                 features.Add("Separate from assessment credits");

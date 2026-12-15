@@ -228,7 +228,7 @@ public sealed class ListeningLearnerService(
                         ? partPractice.PartCode
                         : null;
                     var displayTitle = partPractice.IsValid && !string.IsNullOrWhiteSpace(partPractice.PartCode)
-                        ? $"{baseTitle} — Part {partPractice.PartCode} practice"
+                        ? $"{baseTitle}: Part {partPractice.PartCode} practice"
                         : baseTitle;
                     return new ListeningHomeResultProjection(
                         attemptId: a.Id,
@@ -5020,7 +5020,7 @@ public sealed class ListeningLearnerService(
                 {
                     "Compare your written form against the canonical spelling.",
                     "Build a mental list of high-risk medical roots and endings.",
-                    "Slow down on the final two letters — that's where most marks are lost."
+                    "Slow down on the final two letters. That's where most marks are lost."
                 }),
             "grammar_number" => (
                 "Grammar and Number Drill",
@@ -5058,7 +5058,7 @@ public sealed class ListeningLearnerService(
             "extra_info" => (
                 "Concise Answers Drill",
                 "Avoid extra-words deductions",
-                "Keep your gap answers minimal — the audio's exact phrase, nothing more.",
+                "Keep your gap answers minimal: the audio's exact phrase, nothing more.",
                 8,
                 new[]
                 {
@@ -5069,11 +5069,11 @@ public sealed class ListeningLearnerService(
             "empty" => (
                 "Don't Leave Gaps Drill",
                 "Coverage and educated guessing",
-                "Practise filling every gap, even when uncertain — there's no negative marking.",
+                "Practise filling every gap, even when uncertain. There's no negative marking.",
                 8,
                 new[]
                 {
-                    "Keep moving — never freeze on one gap.",
+                    "Keep moving. Never freeze on one gap.",
                     "Predict the answer type early so your guess is plausible.",
                     "Cross-check the gap heading: type matters more than wording."
                 }),
@@ -5370,13 +5370,13 @@ public sealed class ListeningLearnerService(
     private async Task EnsureLearnerAsync(string userId, CancellationToken ct)
     {
         _ = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId, ct)
-            ?? throw ApiException.NotFound("learner_not_found", "Learner profile not found.");
+            ?? throw ApiException.NotFound("learner_not_found", "We could not load your learner profile. Sign out and in again, or contact support.");
     }
 
     private async Task EnsureLearnerMutationAllowedAsync(string userId, CancellationToken ct)
     {
         var user = await db.Users.FirstOrDefaultAsync(u => u.Id == userId, ct)
-            ?? throw ApiException.NotFound("learner_not_found", "Learner profile not found.");
+            ?? throw ApiException.NotFound("learner_not_found", "We could not load your learner profile. Sign out and in again, or contact support.");
         if (string.Equals(user.AccountStatus, "suspended", StringComparison.OrdinalIgnoreCase))
         {
             throw ApiException.Forbidden("account_suspended", "Your account is suspended and cannot start or submit Listening attempts.");

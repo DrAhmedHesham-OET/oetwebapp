@@ -926,7 +926,7 @@ public static class LearnerEndpoints
             {
                 var scope = ReadingAttemptScope.FromJson(a.ScopeJson);
                 var baseTitle = paperTitles.GetValueOrDefault(a.PaperId, "Reading paper");
-                var displayTitle = scope.PartCode is not null ? $"{baseTitle} — Part {scope.PartCode} practice" : baseTitle;
+                var displayTitle = scope.PartCode is not null ? $"{baseTitle}: Part {scope.PartCode} practice" : baseTitle;
                 return new
                 {
                     attemptId = a.Id,

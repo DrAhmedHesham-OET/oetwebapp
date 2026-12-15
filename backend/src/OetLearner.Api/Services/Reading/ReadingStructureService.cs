@@ -1369,7 +1369,7 @@ public sealed class ReadingStructureService : IReadingStructureService
                                 issues.Add(new(
                                     Code: "part_c_paragraph_order_violation",
                                     Severity: "warning",
-                                    Message: $"Reading rule R07.6 — Part C question {ordered[i].DisplayOrder} references paragraph {ordered[i].Item2} but the preceding question references paragraph {ordered[i - 1].Item2}. Questions must follow paragraph order.",
+                                    Message: $"Reading rule R07.6: Part C question {ordered[i].DisplayOrder} references paragraph {ordered[i].Item2} but the preceding question references paragraph {ordered[i - 1].Item2}. Questions must follow paragraph order.",
                                     TargetId: ordered[i].Id));
                                 break; // one warning per text is enough.
                             }
@@ -1413,7 +1413,7 @@ public sealed class ReadingStructureService : IReadingStructureService
             issues.Add(new(
                 Code: "short_answer_fuzzy_forbidden",
                 Severity: "error",
-                Message: "Reading rule R04.5 — short-answer marking must be strict; fuzzy_levenshtein_1 is forbidden. Switch the paper policy to trim_collapse_case_insensitive or exact.",
+                Message: "Reading rule R04.5: short-answer marking must be strict; fuzzy_levenshtein_1 is forbidden. Switch the paper policy to trim_collapse_case_insensitive or exact.",
                 TargetId: paperId));
         }
 

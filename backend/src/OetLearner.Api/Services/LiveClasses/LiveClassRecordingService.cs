@@ -156,11 +156,10 @@ public sealed class LiveClassRecordingService(
             if (string.IsNullOrWhiteSpace(recording.S3TranscriptKey) &&
                 string.IsNullOrWhiteSpace(recording.TranscriptText))
             {
-                // v1 sandbox behaviour: real Zoom AI Companion VTT parsing deferred to v2.
-                recording.TranscriptText =
-                    "[Transcript processing — Zoom AI Companion transcript will appear here when available]";
+                // v1 sandbox behaviour: real Zoom AI Companion VTT parsing deferred to v2. Nothing is stored, so learners see
+                // "Transcript is not available yet" instead of placeholder text (audit 15 Dec 2026).
                 logger.LogInformation(
-                    "ProcessTranscribeAsync: recording {RecordingId} has no transcript source — using placeholder.",
+                    "ProcessTranscribeAsync: recording {RecordingId} has no transcript source — leaving the transcript empty.",
                     recordingId);
             }
             else if (!string.IsNullOrWhiteSpace(recording.S3TranscriptKey))
@@ -252,10 +251,9 @@ public sealed class LiveClassRecordingService(
                 // v1 sandbox: real AI summary generation deferred.
                 // In v2 this will call AiGatewayService with the transcript text.
                 logger.LogInformation(
-                    "ProcessSummarizeAsync: recording {RecordingId} has transcript ({Length} chars) — AI summary deferred to v2, using placeholder.",
+                    "ProcessSummarizeAsync: recording {RecordingId} has transcript ({Length} chars) — AI summary deferred to v2, no summary stored.",
                     recordingId, recording.TranscriptText!.Length);
-                recording.AiSummary =
-                    "[AI summary generation pending — transcript available for processing]";
+                recording.AiSummary = null;
             }
 
             recording.Status = LiveClassRecordingStatus.Ready;

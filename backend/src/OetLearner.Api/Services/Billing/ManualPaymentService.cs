@@ -721,7 +721,7 @@ public sealed class ManualPaymentService : IManualPaymentService
                 if (existing.Status == "processing")
                 {
                     throw new InvalidOperationException(
-                        "This payment is currently being processed by another action. Refresh in a minute and try again — if it stays stuck, use Reopen to return it to pending.");
+                        "This payment is currently being processed by another action. Refresh in a minute and try again. If it stays stuck, use Reopen to return it to pending.");
                 }
                 throw new InvalidOperationException($"Manual payment already {existing.Status}.");
             }

@@ -125,7 +125,7 @@ public static class StripeAccountAdminEndpoints
         if (request.IsActive is not null)
         {
             if (request.IsActive == false && row.IsDefault)
-                return new ApiErrorResult(400, "stripe_account_default_deactivate_blocked", "Deactivate is blocked for the default account — set another account as default first.");
+                return new ApiErrorResult(400, "stripe_account_default_deactivate_blocked", "Deactivate is blocked for the default account. Set another account as default first.");
             row.IsActive = request.IsActive.Value;
         }
 
@@ -171,7 +171,7 @@ public static class StripeAccountAdminEndpoints
 
         var secret = settings.Unprotect(row.SecretKeyEncrypted);
         if (string.IsNullOrWhiteSpace(secret))
-            return new ApiErrorResult(400, "stripe_account_secret_undecryptable", "Stored secret key could not be decrypted — rotate the key and try again.");
+            return new ApiErrorResult(400, "stripe_account_secret_undecryptable", "Stored secret key could not be decrypted. Rotate the key and try again.");
 
         row.LastTestedAt = DateTimeOffset.UtcNow;
         try
@@ -201,7 +201,7 @@ public static class StripeAccountAdminEndpoints
         var row = await db.StripeAccountProfiles.FirstOrDefaultAsync(p => p.Id == id, ct);
         if (row is null) return TypedResults.NotFound();
         if (row.IsDefault)
-            return new ApiErrorResult(400, "stripe_account_default_delete_blocked", "The default account cannot be deleted — set another account as default first.");
+            return new ApiErrorResult(400, "stripe_account_default_delete_blocked", "The default account cannot be deleted. Set another account as default first.");
 
         db.StripeAccountProfiles.Remove(row);
         AddAudit(db, http, "stripe_account.delete", row.Id,

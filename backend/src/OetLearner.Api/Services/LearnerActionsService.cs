@@ -42,7 +42,7 @@ public class LearnerActionsService(LearnerDbContext db)
         {
             var weeksUntil = (goal.TargetExamDate.Value.ToDateTime(TimeOnly.MinValue) - now.DateTime).TotalDays / 7;
             if (weeksUntil <= 2 && weeksUntil > 0)
-                actions.Add(new LearnerNextActionResponse("mock", "Mock Exam Recommended", $"Your exam is in {Math.Ceiling(weeksUntil)} weeks — take a mock", "/mocks", 1, null, "assessment"));
+                actions.Add(new LearnerNextActionResponse("mock", "Mock Exam Recommended", $"Your exam is in {Math.Ceiling(weeksUntil)} weeks. Take a mock exam.", "/mocks", 1, null, "assessment"));
         }
 
         return new LearnerNextActionsResponse(actions.OrderBy(a => a.Priority).ToList(), now);
@@ -77,14 +77,14 @@ public class LearnerActionsService(LearnerDbContext db)
             {
                 blockers.Add(new LearnerReadinessBlockerResponse(
                     subtest, "overall", 0, 350, 350,
-                    $"You haven't practiced {subtest} yet — start your first session",
+                    $"You haven't practised {subtest} yet. Start your first session.",
                     $"/{subtest}"));
             }
             else if (attemptCount < 3)
             {
                 blockers.Add(new LearnerReadinessBlockerResponse(
                     subtest, "overall", 250, 350, 100,
-                    $"Only {attemptCount} attempts in {subtest} — more practice needed",
+                    $"Only {attemptCount} attempts in {subtest} so far. More practice will help.",
                     $"/{subtest}"));
             }
         }

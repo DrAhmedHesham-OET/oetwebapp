@@ -178,7 +178,7 @@ public sealed class WritingPdfService : IWritingPdfService
             : attempt.DraftContent;
         var generatedIso = generatedAtUtc.ToString("u", CultureInfo.InvariantCulture);
         var footerLine =
-            $"Generated for {ownerDisplayName} · attempt {attemptShort} · {generatedIso} · Practice — not for resale or redistribution.";
+            $"Generated for {ownerDisplayName} · attempt {attemptShort} · {generatedIso} · Practice copy, not for resale or redistribution.";
 
         var doc = Document.Create(container =>
         {
@@ -197,7 +197,7 @@ public sealed class WritingPdfService : IWritingPdfService
 
                 page.Header().Column(col =>
                 {
-                    col.Item().Text("OET Writing — Practice Submission").FontSize(16).Bold();
+                    col.Item().Text("OET Writing: Practice Submission").FontSize(16).Bold();
                     col.Item().Text($"Learner: {ownerDisplayName}").FontSize(10).FontColor(Colors.Grey.Darken2);
                     col.Item().Text($"Attempt: {attemptShort}    Generated: {generatedIso}")
                         .FontSize(9).FontColor(Colors.Grey.Darken1);
@@ -236,7 +236,7 @@ public sealed class WritingPdfService : IWritingPdfService
                 page.Margin(48);
                 page.Content().Column(col =>
                 {
-                    col.Item().Text("Practice copy — end of document.")
+                    col.Item().Text("Practice copy: end of document.")
                         .FontSize(8).FontColor(Colors.Grey.Lighten2);
                     col.Item().PaddingTop(4)
                         .Text(watermarkToken)
@@ -248,12 +248,12 @@ public sealed class WritingPdfService : IWritingPdfService
 
         doc.WithMetadata(new DocumentMetadata
         {
-            Title = $"OET Writing Practice — {attemptShort}",
-            Author = "OET Practice Platform",
+            Title = $"OET Writing Practice: {attemptShort}",
+            Author = "OET with Dr Ahmed Hesham",
             Subject = "Practice writing response (watermarked)",
             Keywords = $"oet,writing,practice,{watermarkToken}",
-            Creator = "OET Practice Platform",
-            Producer = "OET Practice Platform",
+            Creator = "OET with Dr Ahmed Hesham",
+            Producer = "OET with Dr Ahmed Hesham",
             CreationDate = new DateTimeOffset(generatedAtUtc, TimeSpan.Zero),
             ModifiedDate = new DateTimeOffset(generatedAtUtc, TimeSpan.Zero),
         });

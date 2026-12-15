@@ -432,27 +432,27 @@ public sealed partial class MockExamService
     public async Task<AssessmentFile> OpenAssessmentFileAsync(string assessmentId, string kind, string viewerId, bool isAdmin, bool asCandidate, CancellationToken ct)
     {
         var a = await db.MockExamAssessments.AsNoTracking().FirstOrDefaultAsync(x => x.Id == assessmentId, ct)
-            ?? throw ApiException.NotFound("mock_exam_assessment_not_found", "Not found.");
+            ?? throw ApiException.NotFound("mock_exam_assessment_not_found", "Feedback file not found.");
         if (asCandidate)
         {
             if (a.CandidateUserId != viewerId || a.State != MockExamAssessmentStates.Published)
-                throw ApiException.NotFound("mock_exam_assessment_not_found", "Not found.");
+                throw ApiException.NotFound("mock_exam_assessment_not_found", "Feedback file not found.");
             var sitting = await db.MockExamSittings.AsNoTracking().FirstAsync(s => s.Id == a.SittingId, ct);
             var sections = await db.MockExamSections.AsNoTracking().Where(s => s.SittingId == a.SittingId).ToListAsync(ct);
             var own = sections.FirstOrDefault(s => s.Id == a.SectionId);
             var published = await db.MockExamResults.AsNoTracking().AnyAsync(r => r.SittingId == a.SittingId && r.PublishedAt != null, ct);
             if (own is null || !MockExamScoreRelease.CandidateMaySee(sitting, own,
                     sections.FirstOrDefault(s => s.Component == MockExamComponents.Speaking), published))
-                throw ApiException.NotFound("mock_exam_assessment_not_found", "Not found.");
+                throw ApiException.NotFound("mock_exam_assessment_not_found", "This feedback opens when the section's score is released.");
         }
         else if (!CanAssess(a, viewerId, isAdmin))
         {
-            throw ApiException.NotFound("mock_exam_assessment_not_found", "Not found.");
+            throw ApiException.NotFound("mock_exam_assessment_not_found", "Feedback file not found.");
         }
 
         var key = kind == "voice" ? a.VoiceMediaAssetId : kind == "document" ? a.DocumentMediaAssetId : null;
         if (string.IsNullOrWhiteSpace(key) || !key.StartsWith("mec/", StringComparison.Ordinal))
-            throw ApiException.NotFound("mock_exam_file_not_found", "Not found.");
+            throw ApiException.NotFound("mock_exam_file_not_found", "Feedback file not found.");
         var ext = key[(key.LastIndexOf('.') + 1)..];
         var read = await storage.OpenReadWithMetadataAsync(key, ct);
         var label = kind == "voice" ? "voice-feedback" : "feedback";

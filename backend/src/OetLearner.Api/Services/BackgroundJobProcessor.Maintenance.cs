@@ -229,7 +229,7 @@ public partial class BackgroundJobProcessor
                 today,
                 new Dictionary<string, object?>
                 {
-                    ["message"] = "We miss you! Come back to continue your OET preparation."
+                    ["message"] = $"You have not studied in the last {Tunables.NotifyInactiveNudgeDays.Value} days. Open your dashboard to continue your OET preparation."
                 },
                 cancellationToken);
         }

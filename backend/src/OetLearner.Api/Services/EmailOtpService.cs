@@ -473,7 +473,7 @@ public sealed class EmailOtpService(
             DeviceTrustPurpose,
             recaptchaToken,
             emailSubject: "Approve this new device",
-            emailText: (otpCode, expiresAt) => $"Hello {BuildDisplayName(account.Email)},\n\nA sign-in from a new device needs approval. Your code is {otpCode}.\nIt expires at {expiresAt:O}.\n\nIf this wasn't you, do not share this code and consider changing your password.",
+            emailText: (otpCode, expiresAt) => $"Hello {BuildDisplayName(account.Email)},\n\nA sign-in from a new device needs approval. Your code is {otpCode}.\nIt expires at {FormatExpiry(expiresAt)}.\n\nIf this wasn't you, do not share this code and consider changing your password.",
             emailTemplate: EmailTemplateKeys.EmailVerificationOtp,
             cancellationToken);
     }
@@ -884,11 +884,15 @@ public sealed class EmailOtpService(
         return Convert.ToHexString(SHA256.HashData(bytes));
     }
 
+    // Codes live for minutes, so the time alone is enough; UTC is stated because the reader's zone is unknown here.
+    private static string FormatExpiry(DateTimeOffset expiresAt)
+        => expiresAt.ToUniversalTime().ToString("HH:mm 'UTC'", System.Globalization.CultureInfo.InvariantCulture);
+
     private static string BuildTextBody(string displayName, string otpCode, DateTimeOffset expiresAt)
-        => $"Hello {displayName},\n\nYour OET Learner verification code is {otpCode}.\nIt expires at {expiresAt:O}.\n\nIf you did not request this, you can ignore this message.";
+        => $"Hello {displayName},\n\nYour OET with Dr Ahmed Hesham verification code is {otpCode}.\nIt expires at {FormatExpiry(expiresAt)}.\n\nIf you did not request this, you can ignore this message.";
 
     private static string BuildPasswordResetTextBody(string displayName, string otpCode, DateTimeOffset expiresAt)
-        => $"Hello {displayName},\n\nYour OET Learner password reset code is {otpCode}.\nIt expires at {expiresAt:O}.\n\nIf you did not request this, you can ignore this message.";
+        => $"Hello {displayName},\n\nYour OET with Dr Ahmed Hesham password reset code is {otpCode}.\nIt expires at {FormatExpiry(expiresAt)}.\n\nIf you did not request this, you can ignore this message.";
 
     // M8 (security): HTML-encode every runtime-interpolated value. The email
     // local-part (used as displayName) is attacker-controllable at registration
@@ -896,7 +900,7 @@ public sealed class EmailOtpService(
     private static string BuildHtmlBody(string title, string displayName, string otpCode, DateTimeOffset expiresAt)
     {
         var encoder = HtmlEncoder.Default;
-        return $"<div style=\"font-family:Arial,sans-serif;line-height:1.6;color:#10233f\"><h2>{encoder.Encode(title)}</h2><p>Hello {encoder.Encode(displayName)},</p><p>Your OET Learner code is <strong>{encoder.Encode(otpCode)}</strong>.</p><p>It expires at {encoder.Encode(expiresAt.ToString("O"))}.</p><p>If you did not request this, you can ignore this message.</p></div>";
+        return $"<div style=\"font-family:Arial,sans-serif;line-height:1.6;color:#10233f\"><h2>{encoder.Encode(title)}</h2><p>Hello {encoder.Encode(displayName)},</p><p>Your OET with Dr Ahmed Hesham code is <strong>{encoder.Encode(otpCode)}</strong>.</p><p>It expires at {encoder.Encode(FormatExpiry(expiresAt))}.</p><p>If you did not request this, you can ignore this message.</p></div>";
     }
 
     private static string BuildDisplayName(string email)

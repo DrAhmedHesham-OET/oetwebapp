@@ -44,8 +44,8 @@ public sealed class TutorBookWatermarkService(IConfiguration configuration, IHos
 
                 page.Header().Column(col =>
                 {
-                    col.Item().Text("OET with Dr. Ahmed Hesham").FontSize(10).FontColor("#156082");
-                    col.Item().Text("THE TUTOR BOOK — First Edition 2026").FontSize(20).Bold().FontColor("#0E2841");
+                    col.Item().Text("OET with Dr Ahmed Hesham").FontSize(10).FontColor("#156082");
+                    col.Item().Text("THE TUTOR BOOK: First Edition 2026").FontSize(20).Bold().FontColor("#0E2841");
                 });
 
                 page.Content().Column(col =>
@@ -69,15 +69,15 @@ public sealed class TutorBookWatermarkService(IConfiguration configuration, IHos
 
                     col.Item().PaddingTop(40).Background("#EAE9E6").Padding(15).Column(notice =>
                     {
-                        notice.Item().Text("Watermarked — Do not redistribute").Bold().FontColor("#0E2841");
+                        notice.Item().Text("Watermarked: do not redistribute").Bold().FontColor("#0E2841");
                         notice.Item().Text("This PDF is personalised for the buyer above. Sharing it externally is a copyright violation and traceable via the signature.").FontSize(9).FontColor("#156082");
                     });
                 });
 
                 page.Footer().AlignCenter().Text(text =>
                 {
-                    text.Span($"{buyerEmail} — ").FontSize(8).FontColor("#996F1F");
-                    text.Span("THE TUTOR BOOK © OET with Dr. Ahmed Hesham 2026").FontSize(8).FontColor("#0E2841");
+                    text.Span($"{buyerEmail} · ").FontSize(8).FontColor("#996F1F");
+                    text.Span("THE TUTOR BOOK © OET with Dr Ahmed Hesham 2026").FontSize(8).FontColor("#0E2841");
                 });
             });
         }).GeneratePdf();

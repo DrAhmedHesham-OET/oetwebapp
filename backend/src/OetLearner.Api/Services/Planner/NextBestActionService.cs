@@ -63,7 +63,7 @@ public sealed class NextBestActionService(
                 Math.Min(minutesAvailable, 45), "rehearsal", null,
                 days == 0
                     ? "Exam day: a short warm-up rehearsal beats learning anything new."
-                    : $"Exam is {days} day(s) away — rehearsal mode: run a timed mini-set under exam conditions.");
+                    : $"Exam is {days} day(s) away. Rehearsal mode: run a timed mini-set under exam conditions.");
         }
 
         // 2. Due spaced reviews.
@@ -73,7 +73,7 @@ public sealed class NextBestActionService(
             return new NextBestDecision(today,
                 $"Spaced review: {review.Pattern}", review.Subtest,
                 Math.Min(minutesAvailable, 15), "error_review", null,
-                $"This recorded error is due for its re-test today (seen {review.EvidenceCount}x, mastery {review.MasteryScore}/100) — re-testing at the right moment is the cheapest way to lock it in.");
+                $"This recorded error is due for its re-test today (seen {review.EvidenceCount}x, mastery {review.MasteryScore}/100).");
         }
 
         // 3. Today's plan item that fits.
@@ -121,7 +121,7 @@ public sealed class NextBestActionService(
             "Short diagnostic so I can target what actually needs work", "general",
             Math.Min(minutesAvailable, 20), "diagnostic",
             await SafeResolveAsync(destinations, context, "reading", ct),
-            "There is not enough recorded evidence yet to name a weakness honestly — a short diagnostic gives the data without guessing.");
+            "There is not enough recorded evidence yet to name a weakness honestly. A short diagnostic gives the data without guessing.");
     }
 
     private static async Task<string?> SafeResolveAsync(

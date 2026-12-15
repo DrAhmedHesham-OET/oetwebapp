@@ -147,9 +147,10 @@ public sealed class LiveClassRecordingProcessingService(
             // VTT parsing path (deferred to v2 per LiveClassRecordingService).
             // For Wave A2 we treat the existence of a key as "already transcribed".
             logger.LogInformation(
-                "ProcessTranscribeAsync: recording {RecordingId} has S3TranscriptKey={Key} — VTT ingestion deferred to v2; using placeholder text.",
+                "ProcessTranscribeAsync: recording {RecordingId} has S3TranscriptKey={Key} — VTT ingestion deferred to v2; transcript left empty.",
                 recordingId, recording.S3TranscriptKey);
-            recording.TranscriptText = $"[Transcript ready at {recording.S3TranscriptKey} — VTT ingestion pending]";
+            // Nothing is stored: a learner never sees a storage key or placeholder text (audit 15 Dec 2026).
+            recording.TranscriptText = null;
         }
         else
         {
@@ -180,7 +181,7 @@ public sealed class LiveClassRecordingProcessingService(
     /// <summary>Where the audio stage stands: a finished transcript, or "come back later" (a continuation job is queued).</summary>
     private sealed record AudioTranscription(string? Transcript, bool IsPending)
     {
-        public static AudioTranscription Done(string transcript) => new(transcript, false);
+        public static AudioTranscription Done(string? transcript) => new(transcript, false);
 
         public static readonly AudioTranscription Pending = new(null, true);
     }
@@ -261,7 +262,7 @@ public sealed class LiveClassRecordingProcessingService(
         if (string.IsNullOrWhiteSpace(transcript))
         {
             logger.LogWarning("ProcessTranscribeAsync: empty transcript from gateway for recording {RecordingId}.", recordingId);
-            return AudioTranscription.Done("[Transcript empty — Whisper returned no text]");
+            return AudioTranscription.Done(null);
         }
 
         return AudioTranscription.Done(transcript);
@@ -409,16 +410,15 @@ public sealed class LiveClassRecordingProcessingService(
         if (string.IsNullOrWhiteSpace(joined))
         {
             logger.LogWarning("ProcessTranscribeAsync: empty transcript from gateway for recording {RecordingId}.", recordingId);
-            joined = "[Transcript empty — Whisper returned no text]";
         }
 
         // Persist the transcript BEFORE the chunk audio is deleted: if the delete step fails the transcript is not lost, and a
         // re-run finds every chunk transcribed and only retries the delete.
-        recording.TranscriptText = joined;
+        recording.TranscriptText = string.IsNullOrWhiteSpace(joined) ? null : joined;
         await db.SaveChangesAsync(ct);
         await DeleteChunkAudioAsync(recording, manifest, ct);
 
-        return AudioTranscription.Done(joined);
+        return AudioTranscription.Done(recording.TranscriptText);
     }
 
     /// <summary>Reads one chunk and verifies it is the object the extraction produced (size and SHA-256).</summary>

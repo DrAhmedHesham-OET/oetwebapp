@@ -713,7 +713,7 @@ public partial class AdminService
             warning is null ? "AiDrafted" : "AiDraftedWithFallback",
             "SpeakingDrill", drillId,
             $"AI-drafted speaking drill: {content.Title} ({kind})"
-            + (warning is null ? "" : $" — warning: {warning}"),
+            + (warning is null ? "" : $". Warning: {warning}"),
             ct);
         await CommitIfOwnedAsync(tx, ct);
 
@@ -810,7 +810,7 @@ public partial class AdminService
         var prof = profession ?? "general";
         var kindLabel = kind.ToString();
         return new ParsedDrillDraft(
-            Title: $"{kindLabel} drill — {prof} ({criterion})",
+            Title: $"{kindLabel} drill: {prof} ({criterion})",
             InstructionText:
                 $"Practice {kindLabel} for the {criterion} criterion. " +
                 $"Focus on the patient-care scenarios most common for {prof}, including {topic}. " +

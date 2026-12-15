@@ -842,10 +842,10 @@ public static class AssessmentGovernanceEndpoints
         {
             if (string.IsNullOrWhiteSpace(request.SourceUrl))
                 return new ApiErrorResult(400, "exam_version_source_required",
-                    "A source URL is required — an effective date nobody can check is a guessed official fact.");
+                    "A source URL is required. An effective date nobody can check is a guessed official fact.");
             if (string.IsNullOrWhiteSpace(request.VerifiedByUserId))
                 return new ApiErrorResult(400, "exam_version_verifier_required",
-                    "A verifier is required — name who checked the source.");
+                    "A verifier is required. Name who checked the source.");
 
             var version = new ExamVersion
             {

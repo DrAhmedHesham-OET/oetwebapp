@@ -180,7 +180,7 @@ public sealed class ListeningLearnerPathwayService : IListeningLearnerPathwaySer
             .AsNoTracking()
             .FirstOrDefaultAsync(p => p.UserId == userId, ct)
             ?? throw new InvalidOperationException(
-                "No listening pathway yet — complete the diagnostic first.");
+                "No listening pathway yet. Complete the diagnostic first.");
 
         var weeks = DeserializeWeeks(pathway.WeeksJson);
 

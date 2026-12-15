@@ -523,7 +523,7 @@ public sealed partial class NotificationService(
         if (!string.IsNullOrWhiteSpace(actionUrl))
         {
             builder.Add(string.Empty);
-            builder.Add($"Open: {actionUrl}");
+            builder.Add($"View details: {actionUrl}");
         }
 
         return string.Join(Environment.NewLine, builder);
@@ -535,7 +535,7 @@ public sealed partial class NotificationService(
         var encodedBody = System.Net.WebUtility.HtmlEncode(body).Replace(Environment.NewLine, "<br />", StringComparison.Ordinal);
         var ctaMarkup = string.IsNullOrWhiteSpace(actionUrl)
             ? string.Empty
-            : $"<p style=\"margin-top:24px;\"><a href=\"{System.Net.WebUtility.HtmlEncode(actionUrl)}\" style=\"display:inline-block;padding:12px 18px;background:#0f172a;color:#ffffff;text-decoration:none;border-radius:10px;font-weight:600;\">Open notification</a></p>";
+            : $"<p style=\"margin-top:24px;\"><a href=\"{System.Net.WebUtility.HtmlEncode(actionUrl)}\" style=\"display:inline-block;padding:12px 18px;background:#0f172a;color:#ffffff;text-decoration:none;border-radius:10px;font-weight:600;\">View details</a></p>";
 
         return $"""
                 <html>

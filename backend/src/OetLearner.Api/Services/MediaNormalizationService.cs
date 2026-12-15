@@ -114,7 +114,7 @@ public class MediaNormalizationService(LearnerDbContext db)
             {
                 TargetFormat = null,
                 TargetCodec = null,
-                Notes = "Unknown media type — manual review required."
+                Notes = "Unknown media type. Manual review required."
             }
         };
     }

@@ -31,8 +31,8 @@ public static class RecallSetTagSeeder
 {
     private const string SeedFolderRelative = "Data/SeedData/recall-sets";
     private const string CreatedCategory = "recall_term";
-    private const string CreatedDefinitionPlaceholder = "(pending — admin to add definition)";
-    private const string CreatedExamplePlaceholder = "(pending — admin to add example sentence)";
+    private const string CreatedDefinitionPlaceholder = "(pending: admin to add definition)";
+    private const string CreatedExamplePlaceholder = "(pending: admin to add example sentence)";
     private const string ProvenancePrefix = "generated:platform-authored:recall-set-label-pack-v1";
 
     private static readonly JsonSerializerOptions JsonOptions = new()

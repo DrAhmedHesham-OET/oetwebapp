@@ -160,7 +160,7 @@ public sealed class ContentConventionParser : IContentConventionParser
                 continue;
             }
 
-            if (segments.Length < 2) { issues.Add(new(path, "flat_file", "File is at the root — cannot infer paper context.")); continue; }
+            if (segments.Length < 2) { issues.Add(new(path, "flat_file", "File is at the root, so the paper context cannot be inferred.")); continue; }
             if (!TryClassify(segments, out var subtest, out var paperTitle, out var applyAll, out var profession, out var cardType, out var letterType, out var issue))
             {
                 issues.Add(new(path, "unknown_structure", issue ?? "Cannot determine which subtest this file belongs to."));

@@ -50,7 +50,7 @@ public static class LearnerAccessEmailTemplate
     }
 
     public static string BuildHeadline(IReadOnlyList<LearnerAccessEmailItem> items)
-        => AllNew(items) ? "Your new access is ready!" : "Your access has been updated";
+        => AllNew(items) ? "Your new access is ready" : "Your access has been updated";
 
     /// <summary>Reads the notification payload (string map) and renders both bodies.</summary>
     public static (string Text, string Html) Render(string payloadJson, string dashboardUrl, Func<string, string> absoluteUrl)

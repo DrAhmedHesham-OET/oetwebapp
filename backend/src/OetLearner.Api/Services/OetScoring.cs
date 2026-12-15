@@ -742,7 +742,7 @@ public static class OetScoring
         else
         {
             tier = "foundation";
-            message = "Focus on sub-test drills first — a full mock will be more useful after targeted practice.";
+            message = "Focus on sub-test drills first. A full mock will be more useful after targeted practice.";
         }
         return new AdvisoryTierResult(tier, message, ScaledPassGradeB, s);
     }

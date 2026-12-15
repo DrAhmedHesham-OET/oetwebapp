@@ -56,7 +56,7 @@ public static partial class Tunables
     public static readonly Tunable<string> EmailCampaignBrandName = Text(
         "emailcampaign.brand_name", AreaEmailCampaigns, "Brand name in the email header",
         "The name shown in the header and footer of every campaign email.",
-        "OET With Dr Hesham");
+        "OET with Dr Ahmed Hesham");
 
     public static readonly Tunable<string> EmailCampaignFooterCredit = Text(
         "emailcampaign.footer_credit", AreaEmailCampaigns, "Optional footer credit",

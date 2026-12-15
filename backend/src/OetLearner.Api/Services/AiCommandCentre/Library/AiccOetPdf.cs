@@ -120,7 +120,7 @@ internal static class AiccOetPdf
     private const string Grey = "#6B7280";
     private const string Alert = "#B91C1C";
     private const string AlertBg = "#FEF2F2";
-    private const string Brand = "OET with Dr Hesham";
+    private const string Brand = "OET with Dr Ahmed Hesham";
     private const string Disclaimer = "Original practice material. Not an official OET test document.";
 
     static AiccOetPdf()

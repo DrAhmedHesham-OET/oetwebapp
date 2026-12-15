@@ -138,7 +138,7 @@ public static partial class Tunables
     public static readonly Tunable<string> MockExamsBrandName = Text(
         "mockexams.brand_name", AreaMockExams, "Brand name on results",
         "Shown on the Mock Statement of Results PDF and e-mail.",
-        "OET with Dr Hesham");
+        "OET with Dr Ahmed Hesham");
 
     public static readonly Tunable<bool> MockExamsInterimEmails = Bool(
         "mockexams.interim_result_emails", AreaMockExams, "E-mail each assessed part before the final result",

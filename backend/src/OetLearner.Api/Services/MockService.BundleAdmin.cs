@@ -558,7 +558,7 @@ public sealed partial class MockService
             {
                 var title = section.ContentPaper?.Title ?? section.ContentPaperId;
                 errors.Add(new ApiFieldError("sections", "listening_audio_missing",
-                    $"{title} has no audio yet — learners could not start this section."));
+                    $"{title} has no audio yet. Learners could not start this section."));
             }
         }
 
@@ -582,7 +582,7 @@ public sealed partial class MockService
             {
                 var title = section.ContentPaper?.Title ?? section.ContentPaperId;
                 errors.Add(new ApiFieldError("sections", "reading_questions_missing",
-                    $"{title} has no authored questions yet — learners would face an empty exam."));
+                    $"{title} has no authored questions yet. Learners would face an empty exam."));
             }
         }
 

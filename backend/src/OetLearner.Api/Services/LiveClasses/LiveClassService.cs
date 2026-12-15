@@ -431,7 +431,7 @@ public sealed class LiveClassService(
         }
 
         var learner = await db.Users.AsNoTracking().FirstOrDefaultAsync(user => user.Id == learnerUserId, ct)
-            ?? throw ApiException.NotFound("learner_not_found", "Learner profile not found.");
+            ?? throw ApiException.NotFound("learner_not_found", "We could not load your learner profile. Sign out and in again, or contact support.");
 
         return await CreateJoinTokenAsync(enrollment.ClassSession, learner.DisplayName, learner.Email, role: 0, ct);
     }
@@ -895,7 +895,9 @@ public sealed class LiveClassService(
 
         var recording = await db.LiveClassRecordings.AsNoTracking()
             .FirstOrDefaultAsync(item => item.ClassSessionId == sessionId, ct);
-        if (recording is null || string.IsNullOrWhiteSpace(recording.TranscriptText))
+        // Placeholder text stored by older versions is never shown as a transcript (audit 15 Dec 2026).
+        if (recording is null || string.IsNullOrWhiteSpace(recording.TranscriptText)
+            || LiveClassRecordingProcessingService.IsPlaceholderTranscript(recording.TranscriptText))
         {
             throw ApiException.NotFound("live_class_transcript_not_ready", "Transcript is not available yet.");
         }
@@ -1319,8 +1321,8 @@ public sealed class LiveClassService(
             recording.Status.ToString(),
             ResolveRecordingReadUrl(recording.S3VideoKey),
             ResolveRecordingReadUrl(recording.S3TranscriptKey),
-            recording.TranscriptText,
-            recording.AiSummary,
+            recording.TranscriptText is { } transcript && LiveClassRecordingProcessingService.IsPlaceholderTranscript(transcript) ? null : recording.TranscriptText,
+            recording.AiSummary is { } summary && summary.StartsWith("[AI summary", StringComparison.Ordinal) ? null : recording.AiSummary,
             recording.AiSummaryAr,
             DeserializeChapters(recording.ChaptersJson),
             DeserializeStringArray(recording.ActionItemsJson),

@@ -184,7 +184,7 @@ public sealed class ListeningSampleSeeder(
                 Id = paperId,
                 Slug = slug,
                 SubtestCode = "listening",
-                Title = $"Real Sample {sampleIndex} — Listening",
+                Title = $"Real Sample {sampleIndex}: Listening",
                 ProfessionId = "medicine",
                 AppliesToAllProfessions = false,
                 Difficulty = "B2",

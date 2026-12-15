@@ -276,7 +276,7 @@ public static class FreeTrialMessages
         UnderReview => ("Your Free Trial Is Under Review",
             "We are reviewing your free trial to keep it fair for everyone. You can start practising as soon as it is approved. If you need help, please contact our support team."),
         Exhausted => (ExhaustedTitle,
-            "You have used your free practice credits. Ready to keep practising? Explore Subscriptions & Packages."),
+            "You have used your free practice credits. Ready to keep practising? See packages and prices."),
         DisposableEmail => ("Use a permanent email address",
             "Free practice credits are not available for temporary email addresses. Change your account email to a permanent address and verify it to unlock your free credits."),
         NoContent => ("Your free practice is being prepared",

@@ -116,7 +116,7 @@ internal static class AiccRdPdf
         page.Footer().AlignRight().Text(t =>
         {
             t.DefaultTextStyle(x => x.FontSize(7.5f));
-            t.Span("OET with Dr Hesham. Original practice material. Page ");
+            t.Span("OET with Dr Ahmed Hesham. Original practice material. Page ");
             t.CurrentPageNumber();
         });
     }

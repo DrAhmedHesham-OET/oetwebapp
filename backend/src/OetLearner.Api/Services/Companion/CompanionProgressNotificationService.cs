@@ -86,7 +86,7 @@ public sealed class CompanionProgressNotificationService(
                 {
                     var completed = items.Count(i => i.Status == StudyPlanItemStatus.Completed);
                     var summary = $"This week: {completed} of {items.Count} planned items completed" +
-                                  (completed == items.Count ? " — a full week." : ".");
+                                  (completed == items.Count ? ", a full week." : ".");
                     await notifications.CreateForLearnerAsync(
                         NotificationEventKey.LearnerCompanionWeeklyProgress,
                         userId,
@@ -124,7 +124,7 @@ public sealed class CompanionProgressNotificationService(
                     weekBucket,
                     new Dictionary<string, object?>
                     {
-                        ["summary"] = $"Your {topWeakness.Subtest} work keeps surfacing \"{topWeakness.Pattern}\" — a short focused set would help.",
+                        ["summary"] = $"Your {topWeakness.Subtest} work keeps surfacing \"{topWeakness.Pattern}\". A short focused set would help.",
                         ["itemTitle"] = char.ToUpperInvariant(topWeakness.Subtest[0]) + topWeakness.Subtest[1..] + " practice",
                         ["dueLabel"] = "this week",
                     },

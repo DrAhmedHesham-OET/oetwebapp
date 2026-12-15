@@ -116,23 +116,23 @@ public static class CompanionKnowledgeAdminEndpoints
             var blockers = new List<string>();
             if (!companionEnabled)
             {
-                blockers.Add("flag ai_learning_companion is OFF — the orchestrator serves the generic fallback prompt, so persona, grounding and boundaries are all absent. Activate flg-026.");
+                blockers.Add("flag ai_learning_companion is OFF. The orchestrator serves the generic fallback prompt, so persona, grounding and boundaries are all absent. Activate flg-026.");
             }
             if (!retrievalEnabled)
             {
-                blockers.Add("flag companion_retrieval is OFF — answers are ungrounded and cite nothing. Activate flg-027.");
+                blockers.Add("flag companion_retrieval is OFF. Answers are ungrounded and cite nothing. Activate flg-027.");
             }
             if (!actionsEnabled)
             {
-                blockers.Add("flag companion_actions is OFF — every Open/Start/Continue scenario degrades to text directions. Activate flg-028.");
+                blockers.Add("flag companion_actions is OFF. Every Open/Start/Continue scenario degrades to text directions. Activate flg-028.");
             }
             if (chunkCount == 0)
             {
-                blockers.Add("the knowledge corpus is empty — run POST /v1/admin/companion/knowledge/reindex.");
+                blockers.Add("the knowledge corpus is empty. Run POST /v1/admin/companion/knowledge/reindex.");
             }
             if (!byAuthority.Any(a => a.authority == nameof(CompanionAuthorityClass.OfficialCurrentFact)))
             {
-                blockers.Add("no OfficialCurrentFact source is approved — the companion cannot ground any current official exam fact, and authority-conflict detection can never fire.");
+                blockers.Add("no OfficialCurrentFact source is approved. The companion cannot ground any current official exam fact, and authority-conflict detection can never fire.");
             }
 
             // The contamination check the Manifest requires before every pack
@@ -481,7 +481,7 @@ public static class CompanionKnowledgeAdminEndpoints
                 windowDays = Math.Clamp(days, 1, 90),
                 feedbackByProfession = byProfession,
                 evidencedTopicsBySubtest = byVerdictSubtest,
-                note = "Clusters are aggregated from stored feedback and Error-DNA evidence. Weak topics sort lowest-mastery first. Empty groups are absent — unknown, not zero.",
+                note = "Clusters are aggregated from stored feedback and Error-DNA evidence. Weak topics sort lowest-mastery first. Empty groups are absent: unknown, not zero.",
             });
         });
 

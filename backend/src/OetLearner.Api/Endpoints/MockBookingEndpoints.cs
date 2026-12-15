@@ -318,7 +318,7 @@ public static class MockBookingEndpoints
                 {
                     throw ApiException.Conflict(
                         "speaking_tutor_window_closed",
-                        "Your exam is less than 7 days away — Speaking in this mock must be completed with AI.");
+                        "Your exam is less than 7 days away, so Speaking in this mock must be completed with AI.");
                 }
             }
 

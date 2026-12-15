@@ -165,7 +165,7 @@ public static class PlacementReportPdf
                 page.Footer().AlignRight().Text(text =>
                 {
                     text.DefaultTextStyle(style => style.FontSize(8).FontColor(Colors.Grey.Darken1));
-                    text.Span("OET with Dr Hesham | Placement Test report | page ");
+                    text.Span("OET with Dr Ahmed Hesham | Placement Test report | page ");
                     text.CurrentPageNumber();
                     text.Span(" of ");
                     text.TotalPages();
@@ -176,10 +176,10 @@ public static class PlacementReportPdf
         document.WithMetadata(new DocumentMetadata
         {
             Title = "Placement Test report",
-            Author = "OET with Dr Hesham",
+            Author = "OET with Dr Ahmed Hesham",
             Subject = "Estimated English diagnostic",
-            Creator = "OET with Dr Hesham",
-            Producer = "OET with Dr Hesham",
+            Creator = "OET with Dr Ahmed Hesham",
+            Producer = "OET with Dr Ahmed Hesham",
             CreationDate = DateTimeOffset.UtcNow,
             ModifiedDate = DateTimeOffset.UtcNow,
         });

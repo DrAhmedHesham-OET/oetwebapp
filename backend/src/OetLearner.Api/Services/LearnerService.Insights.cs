@@ -313,7 +313,7 @@ public partial class LearnerService
                 {
                     type = "weak_area_practice",
                     priority = "medium",
-                    title = $"Practice {weakSubtest.SubtestCode} — your weakest area",
+                    title = $"Practice {weakSubtest.SubtestCode}: your weakest area",
                     subtitle = $"Average score: {weakAverage:F0}/500",
                     // The sub-test's own hub (there is no /practice/{subtest} route).
                     actionUrl = $"/{weakSubtest.SubtestCode.ToLowerInvariant()}",
@@ -333,7 +333,7 @@ public partial class LearnerService
                 {
                     type = "exam_approaching",
                     priority = "high",
-                    title = $"Exam in {daysUntilExam:F0} days — intensify practice",
+                    title = $"Exam in {daysUntilExam:F0} days: practise under timed conditions",
                     subtitle = "Focus on mock exams and timed practice",
                     actionUrl = "/test-day",
                     subtestCode = (string?)null
@@ -679,7 +679,7 @@ public partial class LearnerService
                     "severe" => "You're significantly behind schedule. We strongly recommend regenerating your study plan to align with your current pace.",
                     "moderate" => "You're falling behind. Consider regenerating your plan or catching up on priority items.",
                     "mild" => "Slightly behind but manageable. Focus on overdue items this week.",
-                    _ => "Great job! You're on track with your study plan."
+                    _ => "You're on track with your study plan."
                 }
             },
             subtestDrift,
@@ -876,7 +876,7 @@ public partial class LearnerService
             scienceBasis = "Interleaving different skill types in a single session improves long-term retention (Rohrer & Taylor, 2007).",
             tips = new[]
             {
-                "Don't skip tasks — the variety is intentional for better learning.",
+                "Don't skip tasks. The mix of skills is intentional.",
                 "Take 30-second breaks between tasks to reset your focus.",
                 "Review any mistakes immediately after each task."
             }

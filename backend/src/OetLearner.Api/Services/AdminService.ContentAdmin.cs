@@ -1170,12 +1170,12 @@ public partial class AdminService
                     if (RecallSetCodesContains(existing.RecallSetCodesJson, normalisedRecallSetCode))
                     {
                         alreadyInSet++;
-                        err = $"existing word in the '{normalisedRecallSetCode}' set — this upload replaces its ×N count for that set on commit.";
+                        err = $"existing word in the '{normalisedRecallSetCode}' set. This upload replaces its ×N count for that set on commit.";
                     }
                     else
                     {
                         existingToTag++;
-                        err = $"existing word — will be added to the '{normalisedRecallSetCode}' set and its ×N frequency incremented on commit.";
+                        err = $"existing word. It will be added to the '{normalisedRecallSetCode}' set and its ×N frequency incremented on commit.";
                     }
                     // DB duplicates are not invalid — they get set-tagged/merged.
                     preview.Add(new AdminVocabularyImportPreviewRow(
@@ -1216,7 +1216,7 @@ public partial class AdminService
         if (valid > 0)
             warnings.Add($"{valid} brand-new word(s) will be created and tagged '{normalisedRecallSetCode}'.");
         if (alreadyInSet > 0)
-            warnings.Add($"{alreadyInSet} word(s) are already in the '{normalisedRecallSetCode}' set — this upload replaces their ×N count for that set on commit.");
+            warnings.Add($"{alreadyInSet} word(s) are already in the '{normalisedRecallSetCode}' set. This upload replaces their ×N count for that set on commit.");
         if (valid == 0 && existingToTag == 0 && alreadyInSet == 0 && rows.Count > 0 && invalid == 0)
             warnings.Add("Nothing to do: no valid rows found.");
         if (invalid > 0)

@@ -37,7 +37,7 @@ public sealed class ConversationEntitlementService(
             return new ConversationEntitlement(true,
                 entitlement.IsTrial ? "trial" : "paid",
                 int.MaxValue, int.MaxValue, windowDays, null,
-                "Active subscription — unlimited practice.");
+                "Active subscription: unlimited practice.");
 
         if (opts.FreeTierSessionsLimit < 0)
             return new ConversationEntitlement(true, "free", int.MaxValue, int.MaxValue,

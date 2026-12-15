@@ -754,7 +754,7 @@ public static class CompanionLearnerEndpoints
             return Results.NotFound(new
             {
                 code = "no_proposal",
-                message = "There is no pending score preview for this conversation — it may have expired or already been saved.",
+                message = "There is no pending score preview for this conversation. It may have expired or already been saved.",
             });
         }
 

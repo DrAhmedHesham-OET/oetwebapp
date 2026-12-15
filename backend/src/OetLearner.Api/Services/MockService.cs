@@ -92,7 +92,7 @@ public sealed partial class MockService(
         var exists = await db.Users.AsNoTracking().AnyAsync(x => x.Id == userId, ct);
         if (!exists)
         {
-            throw ApiException.NotFound("learner_not_found", "Learner profile not found.");
+            throw ApiException.NotFound("learner_not_found", "We could not load your learner profile. Sign out and in again, or contact support.");
         }
     }
 
