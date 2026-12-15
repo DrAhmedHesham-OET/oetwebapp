@@ -3,6 +3,7 @@
  * The server returns provider codes, models and flags only: no key material, ever.
  */
 import { apiClient } from '@/lib/api';
+import { apiRequest } from '@/lib/api/client';
 
 export type PipelineStageKey =
   | 'writing.grade'
@@ -911,7 +912,15 @@ export async function fetchBenchmarkRuns(featureCode?: string): Promise<Benchmar
   return response.rows;
 }
 
-/** Calls the candidate model on the benchmark corpus through the real dispatch path; spends a few cents. */
+/**
+ * Calls the candidate model on the benchmark corpus through the real dispatch path; spends a few cents.
+ * A Codex seat at medium reasoning can take minutes across the corpus, so this request must outlive the
+ * shared 30 s API timeout (owner bug found 15 Dec 2026: the client aborted first and the benchmark never recorded).
+ */
 export function runBenchmark(input: { featureCode: string; providerCode: string; model: string }): Promise<BenchmarkResult> {
-  return apiClient.post<BenchmarkResult>(`${opsBase}/benchmark-runs/run`, input);
+  return apiRequest<BenchmarkResult>(
+    `${opsBase}/benchmark-runs/run`,
+    { method: 'POST', body: JSON.stringify(input) },
+    { json: true, maxRetries: 0, timeoutMs: 900_000 },
+  );
 }
