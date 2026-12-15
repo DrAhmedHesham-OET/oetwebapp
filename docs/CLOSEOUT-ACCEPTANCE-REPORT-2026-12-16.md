@@ -27,7 +27,7 @@ Changed (commit `c719115d6`):
 
 Not changed, needs a decision or a live check:
 - Meta/TikTok server sends ignore the order's `consent_marketing` and `_fbp/_fbc/_ttp` are not stamped. Consent-sensitive, so left alone: owner decision.
-- `Website/assets/js/oet-analytics.js` (not in git, deployed separately) lacks `ttclid/gbraid/wbraid/msclkid` and only decorates `app.` links, not `go.`. Not edited.
+- CORRECTION (16 Dec 2026): the Website folder IS a git repository (`DrAhmedHesham-OET/oetwebsite`). `assets/js/oet-analytics.js` lacked `ttclid/gbraid/wbraid/msclkid/utm_id` and only decorated `app.` links. Owner approved the edit in his 16 Dec decisions: done and merged to the website `main` (`b8e4518e`, `fc5d0152`, `c9c2fe17`). Going live on the site needs the standard server `git reset --hard origin/main` (not done from here). Final status: `CLOSEOUT-FINAL-ACCEPTANCE-2026-12-16.md`.
 - One attributed purchase in GA4, Meta and TikTok, webhook-retry dedup, and the 9 Dec order (`quote-988bb7ce…`, cannot be back-filled) need
   Events Manager / GA4 DebugView access or an authorised sandbox purchase. No ads were started and no spend was made.
 
