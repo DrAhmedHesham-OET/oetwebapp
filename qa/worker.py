@@ -101,6 +101,14 @@ def cleanup(env):
 def run(live, settings, job):
     lease = job["lease"]
     progress = ["Preparing isolated database"]
+    group = Path("/sys/fs/cgroup/oetqa.slice")
+    def cpu():
+        return int((group / "cpu.stat").read_text().split("usage_usec ")[1].split()[0])
+    start, initial = time.monotonic(), cpu()
+    peak = [0]
+    def sample():
+        while not stop.wait(1):
+            peak[0] = max(peak[0], int((group / "memory.current").read_text()))
     stop = threading.Event()
     interrupted = []
     deadline = time.monotonic() + int(settings["minutes"]) * 60
@@ -144,6 +152,7 @@ def run(live, settings, job):
                 return
 
         monitor = threading.Thread(target=watch, daemon=True)
+        threading.Thread(target=sample, daemon=True).start()
         monitor.start()
         try:
             with urllib.request.urlopen("https://opencode.ai/inference/go/v1/models", timeout=20) as response:
@@ -154,6 +163,7 @@ def run(live, settings, job):
                                "model": job["model"] + " (" + model["canonical_id"] + ")"})
             if interrupted:
                 raise InterruptedError()
+            progress[0] = "Starting private app"
             compose(env, "up", "--no-build", "--pull", "never", "-d", "--wait", "--wait-timeout", "200", timeout=220)
             progress[0] = "Opening the private app"
             if interrupted:
@@ -177,6 +187,7 @@ def run(live, settings, job):
                 finally:
                     proc.terminate()
         except Exception as error:
+            result["detail"] = progress[0].split(" · ")[0] + " interrupted (" + type(error).__name__ + ")"
             print("QA interrupted at", progress[0].split(" · ")[0][:20], type(error).__name__, flush=True)
         finally:
             stop.set()
@@ -185,6 +196,9 @@ def run(live, settings, job):
         if interrupted or live != serving():
             code, note = interrupted[0] if interrupted else ("queued", "Waiting for new release")
             result = {"outcome": code, "detail": note}
+        elapsed = time.monotonic() - start
+        cores = (cpu() - initial) / 1000000 / elapsed
+        result["detail"] += f" | QA usage {elapsed:.0f}s, {cores:.3f} average CPUs, {peak[0]/1048576:.1f} MiB sampled peak"
         call("finish", dict(result, lease=lease))
 
 
