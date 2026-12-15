@@ -15,7 +15,7 @@ const enc = encodeURIComponent;
 const jsonPost = <T>(path: string, body?: unknown, options: { maxRetries?: number; timeoutMs?: number } = {}) =>
   apiRequest<T>(path, { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) }, { json: true, maxRetries: 0, timeoutMs: 60_000, ...options });
 
-// ── Scenario model ────────────────────────────────────────────────────────
+// Scenario model
 
 export type SpDisclosure = 'volunteered' | 'open_question' | 'specific_question' | 'after_reassurance' | 'never';
 export const SP_DISCLOSURES: SpDisclosure[] = ['volunteered', 'open_question', 'specific_question', 'after_reassurance', 'never'];
@@ -170,7 +170,7 @@ export interface SpVariantRow {
   sameClinicalCore: boolean;
 }
 
-// ── Simulations, transcripts, card tests ──────────────────────────────────
+// Simulations, transcripts, card tests
 
 export interface SpDoc<T = Record<string, unknown>> {
   id: string;
@@ -365,7 +365,7 @@ export interface SpCardTestBody {
   advisories?: string[] | null;
 }
 
-// ── Publication ───────────────────────────────────────────────────────────
+// Publication
 
 export interface SpMockSetOption {
   id: string;
@@ -396,7 +396,7 @@ export interface SpExposureReport {
   pending: string[];
 }
 
-// ── Voice Studio ──────────────────────────────────────────────────────────
+// Voice Studio
 
 export interface SpLiveVoice { cell: string; gender: string; ageBand: string; openAi: string; gemini: string }
 export interface SpVoiceMapping {

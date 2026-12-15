@@ -68,7 +68,7 @@ export function getPrevStep(step: WizardStep): WizardStep | null {
   return WIZARD_STEPS[idx - 1];
 }
 
-// ── Bundle metadata ────────────────────────────────────────────────────
+// Bundle metadata
 
 export const BundleMetadataSchema = z.object({
   title: z.string().min(3, 'Title must be at least 3 characters.'),
@@ -96,7 +96,7 @@ export const BundleMetadataSchema = z.object({
 });
 export type BundleMetadata = z.infer<typeof BundleMetadataSchema>;
 
-// ── Per-step "can advance" gates ───────────────────────────────────────
+// Per-step "can advance" gates
 
 export interface BundleSectionState {
   paperId: string;

@@ -10,7 +10,7 @@ export type DataSectionId = Exclude<keyof RuntimeSettingsResponse, 'updatedBy' |
 export type ToastState = { variant: 'success' | 'error'; message: string } | null;
 export type TestStatusState = Partial<Record<SectionId, RuntimeSettingsIntegrationTestResponse>>;
 
-/* ───────────────────────── Field metadata ───────────────────────── */
+/* Field metadata */
 
 export interface FieldDef<TSection> {
   key: keyof TSection & string;

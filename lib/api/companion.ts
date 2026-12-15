@@ -227,7 +227,7 @@ export function resetCompanionMemory(): Promise<CompanionMemoryResetResult> {
   });
 }
 
-/* ─── Score evidence surfaces (F-007 / F-008 / F-044 / F-090) ─── */
+/* Score evidence surfaces (F-007 / F-008 / F-044 / F-090) */
 
 /** One confirmed sub-test score entry. `official` is the stored kind (F-077): a real
  * result, not a mock. `evidence` is where on the file the value was read — shown so the

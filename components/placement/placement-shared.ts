@@ -1,6 +1,6 @@
 import type { PlacementModule, PlacementSubmitStatus } from '@/lib/api/placement';
 
-// ── Parts ────────────────────────────────────────────────────────────
+// Parts
 
 export type PartKey = PlacementModule | 'SPK' | 'WRT';
 
@@ -49,7 +49,7 @@ export const PRIMARY_BUTTON =
 export const SECONDARY_BUTTON =
   'inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-border bg-surface px-5 py-2.5 text-sm font-semibold text-navy transition hover:border-primary/60 disabled:opacity-60 sm:w-auto';
 
-// ── Copy ─────────────────────────────────────────────────────────────
+// Copy
 
 /** Shown on every transition where the candidate may stop and come back. */
 export const SAVE_AND_EXIT_NOTE = 'Your progress is saved. Come back any time from your dashboard.';
@@ -70,7 +70,7 @@ export function submissionNotice(status: PlacementSubmitStatus): string {
   }
 }
 
-// ── Result formatting ────────────────────────────────────────────────
+// Result formatting
 
 export const PRIMARY_SKILLS = ['RD', 'LSN', 'SPK', 'WRT'] as const;
 
@@ -98,7 +98,7 @@ export function headlineText(kind: string | null | undefined, band: string | nul
   return null;
 }
 
-// ── Microphone level meter ───────────────────────────────────────────
+// Microphone level meter
 
 export interface LevelMeter {
   /** Loudest level seen so far, 0..1. */

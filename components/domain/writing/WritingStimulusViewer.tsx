@@ -1,6 +1,5 @@
 'use client';
 
-// ─────────────────────────────────────────────────────────────────────────────
 // NOTE: This component intentionally duplicates the pdf.js loading idiom from
 // `components/domain/reading-pdf-viewer.tsx` rather than importing it. The
 // duplication is deliberate: reading and writing are independently deployable
@@ -8,7 +7,6 @@
 // deploy-time changes in one module risk-affect the other (deploy-sensitive
 // coupling). Keep the two copies in sync manually if the pdf.js major version
 // or the worker setup idiom changes.
-// ─────────────────────────────────────────────────────────────────────────────
 
 import { useEffect, useRef, useState, KeyboardEvent } from 'react';
 import { Hand } from 'lucide-react';
@@ -109,7 +107,7 @@ export function WritingStimulusViewer({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // ── Yellow highlighter (session-local) ──────────────────────────────────
+  // Yellow highlighter (session-local)
   // Active only when `allowHighlight`. `markerOn` toggles the single tool; a
   // drag draws a yellow rectangle, a click on an existing mark removes it.
   // Highlights are controlled by the parent when `highlights` is supplied (so
@@ -196,7 +194,7 @@ export function WritingStimulusViewer({
   // re-render so a zoom change never re-parses the PDF.
   const pdfDocRef = useRef<LoadedPdf | null>(null);
 
-  // ── Step 1: fetch authenticated blob URL ────────────────────────────────
+  // Step 1: fetch authenticated blob URL
   useEffect(() => {
     let cancelled = false;
     let objectUrl: string | null = null;
@@ -226,7 +224,7 @@ export function WritingStimulusViewer({
     };
   }, [downloadPath]);
 
-  // ── Step 2: load the document ONCE, capture page sizes ──────────────────
+  // Step 2: load the document ONCE, capture page sizes
   // The resolved document is stored in pdfDocRef and reused by the render
   // effect below, so changing zoom never re-parses the PDF.
   useEffect(() => {
@@ -276,7 +274,7 @@ export function WritingStimulusViewer({
     };
   }, [pdfSrc]);
 
-  // ── Step 3: (re)render pages to canvas at the current zoom ──────────────
+  // Step 3: (re)render pages to canvas at the current zoom
   // Reuses the already-loaded pdfDocRef — no getDocument() on a zoom change.
   useEffect(() => {
     if (pages.length === 0) return;
@@ -321,7 +319,7 @@ export function WritingStimulusViewer({
     return () => { cancelled = true; };
   }, [pages, zoom]);
 
-  // ── Anti-exfiltration keyboard handler ──────────────────────────────────
+  // Anti-exfiltration keyboard handler
   function handleKeyDown(e: KeyboardEvent<HTMLDivElement>) {
     if (e.ctrlKey || e.metaKey) {
       // Save and print stay blocked for everyone; copy only for non-exempt accounts.

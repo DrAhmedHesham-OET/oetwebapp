@@ -223,11 +223,11 @@ export const apiClient = {
   },
 };
 
-// ═══════════════════ RULEBOOK / GROUNDED AI API ═══════════════════
+// RULEBOOK / GROUNDED AI API
 
 
 
-// ═════════ EXTRACTED MODULES — re-export facade ═════════
+// EXTRACTED MODULES — re-export facade
 export { fetchAuthorizedObjectUrl, fetchAuthorizedBlob } from './api/binary';
 // Rulebook / grounded AI
 export {
@@ -409,7 +409,7 @@ export { uploadElevenLabsPronunciationDictionary } from './api/pronunciation-adm
 export { fetchCheckoutSessionStatus, type CheckoutSessionStatus, type CheckoutSessionStatusItem } from './api/checkout-status';
 
 
-// ── Subscription lifecycle (admin manual actions) ──
+// Subscription lifecycle (admin manual actions)
 export {
   activateAdminAIConfig,
   activateAdminFlag,
@@ -462,7 +462,7 @@ export {
   updateAdminFreezePolicy,
 } from './api/admin-operations';
 
-// ── Gamification ─────────────────────────────────────────────────────────────
+// Gamification
 export type { LearnerFeatureFlag } from './api/gamification';
 export {
   fetchAchievements,
@@ -476,7 +476,7 @@ export {
   setLeaderboardOptIn,
 } from './api/gamification';
 
-// ── Spaced Repetition ─────────────────────────────────────────────────────────
+// Spaced Repetition
 export {
   createReviewItem,
   deleteReviewItem,
@@ -485,7 +485,7 @@ export {
   submitReview,
 } from './api/spaced-repetition';
 
-// ── Recalls (unified vocabulary + spaced-repetition) ─────────────────────────
+// Recalls (unified vocabulary + spaced-repetition)
 // See docs/RECALLS-MODULE-PLAN.md.
 export type {
   RecallProgressOverview,
@@ -529,7 +529,7 @@ export {
   starRecall,
 } from './api/recalls';
 
-// ── Vocabulary ────────────────────────────────────────────────────────────────
+// Vocabulary
 export type {
   MyVocabularyPageRequest,
   RecallSetSummary,
@@ -552,8 +552,8 @@ export {
   submitVocabQuiz,
 } from './api/vocabulary';
 
-// ── Content Hierarchy: Program Browser (Phase 8) ──
-// ── Content Browser (access-aware) ──
+// Content Hierarchy: Program Browser (Phase 8)
+// Content Browser (access-aware)
 export {
   fetchContentAccess,
   fetchContentBrowser,
@@ -567,10 +567,10 @@ export {
   fetchProgramsBrowser,
 } from './api/content-browser';
 
-// ── Phase 6: Readiness & Skill-based Content ──
-// ── Phase 9: Search & Recommendations ──
-// ── Phase 11: Media Access ──
-// ── Media Management ──
+// Phase 6: Readiness & Skill-based Content
+// Phase 9: Search & Recommendations
+// Phase 11: Media Access
+// Media Management
 export type { UploadedMediaAsset } from './api/content-discovery';
 export {
   deleteMedia,
@@ -586,7 +586,7 @@ export {
 } from './api/content-discovery';
 // uploadMedia is also used by voice-note submitters below in this file.
 
-// ── Admin: Content Hierarchy Management ──
+// Admin: Content Hierarchy Management
 export {
   adminAssembleMockExam,
   adminBulkImportContent,
@@ -618,7 +618,7 @@ export {
   updateAdminTrack,
 } from './api/admin-content';
 
-// ── Admin: Vocabulary Management ──────────────────────────────────────
+// Admin: Vocabulary Management
 
 // Wave 3 of docs/SPEAKING-MODULE-PLAN.md - admin CRUD for speaking
 // mock sets. Permissions reuse AdminContent* on the backend.
@@ -634,7 +634,7 @@ export {
   updateAdminSpeakingMockSet,
 } from './api/speaking-mock-sets';
 
-// ── Wave 4 of docs/SPEAKING-MODULE-PLAN.md - tutor calibration drift +
+// Wave 4 of docs/SPEAKING-MODULE-PLAN.md - tutor calibration drift +
 // inline transcript comments. Three audiences:
 //   • Admin: CRUD over calibration samples, drift report.
 //   • Expert/tutor: list samples, submit rubric, post inline comments.
@@ -657,7 +657,7 @@ export {
   submitTutorSpeakingCalibrationScores,
 } from './api/speaking-calibration';
 
-// ── Inline transcript comments ──
+// Inline transcript comments
 export type {
   SpeakingDrillRow,
   SpeakingDrillsListResponse,
@@ -669,7 +669,7 @@ export {
   postExpertSpeakingTranscriptComment,
 } from './api/speaking-practice';
 
-// ── Admin: Vocabulary Management ──
+// Admin: Vocabulary Management
 export type {
   AdminRecallSetSummary,
   AdminVocabularyAudioGenerateResponse,
@@ -709,10 +709,10 @@ export {
   updateAdminVocabularyItem,
 } from './api/admin-vocabulary';
 
-// ── Adaptive Difficulty ───────────────────────────────────────────────────────
-// ── Predictions ────────────────────────────────────────────────────────────────
-// ── Community ─────────────────────────────────────────────────────────────────
-// ── Community Moderation (Admin) ──────────────────────────────────────────────
+// Adaptive Difficulty
+// Predictions
+// Community
+// Community Moderation (Admin)
 export {
   adminDeleteCommunityReply,
   adminDeleteCommunityThread,
@@ -735,7 +735,7 @@ export {
   requestPredictionComputation,
 } from './api/community';
 
-// ── Grammar ───────────────────────────────────────────────────────────────────
+// Grammar
 export type {
   AdminGrammarLessonFull,
   AdminGrammarLessonRow,
@@ -784,13 +784,13 @@ export {
   submitGrammarAttempt,
 } from './api/grammar';
 
-// ── Writing Options (admin: AI kill-switch + entitlement) ──
-// ── Writing Rule-Violation Analytics (admin: P22 dashboard) ──
-// ── Video Lessons ─────────────────────────────────────────────────────────────
+// Writing Options (admin: AI kill-switch + entitlement)
+// Writing Rule-Violation Analytics (admin: P22 dashboard)
+// Video Lessons
 // Retired 2026-07: the legacy /v1/lessons feature was superseded by the Video
 // Library (`lib/api/videos.ts`, /v1/video-library). Old endpoints return 410.
 
-// ── Strategy Guides ───────────────────────────────────────────────────────────
+// Strategy Guides
 export type {
   AdminWritingAttemptViolations,
   AdminWritingLetterTypeCount,
@@ -820,13 +820,13 @@ export {
   updateStrategyGuideProgress,
 } from './api/strategies';
 
-// ── Pronunciation ─────────────────────────────────────────────────────────────
+// Pronunciation
 // All pronunciation endpoints are protected by the backend's LearnerOnly policy
 // and the `pronunciation_analysis` feature flag. The recording+scoring flow:
 //   1. pronunciationInitAttempt(drillId) → { attemptId, uploadUrl, ... }
 //   2. pronunciationUploadAudio(drillId, attemptId, blob, durationMs)
 //   3. fetchPronunciationAssessment(assessmentId) for the result detail page.
-// ── Admin: Pronunciation CMS ────────────────────────────────────────────────
+// Admin: Pronunciation CMS
 export type {
   AdminPronunciationGenerateAudioResponse,
   PronunciationAssessmentDetail,
@@ -856,10 +856,10 @@ export {
   updateAdminPronunciationDrill,
 } from './api/pronunciation';
 
-// ── Certificates ──────────────────────────────────────────────────────────────
-// ── Referrals ─────────────────────────────────────────────────────────────────
-// ── Exam Booking ──────────────────────────────────────────────────────────────
-// ── Tutoring ──────────────────────────────────────────────────────────────────
+// Certificates
+// Referrals
+// Exam Booking
+// Tutoring
 export {
   applyReferralCode,
   bookTutoringSession,
@@ -874,8 +874,8 @@ export {
   verifyCertificate,
 } from './api/learner-perks';
 
-// ── AI Conversation ─────────────────────────────────────────────────────
-// ── Admin: Conversation Templates ──────────────────────────────────────
+// AI Conversation
+// Admin: Conversation Templates
 export type {
   AdminElevenLabsVoice,
   AdminLaunchReadinessSettings,
@@ -910,7 +910,7 @@ export {
   updateAdminLaunchReadinessSettings,
 } from './api/conversation';
 
-// ── Mocks Module Phase 6 — admin QC pipeline + item retire ──
+// Mocks Module Phase 6 — admin QC pipeline + item retire
 export type {
   AdminAnswerKeyReport,
   AdminAnswerKeyReportAssessment,
@@ -976,9 +976,9 @@ export {
   transitionMockBookingLiveRoom,
 } from './api/mock-bookings';
 
-// ── Writing Coach ───────────────────────────────────────────────────────
-// ── Content Generation (Admin) ──────────────────────────────────────────
-// ── Content Marketplace ─────────────────────────────────────────────────
+// Writing Coach
+// Content Generation (Admin)
+// Content Marketplace
 export {
   browseMarketplace,
   coachCheckText,
@@ -996,10 +996,10 @@ export {
   updateMarketplaceProfile,
 } from './api/content-studio';
 
-// ── Admin Permissions (RBAC) ──────────────────────────
-// ── Permission Templates ──────────────────────────────
-// ── Content Publishing Workflow ────────────────────────
-// ── Webhook Monitoring ────────────────────────────────
+// Admin Permissions (RBAC)
+// Permission Templates
+// Content Publishing Workflow
+// Webhook Monitoring
 export {
   applyPermissionTemplate,
   approvePublishRequest,
@@ -1023,11 +1023,11 @@ export {
   updateAdminPermissions,
 } from './api/admin-governance';
 
-// ── Review Escalations ────────────────────────────────
-// ── Learner Escalations (Disputes) ────────────────────
-// ── Score Guarantee (Learner) ─────────────────────────
-// ── Score Equivalences ────────────────────────────────
-// ── Study Commitment ──────────────────────────────────
+// Review Escalations
+// Learner Escalations (Disputes)
+// Score Guarantee (Learner)
+// Score Equivalences
+// Study Commitment
 export {
   activateScoreGuarantee,
   assignEscalationReviewer,
@@ -1043,21 +1043,21 @@ export {
   submitScoreGuaranteeClaim,
 } from './api/escalations';
 
-// ── Certificates ──────────────────────────────────────
-// ── Referral ──────────────────────────────────────────
+// Certificates
+// Referral
 export {
   fetchCertificates,
   fetchReferralInfo,
   generateReferralCode,
 } from './api/learner-perks';
 
-// ── Expert Annotation Templates ───────────────────────
-// ── Expert Amend Review ──────────────────────────────
-// ── Expert Rework Chain ──────────────────────────────
-// ── Expert Bulk Operations ────────────────────────────
-// ── Expert Messaging ──────────────────────────────────
-// ── Expert Compensation ───────────────────────────────
-// ── Admin: Score Guarantee Claims ─────────────────────
+// Expert Annotation Templates
+// Expert Amend Review
+// Expert Rework Chain
+// Expert Bulk Operations
+// Expert Messaging
+// Expert Compensation
+// Admin: Score Guarantee Claims
 export {
   amendReview,
   bulkClaimReviews,
@@ -1079,9 +1079,9 @@ export {
   updateAnnotationTemplate,
 } from './api/expert-ops';
 
-// ── Private Speaking Sessions ─────────────────────────────
-// ── Private Speaking: Expert ──────────────────────────────
-// ── Private Speaking: Admin ───────────────────────────────
+// Private Speaking Sessions
+// Private Speaking: Expert
+// Private Speaking: Admin
 export type {
   LiveClassJoinToken,
   PrivateSpeakingBookingResult,
@@ -1136,8 +1136,8 @@ export {
 } from './api/private-speaking';
 import type { LiveClassJoinToken } from './api/private-speaking';
 
-// ── Zoom Live Classes ───────────────────────────────────
-// ── Tutor (Zoom-backed live classes — wave B1) ──────────
+// Zoom Live Classes
+// Tutor (Zoom-backed live classes — wave B1)
 export type { AdminLiveClassUpsertPayload } from './api/live-classes';
 export type {
   ClassFeedbackEntry,
@@ -1203,8 +1203,8 @@ export {
   updateTutorProfile,
 } from './api/live-classes';
 
-// ── Orphan Endpoint Wiring ────────────────────────────
-// ── Sponsor Dashboard ──
+// Orphan Endpoint Wiring
+// Sponsor Dashboard
 export type {
   SponsorBillingData,
   SponsorDashboardData,
@@ -1224,9 +1224,9 @@ export {
   removeSponsoredLearner,
 } from './api/misc';
 
-// -- Admin: Rulebook Management ------------------------------------------
-// === SUBAGENT_BACKEND: admin-content-management START ===
-// === SUBAGENT_BACKEND: admin-content-management END ===
+// Admin: Rulebook Management
+// SUBAGENT_BACKEND: admin-content-management START
+// SUBAGENT_BACKEND: admin-content-management END
 export type {
   AdminBulkPaperPublishResult,
   AdminBulkPaperStatusResult,
@@ -1268,8 +1268,8 @@ export {
   adminUpdateRulebookSection,
 } from './api/admin-rulebooks';
 
-// === SUBAGENT_B: listening-authoring START ===
-// === SUBAGENT_B: listening-authoring END ===
+// SUBAGENT_B: listening-authoring START
+// SUBAGENT_B: listening-authoring END
 export {
   adminListeningBackfillAll,
   adminListeningExportAttempt,
@@ -1283,8 +1283,8 @@ export {
   adminListeningValidate,
 } from './api/listening-authoring';
 
-// === SUBAGENT_C: bulk-import-and-generation START ===
-// === SUBAGENT_C: bulk-import-and-generation END ===
+// SUBAGENT_C: bulk-import-and-generation START
+// SUBAGENT_C: bulk-import-and-generation END
 export {
   adminCommitZipImport,
   adminDiscardUpload,
@@ -1294,19 +1294,19 @@ export {
   adminStartZipImport,
 } from './api/bulk-import';
 
-// === SUBAGENT_E: bulk-ops START ===
-// === SUBAGENT_E: bulk-ops END ===
+// SUBAGENT_E: bulk-ops START
+// SUBAGENT_E: bulk-ops END
 // (Wave-2 bulk pages were never built — helpers removed 2026-09-06 as dead
 // code. Backend routes are untouched; re-scaffold from OpenAPI if needed.)
 
-// === SUBAGENT_D: speaking-conv-pron START ===
-// === SUBAGENT_D: speaking-conv-pron END ===
+// SUBAGENT_D: speaking-conv-pron START
+// SUBAGENT_D: speaking-conv-pron END
 // (Wave-2 workspace/create/backfill/analytics pages were never built —
 // helpers removed 2026-09-06 as dead code. Backend routes are untouched;
 // re-scaffold from OpenAPI if needed.)
 
-// === SUBAGENT_A: reading-authoring START ===
-// === SUBAGENT_A: reading-authoring END ===
+// SUBAGENT_A: reading-authoring START
+// SUBAGENT_A: reading-authoring END
 export {
   adminReadingApproveExtraction,
   adminReadingCreateExtraction,
@@ -1331,9 +1331,7 @@ export {
   adminReadingValidate,
 } from './api/reading-authoring';
 
-// -----------------------------------------------------------------------------
 // Scoring Policy (admin singleton document + learner read)
-// -----------------------------------------------------------------------------
 
 // Expert + admin content facades below
 
@@ -1421,10 +1419,10 @@ export {
   deleteSpeakingReviewVoiceNote,
 } from './api/expert';
 
-// ─── Admin / CMS API ───
+// Admin / CMS API
 
-// ── Admin Alerts ─────────────────────────────────────
-// ── Admin Content ─────────────────────────────────────
+// Admin Alerts
+// Admin Content
 export type {
   AdminSignupExamTypePayload,
   AdminSignupProfessionPayload,
@@ -1517,11 +1515,11 @@ export {
   verifyAdminUserEmail,
 } from './api/admin-users';
 
-// ── Hard-delete (404 + 409 handled by caller). Server returns 409 when
+// Hard-delete (404 + 409 handled by caller). Server returns 409 when
 // the plan/add-on still has historical references — caller should fall
 // back to archive (PUT status=archived) in that case.
 
-// ── Billing page copy (admin-editable learner-page strings) ──────────────
+// Billing page copy (admin-editable learner-page strings)
 export type { AdminBillingContentEntry, AdminCheckoutPromo, AdminCheckoutPromoCampaign } from './api/billing-content';
 export {
   deleteAdminBillingContentEntry,
@@ -1532,7 +1530,7 @@ export {
   saveAdminCheckoutPromo,
 } from './api/billing-content';
 
-// ── OET 2026 catalog API ─────────────────────────────────────────────────
+// OET 2026 catalog API
 export type {
   AddonEligibilityCheckRow,
   AddonEligibilityDiagnosis,
@@ -1558,10 +1556,10 @@ export {
   saveAdminWebsitePackages,
 } from './api/catalog';
 
-// ── Full Course / Crash Course bundles (GET /v1/catalog/bundles) ─────────
+// Full Course / Crash Course bundles (GET /v1/catalog/bundles)
 export { fetchCatalogBundles } from './api/catalog-bundles';
 
-// ── Tutor Book API ───────────────────────────────────────────────────────
+// Tutor Book API
 export type {
   AdminTutorBookAudioScript,
   AdminTutorBookUpdate,
@@ -1582,14 +1580,12 @@ export {
   tutorBookDownloadUrl,
 } from './api/tutor-book';
 
-// ─────────────────────────────────────────────────────────────────────────
 // OET Speaking module re-exports
 //
 // Surface the typed API clients living under `lib/api/speaking-*.ts` so
 // existing call sites can keep importing from `lib/api`. Each module
 // owns its own request/response types — these `export *` lines are the
 // single integration point.
-// ─────────────────────────────────────────────────────────────────────────
 export * from './api/speaking-role-play-cards';
 export * from './api/speaking-sessions';
 export * from './api/speaking-live-rooms';
@@ -1599,9 +1595,7 @@ export * from './api/billing-region';
 export * from './api/billing-expansion';
 export * from './api/ai-analytics';
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Listening Policy Admin
-// ─────────────────────────────────────────────────────────────────────────────
 export type {
   ListeningPolicyDto,
   ListeningUserPolicyOverrideDto,
@@ -1613,14 +1607,14 @@ export {
   adminUpsertListeningUserPolicyOverride,
 } from './api/listening-policy';
 
-// ── Wave B2: Cart / Checkout / Subscription self-service / Admin products & coupons ──
+// Wave B2: Cart / Checkout / Subscription self-service / Admin products & coupons
 //
 // (Server-cart wrappers removed 2026-09-06 as dead code: the live cart is
 // client state (`lib/cart/cart-store`) + Stripe, and zero callers used these
 // helpers. Backend routes are untouched; re-scaffold from OpenAPI if needed.)
 
 
-// ── Subscription self-service ───────────────────────────────────────
+// Subscription self-service
 export type {
   SubscriptionInvoice,
   SubscriptionMe,
@@ -1639,7 +1633,7 @@ export {
   resumeSubscriptionSelf,
 } from './api/subscriptions';
 
-// ── Admin: Billing products (catalog) — Wave B2 thin CRUD ───────────
+// Admin: Billing products (catalog) — Wave B2 thin CRUD
 export type {
   AdminBillingAnalyticsResponse,
   AdminBillingAnalyticsSeriesPoint,
@@ -1661,7 +1655,7 @@ export {
 } from './api/billing-products';
 
 
-// ── Admin mocks analytics (Phase 3) ─────────────────────────────────────
+// Admin mocks analytics (Phase 3)
 export type {
   AdminMocksAnalyticsAttemptsCompletion,
   AdminMocksAnalyticsAverageReadiness,
@@ -1681,8 +1675,8 @@ export {
   fetchAdminMocksAnalytics,
 } from './api/admin-quality';
 
-// ── Admin speaking calibration (Phase 7a) ───────────────────────────────
-// ── Admin interlocutor onboarding (Phase 7a) ────────────────────────────
+// Admin speaking calibration (Phase 7a)
+// Admin interlocutor onboarding (Phase 7a)
 export type {
   InterlocutorPracticeQueueResponse,
   InterlocutorPracticeQueueRow,
@@ -1707,7 +1701,7 @@ export {
   startInterlocutorPracticeSession,
 } from './api/admin-quality';
 
-// ── Voice Design Studio API ─────────────────────────────────────────
+// Voice Design Studio API
 export type {
   AdminAudioBatch,
   AdminAudioRegenerateBatchResult,

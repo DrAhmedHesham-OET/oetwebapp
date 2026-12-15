@@ -26,8 +26,6 @@ import {
   type PartALayout,
 } from '@/lib/reading-part-a-layout';
 
-// ── Types ──────────────────────────────────────────────────────────────
-
 export interface ReadingAnswerSheetBuilderProps {
   paperId: string;
   partCode: ReadingPartCode;
@@ -98,7 +96,7 @@ const EXPECTED_TYPES: Record<ReadingPartCode, ReadingQuestionType[]> = {
   C: ['MultipleChoice4'],
 };
 
-// ── Template generation ────────────────────────────────────────────────
+// Template generation
 
 function sectionIndex(section: ReadingSectionAdminDto): number {
   // 'B3' -> 3, 'C2' -> 2. Falls back to the stored displayOrder.
@@ -194,8 +192,6 @@ function buildRows(
     };
   });
 }
-
-// ── Component ──────────────────────────────────────────────────────────
 
 export function ReadingAnswerSheetBuilder({
   paperId,

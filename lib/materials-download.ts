@@ -20,7 +20,7 @@ import { resolveApiUrl } from '@/lib/api/client';
 import { isNativeDownloadPlatform } from '@/lib/mobile/file-download';
 import { getAppRuntimeKind } from '@/lib/runtime-signals';
 
-// ── Public types ─────────────────────────────────────────────────────────────
+// Public types
 
 export type DownloadPhase =
   | 'idle'
@@ -88,7 +88,7 @@ export const IDLE_DOWNLOAD: DownloadState = {
   savedUri: null,
 };
 
-// ── Server contracts ─────────────────────────────────────────────────────────
+// Server contracts
 
 interface DownloadTicket {
   ticket: string;
@@ -119,7 +119,7 @@ interface ArchiveStatus {
   download: DownloadTicket | null;
 }
 
-// ── Formatting (pure) ────────────────────────────────────────────────────────
+// Formatting (pure)
 
 export function formatTransferBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
@@ -190,7 +190,7 @@ export function describeDownloadErrorCode(code: string | null): string | null {
   }
 }
 
-// ── Errors ───────────────────────────────────────────────────────────────────
+// Errors
 
 class DownloadError extends Error {
   code: string;
@@ -295,8 +295,6 @@ export function toSafeFileName(name: string): string {
   return `${cleaned.slice(0, 120 - extension.length).trimEnd()}${extension}`;
 }
 
-// ── Helpers ──────────────────────────────────────────────────────────────────
-
 function delay(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     if (signal.aborted) {
@@ -366,7 +364,7 @@ async function readServerError(response: Response): Promise<{ code: string; mess
   }
 }
 
-// ── Tickets and archives (through apiClient) ─────────────────────────────────
+// Tickets and archives (through apiClient)
 
 async function mintFileTicket(fileId: string): Promise<DownloadTicket> {
   return apiClient.post<DownloadTicket>(`/v1/materials/files/${encodeURIComponent(fileId)}/download-ticket`);
@@ -439,7 +437,7 @@ async function prepareArchive(
   }
 }
 
-// ── Transfers ────────────────────────────────────────────────────────────────
+// Transfers
 
 export const MAX_IN_PAGE_ATTEMPTS = 6;
 
@@ -741,7 +739,7 @@ async function transferNative(initial: DownloadTicket, ctx: Context): Promise<vo
   }
 }
 
-// ── Entry point ──────────────────────────────────────────────────────────────
+// Entry point
 
 /**
  * Runs one download to a terminal state, reporting every change through `emit`. It never rejects: failures become the

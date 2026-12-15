@@ -57,7 +57,7 @@ export async function updateMyAvatar(avatarUrl: string | null): Promise<CurrentU
   });
 }
 
-// ── Session Management ──
+// Session Management
 
 export interface ActiveSession {
   id: string;
@@ -99,4 +99,3 @@ export async function revokeSession(sessionId: string): Promise<void> {
 export async function revokeAllOtherSessions(): Promise<{ revokedCount: number }> {
   return apiRequest<{ revokedCount: number }>('/v1/auth/sessions', { method: 'DELETE' });
 }
-

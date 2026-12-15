@@ -18,7 +18,6 @@ import { AsyncStateWrapper } from '@/components/state';
 import { fetchStudyPlan } from '@/lib/api';
 import type { StudyPlanTask, SubTest } from '@/lib/mock-data';
 
-// ─── Constants ──────────────────────────────────────────────────────
 const DAYS_OF_WEEK = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
 
 // Sub-test identity (DESIGN.md §2 skill tokens), never a status colour.
@@ -43,7 +42,6 @@ const VIEW_TABS: { id: ViewMode; label: string }[] = [
   { id: 'month', label: 'Month' },
 ];
 
-// ─── Helpers ────────────────────────────────────────────────────────
 function startOfWeek(date: Date): Date {
   const d = new Date(date);
   const day = d.getDay();
@@ -74,7 +72,6 @@ function formatWeekRange(start: Date): string {
   return `${start.toLocaleDateString('en-GB', opts)} – ${end.toLocaleDateString('en-GB', opts)}`;
 }
 
-// ─── Component ──────────────────────────────────────────────────────
 export default function StudyPlanCalendarPage() {
   const router = useRouter();
   const [tasks, setTasks] = useState<StudyPlanTask[]>([]);

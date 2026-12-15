@@ -10,7 +10,7 @@ const EXPERT = '/v1/expert/mock-exams';
 const enc = encodeURIComponent;
 const send = (method: string, body?: unknown): RequestInit => ({ method, body: body === undefined ? undefined : JSON.stringify(body) });
 
-// ── Mentor profile and availability ─────────────────────────────────────────────────────────────
+// Mentor profile and availability
 
 export interface MockExamAvailabilityRule {
   id: string;
@@ -93,7 +93,7 @@ export function deleteMockExamAvailabilityOverride(overrideId: string) {
   return apiRequest<MockExamAvailability>(`${EXPERT}/me/availability/overrides/${enc(overrideId)}`, send('DELETE'));
 }
 
-// ── Appointments ─────────────────────────────────────────────────────────────────────────────────
+// Appointments
 
 export type MockExamBookingStatus = 'confirmed' | 'completed' | 'no_show' | 'incomplete' | 'forfeited' | 'cancelled_platform';
 
@@ -147,7 +147,7 @@ export function reportMockExamBookingProblem(bookingId: string, kind: 'no_show' 
   return apiRequest<{ recorded: string; policy: string }>(`${EXPERT}/bookings/${enc(bookingId)}/problem`, send('POST', { kind, note: note || null }), { maxRetries: 0 });
 }
 
-// ── Assessments (shared: base = '/v1/expert/mock-exams' or '/v1/admin/mock-exams') ─────────────
+// Assessments (shared: base = '/v1/expert/mock-exams' or '/v1/admin/mock-exams')
 
 export type MockExamAssessmentState = 'pending' | 'draft' | 'published' | 'cancelled';
 export type MockExamFileKind = 'voice' | 'document';

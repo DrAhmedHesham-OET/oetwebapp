@@ -11,7 +11,7 @@ import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { getStrategies, type ReadingStrategyDto } from '@/lib/reading-pathway-api';
 
-// ─── Filter chips ─────────────────────────────────────────────────────────────
+// Filter chips
 
 const CATEGORIES = ['All', 'Scanning', 'Inference', 'Time Management', 'Distractor', 'Exam Day'] as const;
 
@@ -22,7 +22,7 @@ function toApiCategory(cat: Category): string | undefined {
   return cat === 'All' ? undefined : cat;
 }
 
-// ─── Strategy card ────────────────────────────────────────────────────────────
+// Strategy card
 
 // The category is a Reading topic label, so it takes the Reading identity
 // colour rather than the info status hue.
@@ -56,8 +56,6 @@ function StrategyCard({ strategy }: { strategy: ReadingStrategyDto }) {
     </CardLink>
   );
 }
-
-// ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default function StrategiesPage() {
   const [strategies, setStrategies] = useState<ReadingStrategyDto[]>([]);

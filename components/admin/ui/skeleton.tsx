@@ -5,7 +5,7 @@ import { cva, type VariantProps } from 'class-variance-authority';
 
 import { cn } from '@/lib/utils';
 
-/* ─────────────────────────────────────────────────────────────────────
+/*
  * Skeleton — content loading placeholder for the OET admin DS.
  *
  * Partner pattern to <EmptyState>: rendered during fetch (NOT for error
@@ -17,7 +17,7 @@ import { cn } from '@/lib/utils';
  *     rather than per-cell noise.
  *   - Animation is gated on `motion-safe` (Tailwind respects
  *     `prefers-reduced-motion: reduce` automatically).
- * ───────────────────────────────────────────────────────────────────── */
+ */
 
 const skeletonVariants = cva(
   [
@@ -55,12 +55,12 @@ function Skeleton({ className, variant, ...props }: SkeletonProps) {
 }
 Skeleton.displayName = 'Skeleton';
 
-/* ─────────────────────────────────────────────────────────────────────
+/*
  * TableSkeleton — N rows × M cols of text skeletons with a header bar.
  *
  * Use inside <table>-shaped surfaces while data is fetching. Width
  * variation per column gives a more natural shimmer than uniform cells.
- * ───────────────────────────────────────────────────────────────────── */
+ */
 
 export interface TableSkeletonProps extends React.HTMLAttributes<HTMLDivElement> {
   rows?: number;
@@ -134,9 +134,9 @@ function TableSkeleton({
 }
 TableSkeleton.displayName = 'TableSkeleton';
 
-/* ─────────────────────────────────────────────────────────────────────
+/*
  * ListSkeleton — activity-feed shape: avatar + 2 text lines per row.
- * ───────────────────────────────────────────────────────────────────── */
+ */
 
 export interface ListSkeletonProps extends React.HTMLAttributes<HTMLDivElement> {
   items?: number;

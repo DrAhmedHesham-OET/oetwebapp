@@ -226,7 +226,7 @@ export function SubscriptionsSettingsView() {
 
       {overview ? (
         <div className="space-y-8">
-          {/* ── Freeze ── */}
+          {/* Freeze */}
           <section aria-labelledby="freeze-heading" className="space-y-3">
             <h2 id="freeze-heading" className="text-lg font-bold text-navy">Freeze or resume my subscriptions</h2>
             <Card padding="lg" className="space-y-4">
@@ -306,7 +306,7 @@ export function SubscriptionsSettingsView() {
             </Card>
           </section>
 
-          {/* ── Packages ── */}
+          {/* Packages */}
           <section aria-labelledby="packages-heading" className="space-y-3">
             <h2 id="packages-heading" className="text-lg font-bold text-navy">My packages</h2>
             {overview.packages.length === 0 ? (
@@ -325,7 +325,7 @@ export function SubscriptionsSettingsView() {
             )}
           </section>
 
-          {/* ── Credits ── */}
+          {/* Credits */}
           {overview.credits.length > 0 ? (
             <section aria-labelledby="credits-heading" className="space-y-3">
               <h2 id="credits-heading" className="text-lg font-bold text-navy">Credit balances</h2>
@@ -338,7 +338,7 @@ export function SubscriptionsSettingsView() {
             </section>
           ) : null}
 
-          {/* ── Add-ons ── */}
+          {/* Add-ons */}
           {overview.addOns.length > 0 ? (
             <section aria-labelledby="addons-heading" className="space-y-3">
               <h2 id="addons-heading" className="text-lg font-bold text-navy">Add-ons</h2>
@@ -350,7 +350,7 @@ export function SubscriptionsSettingsView() {
             </section>
           ) : null}
 
-          {/* ── Purchase history ── */}
+          {/* Purchase history */}
           <section aria-labelledby="history-heading" className="space-y-3">
             <h2 id="history-heading" className="text-lg font-bold text-navy">Purchase history</h2>
             {overview.purchases.length === 0 ? (

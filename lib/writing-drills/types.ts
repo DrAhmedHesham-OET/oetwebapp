@@ -1,7 +1,5 @@
 /**
- * ============================================================================
  * Writing Drills — Types & Schemas
- * ============================================================================
  *
  * Drill types correspond to the OET Writing platform spec sections 12B + 12C:
  *   - relevance:    Case-note selection trainer (mark relevant / irrelevant)
@@ -14,14 +12,11 @@
  * Drills are content-driven (JSON), graded deterministically client-side,
  * and never invoke the AI gateway. This keeps them safe to ship without
  * touching the mission-critical AI / scoring / rulebook contracts.
- * ============================================================================
  */
 
 import { z } from 'zod';
 
-// ---------------------------------------------------------------------------
 // Common
-// ---------------------------------------------------------------------------
 
 export const DrillTypeSchema = z.enum([
   'relevance',
@@ -76,9 +71,7 @@ const DrillBaseSchema = z.object({
   rulebookRefs: z.array(z.string()).default([]),
 });
 
-// ---------------------------------------------------------------------------
 // 1. Relevance drill
-// ---------------------------------------------------------------------------
 
 export const CaseNoteSchema = z.object({
   id: z.string().min(1),
@@ -102,9 +95,7 @@ export const RelevanceDrillSchema = DrillBaseSchema.extend({
 });
 export type RelevanceDrill = z.infer<typeof RelevanceDrillSchema>;
 
-// ---------------------------------------------------------------------------
 // 2. Opening paragraph builder
-// ---------------------------------------------------------------------------
 
 export const OpeningChoiceSchema = z.object({
   id: z.string().min(1),
@@ -130,9 +121,7 @@ export const OpeningDrillSchema = DrillBaseSchema.extend({
 });
 export type OpeningDrill = z.infer<typeof OpeningDrillSchema>;
 
-// ---------------------------------------------------------------------------
 // 3. Paragraph ordering
-// ---------------------------------------------------------------------------
 
 export const OrderingItemSchema = z.object({
   id: z.string().min(1),
@@ -150,9 +139,7 @@ export const OrderingDrillSchema = DrillBaseSchema.extend({
 });
 export type OrderingDrill = z.infer<typeof OrderingDrillSchema>;
 
-// ---------------------------------------------------------------------------
 // 4. Sentence expansion (note form -> full sentence)
-// ---------------------------------------------------------------------------
 
 export const ExpansionTargetSchema = z.object({
   id: z.string().min(1),
@@ -173,9 +160,7 @@ export const ExpansionDrillSchema = DrillBaseSchema.extend({
 });
 export type ExpansionDrill = z.infer<typeof ExpansionDrillSchema>;
 
-// ---------------------------------------------------------------------------
 // 5. Formal tone converter
-// ---------------------------------------------------------------------------
 
 export const ToneItemSchema = z.object({
   id: z.string().min(1),
@@ -195,9 +180,7 @@ export const ToneDrillSchema = DrillBaseSchema.extend({
 });
 export type ToneDrill = z.infer<typeof ToneDrillSchema>;
 
-// ---------------------------------------------------------------------------
 // 6. Abbreviation checker
-// ---------------------------------------------------------------------------
 
 export const AbbreviationItemSchema = z.object({
   id: z.string().min(1),
@@ -215,9 +198,7 @@ export const AbbreviationDrillSchema = DrillBaseSchema.extend({
 });
 export type AbbreviationDrill = z.infer<typeof AbbreviationDrillSchema>;
 
-// ---------------------------------------------------------------------------
 // Discriminated union
-// ---------------------------------------------------------------------------
 
 export const DrillSchema = z.discriminatedUnion('type', [
   RelevanceDrillSchema,
@@ -254,9 +235,7 @@ export function toDrillSummary(d: Drill): DrillSummary {
   };
 }
 
-// ---------------------------------------------------------------------------
 // Submission + grade result types (shared by all drill types)
-// ---------------------------------------------------------------------------
 
 export type DrillSubmission =
   | { type: 'relevance'; selections: Record<string, 'relevant' | 'irrelevant'> }

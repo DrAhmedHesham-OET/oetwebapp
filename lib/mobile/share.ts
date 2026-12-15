@@ -2,8 +2,6 @@
 
 import { Capacitor } from '@capacitor/core';
 
-// ── Types ───────────────────────────────────────────────────────
-
 export interface ShareOptions {
   title?: string;
   text?: string;
@@ -16,7 +14,7 @@ export interface ShareResult {
   platform?: string;
 }
 
-// ── Lazy Module Loading ─────────────────────────────────────────
+// Lazy Module Loading
 
 type ShareModule = typeof import('@capacitor/share');
 let shareModulePromise: Promise<ShareModule> | null = null;
@@ -26,7 +24,7 @@ function loadShareModule(): Promise<ShareModule> {
   return shareModulePromise;
 }
 
-// ── Share Functions ─────────────────────────────────────────────
+// Share Functions
 
 export async function canShare(): Promise<boolean> {
   if (!Capacitor.isNativePlatform()) {
@@ -74,7 +72,7 @@ export async function triggerShare(options: ShareOptions): Promise<ShareResult> 
   }
 }
 
-// ── Pre-built Share Actions ─────────────────────────────────────
+// Pre-built Share Actions
 
 export async function shareAppLink(): Promise<ShareResult> {
   return triggerShare({

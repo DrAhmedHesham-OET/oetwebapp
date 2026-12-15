@@ -525,7 +525,7 @@ export default function SpeakingExamPage() {
         </div>
       ) : null}
 
-      {/* ── Intro (unscored) ─────────────────────────────────────────────── */}
+      {/* Intro (unscored) */}
       {state === 'intro' && (
         <section className="rounded-2xl border border-border bg-surface p-6">
           <span className="inline-flex items-center rounded-full bg-sky-100 px-3 py-1 eyebrow text-sky-700">
@@ -585,7 +585,7 @@ export default function SpeakingExamPage() {
         </section>
       )}
 
-      {/* ── Prep (3 minutes) ─────────────────────────────────────────────── */}
+      {/* Prep (3 minutes) */}
       {isPrep && candidateCard && (
         <section className="space-y-4">
           <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
@@ -604,7 +604,7 @@ export default function SpeakingExamPage() {
         </section>
       )}
 
-      {/* ── Active discussion (5 minutes) ────────────────────────────────── */}
+      {/* Active discussion (5 minutes) */}
       {isActive && candidateCard && exam.currentSessionId && (
         <section className="space-y-4">
           <SpeakingRoleCard {...candidateCard} className="max-h-[50dvh] overflow-y-auto overscroll-contain" />

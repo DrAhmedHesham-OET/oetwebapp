@@ -1,9 +1,7 @@
 'use client';
 
 /**
- * ============================================================================
  * /writing/analytics — Weakness Dashboard (Phase C)
- * ============================================================================
  *
  * Aggregates the learner's drill error tags + criterion mistakes and surfaces:
  *   • Top weakness tags (count + share)
@@ -13,7 +11,6 @@
  * Uses deterministic seed data while the backend endpoint is being built.
  * The render path is identical once the data source moves to the API — only
  * `useWeaknessData()` needs to change.
- * ============================================================================
  */
 
 import { useEffect, useMemo, useState } from 'react';

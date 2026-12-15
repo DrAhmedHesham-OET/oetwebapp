@@ -90,7 +90,7 @@ export function labelOf(map: LabelMap, key: string | null | undefined): { label:
   return (key && map[key]) || { label: key || '-', tone: 'default' };
 }
 
-// ── Shapes ─────────────────────────────────────────────────────────────────
+// Shapes
 
 export interface MockExamPolicy {
   version: string;
@@ -479,7 +479,7 @@ export interface MockExamLedger {
 
 export interface MockExamGrantInput { userIdOrEmail: string; kind: MockExamEntitlementKind; quantity: number; validityDays: number | null; reason: string }
 
-// ── Calls ──────────────────────────────────────────────────────────────────
+// Calls
 
 const ADMIN = '/v1/admin/mock-exams';
 const noRetry = { maxRetries: 0 } as const;

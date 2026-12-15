@@ -1,4 +1,4 @@
-// ── Gamification Types ─────────────────────────────────────────────────
+// Gamification Types
 // Derived from GamificationEntities.cs field shapes
 
 

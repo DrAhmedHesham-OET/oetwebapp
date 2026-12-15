@@ -83,7 +83,7 @@ export function WritingReadingWindowOverlay({
     onAutoCloseRef.current = onAutoClose;
   }, [onAutoClose]);
 
-  // ── Auto-close at zero (exactly once, after a real countdown) ──────────────
+  // Auto-close at zero (exactly once, after a real countdown)
   useEffect(() => {
     if (!open) return;
     // Mark that the countdown is genuinely running. Until we've seen a positive
@@ -106,7 +106,7 @@ export function WritingReadingWindowOverlay({
     }
   }, [open]);
 
-  // ── Non-dismissible: swallow Escape + Ctrl/⌘ S/P/C in the capture phase ────
+  // Non-dismissible: swallow Escape + Ctrl/⌘ S/P/C in the capture phase
   useEffect(() => {
     if (!open) return;
     if (typeof document === 'undefined') return;
@@ -131,7 +131,7 @@ export function WritingReadingWindowOverlay({
     };
   }, [open]);
 
-  // ── Browser Back trap: push a history entry and re-push on popstate ─────────
+  // Browser Back trap: push a history entry and re-push on popstate
   useEffect(() => {
     if (!open) return;
     if (typeof window === 'undefined') return;
@@ -146,7 +146,7 @@ export function WritingReadingWindowOverlay({
     };
   }, [open]);
 
-  // ── Body scroll lock (restore previous value on close/unmount) ─────────────
+  // Body scroll lock (restore previous value on close/unmount)
   useEffect(() => {
     if (!open) return;
     if (typeof document === 'undefined') return;
@@ -158,7 +158,7 @@ export function WritingReadingWindowOverlay({
     };
   }, [open]);
 
-  // ── Focus management: move focus to the scroll container, restore on close ─
+  // Focus management: move focus to the scroll container, restore on close
   useEffect(() => {
     if (!open) return;
     if (typeof document === 'undefined') return;

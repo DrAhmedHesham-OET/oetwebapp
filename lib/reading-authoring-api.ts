@@ -11,7 +11,7 @@ import { ensureFreshAccessToken } from './auth-client';
 import { fetchWithTimeout } from './network/fetch-with-timeout';
 import { FREE_SAMPLE_FEEDBACK } from './free-sample';
 
-// ── Types mirror the .NET contracts 1:1 ────────────────────────────────
+// Types mirror the .NET contracts 1:1
 
 export type ReadingPartCode = 'A' | 'B' | 'C';
 
@@ -806,7 +806,7 @@ export interface ReadingAdminAnalyticsDto {
   }>;
 }
 
-// ── HTTP helper ─────────────────────────────────────────────────────────
+// HTTP helper
 
 function resolveUrl(path: string): string {
   if (path.startsWith('http')) return path;
@@ -842,7 +842,7 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
   return res.json() as Promise<T>;
 }
 
-// ── Admin: structure ────────────────────────────────────────────────────
+// Admin: structure
 
 export const ensureCanonicalParts = (paperId: string) =>
   api<void>(`/v1/admin/papers/${paperId}/reading/ensure-canonical`, { method: 'POST' });
@@ -1050,7 +1050,7 @@ export const validateReadingPaper = (paperId: string) =>
 export const getReadingAdminAnalytics = (days = 30) =>
   api<ReadingAdminAnalyticsDto>(`/v1/admin/reading/analytics?days=${encodeURIComponent(days)}`);
 
-// ── Admin: policy ──────────────────────────────────────────────────────
+// Admin: policy
 
 export const getReadingPolicy = () => api<ReadingPolicyDto>('/v1/admin/reading-policy');
 export const updateReadingPolicy = (body: ReadingPolicyDto) =>
@@ -1088,11 +1088,11 @@ export const upsertReadingUserOverride = (
     { method: 'PUT', body: JSON.stringify(body) },
   );
 
-// ── Learner ─────────────────────────────────────────────────────────────
+// Learner
 
 export const getReadingHome = () => api<ReadingHomeDto>('/v1/reading-papers/home');
 
-// ── Learner: course pathway snapshot ───────────────────────────────────
+// Learner: course pathway snapshot
 //
 // Mirrors `ReadingPathwaySnapshot` from
 // `backend/src/OetLearner.Api/Services/Reading/ReadingPathwayService.cs`.
@@ -1368,7 +1368,7 @@ export const createReadingAnswerKeyReport = (
     },
   );
 
-// ── Phase 3: Practice Mode + Error Bank ────────────────────────────────
+// Phase 3: Practice Mode + Error Bank
 
 export interface ReadingPracticeStartedDto {
   mode: 'Learning' | 'Drill' | 'MiniTest' | 'ErrorBank';
@@ -1481,7 +1481,7 @@ export const getReadingErrorBank = (opts?: { partCode?: ReadingPartCode; limit?:
 export const clearReadingErrorBankEntry = (entryId: string) =>
   api<void>(`/v1/reading-papers/practice/error-bank/${entryId}`, { method: 'DELETE' });
 
-// ── Phase 3b: Drills, Mini-Tests, Error-Bank Retest ─────────────────────
+// Phase 3b: Drills, Mini-Tests, Error-Bank Retest
 
 export const getReadingDrillCatalogue = () =>
   api<ReadingDrillCatalogueDto>(`/v1/reading-papers/practice/drills`);

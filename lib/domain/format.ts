@@ -1,7 +1,5 @@
 /**
- * ============================================================================
  * Domain format helpers — pure, generic, UI- and transport-agnostic.
- * ============================================================================
  *
  * Extracted out of `lib/api.ts` so formatting / parsing helpers can be
  * consumed directly by UI components, mappers, and tests without pulling in

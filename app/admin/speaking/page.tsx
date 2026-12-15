@@ -154,7 +154,7 @@ export default function AdminSpeakingPage() {
     void reloadMockSets();
   }, [reloadCards, reloadMockSets]);
 
-  // ── Card bulk actions (publish / archive) ──────────────────────────────
+  // Card bulk actions (publish / archive)
   const cardBulkActions = useMemo<ManagedBulkAction<RolePlayCardSummary>[]>(() => {
     if (!canWrite) return [];
     return [
@@ -198,7 +198,7 @@ export default function AdminSpeakingPage() {
     [reloadCards],
   );
 
-  // ── Mock-set per-row actions (no bulk endpoint exists) ─────────────────
+  // Mock-set per-row actions (no bulk endpoint exists)
   const publishMockSet = useCallback(async (id: string) => {
     setBusyId(id);
     try {

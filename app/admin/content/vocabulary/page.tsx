@@ -109,7 +109,7 @@ export default function AdminVocabularyPage() {
   const stalledCountRef = useRef(0);
   const [refreshKey, setRefreshKey] = useState(0);
 
-  // ── Audio progress polling ────────────────────────────────────────────
+  // Audio progress polling
   const pollAudioProgress = useCallback(async () => {
     try {
       const progress = await fetchAdminVocabularyAudioProgress();

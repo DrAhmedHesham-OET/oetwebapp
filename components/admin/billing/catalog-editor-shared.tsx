@@ -19,9 +19,7 @@ import type { CatalogHistoryTarget } from './catalog-version-history-drawer';
 import { deleteAdminBillingAddOn, fetchAdminBillingAddOns } from '@/lib/api';
 import { parseBillingPrice } from '@/lib/api/admin-users';
 
-// ---------------------------------------------------------------------------
 // Constants and plain helpers (plans, add-ons and AI packages)
-// ---------------------------------------------------------------------------
 
 export const MANAGED_COPY_HINT = 'Managed in Packages.';
 export const READ_ONLY_FIELD_CLASS = 'cursor-not-allowed text-muted';
@@ -127,9 +125,7 @@ export function parseOriginalPriceGbp(raw: string): number | null {
   return parseBillingPrice(raw);
 }
 
-// ---------------------------------------------------------------------------
 // Add-on and AI package editors (both edit AddOn rows through the same admin API)
-// ---------------------------------------------------------------------------
 
 /** The admin add-on read projection fields both the add-on and AI package editors read. */
 export interface AdminAddOnBaseRow {

@@ -27,7 +27,7 @@ const q = (params: Record<string, string | number | undefined | null>) => {
   return s ? `?${s}` : '';
 };
 
-// ── Playground ─────────────────────────────────────────────────────────────
+// Playground
 
 export interface PgCatalogueModel {
   model: string;
@@ -292,7 +292,7 @@ export interface PgEstimate {
   label: string;
 }
 
-// ── Operations ─────────────────────────────────────────────────────────────
+// Operations
 
 export interface PgCircuit {
   state: string;
@@ -514,7 +514,7 @@ export interface PgCreditBalance {
   note: string;
 }
 
-// ── Cost benchmark ───────────────────────────────────────────────────────
+// Cost benchmark
 
 export interface PgBenchOperation {
   code: string;
@@ -699,7 +699,7 @@ export interface PgStatementInput {
   explanation?: string;
 }
 
-// ── Governance ─────────────────────────────────────────────────────────────
+// Governance
 
 export interface PgFieldDef {
   name: string;
@@ -741,7 +741,7 @@ export interface PgDeferredItem {
   unblockedBy: string;
 }
 
-// ── Candidate issue intake ─────────────────────────────────────────────────
+// Candidate issue intake
 
 export interface PgCaseNote {
   at: string;

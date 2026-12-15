@@ -53,7 +53,7 @@ import { documentFromRow } from '@/lib/ai-assistant/documents';
 import { isApiError } from '@/lib/api';
 import type { UserRole } from '@/lib/types/auth';
 
-// ─── Legacy exports for backward compatibility ──────────────────────────────
+// Legacy exports for backward compatibility
 
 export type ConnectionState = 'disconnected' | 'connecting' | 'connected' | 'error';
 
@@ -248,7 +248,7 @@ export function useAiAssistant(
 
   const assistantRole: AssistantRole = getAssistantRole(resolvedRole);
 
-  // ─── Streaming-state helpers ────────────────────────────────────────────
+  // Streaming-state helpers
 
   const resetStreaming = useCallback(() => {
     setStreamingStatus('idle');
@@ -402,7 +402,7 @@ export function useAiAssistant(
 
   recoverThreadRef.current = recoverThread;
 
-  // ─── Connect ────────────────────────────────────────────────────────────
+  // Connect
 
   const connect = useCallback(async () => {
     if (!token) {
@@ -648,7 +648,7 @@ export function useAiAssistant(
     setConnectionState('disconnected');
   }, [clearReconnectTimer, stopPolling]);
 
-  // ─── Auto-connect on token change ──────────────────────────────────────
+  // Auto-connect on token change
 
   useEffect(() => {
     if (token && autoConnect) {
@@ -678,7 +678,7 @@ export function useAiAssistant(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [connectionKey]);
 
-  // ─── Wake-up: tab becomes visible again / network returns ─────────────
+  // Wake-up: tab becomes visible again / network returns
 
   useEffect(() => {
     if (typeof document === 'undefined' || typeof window === 'undefined') return;
@@ -720,7 +720,7 @@ export function useAiAssistant(
     };
   }, []);
 
-  // ─── Open the learner's conversation on connect ────────────────────────
+  // Open the learner's conversation on connect
   //
   // Returning to Sami reopens the conversation that already exists; it never starts blank.
   // The server is the authority on which that is: the learner's most recently updated
@@ -800,8 +800,6 @@ export function useAiAssistant(
       cancelled = true;
     };
   }, [connectionState, token]);
-
-  // ─── Actions ────────────────────────────────────────────────────────────
 
   /**
    * Reads the thread list and returns it (also stores it). Returns `null` when the list could

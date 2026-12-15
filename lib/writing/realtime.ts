@@ -25,9 +25,7 @@ import type { HubConnection } from '@microsoft/signalr';
 import type { WritingCoachHintDto, WritingTodayPlanDto } from './types';
 import { requestWritingCoachHints, type WritingCoachHintRequestPayload } from './api';
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Common types
-// ─────────────────────────────────────────────────────────────────────────────
 
 export interface Disposable {
   close(): void;
@@ -60,9 +58,7 @@ async function freshHubAccessToken(initialToken: string | null | undefined): Pro
   return refreshed ?? initialToken ?? '';
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // URL resolvers
-// ─────────────────────────────────────────────────────────────────────────────
 
 function resolveWsBase(): string {
   return resolveRealtimeHttpBase().replace(/^http/, 'ws');
@@ -94,9 +90,7 @@ function resolveCoachWsUrl(sessionId: string, token: string | null): string {
   return `${base}/ws/writing/coach/${encodeURIComponent(sessionId)}${tokenSegment}`;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Coach channel — WebSocket primary, HTTP polling fallback.
-// ─────────────────────────────────────────────────────────────────────────────
 
 export interface CoachStreamHandlers {
   onHint: (hint: WritingCoachHintDto) => void;
@@ -287,9 +281,7 @@ export function connectWritingCoachStreamSimple(
   return connectWritingCoachStream(sessionId, { onHint, onError });
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Submission grade-ready channel (SignalR — backend hub: writing-submissions)
-// ─────────────────────────────────────────────────────────────────────────────
 
 export interface SubmissionStreamHandlers {
   onGradeReady: (event: WritingGradeReadyEventDto) => void;
@@ -381,9 +373,7 @@ export function connectWritingSubmissionStream(
   };
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Today plan stream — pushes updated WritingTodayPlanDto after pathway recompute.
-// ─────────────────────────────────────────────────────────────────────────────
 
 export interface TodayStreamHandlers {
   onUpdate: (plan: WritingTodayPlanDto) => void;

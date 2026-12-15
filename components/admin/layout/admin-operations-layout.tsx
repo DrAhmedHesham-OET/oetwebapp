@@ -20,9 +20,7 @@ import { AdminPageShell, type AdminPageShellProps } from './admin-page-shell';
  * See: docs/admin-redesign/axelit-study/03-ADMIN_MACROSTRUCTURE.md §5 Template A
  */
 
-/* ------------------------------------------------------------------ */
 /* KPI strip                                                           */
-/* ------------------------------------------------------------------ */
 
 export interface KpiStripProps extends React.HTMLAttributes<HTMLDivElement> {}
 
@@ -46,9 +44,7 @@ const KpiStrip = React.forwardRef<HTMLDivElement, KpiStripProps>(
 );
 KpiStrip.displayName = 'KpiStrip';
 
-/* ------------------------------------------------------------------ */
 /* Bento grid                                                          */
-/* ------------------------------------------------------------------ */
 
 export interface BentoGridProps extends React.HTMLAttributes<HTMLDivElement> {
   /**
@@ -77,9 +73,7 @@ const BentoGrid = React.forwardRef<HTMLDivElement, BentoGridProps>(
 );
 BentoGrid.displayName = 'BentoGrid';
 
-/* ------------------------------------------------------------------ */
 /* Bento cell                                                          */
-/* ------------------------------------------------------------------ */
 
 type BentoSpan = {
   default?: number;
@@ -172,9 +166,7 @@ const BentoCell = React.forwardRef<HTMLDivElement, BentoCellProps>(
 );
 BentoCell.displayName = 'BentoCell';
 
-/* ------------------------------------------------------------------ */
 /* Layout                                                              */
-/* ------------------------------------------------------------------ */
 
 export interface AdminOperationsLayoutProps
   extends Omit<AdminPageShellProps, 'children' | 'title'> {

@@ -17,7 +17,7 @@ import { SecretField, PlainField, ReadOnlySecretStatus, ProvidersLink, KillSwitc
 
 export type { EmailSettings, BillingSettings, SentrySettings, BackupSettings, OAuthSettings, PushSettings, UploadScannerSettings, SecuritySettings, VideoProtectionSettings, ZoomSettings, SpeakingWhisperSettings, SpeakingLiveKitSettings, SpeakingAiSettings, SpeakingStorageSettings, SpeakingComplianceSettingsData, SpeakingFeaturesSettings, CheckoutComSettings, BunnyStreamSettings, PaymobSettings, EasyKashSettings, PayTabsSettings, SoketiSettings, DataRetentionSettings, ExpertAutoAssignmentSettings, PasswordPolicySettings, AiAssistantSettings, AiGatewaySettings, WritingSettings, PlatformSettings, MessagingSettings, FxSettings, BillingCoreSettings, StorageSettings, PdfExtractionSettings, PronunciationSettings, AuthTokensSettings, WebPushSettings, SupportSettings, FirebaseOtpSettings, PlacementSettings, RuntimeSettingsResponse, RuntimeSettingsIntegrationTestResponse } from './runtime-settings-types';
 
-/* ───────────────────────── Main client ───────────────────────── */
+/* Main client */
 
 const PAGE_DESCRIPTION = 'Production secrets and settings. Changes apply within ~30 seconds.';
 

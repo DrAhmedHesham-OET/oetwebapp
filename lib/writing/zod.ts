@@ -18,9 +18,7 @@ const writingEditorModeEnum = z.enum([
   'mock',
 ]);
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Profile / onboarding
-// ─────────────────────────────────────────────────────────────────────────────
 
 export const writingProfileSchema = z.object({
   profession: writingProfessionEnum,
@@ -42,9 +40,7 @@ export const writingProfileSchema = z.object({
 
 export type WritingProfileFormValues = z.infer<typeof writingProfileSchema>;
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Diagnostic submit
-// ─────────────────────────────────────────────────────────────────────────────
 
 export const writingDiagnosticSubmitSchema = z.object({
   letterContent: z.string().min(1, 'Letter content is required').max(10000),
@@ -54,9 +50,7 @@ export const writingDiagnosticSubmitSchema = z.object({
 
 export type WritingDiagnosticSubmitValues = z.infer<typeof writingDiagnosticSubmitSchema>;
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Submission (general practice)
-// ─────────────────────────────────────────────────────────────────────────────
 
 export const writingSubmissionSchema = z.object({
   scenarioId: z.string().min(1),
@@ -69,9 +63,7 @@ export const writingSubmissionSchema = z.object({
 
 export type WritingSubmissionValues = z.infer<typeof writingSubmissionSchema>;
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Drill response
-// ─────────────────────────────────────────────────────────────────────────────
 
 export const writingDrillResponseSchema = z.object({
   drillId: z.string().min(1),
@@ -82,9 +74,7 @@ export const writingDrillResponseSchema = z.object({
 
 export type WritingDrillResponseValues = z.infer<typeof writingDrillResponseSchema>;
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Mock submission
-// ─────────────────────────────────────────────────────────────────────────────
 
 export const writingMockSubmissionSchema = z.object({
   letterContent: z.string().min(1).max(10000),
@@ -94,9 +84,7 @@ export const writingMockSubmissionSchema = z.object({
 
 export type WritingMockSubmissionValues = z.infer<typeof writingMockSubmissionSchema>;
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Dispute a canon violation
-// ─────────────────────────────────────────────────────────────────────────────
 
 export const writingDisputeViolationSchema = z.object({
   ruleId: z.string().min(1),
@@ -106,9 +94,7 @@ export const writingDisputeViolationSchema = z.object({
 
 export type WritingDisputeViolationValues = z.infer<typeof writingDisputeViolationSchema>;
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Case-note drill response
-// ─────────────────────────────────────────────────────────────────────────────
 
 export const writingCaseNoteDrillResponseSchema = z.object({
   selectedIndices: z.array(z.number().int().min(0)).min(0).max(200),
@@ -116,9 +102,7 @@ export const writingCaseNoteDrillResponseSchema = z.object({
 
 export type WritingCaseNoteDrillResponseValues = z.infer<typeof writingCaseNoteDrillResponseSchema>;
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Lesson quiz submission
-// ─────────────────────────────────────────────────────────────────────────────
 
 export const writingLessonQuizSubmissionSchema = z.object({
   lessonId: z.string().min(1),

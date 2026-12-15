@@ -699,9 +699,7 @@ export default function UsersPage() {
   );
 }
 
-/* ════════════════════════════════════════════════════════════════ */
 /*  Admins & Permissions tab — folds the old /permissions + /roles  */
-/* ════════════════════════════════════════════════════════════════ */
 
 interface AllPermissionsResponse {
   permissions: { key: string }[];

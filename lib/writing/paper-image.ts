@@ -12,7 +12,7 @@
  */
 import type { WritingPaperPageQuality } from './paper-types';
 
-// ─── Limits ──────────────────────────────────────────────────────────────────
+// Limits
 
 /** Refuse any chosen file above this size (a phone photo is 2-8 MB; 40 MB is a runaway RAW/scan). */
 const MAX_INPUT_BYTES = 40 * 1024 * 1024;
@@ -25,7 +25,7 @@ const DEFAULT_MAX_PDF_PAGES = 5;
 /** PDF render scale: 2x of the 72 dpi page box, clamped so the long edge stays within MAX_LONG_EDGE_PX. */
 const PDF_RENDER_SCALE = 2;
 
-// ─── Quality thresholds (all measured on a copy with the long edge at most ANALYSIS_MAX_EDGE_PX) ──
+// Quality thresholds (all measured on a copy with the long edge at most ANALYSIS_MAX_EDGE_PX)
 
 /** Quality analysis runs on a downscaled copy; this is its longest edge. */
 const ANALYSIS_MAX_EDGE_PX = 800;
@@ -65,7 +65,7 @@ const EDGE_BAND_DENSITY = 0.04;
 /** Short edge (px) of the decoded photo below which the resolution is low => 'warn'. */
 const MIN_SHORT_EDGE_PX = 700;
 
-// ─── Public types ────────────────────────────────────────────────────────────
+// Public types
 
 export type PaperImageErrorCode =
   | 'heic_unsupported'
@@ -93,7 +93,7 @@ export interface PreparedPaperImage {
   qualityMessage: string | null;
 }
 
-// ─── Learner-facing copy ─────────────────────────────────────────────────────
+// Learner-facing copy
 
 const MSG_RETAKE_BLUR = 'We could not read part of your page clearly. Please retake this photo before submitting.';
 const MSG_RETAKE_BLANK = 'This page looks blank. Please retake the photo so your handwriting is visible.';
@@ -112,7 +112,7 @@ const MSG_TOO_LARGE = 'This file is too large. Please choose a file under 40 MB,
 const MSG_DECODE = 'We could not open this image. Please take the photo again or choose a different file.';
 const MSG_PDF = 'We could not read this PDF. Please upload photos of your pages instead, or choose a different PDF.';
 
-// ─── File classification ─────────────────────────────────────────────────────
+// File classification
 
 type FileKind = 'image' | 'heic' | 'pdf';
 
@@ -127,7 +127,7 @@ function classifyFile(file: File): FileKind | null {
   return null;
 }
 
-// ─── Decoding and canvas helpers ─────────────────────────────────────────────
+// Decoding and canvas helpers
 
 interface DecodedImage {
   source: CanvasImageSource;
@@ -203,7 +203,7 @@ function canvasToJpeg(canvas: HTMLCanvasElement): Promise<Blob> {
   });
 }
 
-// ─── Quality assessment ──────────────────────────────────────────────────────
+// Quality assessment
 
 interface QualityVerdict {
   quality: WritingPaperPageQuality;
@@ -353,7 +353,7 @@ function pageFileName(stamp: number, index: number) {
   return `paper-page-${stamp}-${index}.jpg`;
 }
 
-// ─── Images ──────────────────────────────────────────────────────────────────
+// Images
 
 async function prepareImage(file: File, isHeic: boolean, stamp: number): Promise<PreparedPaperImage> {
   let decoded: DecodedImage;
@@ -375,7 +375,7 @@ async function prepareImage(file: File, isHeic: boolean, stamp: number): Promise
   }
 }
 
-// ─── PDF ─────────────────────────────────────────────────────────────────────
+// PDF
 
 interface PdfViewport {
   width: number;
@@ -429,8 +429,6 @@ async function preparePdf(file: File, maxPages: number, stamp: number): Promise<
     }
   }
 }
-
-// ─── Public API ──────────────────────────────────────────────────────────────
 
 /**
  * Prepare one chosen file for upload. An image yields one page; a PDF yields one page per rendered PDF page

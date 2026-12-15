@@ -40,7 +40,7 @@ export const CHECKOUT_PROMO_CODE_KEY = 'billing.checkout.promoCode';
 export const CHECKOUT_PROMO_LABEL_KEY = 'billing.checkout.promoLabel';
 
 export const BILLING_COPY_FIELDS: BillingCopyField[] = [
-  // ── Page & hero ──────────────────────────────────────────────
+  // Page & hero
   { key: 'billing.page.title', section: 'Page & hero', label: 'Page title', default: 'Billing & subscriptions' },
   { key: 'billing.page.subtitle', section: 'Page & hero', label: 'Page subtitle', default: 'Manage your plan, credits, invoices, and entitlements in one place.', multiline: true },
   { key: 'billing.hero.eyebrow', section: 'Page & hero', label: 'Hero eyebrow', default: 'Billing' },
@@ -53,14 +53,14 @@ export const BILLING_COPY_FIELDS: BillingCopyField[] = [
   { key: 'billing.quote.validatedLabel', section: 'Page & hero', label: 'Validated quote label', default: 'Validated quote' },
   { key: 'billing.quote.dismiss', section: 'Page & hero', label: 'Quote dismiss button', default: 'Dismiss' },
 
-  // ── Tabs ─────────────────────────────────────────────────────
+  // Tabs
   { key: 'billing.tab.overview', section: 'Tabs', label: 'Overview tab', default: 'Overview' },
   { key: 'billing.tab.plans', section: 'Tabs', label: 'Plans tab', default: 'Plans' },
   { key: 'billing.tab.credits', section: 'Tabs', label: 'Credits tab', default: 'Credits & Add-ons' },
   { key: 'billing.tab.aiCredits', section: 'Tabs', label: 'Assessment credits tab', default: 'Credits' },
   { key: 'billing.tab.invoices', section: 'Tabs', label: 'Invoices tab', default: 'Invoices' },
 
-  // ── Overview ─────────────────────────────────────────────────
+  // Overview
   { key: 'billing.overview.currentSubscription', section: 'Overview', label: 'Current subscription label', default: 'Current subscription' },
   { key: 'billing.overview.renews', section: 'Overview', label: 'Renews label', default: 'Renews' },
   { key: 'billing.overview.tutorReviews', section: 'Overview', label: 'Tutor reviews label', default: 'Tutor reviews' },
@@ -86,7 +86,7 @@ export const BILLING_COPY_FIELDS: BillingCopyField[] = [
   { key: 'billing.overview.recentCreditActivity', section: 'Overview', label: 'Recent credit activity heading', default: 'Recent credit activity' },
   { key: 'billing.overview.noCreditActivity', section: 'Overview', label: 'No credit activity text', default: 'No credit activity yet.' },
 
-  // ── Plans ────────────────────────────────────────────────────
+  // Plans
   { key: 'billing.plans.eyebrow', section: 'Plans', label: 'Plans eyebrow', default: 'Plans' },
   { key: 'billing.plans.title', section: 'Plans', label: 'Plans title', default: 'Compare plans and preview a change' },
   { key: 'billing.plans.description', section: 'Plans', label: 'Plans description', default: 'Plans are managed by the admin team. Upgrades and downgrades show a server-validated proration before checkout.', multiline: true },
@@ -104,7 +104,7 @@ export const BILLING_COPY_FIELDS: BillingCopyField[] = [
   { key: 'billing.plans.continueToCheckout', section: 'Plans', label: 'Continue to checkout button', default: 'Continue to checkout' },
   { key: 'billing.plans.activePlan', section: 'Plans', label: 'Active plan badge', default: 'Active plan' },
 
-  // ── Wallet & credits ─────────────────────────────────────────
+  // Wallet & credits
   { key: 'billing.wallet.eyebrow', section: 'Wallet & credits', label: 'Wallet eyebrow', default: 'Wallet' },
   { key: 'billing.wallet.title', section: 'Wallet & credits', label: 'Wallet title', default: 'Top up review credits' },
   { key: 'billing.wallet.description', section: 'Wallet & credits', label: 'Wallet description', default: 'Bonus credits scale with the tier amount. Tiers and bonuses are configurable from the platform.', multiline: true },
@@ -121,7 +121,7 @@ export const BILLING_COPY_FIELDS: BillingCopyField[] = [
   { key: 'billing.wallet.couponPlaceholder', section: 'Wallet & credits', label: 'Coupon placeholder', default: 'WELCOME10' },
   { key: 'billing.wallet.couponHint', section: 'Wallet & credits', label: 'Coupon hint', default: 'Applied to the next validated quote (add-ons and plan changes).', multiline: true },
 
-  // ── Add-ons ──────────────────────────────────────────────────
+  // Add-ons
   { key: 'billing.addons.eyebrow', section: 'Add-ons', label: 'Add-ons eyebrow', default: 'Add-ons' },
   { key: 'billing.addons.title', section: 'Add-ons', label: 'Add-ons title', default: 'Subscription extras compatible with your plan' },
   { key: 'billing.addons.description', section: 'Add-ons', label: 'Add-ons description', default: 'Add-ons follow the same quote → checkout flow as plan changes. Tutor reviews only apply to Writing and Speaking.', multiline: true },
@@ -132,14 +132,14 @@ export const BILLING_COPY_FIELDS: BillingCopyField[] = [
   { key: 'billing.addons.purchaseAddon', section: 'Add-ons', label: 'Purchase add-on button', default: 'Purchase add-on' },
   { key: 'billing.addons.empty', section: 'Add-ons', label: 'No add-ons text', default: 'No add-ons are compatible with your current plan.' },
 
-  // ── Transactions ─────────────────────────────────────────────
+  // Transactions
   { key: 'billing.txn.eyebrow', section: 'Transactions', label: 'Transactions eyebrow', default: 'Wallet' },
   { key: 'billing.txn.title', section: 'Transactions', label: 'Transactions title', default: 'Transaction history' },
   { key: 'billing.txn.refresh', section: 'Transactions', label: 'Refresh button', default: 'Refresh' },
   { key: 'billing.txn.empty', section: 'Transactions', label: 'No transactions text', default: 'No transactions yet. Your credit history will appear here.', multiline: true },
   { key: 'billing.txn.balancePrefix', section: 'Transactions', label: 'Balance prefix', default: 'bal:' },
 
-  // ── AI packages ──────────────────────────────────────────────
+  // AI packages
   { key: 'billing.ai.eyebrow', section: 'AI packages', label: 'AI eyebrow', default: 'Credits' },
   { key: 'billing.ai.title', section: 'AI packages', label: 'AI title', default: 'Assessment packages' },
   { key: 'billing.ai.description', section: 'AI packages', label: 'AI description', default: 'Credits pay for your Writing letter and Speaking card assessments. 1 Writing letter or 1 Speaking card = 2 credits; a full two-card Speaking exam = 4 credits. Listening & Reading practice: the first part of a paper you open consumes 1 credit; the remaining parts of that same paper are free. Credits are deducted when grading starts and automatically refunded if grading fails.', multiline: true },
@@ -160,7 +160,7 @@ export const BILLING_COPY_FIELDS: BillingCopyField[] = [
   { key: 'billing.ai.mock.title', section: 'AI packages', label: 'Mock title', default: 'Full mock exam packages' },
   { key: 'billing.ai.mock.description', section: 'AI packages', label: 'Mock description', default: 'Each mock covers all 4 subtests: Writing & Speaking are assessed with detailed feedback, Listening & Reading are auto-marked. Mock allowances are separate from assessment credits.', multiline: true },
 
-  // ── Invoices ─────────────────────────────────────────────────
+  // Invoices
   { key: 'billing.invoices.eyebrow', section: 'Invoices', label: 'Invoices eyebrow', default: 'Invoices' },
   { key: 'billing.invoices.title', section: 'Invoices', label: 'Invoices title', default: 'Billing history' },
   { key: 'billing.invoices.description', section: 'Invoices', label: 'Invoices description', default: 'Each paid checkout produces an invoice you can download for your records.', multiline: true },

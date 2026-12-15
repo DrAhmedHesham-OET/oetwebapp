@@ -15,7 +15,7 @@
 
 import { apiClient } from '../api';
 
-// ── DTOs (mirrors backend Writing.Services WritingBuddyService records) ─────
+// DTOs (mirrors backend Writing.Services WritingBuddyService records)
 
 export interface WritingBuddyPairDto {
   id: string;
@@ -59,7 +59,7 @@ export interface WritingBuddyMatchResultDto {
   partnerDisplayName: string | null;
 }
 
-// ── API ─────────────────────────────────────────────────────────────────────
+// API
 
 export const optInWritingBuddy = () =>
   apiClient.post<WritingBuddyOptInResultDto>('/v1/writing/buddy/opt-in', {});

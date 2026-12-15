@@ -2,15 +2,13 @@
 
 import { Capacitor } from '@capacitor/core';
 
-// ── Types ───────────────────────────────────────────────────────
-
 export type SecureStorageKey =
   | 'auth_access_token'
   | 'auth_refresh_token'
   | 'auth_token_expiry'
   | 'device_id';
 
-// ── Storage Key Migration ───────────────────────────────────────
+// Storage Key Migration
 
 const MIGRATION_FLAG = '__secure_storage_migrated_v7';
 
@@ -38,7 +36,7 @@ export async function migrateSecureStorageIfNeeded(): Promise<void> {
   }
 }
 
-// ── Lazy Module Loading ─────────────────────────────────────────
+// Lazy Module Loading
 
 type SecureStorageModule = typeof import('@aparajita/capacitor-secure-storage');
 let modulePromise: Promise<SecureStorageModule> | null = null;
@@ -48,7 +46,7 @@ function loadModule(): Promise<SecureStorageModule> {
   return modulePromise;
 }
 
-// ── Core Operations ─────────────────────────────────────────────
+// Core Operations
 
 export async function getSecureItem(key: SecureStorageKey): Promise<string | null> {
   if (!Capacitor.isNativePlatform()) {
@@ -106,7 +104,7 @@ export async function clearSecureStorage(): Promise<boolean> {
   }
 }
 
-// ── Token Helpers ───────────────────────────────────────────────
+// Token Helpers
 
 export async function storeAuthTokens(
   accessToken: string,

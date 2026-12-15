@@ -516,7 +516,7 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
   return apiClient.request<T>(path, init);
 }
 
-// ── Question-paper PDF annotations (Part B/C) ────────────────────────────
+// Question-paper PDF annotations (Part B/C)
 //
 // Per-learner highlight / strikethrough / freehand marks on the Listening
 // question paper, mirroring the Reading client (lib/reading-authoring-api.ts)

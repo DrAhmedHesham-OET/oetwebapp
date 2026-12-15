@@ -195,7 +195,7 @@ export function ReadinessCheckCard({
     void runConnectionCheck();
   }, [runConnectionCheck]);
 
-  // ── Sound ──
+  // Sound
   const audio: CheckResult =
     heard === true
       ? { status: 'pass', message: 'You heard the sound-check clip.' }
@@ -222,7 +222,7 @@ export function ReadinessCheckCard({
     clip.play();
   };
 
-  // ── Microphone ──
+  // Microphone
   /** What this device itself heard while recording (before anything is uploaded). */
   type LocalLevels = { measured: boolean; peak: number; clipped: boolean };
 
@@ -402,7 +402,7 @@ export function ReadinessCheckCard({
     }, READINESS_CLIP_MS);
   };
 
-  // ── Continue ──
+  // Continue
   const checking = browser.status === 'running' || connection.status === 'running' || recording;
   const serverUnreachable = connection.status === 'fail';
   const settled = (result: CheckResult) => result.status === 'pass' || result.status === 'warn';

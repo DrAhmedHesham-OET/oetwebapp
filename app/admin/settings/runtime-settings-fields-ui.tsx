@@ -21,7 +21,7 @@ function FieldTip({ label, tip }: { label: string; tip?: string }) {
   ) : null;
 }
 
-/* ───────────────────────── SecretField ───────────────────────── */
+/* SecretField */
 
 export interface SecretFieldProps {
   label: string;
@@ -97,7 +97,7 @@ export function SecretField({ label, hint, tip, serverValue, draftValue, onChang
   );
 }
 
-/* ───────────────────────── Read-only helpers ───────────────────────── */
+/* Read-only helpers */
 
 /** Link to the AI Providers page, where a credential that is no longer edited here lives. */
 export function ProvidersLink({ code }: { code: string }) {
@@ -139,7 +139,7 @@ export function ReadOnlySecretStatus({ label, serverValue, hint }: { label: stri
   );
 }
 
-/* ───────────────────────── PlainField ───────────────────────── */
+/* PlainField */
 
 export interface PlainFieldProps {
   label: string;
@@ -251,7 +251,7 @@ export function PlainField({ label, hint, tip, type = 'text', options, value, on
   );
 }
 
-/* ───────────────────────── Section ───────────────────────── */
+/* Section */
 
 export const DEVICE_EXEMPTION_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -502,7 +502,7 @@ export function Section({ id, title, description, tip, open, onToggle, testing, 
   );
 }
 
-/* ───────────────────────── Loading skeleton ───────────────────────── */
+/* Loading skeleton */
 
 export function LoadingState() {
   return (
@@ -523,7 +523,7 @@ export function LoadingState() {
   );
 }
 
-/* ───────────────────────── Locked state ───────────────────────── */
+/* Locked state */
 
 export function LockedState() {
   return (

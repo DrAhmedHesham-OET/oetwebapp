@@ -9,7 +9,7 @@ import { apiRequest } from './client';
 import { isPaperEligibleProfession } from '../billing/exam-format';
 import type { AuthSession } from '../types/auth';
 
-// ── Landing (7.1) ─────────────────────────────────────────────────────────
+// Landing (7.1)
 
 export type AdsCurrencyMode = 'local' | 'usd';
 export type AdsCountrySource = 'choice' | 'geo' | 'timezone' | 'language' | 'none';
@@ -215,7 +215,7 @@ export async function fetchAdsLanding(input: { country?: string | null; tz?: str
   return normalizeAdsLanding(raw);
 }
 
-// ── Fast checkout (7.2 - 7.5) ─────────────────────────────────────────────
+// Fast checkout (7.2 - 7.5)
 
 /** Attribution sent with the code request and stored on the order. Never a name, email or other personal value. */
 export interface AdsAttribution {
@@ -309,7 +309,7 @@ export function verifyAdsCheckoutCode(challengeId: string, code: string): Promis
   }, { maxRetries: 0 });
 }
 
-// ── Payable amounts (7.7) ─────────────────────────────────────────────────
+// Payable amounts (7.7)
 
 export interface AdsMoney {
   amount: number;
@@ -352,7 +352,7 @@ export async function fetchQuotePayableOptions(quoteId: string): Promise<AdsPaya
   };
 }
 
-// ── Account setup (7.9) and the secure resume link (7.10) ─────────────────
+// Account setup (7.9) and the secure resume link (7.10)
 
 export interface AccountSetupState {
   pending: boolean;
@@ -411,7 +411,7 @@ export function exchangeAdsResumeToken(token: string): Promise<AdsResumeResult> 
   }, { maxRetries: 0 });
 }
 
-// ── Admin (7.12) ──────────────────────────────────────────────────────────
+// Admin (7.12)
 
 export interface AdsAdminListItem {
   code: string;

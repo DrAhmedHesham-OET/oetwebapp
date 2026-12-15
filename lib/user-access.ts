@@ -17,7 +17,7 @@ import type { VideoLibraryHome } from './types/videos';
 
 export type { RecallSetTagDto };
 
-// ── Module keys ──────────────────────────────────────────────────────────
+// Module keys
 
 export type ModuleKey = 'Recalls' | 'MaterialsLibrary' | 'VideoLibrary' | 'Mocks';
 
@@ -29,8 +29,6 @@ export const MODULE_LABELS: Record<ModuleKey, string> = {
   VideoLibrary: 'Videos',
   Mocks: 'Mocks',
 };
-
-// ── Types ────────────────────────────────────────────────────────────────
 
 export interface UserAccessSubscription {
   id: string;
@@ -142,7 +140,7 @@ export function hasEligiblePackage(subscriptions: UserAccessSubscription[]): boo
   return subscriptions.some(isEligibleSubscription);
 }
 
-// ── Create user ──────────────────────────────────────────────────────────
+// Create user
 
 export interface CreateAdminUserPayload {
   name: string;
@@ -173,7 +171,7 @@ export async function createAdminUser(payload: CreateAdminUserPayload): Promise<
   return apiClient.post<CreateAdminUserResult>('/v1/admin/users', payload);
 }
 
-// ── Access read/write ────────────────────────────────────────────────────
+// Access read/write
 
 export async function fetchUserAccess(userId: string): Promise<UserAccess> {
   return apiClient.get<UserAccess>(`/v1/admin/users/${encodeURIComponent(userId)}/access`);
@@ -244,7 +242,7 @@ export async function putUserAccessScope(userId: string, payload: PutUserAccessS
   return apiClient.put<UserAccess>(`/v1/admin/users/${encodeURIComponent(userId)}/access/scope`, payload);
 }
 
-// ── Picker option fetchers ───────────────────────────────────────────────
+// Picker option fetchers
 //
 // These delegate to existing, already-normalized fetchers elsewhere in lib/
 // (lib/admin.ts for billing plans/add-ons, lib/api.ts for recall set tags)
@@ -262,7 +260,7 @@ export async function fetchAdminRecallSetTags(): Promise<RecallSetTagDto[]> {
   return adminListRecallSetTags();
 }
 
-// ── Video allocation options ─────────────────────────────────────────────
+// Video allocation options
 //
 // Lightweight video rows for the per-user "Videos scope" allocator, grouped in
 // the picker by Section (subtestCode) → Language (en/ar). Backed by

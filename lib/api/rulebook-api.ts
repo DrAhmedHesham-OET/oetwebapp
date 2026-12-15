@@ -50,7 +50,7 @@ export async function fetchRulebookAssessment(kind: 'writing' | 'speaking'): Pro
   return apiRequest<Record<string, unknown>>(`/v1/rulebooks/assessment/${kind}`);
 }
 
-// ═══════════════════ WRITING WEAKNESS ANALYTICS (spec §14) ═══════════════════
+// WRITING WEAKNESS ANALYTICS (spec §14)
 
 export interface WritingWeaknessTagRow {
   tag: string;
@@ -99,7 +99,7 @@ export async function fetchWritingWeaknesses(days = 14): Promise<WritingWeakness
   return apiRequest<WritingWeaknessSummary>(`/v1/writing/analytics/weaknesses?days=${clamped}`);
 }
 
-// ═══════════════ EXPERT — ASSIGNED-TO-ME QUEUE (spec §4 Phase 4) ═══════════════
+// EXPERT — ASSIGNED-TO-ME QUEUE (spec §4 Phase 4)
 
 export interface ExpertAssignedItem {
   reviewRequestId: string;
@@ -121,7 +121,7 @@ export async function fetchExpertAssignedReviews(): Promise<ExpertAssignedItem[]
   return apiRequest<ExpertAssignedItem[]>('/v1/expert/queue/assigned-to-me');
 }
 
-// ═══════════════ WRITING DUAL AI + TUTOR ASSESSMENT (spec §12.E) ═══════════════
+// WRITING DUAL AI + TUTOR ASSESSMENT (spec §12.E)
 //
 // Dual-assessment uses its own short-form criterion codes (purpose / content /
 // conciseness / genre / organization / language) to match the backend

@@ -34,8 +34,6 @@
 import { Capacitor } from '@capacitor/core';
 import { apiClient } from '@/lib/api';
 
-// ── Types ───────────────────────────────────────────────────────────
-
 export type MobilePurchaseRoute = 'native_iap' | 'external_browser' | 'web_only_cta';
 
 export type MobilePlatform = 'ios' | 'android' | 'web';
@@ -154,7 +152,7 @@ function resolvePlatform(): MobilePlatform {
   return 'web';
 }
 
-/* ── Copy + routing matrix ──────────────────────────────────────── */
+/* Copy + routing matrix */
 
 const WEB_COPY: MobileBillingCopy = {
   ctaLabel: 'Buy now',
@@ -233,7 +231,7 @@ export async function resolveMobileBillingContext(): Promise<MobileBillingContex
   return buildBillingContext(platform, country);
 }
 
-/* ── External browser navigation ────────────────────────────────── */
+/* External browser navigation */
 
 interface CheckoutResponse {
   url?: string | null;

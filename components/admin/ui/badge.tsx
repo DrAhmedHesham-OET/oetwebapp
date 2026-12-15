@@ -4,9 +4,9 @@ import { forwardRef, type HTMLAttributes, type ReactNode } from 'react';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '@/lib/utils';
 
-/* ─────────────────────────────────────────────────────────────────────
+/*
  * Variants
- * ───────────────────────────────────────────────────────────────────── */
+ */
 
 const badgeVariants = cva(
   'inline-flex items-center gap-1 rounded-full font-medium whitespace-nowrap leading-none transition-colors',
@@ -35,7 +35,7 @@ const badgeVariants = cva(
       },
     },
     compoundVariants: [
-      // ── Tinted (default intensity) ──
+      // Tinted (default intensity)
       {
         variant: 'default',
         intensity: 'tinted',
@@ -71,7 +71,7 @@ const badgeVariants = cva(
         intensity: 'tinted',
         class: 'bg-[var(--admin-info-tint)] text-[var(--admin-info-active)]',
       },
-      // ── Solid ──
+      // Solid
       {
         variant: 'default',
         intensity: 'solid',
@@ -107,7 +107,7 @@ const badgeVariants = cva(
         intensity: 'solid',
         class: 'bg-[var(--admin-info)] text-[var(--admin-info-fg)]',
       },
-      // ── Backward-compat aliases ──
+      // Backward-compat aliases
       // `muted` → render like the default tinted look.
       {
         variant: 'muted',
@@ -141,9 +141,9 @@ const badgeVariants = cva(
   },
 );
 
-/* ─────────────────────────────────────────────────────────────────────
+/*
  * Props & Component
- * ───────────────────────────────────────────────────────────────────── */
+ */
 
 export interface BadgeProps
   extends Omit<HTMLAttributes<HTMLSpanElement>, 'children'>,
@@ -169,9 +169,9 @@ const Badge = forwardRef<HTMLSpanElement, BadgeProps>(
 );
 Badge.displayName = 'Badge';
 
-/* ─────────────────────────────────────────────────────────────────────
+/*
  * Semantic helper: OET status → tone
- * ───────────────────────────────────────────────────────────────────── */
+ */
 
 export type BadgeTone = NonNullable<BadgeProps['variant']>;
 

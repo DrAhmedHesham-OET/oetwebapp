@@ -158,7 +158,7 @@ export function describeOwnerAgentError(error: unknown, fallback = 'Request fail
   return fallback;
 }
 
-// ─── Path validation ────────────────────────────────────────────────────────
+// Path validation
 
 const ULID_PATTERN = /^[0-9A-HJKMNP-TV-Z]{26}$/i;
 const OPAQUE_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
@@ -200,7 +200,7 @@ function engineSegment(engine: Engine): Engine {
   return engine;
 }
 
-// ─── Core request ───────────────────────────────────────────────────────────
+// Core request
 
 async function ownerAgentRequest<T>(
   method: HttpMethod,
@@ -228,7 +228,7 @@ async function ownerAgentRequest<T>(
   }
 }
 
-// ─── Unlock lifecycle ───────────────────────────────────────────────────────
+// Unlock lifecycle
 
 /**
  * Password + TOTP → the API sets the HttpOnly unlock cookie (60 minutes). Only
@@ -258,7 +258,7 @@ export async function lockNow(): Promise<void> {
   }
 }
 
-// ─── Identity + status ──────────────────────────────────────────────────────
+// Identity + status
 
 export function getMe(options: OwnerAgentRequestOptions = {}): Promise<OwnerAgentMe> {
   return ownerAgentRequest<OwnerAgentMe>('GET', '/me', undefined, options);
@@ -309,7 +309,7 @@ export async function listOwners(): Promise<{ accountId: string; email: string }
   );
 }
 
-// ─── Engine sign-in ─────────────────────────────────────────────────────────
+// Engine sign-in
 
 // Helpers below are `async` so validation failures surface as rejected promises.
 
@@ -353,7 +353,7 @@ export async function putGithubTokens(body: GithubTokensBody): Promise<GithubSta
   return ownerAgentRequest<GithubStatus>('PUT', '/github-tokens', payload);
 }
 
-// ─── Sessions ───────────────────────────────────────────────────────────────
+// Sessions
 
 /**
  * Build the GET /sessions query string. Invalid values are dropped rather than
@@ -445,4 +445,3 @@ export async function getShipState(sessionId: string): Promise<ShipState | null>
   const state = await ownerAgentRequest<ShipState | null>('GET', `/sessions/${sessionSegment(sessionId)}/ship`);
   return state ?? null;
 }
-

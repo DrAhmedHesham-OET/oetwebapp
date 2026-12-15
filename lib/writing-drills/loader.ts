@@ -1,7 +1,5 @@
 /**
- * ============================================================================
  * Writing Drills — Loader
- * ============================================================================
  *
  * Static-imports the seeded drill JSON files, validates them against the
  * zod schema, and exposes typed lookup helpers. Pattern matches
@@ -11,7 +9,6 @@
  *   1. Drop a JSON file under `rulebooks/writing/drills/<profession>/<type>/`.
  *   2. Add a static import + `register(...)` call below.
  *   3. Validation runs at module load — invalid drills throw immediately.
- * ============================================================================
  */
 
 import medicineRelevance001 from '../../rulebooks/writing/drills/medicine/relevance/relevance-001.json';

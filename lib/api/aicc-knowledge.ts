@@ -17,7 +17,7 @@ const q = (params: Record<string, string | number | boolean | undefined | null>)
   return s ? `?${s}` : '';
 };
 
-// ── Knowledge centre ───────────────────────────────────────────────────────
+// Knowledge centre
 
 export type KbStatus = 'draft' | 'approved' | 'retired';
 export type KbRuleClass = 'OFFICIAL_CRITERION' | 'HOUSE_STYLE' | 'UNVERIFIED';
@@ -251,7 +251,7 @@ export const aiccKnowledgeApi = {
     apiClient.post<KbRuleImportResult>(`${kb}/rules/import-suggestions`, { skill, profession, dryRun }),
 };
 
-// ── Reading and Listening foundations ──────────────────────────────────────
+// Reading and Listening foundations
 
 export interface FdIssue {
   severity: 'error' | 'warning';

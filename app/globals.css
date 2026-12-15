@@ -3,14 +3,14 @@
 @import "tw-animate-css";
 @import "./admin/_design/admin-tokens.css";
 
-/* ─── Dark mode: class-based (next-themes attribute="class") ─── */
+/* Dark mode: class-based (next-themes attribute="class") */
 /* Without this, Tailwind 4 defaults to @media (prefers-color-scheme: dark)
    which causes dark: variants to fire based on OS settings instead of
    the in-app theme toggle. This ensures dark: only activates when the
    .dark class is present on an ancestor (managed by next-themes). */
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* ─── `hoverable:` / `group-hoverable:` variants — real hover pointers only ─── */
+/* `hoverable:` / `group-hoverable:` variants — real hover pointers only */
 /* Gates hover-driven transforms (scale, translate) behind a true hover +
    fine pointer, so they don't "stick" after a tap on touch devices.
    `:active` press feedback is intentionally left ungated (touch still presses).
@@ -154,7 +154,7 @@
   --z-toast: 80;
 }
 
-/* ----------------------------------------------------------------------
+/*
  * Admin design-system mapping for Tailwind v4 utility generation.
  *
  * `@theme inline` preserves the `var(--admin-*)` reference at *runtime*
@@ -165,7 +165,7 @@
  * Enables utilities like:  bg-admin-surface  text-admin-fg-default
  *                          rounded-admin     shadow-admin
  *                          border-admin      text-admin-primary
- * ---------------------------------------------------------------------- */
+ */
 @theme inline {
   /* Brand role colors */
   --color-admin-primary:           var(--admin-primary);
@@ -249,7 +249,7 @@
   --font-admin-mono:               var(--admin-font-mono);
 }
 
-/* ----------------------------------------------------------------------
+/*
  * shadcn-convention aliases -> brand tokens.
  *
  * Classes like `bg-background`, `text-foreground`, `bg-card`,
@@ -261,7 +261,7 @@
  * `.dark` exactly like the token it points at (no frozen light value).
  * primary-foreground is a fixed near-white: it sits on the violet primary
  * fill in both themes, so it must not flip.
- * ---------------------------------------------------------------------- */
+ */
 @theme inline {
   --color-background:            var(--color-background-light);
   --color-foreground:            var(--color-navy);
@@ -920,7 +920,7 @@
   }
 }
 
-/* ------------------------------------------------------------------------- *
+/*
  * Accessibility preferences (Settings → Accessibility)
  *
  * Driven by <html> classes / attributes set by contexts/accessibility-context.tsx
@@ -929,7 +929,7 @@
  * without needing !important everywhere. Reduce-motion mirrors the existing
  * @media (prefers-reduced-motion: reduce) block so the in-app toggle behaves
  * identically to the OS setting.
- * ------------------------------------------------------------------------- */
+ */
 
 /* Large text — scale the rem base so all rem-based sizing grows proportionally
    (16px → 18px). Tailwind sizing is rem-based, so this reflows the whole app. */
@@ -1014,7 +1014,7 @@ html[data-runtime-kind='desktop'][data-desktop-platform='win32'] [class*='backdr
   backdrop-filter: none;
 }
 
-/* ------------------------------------------------------------------------- *
+/*
  * Writing V2 annotation overlay
  *
  * Inline ProseMirror decorations rendered by `AnnotationsExtension` in
@@ -1026,7 +1026,7 @@ html[data-runtime-kind='desktop'][data-desktop-platform='win32'] [class*='backdr
  * The screen-reader summary list at the bottom of the editor (see
  * `useAnnotationOverlay`) is the accessibility fallback — keep both in sync
  * when adding new annotation types.
- * ------------------------------------------------------------------------- */
+ */
 .writing-annotation {
   border-bottom: 2px solid;
   cursor: help;
@@ -1086,7 +1086,7 @@ html[data-runtime-kind='desktop'][data-desktop-platform='win32'] [class*='backdr
   }
 }
 
-/* ------------------------------------------------------------------------- *
+/*
  * Listening Part A note-completion WYSIWYG (TipTap)
  *
  * Styles the ProseMirror surface rendered by `PartANotesEditor`. The editor
@@ -1094,7 +1094,7 @@ html[data-runtime-kind='desktop'][data-desktop-platform='win32'] [class*='backdr
  * bullets / sub-bullets, dividers, and inline fill-in-the-blank pills. The gap
  * pill is the `PartAGap` atom node (`span.part-a-gap`); bullet levels come from
  * the `PartAListAttribute` global attribute (`p.part-a-list-{1,2}`).
- * ------------------------------------------------------------------------- */
+ */
 .part-a-notes-editor-surface:focus {
   outline: none;
 }

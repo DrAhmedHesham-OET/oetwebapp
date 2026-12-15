@@ -11,9 +11,7 @@ import { env } from './env';
 import { ensureFreshAccessToken } from './auth-client';
 import { fetchWithTimeout } from './network/fetch-with-timeout';
 
-// ═════════════════════════════════════════════════════════════════════════
 // Types — mirror .NET contracts 1:1 so the UI never invents fields.
-// ═════════════════════════════════════════════════════════════════════════
 
 export type AiKeySource = 'None' | 'Platform' | 'Byok' | 'PlatformFallback';
 export type AiCallOutcome =
@@ -268,10 +266,8 @@ export interface AiCreditBalance {
   tokensConsumedLifetime: number;
 }
 
-// ═════════════════════════════════════════════════════════════════════════
 // Thin wrapper — mirrors the shape of apiRequest() in ./api without pulling
 // in its 4000-line file. Enough for the AI management pages.
-// ═════════════════════════════════════════════════════════════════════════
 
 function resolveUrl(path: string): string {
   if (path.startsWith('http')) return path;
@@ -329,9 +325,7 @@ async function aiApi<T>(path: string, init?: RequestInit, timeoutMs?: number): P
   return (await response.json()) as T;
 }
 
-// ═════════════════════════════════════════════════════════════════════════
 // Admin — usage, trend, anomalies
-// ═════════════════════════════════════════════════════════════════════════
 
 export function fetchAiUsage(filters: {
   page?: number;
@@ -359,9 +353,7 @@ export function fetchAiUsageSummary(periodMonthKey?: string, groupBy: 'feature' 
   );
 }
 
-// ═════════════════════════════════════════════════════════════════════════
 // Admin — Writing AI subscription provider (owner directive 2026-09-29)
-// ═════════════════════════════════════════════════════════════════════════
 
 export type WritingAiProviderMode = 'auto' | 'claude' | 'codex';
 
@@ -434,9 +426,7 @@ export function fetchAiAnomalies() {
   }>(`/v1/admin/ai/usage/anomalies`);
 }
 
-// ═════════════════════════════════════════════════════════════════════════
 // Admin — plans, global policy, user override
-// ═════════════════════════════════════════════════════════════════════════
 
 export const fetchAiPlans = () => aiApi<AiQuotaPlan[]>('/v1/admin/ai/plans');
 export const createAiPlan = (body: Partial<AiQuotaPlan>) =>
@@ -455,9 +445,7 @@ export const toggleAiKillSwitch = (enabled: boolean, scope: AiKillSwitchScope, r
     body: JSON.stringify({ enabled, scope, reason }),
   });
 
-// ═════════════════════════════════════════════════════════════════════════
 // Admin — provider registry
-// ═════════════════════════════════════════════════════════════════════════
 
 // Minimal API responses can serialize enums as numbers. Normalize at the boundary
 // so editing a native provider cannot silently select the first (OpenAI) option.
@@ -529,9 +517,7 @@ export const testAiProvider = (code: string, deep = false) =>
     { method: 'POST' },
   );
 
-// ═════════════════════════════════════════════════════════════════════════
 // Full-pipeline single-model test (UBAG provider board)
-// ═════════════════════════════════════════════════════════════════════════
 
 export interface AiModelTestStep {
   step: string;
@@ -572,9 +558,7 @@ export const testAiProviderModel = (code: string, model: string) =>
 export const discoverAiProviderModels = (code: string) =>
   aiApi<{ models: string[] }>(`/v1/admin/ai/providers/${encodeURIComponent(code)}/models`);
 
-// ═════════════════════════════════════════════════════════════════════════
 // Admin — live capability probe + auto-selection (owner directive 2026-10-09)
-// ═════════════════════════════════════════════════════════════════════════
 
 /**
  * Probe the provider's REAL capabilities against the LIVE endpoint with the
@@ -704,9 +688,7 @@ export const fetchAiProviderUnsupportedFeatures = (code: string) =>
     unsupported: { featureCode: string; reason: string }[];
   }>(`/v1/admin/ai/providers/${encodeURIComponent(code)}/unsupported-features`);
 
-// ═════════════════════════════════════════════════════════════════════════
 // Admin — provider account pool (multi-PAT failover)
-// ═════════════════════════════════════════════════════════════════════════
 
 export interface AiProviderAccountRow {
   id: string;
@@ -771,9 +753,7 @@ export const testAiProviderAccount = (providerId: string, accountId: string) =>
     { method: 'POST' },
   );
 
-// ═════════════════════════════════════════════════════════════════════════
 // Admin — per-feature routing (Phase 7)
-// ═════════════════════════════════════════════════════════════════════════
 
 export interface AiFeatureRouteRow {
   id: string;
@@ -823,7 +803,6 @@ export const bulkRouteFeaturesToCopilot = () =>
     { method: 'POST' },
   );
 
-// ═════════════════════════════════════════════════════════════════════════
 // Admin — credit ledger per user
 // REMOVED (Master Catalogue §2/§7): per-user raw provider-token ledgers and
 // token grant forms are no longer part of any admin UI. Per-candidate
@@ -831,11 +810,8 @@ export const bulkRouteFeaturesToCopilot = () =>
 // via lib/api.ts fetchAdminUserAiCredits / adjustAdminUserAiCredits; raw
 // provider capacity lives only in the platform-level AI/API Usage & Billing
 // view (AiProviderAccount caps + budget).
-// ═════════════════════════════════════════════════════════════════════════
 
-// ═════════════════════════════════════════════════════════════════════════
 // Admin — per-user AI quota / policy overrides
-// ═════════════════════════════════════════════════════════════════════════
 
 export interface AiUserQuotaOverride {
   userId: string;
@@ -867,9 +843,7 @@ export const upsertAiUserOverride = (userId: string, body: {
 export const removeAiUserOverride = (userId: string) =>
   aiApi<void>(`/v1/admin/ai/users/${userId}/override`, { method: 'DELETE' });
 
-// ═════════════════════════════════════════════════════════════════════════
 // Learner — credentials, preferences, usage snapshot, credits
-// ═════════════════════════════════════════════════════════════════════════
 
 // Candidates never manage provider keys or routing preferences (owner directive
 // 2026-10-19): all AI is platform-managed, so only usage and credits remain.
@@ -878,9 +852,7 @@ export const fetchMyAiCredits = () =>
   aiApi<{ balance: AiCreditBalance; entries: AiCreditLedgerRow[] }>('/v1/me/ai/credits');
 
 
-// ═════════════════════════════════════════════════════════════════════════
 // Admin — per-feature tool grants (Phase 5: tool calling)
-// ═════════════════════════════════════════════════════════════════════════
 
 export interface AiToolRow {
   id: string;
@@ -936,9 +908,7 @@ export const updateAiFeatureToolGrant = (id: string, body: { isActive?: boolean 
 export const deleteAiFeatureToolGrant = (id: string) =>
   aiApi<void>(`/v1/admin/ai-tools/grants/${id}`, { method: 'DELETE' });
 
-// ═════════════════════════════════════════════════════════════════════════
 // Admin — TypeSafe / Jev status (read-only; flags are environment settings)
-// ═════════════════════════════════════════════════════════════════════════
 
 export interface TypeSafeUsage {
   featureCode: string;

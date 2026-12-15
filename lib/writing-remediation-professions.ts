@@ -1,6 +1,4 @@
-// ============================================================================
 // Profession-Specific Writing Remediation Guidance
-// ============================================================================
 //
 // Per docs/product-strategy/06_feature_strategy_and_blueprint.md §OET features:
 // "Profession-specific writing remediation — The product should coach nurses,
@@ -11,7 +9,6 @@
 // surfaced in writing result feedback, revision mode, and compare-attempt
 // analytics. It is a frontend data layer; backend scoring still owns the
 // canonical criterion scores.
-// ============================================================================
 
 import type { Profession } from './types/expert';
 

@@ -300,7 +300,7 @@ export default function ExpertMockExamsPage() {
         ]}
       />
 
-      {/* ── Appointments ─────────────────────────── */}
+      {/* Appointments */}
       <TabPanel id="appointments" activeTab={tab} className="space-y-6">
         <ExpertRouteSectionHeader title="Upcoming and open" icon={CalendarClock} />
         {openBookings.length === 0 ? (
@@ -402,7 +402,7 @@ export default function ExpertMockExamsPage() {
         )}
       </TabPanel>
 
-      {/* ── Availability ─────────────────────────── */}
+      {/* Availability */}
       <TabPanel id="availability" activeTab={tab} className="space-y-6">
         {availability.sharedWithPrivateSpeaking ? (
           <InlineAlert variant="info" live="polite">These hours are the same calendar as your Private Speaking sessions, so a booking in either blocks the time in both.</InlineAlert>
@@ -573,7 +573,7 @@ export default function ExpertMockExamsPage() {
         </Card>
       </TabPanel>
 
-      {/* ── Assessments ──────────────────────────── */}
+      {/* Assessments */}
       <TabPanel id="assessments" activeTab={tab} className="space-y-6">
         <ExpertRouteSectionHeader title="To assess" icon={ClipboardCheck} />
         {assessmentList(pendingAssessments, 'Nothing to assess right now.')}

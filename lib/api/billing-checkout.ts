@@ -124,7 +124,7 @@ export async function fetchAvailablePaymentGateways(
   return apiRequest<AvailablePaymentGatewaysResponse>(`/v1/billing/payment-gateways${query}`);
 }
 
-// ── PayPal Expanded (embedded) checkout ──────────────────────────────────────
+// PayPal Expanded (embedded) checkout
 export interface PayPalClientConfig {
   /** False when no client id is configured — the embedded UI is unavailable and the
    *  caller should fall back to the redirect flow. */

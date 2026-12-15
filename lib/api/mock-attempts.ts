@@ -588,7 +588,7 @@ export async function createMockBooking(payload: {
   return mapMockBooking(response);
 }
 
-// ----- Mocks V2 Wave 5 — availability calendar -----------------------------------
+// Mocks V2 Wave 5 — availability calendar
 // Phase 5: learner booking page queries available slots for a given date.
 // Backend contract: `GET /v1/mocks/availability?date=YYYY-MM-DD&timezone=Iana[&bundleId=...]`
 // returns `{ slots: { startAt, endAt, isAvailable, blockedReason? }[] }`.
@@ -744,7 +744,7 @@ export async function fetchMockDiagnosticEntitlement(): Promise<MockDiagnosticEn
   };
 }
 
-// ----- Mocks V2 Wave 5 — entitlement summary -------------------------------------
+// Mocks V2 Wave 5 — entitlement summary
 // Backend contract: `GET /v1/mocks/entitlements/summary` returns the per-mock-type
 // breakdown of granted / consumed / remaining counts, so the setup screen can
 // render a "3 of 5 Writing mocks used" widget and surface a paywall CTA when any
@@ -793,7 +793,7 @@ export async function fetchMockEntitlementsSummary(): Promise<MockEntitlementSum
   }
 }
 
-// ----- Mocks V2 Wave 4 — bookings ------------------------------------------------
+// Mocks V2 Wave 4 — bookings
 
 export interface MockBookingListResponse {
   items: MockBooking[];
@@ -827,7 +827,7 @@ export async function cancelMockBooking(bookingId: string): Promise<MockBooking>
   return mapMockBooking(response);
 }
 
-// ----- Mocks V2 Wave 6 — chunked recording upload --------------------------------
+// Mocks V2 Wave 6 — chunked recording upload
 // Each browser MediaRecorder chunk is POSTed as a raw audio body. The backend
 // writes via IFileStorage (SHA-256 content-addressed) and stores the manifest
 // on the booking row. Recording is gated server-side on
@@ -908,7 +908,7 @@ export async function finalizeMockBookingRecording(
   };
 }
 
-// ----- Mocks V2 Wave 5 — remediation plan ----------------------------------------
+// Mocks V2 Wave 5 — remediation plan
 
 export interface RemediationTask {
   id: string;

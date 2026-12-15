@@ -1,7 +1,5 @@
 /**
- * ============================================================================
  * Exam-Mode Rule Enforcement Registry
- * ============================================================================
  *
  * The listening-exam-mode and reading-exam-mode rulebooks encode every
  * candidate-facing UX rule from the PDFs as JSON. Each rule has a `checkId`
@@ -19,7 +17,6 @@
  *
  * The registry is profession-agnostic because the underlying exam-mode rules
  * are profession-agnostic (Listening R01.10, Reading R01.6).
- * ============================================================================
  */
 
 import { loadRulebook } from './loader';
@@ -47,9 +44,7 @@ export interface ExamModeEnforcerEntry {
   notes?: string;
 }
 
-// ---------------------------------------------------------------------------
 // Listening exam-mode enforcers
-// ---------------------------------------------------------------------------
 
 export const LISTENING_EXAM_MODE_ENFORCERS: Readonly<Record<string, ExamModeEnforcerEntry>> = Object.freeze({
   listening_paper_shape: {
@@ -272,9 +267,7 @@ export const LISTENING_EXAM_MODE_ENFORCERS: Readonly<Record<string, ExamModeEnfo
   },
 });
 
-// ---------------------------------------------------------------------------
 // Reading exam-mode enforcers
-// ---------------------------------------------------------------------------
 
 export const READING_EXAM_MODE_ENFORCERS: Readonly<Record<string, ExamModeEnforcerEntry>> = Object.freeze({
   reading_paper_shape: {
@@ -469,9 +462,7 @@ export const READING_EXAM_MODE_ENFORCERS: Readonly<Record<string, ExamModeEnforc
   },
 });
 
-// ---------------------------------------------------------------------------
 // Public API
-// ---------------------------------------------------------------------------
 
 export function getExamModeEnforcers(kind: 'listening-exam-mode' | 'reading-exam-mode'): Readonly<Record<string, ExamModeEnforcerEntry>> {
   return kind === 'listening-exam-mode' ? LISTENING_EXAM_MODE_ENFORCERS : READING_EXAM_MODE_ENFORCERS;

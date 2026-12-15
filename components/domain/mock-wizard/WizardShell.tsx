@@ -27,7 +27,7 @@ import {
   type WizardStep,
 } from '@/lib/mock-wizard/state';
 
-// ── Bundle shape we consume ───────────────────────────────────────────
+// Bundle shape we consume
 
 export interface WizardMockBundle {
   id: string;
@@ -57,7 +57,7 @@ export interface WizardMockBundle {
   }>;
 }
 
-// ── Context ───────────────────────────────────────────────────────────
+// Context
 
 interface WizardContextValue {
   bundle: WizardMockBundle;
@@ -76,7 +76,7 @@ export function useWizard(): WizardContextValue {
   return ctx;
 }
 
-// ── Shell ─────────────────────────────────────────────────────────────
+// Shell
 
 export interface WizardShellProps {
   bundle: WizardMockBundle;

@@ -248,7 +248,7 @@ export interface AdminBillingPlanOet2026Fields {
   websiteReadingExams?: number;
   // "What's included" bullet list — persisted on the linked ContentPackage.
   comparisonFeaturesJson?: string;
-  // ── Delivery + content scoping (access & payment spec 2026-07-15) ──
+  // Delivery + content scoping (access & payment spec 2026-07-15)
   deliveryMethod?: string;
   telegramInviteUrl?: string;
   deliveryInstructions?: string;
@@ -572,7 +572,7 @@ export async function updateAdminBillingAddOn(addOnId: string, payload: {
   });
 }
 
-// ── Hard-delete (404 + 409 handled by caller). Server returns 409 when
+// Hard-delete (404 + 409 handled by caller). Server returns 409 when
 // the plan/add-on still has historical references — caller should fall
 // back to archive (PUT status=archived) in that case.
 

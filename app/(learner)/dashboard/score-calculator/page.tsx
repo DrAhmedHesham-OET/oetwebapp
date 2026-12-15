@@ -12,7 +12,7 @@ import { LearnerPageHero, LearnerSurfaceSectionHeader } from '@/components/domai
 import { analytics } from '@/lib/analytics';
 import { apiClient } from '@/lib/api';
 
-/* ── types ─────────────────────────────────────── */
+/* types */
 interface ScoreEquivalence {
   oetGrade: string; oetScoreMin: number; oetScoreMax: number;
   ielts: number; pte: number; cefr: string;
@@ -27,10 +27,10 @@ interface EquivalenceData {
   commonRequirements: Requirement[];
 }
 
-/* ── api helper ───────────────────────────────── */
+/* api helper */
 const apiRequest = apiClient.request;
 
-/* ── grade colour helpers ──────────────────────── */
+/* grade colour helpers */
 const GRADE_VARIANTS: Record<string, BadgeProps['variant']> = {
   'A':  'success',
   'B':  'info',
@@ -95,7 +95,7 @@ export default function ScoreCalculatorPage() {
             />
           ) : null}
 
-          {/* ── Score Input ────────────────────── */}
+          {/* Score Input */}
           <MotionSection>
             <Card padding="lg">
               <LearnerSurfaceSectionHeader icon={Calculator} title="Enter Your OET Score" className="mb-4" />
@@ -140,7 +140,7 @@ export default function ScoreCalculatorPage() {
             </Card>
           </MotionSection>
 
-          {/* ── Equivalence Table ──────────────── */}
+          {/* Equivalence Table */}
           <MotionSection>
             <Card padding="none" className="overflow-hidden">
               <div className="border-b border-border p-4">
@@ -180,7 +180,7 @@ export default function ScoreCalculatorPage() {
             </Card>
           </MotionSection>
 
-          {/* ── Institution Requirements ────────── */}
+          {/* Institution Requirements */}
           <section>
             <LearnerSurfaceSectionHeader
               icon={Globe}

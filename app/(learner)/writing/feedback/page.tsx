@@ -24,7 +24,7 @@ import { analytics } from '@/lib/analytics';
 import { cleanCandidateText, severityLabel } from '@/lib/writing/candidate-text';
 import type { WritingResult, AnchoredComment } from '@/lib/mock-data';
 
-/* --- Inline Highlight helper (needs activeComment state) --- */
+/* Inline Highlight helper (needs activeComment state) */
 function Highlight({ id, children, active, onToggle }: { id: string; children: React.ReactNode; active: boolean; onToggle: (id: string | null) => void }) {
   return (
     <button

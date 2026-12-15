@@ -63,7 +63,7 @@ function Section({ id, title, hint, children, actions }: { id: string; title: st
   );
 }
 
-// ── Policy: allowance, window, read-only rate card, versions ─────────────────
+// Policy: allowance, window, read-only rate card, versions
 
 /** The version new windows of one cohort start under (the newest live policy written for that cohort), or null when it has none. */
 function currentFor(policies: FreePracticePolicyView[], cohort: FreePracticeCohort): FreePracticePolicyView | null {
@@ -217,7 +217,7 @@ export function PolicyPanel({
   );
 }
 
-// ── Blocked learners (per-account exclusion) ─────────────────────────────────
+// Blocked learners (per-account exclusion)
 
 export function ExclusionsPanel({
   detail,
@@ -323,7 +323,7 @@ export function ExclusionsPanel({
   );
 }
 
-// ── Paid training (learners who already hold a paid package are not covered) ──
+// Paid training (learners who already hold a paid package are not covered)
 
 const PAID_PAGE = 25;
 
@@ -497,7 +497,7 @@ export function PaidTrainingPanel() {
   );
 }
 
-// ── Diagnostics ───────────────────────────────────────────────────────────────
+// Diagnostics
 
 export function DiagnosticsPanel({ diag }: { diag: FreePracticeDiagnostics }) {
   const units = (source: string) => diag.byFunding.find((f) => f.source === source);
@@ -574,7 +574,7 @@ export function DiagnosticsPanel({ diag }: { diag: FreePracticeDiagnostics }) {
   );
 }
 
-// ── Commercial ────────────────────────────────────────────────────────────────
+// Commercial
 
 export function CommercialPanel({ commercial }: { commercial: FreePracticeCommercial }) {
   return (
@@ -600,7 +600,7 @@ export function CommercialPanel({ commercial }: { commercial: FreePracticeCommer
   );
 }
 
-// ── Waves ─────────────────────────────────────────────────────────────────────
+// Waves
 
 export function WavesPanel({ waves }: { waves: FreePracticeWave[] }) {
   return (
@@ -653,7 +653,7 @@ export function WavesPanel({ waves }: { waves: FreePracticeWave[] }) {
   );
 }
 
-// ── Audit trail ───────────────────────────────────────────────────────────────
+// Audit trail
 
 export function AuditPanel({ audit }: { audit: FreePracticeAuditEntry[] }) {
   return (
@@ -677,7 +677,7 @@ export function AuditPanel({ audit }: { audit: FreePracticeAuditEntry[] }) {
   );
 }
 
-// ── Ledger reconciliation ─────────────────────────────────────────────────────
+// Ledger reconciliation
 
 export function LedgerPanel({ campaignId }: { campaignId: string }) {
   const [report, setReport] = useState<FreePracticeLedgerReport | null>(null);
@@ -751,7 +751,7 @@ export function LedgerPanel({ campaignId }: { campaignId: string }) {
   );
 }
 
-// ── Per-account support audit ─────────────────────────────────────────────────
+// Per-account support audit
 
 export function AccountAuditPanel() {
   const [query, setQuery] = useState('');
@@ -862,7 +862,7 @@ export function AccountAuditPanel() {
   );
 }
 
-// ── Self-check ────────────────────────────────────────────────────────────────
+// Self-check
 
 export function SelfCheckPanel() {
   const [check, setCheck] = useState<FreePracticeSelfCheckReport | null>(null);

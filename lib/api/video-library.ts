@@ -42,9 +42,7 @@ import { fetchWithTimeout } from '@/lib/network/fetch-with-timeout';
 
 const BASE = '/v1/admin/video-library';
 
-// ─────────────────────────────────────────────────────────────────────────────
 // DTO types — mirror the backend contract 1:1
-// ─────────────────────────────────────────────────────────────────────────────
 
 export type VideoLifecycleStatus = 'Draft' | 'InReview' | 'Published' | 'Rejected' | 'Archived';
 export type VideoAccessTier = 'free' | 'premium';
@@ -257,10 +255,8 @@ export interface AdminVideoViewerRow {
   lastWatchedAt: string;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Raw-fetch transport for X-Total-Count paged lists
 // (copied from listContentPapersPaged in lib/content-upload-api.ts)
-// ─────────────────────────────────────────────────────────────────────────────
 
 function readCsrfCookie(): string | null {
   if (typeof document === 'undefined') return null;
@@ -303,9 +299,7 @@ async function pagedGet<T>(path: string, fallbackPrefix: string): Promise<{ item
   return { items, total };
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Videos
-// ─────────────────────────────────────────────────────────────────────────────
 
 export interface ListAdminVideosQuery {
   q?: string;
@@ -347,9 +341,7 @@ export function adminPatchVideo(videoId: string, patch: AdminVideoPatch): Promis
   return apiClient.patch<AdminVideoDetail>(`${BASE}/videos/${encodeURIComponent(videoId)}`, patch);
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Upload / encode lifecycle
-// ─────────────────────────────────────────────────────────────────────────────
 
 export function adminRequestUploadAuthorization(videoId: string): Promise<VideoUploadAuthorization> {
   return apiClient.post<VideoUploadAuthorization>(
@@ -372,9 +364,7 @@ export function adminRefreshVideoStatus(videoId: string): Promise<AdminVideoDeta
   );
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Chapters / captions / attachments / thumbnail
-// ─────────────────────────────────────────────────────────────────────────────
 
 export function adminSetVideoChapters(
   videoId: string,
@@ -441,9 +431,7 @@ export function adminClearVideoThumbnail(videoId: string): Promise<AdminVideoDet
   );
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Lifecycle
-// ─────────────────────────────────────────────────────────────────────────────
 
 export function adminGetVideoPublishGate(videoId: string): Promise<VideoPublishGate> {
   return apiClient.get<VideoPublishGate>(
@@ -497,9 +485,7 @@ export function adminBulkVideoLifecycle(
   });
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Categories
-// ─────────────────────────────────────────────────────────────────────────────
 
 export function adminListVideoCategories(includeInactive = true): Promise<AdminVideoCategory[]> {
   return apiClient.get<AdminVideoCategory[]>(
@@ -539,9 +525,7 @@ export function adminMergeVideoCategory(
   return apiClient.post(`${BASE}/categories/${encodeURIComponent(id)}/merge`, { targetCategoryId });
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Analytics
-// ─────────────────────────────────────────────────────────────────────────────
 
 export function adminGetVideoLibraryAnalytics(days = 30): Promise<VideoLibraryAnalyticsSummary> {
   return apiClient.get<VideoLibraryAnalyticsSummary>(`${BASE}/analytics/summary?days=${days}`);
@@ -570,14 +554,12 @@ export async function adminListVideoViewers(
   );
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Collections (live Bunny Stream library management)
 //
 // These read straight from the Bunny library (source of truth for membership).
 // The list responses carry their own `totalItems` in the body, so they use the
 // shared `apiClient` (not the X-Total-Count `pagedGet` path). A dormant Bunny
 // (not configured) answers 503 `bunny_not_configured` — callers branch on that.
-// ─────────────────────────────────────────────────────────────────────────────
 
 export interface AdminCollection {
   collectionId: string;
@@ -694,11 +676,9 @@ export function adminBunnyDeleteCollectionVideo(bunnyVideoId: string): Promise<{
   );
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Independent libraries (owner brief 9 Dec 2026 — Physiotherapy as its own video library).
 // A library holds its own items plus items copied or added from another library, by id, so a
 // video's id never changes. docs/PHYSIOTHERAPY-VIDEO-LIBRARY-2026-12-09.md
-// ─────────────────────────────────────────────────────────────────────────────
 
 const LIBRARIES = `${BASE}/libraries`;
 

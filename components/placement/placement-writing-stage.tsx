@@ -17,7 +17,7 @@ import { TransitionCard } from './placement-preflight';
 import { useSecondsLeft, UnitTimer } from './placement-objective-stage';
 import { SLOW_PENDING_MESSAGE, SLOW_REQUEST_MS, useSlowPending } from './use-slow-pending';
 
-// ── Writing ──────────────────────────────────────────────────────────
+// Writing
 
 export function WritingStage({ sessionId, onComplete }: { sessionId: string; onComplete: () => void }) {
   const [tasks, setTasks] = useState<PlacementWritingTask[] | null>(null);

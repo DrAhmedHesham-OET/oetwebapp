@@ -99,7 +99,7 @@ function stringList(value: unknown): string[] {
   return Array.isArray(value) ? value.map(String).filter(Boolean) : [];
 }
 
-// ── Speaking voice-note feedback (Phase 4) ──
+// Speaking voice-note feedback (Phase 4)
 // Local shape — Agent W2-B owns the backend contract. We accept the broad
 // envelope { items: SpeakingVoiceNote[] } and tolerate either `url` or
 // `mediaUrl` and either `id` or `voiceNoteId` for forward-compatibility.
@@ -392,7 +392,7 @@ export default function SpeakingReviewWorkspace() {
     }
   }, [clearReviewDraft, isDirty, persistDraft, reviewRequestId, reworkReason, router]);
 
-  // ── Voice-note feedback (Phase 4 — task W2-G) ──
+  // Voice-note feedback (Phase 4 — task W2-G)
   const loadVoiceNotes = useCallback(async () => {
     if (!reviewRequestId) return;
     setVoiceNotesLoading(true);

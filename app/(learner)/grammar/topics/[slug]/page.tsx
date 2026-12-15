@@ -30,7 +30,6 @@ function titleCase(value: string) {
   return value.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
-// ─────────────────────────────────────────────────────────────────────────
 export default function GrammarTopicPage() {
   const params   = useParams<{ slug: string }>();
   const slug     = params?.slug ?? '';
@@ -59,7 +58,7 @@ export default function GrammarTopicPage() {
     return () => { cancelled = true; };
   }, [slug]);
 
-  // ── loading skeleton ────────────────────────────────────────────────
+  // loading skeleton
   if (loading) {
     return (
       <>
@@ -73,7 +72,7 @@ export default function GrammarTopicPage() {
     );
   }
 
-  // ── error / not found ────────────────────────────────────────────────
+  // error / not found
   if (error || !data) {
     return (
       <EmptyState
@@ -95,11 +94,10 @@ export default function GrammarTopicPage() {
     { icon: Trophy,       label: 'Mastered',  value: `${masteredCount} mastered`   },
   ];
 
-  // ── render ────────────────────────────────────────────────────────────
   // The shell breadcrumb (Dashboard › Grammar › …) is the way back.
   return (
     <>
-      {/* ── Hero — same visual contract as every learner page ── */}
+      {/* Hero — same visual contract as every learner page */}
       <LearnerPageHero
         eyebrow={titleCase(topic.levelHint || 'Grammar topic')}
         icon={BookMarked}
@@ -109,7 +107,7 @@ export default function GrammarTopicPage() {
         highlights={heroHighlights}
       />
 
-      {/* ── Lesson grid ── */}
+      {/* Lesson grid */}
       <MotionSection className="space-y-4">
         <LearnerSurfaceSectionHeader
           eyebrow="Lessons"

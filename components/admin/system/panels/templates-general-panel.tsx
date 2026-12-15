@@ -148,7 +148,7 @@ export default function AdminNotificationTemplatesPage() {
     return { total: templates.length, active, inactive, emailCount, pushCount };
   }, [templates]);
 
-  // --- Form handlers ---
+  // Form handlers
 
   const openCreateForm = () => {
     setForm(defaultFormState);
@@ -207,7 +207,7 @@ export default function AdminNotificationTemplatesPage() {
     }
   };
 
-  // --- Toggle active/inactive ---
+  // Toggle active/inactive
 
   const handleToggleStatus = async (template: NotificationTemplate) => {
     setActionLoadingId(template.id);
@@ -228,7 +228,7 @@ export default function AdminNotificationTemplatesPage() {
     }
   };
 
-  // --- Test send ---
+  // Test send
 
   const handleTestSend = async (templateId: string) => {
     setActionLoadingId(templateId);
@@ -242,7 +242,7 @@ export default function AdminNotificationTemplatesPage() {
     }
   };
 
-  // --- Preview ---
+  // Preview
 
   const openPreview = (template: NotificationTemplate) => {
     setPreviewTemplate(template);
@@ -262,7 +262,7 @@ export default function AdminNotificationTemplatesPage() {
     return result;
   };
 
-  // --- Table columns ---
+  // Table columns
 
   const columns: Column<NotificationTemplate>[] = [
     {

@@ -174,7 +174,7 @@ export function adminExcludeGraderCalibrationSample(id: string, reason: string):
   return apiClient.post<GraderCalibrationSampleRow>(`${BASE}/samples/${encodeURIComponent(id)}/exclude`, { reason });
 }
 
-// ── Full Mock samples: one whole two-card test, ONE expert mark (owner request 7 Oct 2026) ──
+// Full Mock samples: one whole two-card test, ONE expert mark (owner request 7 Oct 2026)
 
 export interface GraderCalibrationMockCandidate {
   examId: string;
@@ -258,7 +258,7 @@ export function adminExcludeGraderCalibrationMockSample(
   return apiClient.post<GraderCalibrationMockSampleRow>(`${BASE}/mock-samples/${encodeURIComponent(id)}/exclude`, { reason });
 }
 
-// ── Runs: the AI-vs-expert comparison (read-only; numbers and codes only) ──
+// Runs: the AI-vs-expert comparison (read-only; numbers and codes only)
 // Runs are started and driven by `scripts/speaking/grader-calibration.mjs` (or its workflow); this is where the owner reads them.
 
 export interface GraderCalibrationReviewChange {
@@ -401,7 +401,7 @@ export function adminGetGraderCalibrationRun(id: string): Promise<GraderCalibrat
   return apiClient.get<GraderCalibrationRunView>(`${BASE}/runs/${encodeURIComponent(id)}`);
 }
 
-// ── Reviewer audit (owner directive 23 Oct 2026): read-only, shows AI results, so used only by its own admin tab. ──
+// Reviewer audit (owner directive 23 Oct 2026): read-only, shows AI results, so used only by its own admin tab.
 
 export interface SpeakingReviewProposal {
   criterion: string;

@@ -67,10 +67,10 @@ const page = (section: S, href: string, label: string, keywords?: string): Admin
 const hid = (section: S, href: string): AdminPage => ({ section, href, kind: 'hidden', label: href });
 
 export const ADMIN_PAGES: readonly AdminPage[] = [
-  // ── Home ──
+  // Home
   tab('home', '/admin', 'Home', 'Operations', 'dashboard overview attention today'),
 
-  // ── Review ──
+  // Review
   ov('review', '/admin/review', 'Review overview'),
   tab('review', '/admin/review-ops', 'Queue', 'Review queue', 'review operations backlog overdue grading writing speaking'),
   tab('review', '/admin/escalations', 'Escalations', 'Escalations', 'ai human divergence score disagreement'),
@@ -114,7 +114,7 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
   hid('review', '/admin/reading/papers'),
   hid('review', '/admin/reading/attempts'),
 
-  // ── Content ──
+  // Content
   ov('content', '/admin/content', 'Content home'),
   tab('content', '/admin/content/reading', 'Reading', 'Reading papers', 'reading parts questions'),
   tab('content', '/admin/content/listening', 'Listening', 'Listening papers', 'listening audio parts'),
@@ -215,7 +215,7 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
   hid('content', '/admin/speaking/cards'),
   hid('content', '/admin/speaking/mock-sets'),
 
-  // ── People & Billing ──
+  // People & Billing
   ov('people', '/admin/people', 'People overview'),
   tab('people', '/admin/users', 'Users', 'Users', 'learners tutors admins accounts permissions roles invite candidates candidate database export online now live activity saved views sign-in providers google apple'),
   tab('people', '/admin/readiness', 'Readiness', 'Learner readiness', 'risk learners'),
@@ -288,7 +288,7 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
   hid('people', '/admin/billing/coupons'),
   hid('people', '/admin/learners'),
 
-  // ── AI ──
+  // AI
   ov('ai', '/admin/ai', 'AI overview'),
   tab('ai', '/admin/ai-usage', 'Usage', 'AI usage & cost', 'spend budget kill switch quota anomalies'),
   tab('ai', '/admin/ai-providers', 'Providers', 'AI providers', 'keys models test connection'),
@@ -341,7 +341,7 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
   page('ai', '/admin/voice-design?tab=regenerate', 'Audio regeneration', 'bulk batches jobs recalls listening vocabulary'),
   hid('ai', '/admin/ai-assistant/threads'),
 
-  // ── System ──
+  // System
   ov('system', '/admin/system', 'System overview'),
   tab('system', '/admin/system/health', 'Health', 'Health', 'alerts launch readiness ultimate course platform ok'),
   tab('system', '/admin/audit-logs', 'Audit', 'Audit logs'),

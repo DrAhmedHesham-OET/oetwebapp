@@ -60,7 +60,7 @@ export function TimeZoneSettingsView() {
     ensureSettingsLoaded();
   }, [ensureSettingsLoaded]);
 
-  // ── Time zone ────────────────────────────────────────────────────────────────
+  // Time zone
   const [zoneDraft, setZoneDraft] = useState<string | null>(null);
   const [zoneState, setZoneState] = useState<SettingsSaveState>('idle');
   const [zoneError, setZoneError] = useState<string | null>(null);
@@ -97,7 +97,7 @@ export function TimeZoneSettingsView() {
     };
   }, [timeZone]);
 
-  // ── Quiet hours ──────────────────────────────────────────────────────────────
+  // Quiet hours
   const [quietEdit, setQuietEdit] = useState<QuietDraft | null>(null);
   const [quietState, setQuietState] = useState<SettingsSaveState>('idle');
   const [quietError, setQuietError] = useState<string | null>(null);
@@ -158,7 +158,7 @@ export function TimeZoneSettingsView() {
         )}
       />
 
-      {/* ── Time zone ─────────────────────────────────────────────────────────── */}
+      {/* Time zone */}
       <section className="space-y-3">
         <LearnerSurfaceSectionHeader icon={Globe} title="Your time zone" description="Times are saved once and shown in the zone you choose here." />
         <Card className="space-y-5">
@@ -230,7 +230,7 @@ export function TimeZoneSettingsView() {
         </Card>
       </section>
 
-      {/* ── Quiet hours ───────────────────────────────────────────────────────── */}
+      {/* Quiet hours */}
       <section className="space-y-3">
         <LearnerSurfaceSectionHeader icon={MoonStar} title="Quiet hours" description="Pause optional push alerts while you rest." />
         {preferencesError ? <InlineAlert variant="error">{preferencesError}</InlineAlert> : null}

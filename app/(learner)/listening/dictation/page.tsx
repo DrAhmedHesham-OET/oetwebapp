@@ -32,7 +32,6 @@ import {
   type DictationStats,
 } from '@/lib/listening-pathway-api';
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Dictation Drill page — Phase 4 of OET_LISTENING_MODULE_PATHWAY.md §14.
 //
 // Flow:
@@ -44,7 +43,6 @@ import {
 //      answer, then Next → advance to drill i+1.
 //   5. After the final drill: complete screen with "X correct / Y", a "Start
 //      another set" CTA, and a link back to the listening hub.
-// ─────────────────────────────────────────────────────────────────────────────
 
 const HINT_AFTER_SECONDS = 60;
 
@@ -208,8 +206,6 @@ export default function DictationDrillPage() {
     [history],
   );
 
-  // ────────── Render ──────────
-
   return (
     <>
       <LearnerPageHero
@@ -262,9 +258,7 @@ export default function DictationDrillPage() {
   );
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Sub-components
-// ─────────────────────────────────────────────────────────────────────────────
 
 /** DESIGN.md §7: the stat strip sizes to its container. */
 const STAT_GRID = 'grid grid-cols-[repeat(auto-fit,minmax(min(100%,8.5rem),1fr))] gap-3';

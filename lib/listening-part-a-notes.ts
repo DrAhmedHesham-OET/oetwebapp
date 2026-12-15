@@ -21,8 +21,6 @@
 
 import { sanitizeBodyHtml } from '@/lib/wizard/sanitize-html';
 
-// ── Constants ──────────────────────────────────────────────────────────────────
-
 /** Canonical gap marker emitted by the authoring toolbar and expected by the renderer. */
 export const PART_A_GAP_MARKER = '____';
 
@@ -72,8 +70,6 @@ export const PART_A_SCAFFOLD = [
  */
 const BLANK_PATTERN = /(_{4,})/;
 
-// ── Types ──────────────────────────────────────────────────────────────────────
-
 export type NotesSegment = { kind: 'text'; text: string } | { kind: 'gap'; gapIndex: number };
 
 export type NotesNode =
@@ -83,7 +79,7 @@ export type NotesNode =
   | { kind: 'context'; segments: NotesSegment[] }
   | { kind: 'divider' };
 
-// ── Internal helpers ───────────────────────────────────────────────────────────
+// Internal helpers
 
 /**
  * Split one line of text into NotesSegment[], assigning global gap ordinals
@@ -104,8 +100,6 @@ function splitLineIntoSegments(
   }
   return segments;
 }
-
-// ── Public API ─────────────────────────────────────────────────────────────────
 
 /**
  * Parse a notes body into ordered `NotesNode[]`.

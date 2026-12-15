@@ -90,7 +90,7 @@ export default function CompanionSourcesPage() {
   const [filter, setFilter] = useState<SourceFilter>('all');
   const [query, setQuery] = useState('');
 
-  // ── F-028 override history drill-down ───────────────────────────────────
+  // F-028 override history drill-down
   const [historyKey, setHistoryKey] = useState<string | null>(null);
   const [history, setHistory] = useState<CompanionSourceHistoryResponse | null>(null);
   const [historyStatus, setHistoryStatus] = useState<HistoryStatus>('idle');

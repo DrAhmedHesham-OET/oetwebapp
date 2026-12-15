@@ -168,9 +168,7 @@ import type {
   WritingDrillType,
 } from './types';
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Helpers
-// ─────────────────────────────────────────────────────────────────────────────
 
 function qs(params: Record<string, string | number | boolean | null | undefined>): string {
   const u = new URLSearchParams();
@@ -192,9 +190,7 @@ function path(template: string, parts: Record<string, string>): string {
   });
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Onboarding & profile
-// ─────────────────────────────────────────────────────────────────────────────
 
 export interface WritingProfileSavePayload {
   profession: WritingProfession;
@@ -223,9 +219,7 @@ export const getWritingProfileBudget = () =>
 export const completeWritingOnboarding = () =>
   apiClient.post<WritingProfileDto>('/v1/writing/onboarding/complete', {});
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Diagnostic
-// ─────────────────────────────────────────────────────────────────────────────
 
 export interface WritingDiagnosticSessionDto {
   id: string;
@@ -277,9 +271,7 @@ export const getWritingDiagnosticResults = (sessionId: string) =>
     path('/v1/writing/diagnostic/sessions/{id}/results', { id: sessionId }),
   );
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Pathway / today
-// ─────────────────────────────────────────────────────────────────────────────
 
 export const getWritingPathwayV2 = () =>
   apiClient.get<WritingPathwayV2Dto>('/v1/writing/v2/pathway');
@@ -299,9 +291,7 @@ export const completeWritingTodayItem = (itemId: string) =>
 export const regenerateWritingTodayPlan = () =>
   apiClient.post<WritingTodayPlanDto>('/v1/writing/today/regenerate', {});
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Submissions / grade / dispute
-// ─────────────────────────────────────────────────────────────────────────────
 
 export type WritingSubmitTrigger = 'manual_confirmed' | 'timer_expired';
 
@@ -393,9 +383,7 @@ export const disputeWritingCanonViolation = (submissionId: string, payload: Writ
     payload,
   );
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Drafts V2
-// ─────────────────────────────────────────────────────────────────────────────
 
 /**
  * Saves the draft. `expectedVersion` makes the write a compare-and-set (409
@@ -446,9 +434,7 @@ export const deleteWritingDraftV2 = (scenarioId: string, mode: WritingEditorMode
     path('/v1/writing/drafts/{scenarioId}/{mode}', { scenarioId, mode }),
   );
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Case-note highlights (persist per user + scenario, across every attempt/mode)
-// ─────────────────────────────────────────────────────────────────────────────
 
 /**
  * The learner's saved yellow highlights on the Case Notes PDF, as a JSON string
@@ -467,9 +453,7 @@ export const putWritingHighlights = (scenarioId: string, highlightsJson: string)
     { highlightsJson },
   );
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Scenarios
-// ─────────────────────────────────────────────────────────────────────────────
 
 export interface WritingScenarioListQuery {
   profession?: WritingProfession;
@@ -506,9 +490,7 @@ export const getRandomWritingScenario = (query: { profession?: WritingProfession
     `/v1/writing/scenarios/random${qs(query as Record<string, string | undefined>)}`,
   );
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Drills
-// ─────────────────────────────────────────────────────────────────────────────
 
 export interface WritingDrillListQuery {
   drillType?: WritingDrillType;
@@ -548,9 +530,7 @@ export const submitCaseNoteDrillAttempt = (drillId: string, payload: { selectedI
     payload,
   );
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Lessons
-// ─────────────────────────────────────────────────────────────────────────────
 
 export const listWritingLessons = (query: { subSkill?: WritingSubSkill } = {}) =>
   apiClient.get<{ items: WritingLessonDto[]; completions: WritingLessonCompletionDto[] }>(
@@ -568,9 +548,7 @@ export const completeWritingLesson = (lessonId: string, payload: { quizScore: nu
     payload,
   );
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Mocks
-// ─────────────────────────────────────────────────────────────────────────────
 
 export const listWritingMocks = () =>
   apiClient.get<{ items: WritingMockDto[] }>('/v1/writing/mocks');
@@ -603,9 +581,7 @@ export const getWritingMockResults = (sessionId: string) =>
     path('/v1/writing/mocks/sessions/{id}/results', { id: sessionId }),
   );
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Coach (HTTP fallback; live channel in realtime.ts)
-// ─────────────────────────────────────────────────────────────────────────────
 
 // Paid generation with no idempotency key: the transport's 30 s timeout + replay would bill one click up to
 // three times, so these POSTs never retry and get a longer timeout instead.
@@ -652,9 +628,7 @@ export interface WritingCoachCompareRequestPayload {
 export const requestWritingCoachCompare = (payload: WritingCoachCompareRequestPayload) =>
   postPaidAi<WritingCoachCompareDto>('/v1/writing/coach/compare', payload);
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Stats
-// ─────────────────────────────────────────────────────────────────────────────
 
 export const getWritingStatsDashboard = () =>
   apiClient.get<WritingStatsDashboardDto>('/v1/writing/stats/dashboard');
@@ -686,9 +660,7 @@ export const getWritingStatsCalendar = () =>
 export const exportWritingStats = () =>
   apiClient.get<{ url: string }>('/v1/writing/stats/export');
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Canon library
-// ─────────────────────────────────────────────────────────────────────────────
 
 export const listWritingCanonRules = (query: { search?: string; severity?: string; category?: string } = {}) =>
   apiClient.get<{ items: WritingCanonRuleV2Dto[] }>(
@@ -705,9 +677,7 @@ export const getMyCanonViolationsForRule = (ruleId: string) =>
     path('/v1/writing/v2/canon/{ruleId}/violations/mine', { ruleId }),
   );
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Mistakes
-// ─────────────────────────────────────────────────────────────────────────────
 
 export const listCommonMistakes = (query: { category?: string; subSkill?: WritingSubSkill } = {}) =>
   apiClient.get<{ items: WritingCommonMistakeDto[] }>(
@@ -724,9 +694,7 @@ export const getCommonMistake = (mistakeId: string) =>
     path('/v1/writing/mistakes/{id}', { id: mistakeId }),
   );
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Tutor review (learner-facing)
-// ─────────────────────────────────────────────────────────────────────────────
 
 export const requestTutorReview = (submissionId: string, payload: { priority?: 'standard' | 'priority' } = {}) =>
   apiClient.post<WritingTutorReviewDto>(
@@ -744,9 +712,7 @@ export const getTutorReviewDetail = (submissionId: string) =>
     path('/v1/tutors/writing/reviews/{id}', { id: submissionId }),
   );
 
-// ─────────────────────────────────────────────────────────────────────────────
 // OCR
-// ─────────────────────────────────────────────────────────────────────────────
 
 export const uploadWritingOcrImages = (files: File[], options: { submissionId?: string } = {}) => {
   const form = new FormData();
@@ -764,9 +730,7 @@ export const getWritingOcrJob = (jobId: string) =>
     path('/v1/writing/ocr/jobs/{id}', { id: jobId }),
   );
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Showcase
-// ─────────────────────────────────────────────────────────────────────────────
 
 export const listShowcasePosts = (query: { profession?: WritingProfession; letterType?: WritingLetterType; page?: number; pageSize?: number } = {}) =>
   apiClient.get<{ items: WritingShowcasePostDto[]; total: number }>(
@@ -779,9 +743,7 @@ export const publishToShowcase = (submissionId: string) =>
     {},
   );
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Tools (rewrite / paraphrase / ask / outline)
-// ─────────────────────────────────────────────────────────────────────────────
 
 export interface WritingRewriteRequestPayload {
   text: string;

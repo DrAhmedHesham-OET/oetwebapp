@@ -26,7 +26,6 @@ import {
   type PronunciationCardDto,
 } from '@/lib/listening-pathway-api';
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Pronunciation review session — Phase 4 of OET_LISTENING_MODULE_PATHWAY §15.
 //
 // Pulls the SM-2 due queue (default 20 cards), then steps the learner through
@@ -38,7 +37,6 @@ import {
 //   0 = 😩 didn't catch | 3 = 🤔 hard | 4 = ✓ got it | 5 = ⭐ easy
 // Quality 1/2 are intentionally omitted — the UI surfaces only the four
 // buttons learners actually need to discriminate between.
-// ─────────────────────────────────────────────────────────────────────────────
 
 type Quality = 0 | 3 | 4 | 5;
 
@@ -168,7 +166,7 @@ export default function PronunciationReviewPage() {
     router.push('/listening/pronunciation');
   }
 
-  // ── Render branches ────────────────────────────────────────────────────────
+  // Render branches
   // One header for every state (the empty and session states had two different
   // h1s and the done state had none); the breadcrumb's "Pronunciation" crumb is
   // the way back. The flashcard keeps a narrow column inside the page frame.
@@ -212,7 +210,7 @@ export default function PronunciationReviewPage() {
       </Card>
     );
   } else {
-    // ── Flashcard view ───────────────────────────────────────────────────────
+    // Flashcard view
     session = (
       <div className="space-y-6">
         {/* Progress bar: the shared ProgressBar slides with a transform, not width. */}

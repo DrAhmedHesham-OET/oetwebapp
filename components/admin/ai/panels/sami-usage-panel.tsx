@@ -87,7 +87,7 @@ function BarChart({ data, maxValue }: { data: DailyMessageCount[]; maxValue: num
   );
 }
 
-// ── Provider and model comparison ───────────────────────────────────────────
+// Provider and model comparison
 // Every figure comes from recorded AiUsageRecord rows. A dash means "nothing
 // was recorded", never a measured zero.
 

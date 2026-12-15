@@ -26,9 +26,7 @@ import type {
 import type { SpeakingInputKind } from '@/lib/speaking/input-kind';
 import type { SpeakingLiveAdmission } from '@/lib/api/speaking-admission';
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Enums
-// ─────────────────────────────────────────────────────────────────────────────
 
 export type SpeakingSessionMode = 'ai_self_practice' | 'ai_exam' | 'live_tutor';
 
@@ -47,9 +45,7 @@ export type SpeakingAiAssessmentStatus =
   | 'Completed'
   | 'Failed';
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Request / response DTOs (mirror SpeakingSessionContracts.cs)
-// ─────────────────────────────────────────────────────────────────────────────
 
 export interface CreateSpeakingSessionInput {
   rolePlayCardId: string;
@@ -145,9 +141,7 @@ export interface ConsentAckResponse {
   acceptedAt: string;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // API functions
-// ─────────────────────────────────────────────────────────────────────────────
 
 export async function createSpeakingSession(
   body: CreateSpeakingSessionInput,

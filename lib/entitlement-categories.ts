@@ -1,6 +1,4 @@
-// ============================================================================
 // Entitlement Category System — Server-Side Enforcement Contract
-// ============================================================================
 //
 // Per docs/product-strategy/07_subscription_pricing_and_entitlements_strategy.md:
 // "All entitlement enforcement MUST be server-side. Client-side gating is for UX
@@ -16,7 +14,6 @@
 //   Core  → full practice + AI eval, 2 mocks/month, no expert review
 //   Plus  → Core + 4 expert reviews/month, unlimited mocks, analytics
 //   Review→ Plus + unlimited reviews, 1-on-1 coaching, WhatsApp support
-// ============================================================================
 
 /** Canonical entitlement categories. */
 export type EntitlementCategory =

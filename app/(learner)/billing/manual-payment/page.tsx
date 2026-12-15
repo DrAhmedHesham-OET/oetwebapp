@@ -175,7 +175,7 @@ function ManualPaymentContent() {
   const registeredEmail = user?.email ?? '';
   const fullName = user?.displayName?.trim() || registeredEmail;
 
-  // ── Order ───────────────────────────────────────────────────────
+  // Order
   const [order, setOrder] = useState<ManualPaymentOrderDto | null>(null);
   const [orderState, setOrderState] = useState<'idle' | 'loading' | 'ready' | 'failed'>(quoteId ? 'loading' : 'idle');
   const [orderError, setOrderError] = useState<string | null>(null);
@@ -209,7 +209,7 @@ function ManualPaymentContent() {
 
   const effectiveOrder = order;
 
-  // ── Payment methods (admin-configured, active only; nothing is invented when the list cannot load) ──
+  // Payment methods (admin-configured, active only; nothing is invented when the list cannot load)
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethodConfigDto[] | null>(null);
   const [methodsError, setMethodsError] = useState<string | null>(null);
   const [methodsReloadKey, setMethodsReloadKey] = useState(0);
@@ -287,7 +287,7 @@ function ManualPaymentContent() {
     ? selectedMethod.hasQrImage ? qrUrl : selectedMethod.key === 'instapay_qr_link' ? '/payment/instapay-qr.jpg' : null
     : null;
 
-  // ── Proof, optional details, submission ─────────────────────────
+  // Proof, optional details, submission
   const [proof, setProof] = useState<UploadedProof | null>(null);
   const [uploadBusy, setUploadBusy] = useState(false);
   const [uploaderKey, setUploaderKey] = useState(0);
@@ -396,7 +396,7 @@ function ManualPaymentContent() {
     }
   }
 
-  // ── Receipt viewer ──────────────────────────────────────────────
+  // Receipt viewer
   const [receipt, setReceipt] = useState<{ id: string; state: 'loading' | 'ready' | 'failed'; url?: string; type?: string } | null>(null);
   const receiptUrlRef = useRef<string | null>(null);
   // Counts viewer requests: a receipt still downloading when the learner closes the viewer must not reopen it.

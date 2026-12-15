@@ -35,9 +35,7 @@ import {
   type LiveClassListItem,
 } from '@/lib/api';
 
-/* ------------------------------------------------------------------ */
 /* Types                                                               */
-/* ------------------------------------------------------------------ */
 
 type Analytics = {
   totalClasses: number;
@@ -50,9 +48,7 @@ type Analytics = {
   recordingFailures: number;
 };
 
-/* ------------------------------------------------------------------ */
 /* Helpers                                                             */
-/* ------------------------------------------------------------------ */
 
 const CLASS_STATUSES = ['All', 'Draft', 'Published', 'Archived'] as const;
 
@@ -85,9 +81,7 @@ function upcomingCount(item: LiveClassListItem): number {
   return item.sessions.filter((s) => new Date(s.scheduledStartAt).getTime() > now).length;
 }
 
-/* ------------------------------------------------------------------ */
 /* Skeleton rows                                                       */
-/* ------------------------------------------------------------------ */
 
 function TableSkeleton() {
   return (
@@ -106,9 +100,7 @@ function TableSkeleton() {
   );
 }
 
-/* ------------------------------------------------------------------ */
 /* Page                                                                */
-/* ------------------------------------------------------------------ */
 
 export default function AdminLiveClassesPage() {
   useAdminAuth();
@@ -198,7 +190,7 @@ export default function AdminLiveClassesPage() {
           <InlineAlert variant="warning" className="mb-4">{error}</InlineAlert>
         ) : null}
 
-        {/* ── KPI strip — 6 tiles ── */}
+        {/* KPI strip — 6 tiles */}
         <div
           role="group"
           aria-label="Key performance indicators"
@@ -251,7 +243,7 @@ export default function AdminLiveClassesPage() {
           />
         </div>
 
-        {/* ── Filters ── */}
+        {/* Filters */}
         <div className="flex flex-wrap items-center gap-3">
           <div className="relative flex-1 min-w-[180px] max-w-xs">
             <Search
@@ -300,7 +292,7 @@ export default function AdminLiveClassesPage() {
           ) : null}
         </div>
 
-        {/* ── Table ── */}
+        {/* Table */}
         <Card>
           <CardContent className="overflow-x-auto p-0">
             {loading ? (

@@ -1,7 +1,5 @@
 /**
- * ============================================================================
  * Rulebook Check-ID Registry
- * ============================================================================
  *
  * A single source of truth mapping each `RuleKind` to the set of `checkId`s
  * that have a backing deterministic detector / enforcer. Before this module,
@@ -21,7 +19,6 @@
  *
  * Browser-safe: imports only static rule modules (no `node:fs`/`registry.ts`),
  * so the admin dashboard can import it client-side.
- * ============================================================================
  */
 
 import type { RuleKind } from './types';

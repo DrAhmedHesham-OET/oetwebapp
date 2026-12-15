@@ -31,7 +31,7 @@ function toBooleanValue(value: unknown): boolean {
   return value === true;
 }
 
-// ── Score Guarantee ─────────────────────────────────
+// Score Guarantee
 
 export async function getScoreGuaranteeData(): Promise<ScoreGuaranteePledge | null> {
   const raw = asRecord(await fetchScoreGuarantee());
@@ -64,7 +64,7 @@ function normalizeGuaranteeStatus(
   return 'active';
 }
 
-// ── Score Equivalences ──────────────────────────────
+// Score Equivalences
 
 export async function getScoreEquivalencesData(): Promise<ScoreEquivalencesData> {
   const raw = asRecord(await fetchScoreEquivalences());
@@ -89,7 +89,7 @@ export async function getScoreEquivalencesData(): Promise<ScoreEquivalencesData>
   };
 }
 
-// ── Study Commitment ────────────────────────────────
+// Study Commitment
 
 export async function getStudyCommitmentData(): Promise<StudyCommitment | null> {
   const raw = asRecord(await fetchStudyCommitment());
@@ -104,7 +104,7 @@ export async function getStudyCommitmentData(): Promise<StudyCommitment | null> 
   };
 }
 
-// ── Certificates ────────────────────────────────────
+// Certificates
 
 export async function getCertificatesData(): Promise<LearnerCertificate[]> {
   const raw = asArray(await fetchCertificates());
@@ -130,7 +130,7 @@ function normalizeCertificateType(
   return 'study_plan_complete';
 }
 
-// ── Referral ────────────────────────────────────────
+// Referral
 
 export async function getReferralData(): Promise<ReferralInfo> {
   const raw = asRecord(await fetchReferralInfo());
@@ -158,7 +158,7 @@ function normalizeReferralStatus(
   return 'pending';
 }
 
-// ── Expert Annotation Templates ─────────────────────
+// Expert Annotation Templates
 
 export async function getAnnotationTemplatesData(
   params?: Parameters<typeof fetchAnnotationTemplates>[0],

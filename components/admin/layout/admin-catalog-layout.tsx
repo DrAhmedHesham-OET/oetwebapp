@@ -28,9 +28,7 @@ import { AdminPageShell, type AdminPageShellProps } from './admin-page-shell';
 
 export type CatalogViewMode = 'grid' | 'list';
 
-/* ------------------------------------------------------------------ */
 /* View-mode toggle                                                    */
-/* ------------------------------------------------------------------ */
 
 interface ViewModeToggleProps {
   viewMode: CatalogViewMode;
@@ -79,9 +77,7 @@ function ViewModeToggle({
   );
 }
 
-/* ------------------------------------------------------------------ */
 /* Layout                                                              */
-/* ------------------------------------------------------------------ */
 
 export interface AdminCatalogLayoutProps
   extends Omit<AdminPageShellProps, 'children' | 'title'> {

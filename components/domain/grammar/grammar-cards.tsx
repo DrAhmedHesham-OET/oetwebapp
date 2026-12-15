@@ -42,7 +42,7 @@ function titleCase(value: string) {
     .join(' ');
 }
 
-// ─── GrammarTopicCard ─────────────────────────────────────────────────────
+// GrammarTopicCard
 // Mirrors the dashboard's action cards: cream surface, soft border, violet
 // icon tile, navy headline, muted metadata, primary link-action footer.
 export function GrammarTopicCard({ topic }: { topic: GrammarTopicLearner }) {
@@ -159,7 +159,7 @@ export function GrammarLessonCard({ lesson }: { lesson: GrammarLessonSummary }) 
   );
 }
 
-// ─── GrammarRecommendationStrip ──────────────────────────────────────────
+// GrammarRecommendationStrip
 // A page section like the dashboard "Next action" rail: a section header over
 // one row of hoverable recommendation cards (one surface level, no outer card).
 export function GrammarRecommendationStrip({

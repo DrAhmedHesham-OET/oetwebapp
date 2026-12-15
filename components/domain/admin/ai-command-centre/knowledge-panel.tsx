@@ -91,7 +91,7 @@ function Signals({ signals, warnings }: { signals: string[]; warnings: string[] 
   );
 }
 
-// ── Source register ────────────────────────────────────────────────────────
+// Source register
 
 function SourcesSection({ settings, onChanged }: { settings: KbSettings | null; onChanged: () => void }) {
   const isSuper = useIsSuperAdmin();
@@ -419,7 +419,7 @@ function SourcesSection({ settings, onChanged }: { settings: KbSettings | null; 
   );
 }
 
-// ── Add: import a file or type text ────────────────────────────────────────
+// Add: import a file or type text
 
 function AddSection({ settings, sourceId, onSaved }: { settings: KbSettings | null; sourceId: string | null; onSaved: (sourceId: string) => void }) {
   const canEdit = useCanEdit();
@@ -598,7 +598,7 @@ function AddSection({ settings, sourceId, onSaved }: { settings: KbSettings | nu
   );
 }
 
-// ── Future source slots ────────────────────────────────────────────────────
+// Future source slots
 
 function SlotsSection({ refreshKey }: { refreshKey: number }) {
   // The slots are read again whenever a source is imported, saved, approved, rolled back or retired (refreshKey changes).
@@ -672,7 +672,7 @@ function SlotsSection({ refreshKey }: { refreshKey: number }) {
   );
 }
 
-// ── Rule classes ───────────────────────────────────────────────────────────
+// Rule classes
 
 function RulesSection({ settings }: { settings: KbSettings | null }) {
   const canEdit = useCanEdit();
@@ -1010,7 +1010,7 @@ function RulesSection({ settings }: { settings: KbSettings | null }) {
   );
 }
 
-// ── Panel ──────────────────────────────────────────────────────────────────
+// Panel
 
 /** Knowledge centre: the source register with provenance, versions, injection-safe import, approval and rollback; the future Reading and Listening slots; and the rule class
  *  register (spec section 10, F09). */

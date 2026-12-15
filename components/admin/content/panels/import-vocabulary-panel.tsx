@@ -289,7 +289,7 @@ export default function AdminVocabularyImportPage() {
     }
   }
 
-  // ── Auto-polling for audio progress ──────────────────────────────
+  // Auto-polling for audio progress
   function startAudioPolling() {
     if (audioPollingRef.current) return;
     setAudioPolling(true);

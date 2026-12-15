@@ -3,7 +3,7 @@ import { emptyResponse } from './runtime-settings-defaults';
 
 export const MASKED = '********' as const;
 
-/* ───────────────────────── Helpers ───────────────────────── */
+/* Helpers */
 
 export function normalizeResponse(data: Partial<RuntimeSettingsResponse>): RuntimeSettingsResponse {
   const empty = emptyResponse();

@@ -141,7 +141,7 @@ export function LabeledBoxesManager({ boxes, onChange }: LabeledBoxesManagerProp
   );
 }
 
-// ── Serialization helpers ───────────────────────────────────────────────
+// Serialization helpers
 
 export function serializeLabeledBoxes(boxes: LabeledBox[]): {
   optionsJson: string;

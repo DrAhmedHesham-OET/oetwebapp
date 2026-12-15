@@ -13,9 +13,7 @@
  */
 import { apiClient } from '@/lib/api';
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Learner analytics
-// ─────────────────────────────────────────────────────────────────────────────
 
 export interface SpeakingCriterionTrendPoint {
   /** ISO date (week-start) — YYYY-MM-DD. */
@@ -42,9 +40,7 @@ export async function fetchLearnerSpeakingAnalytics(): Promise<LearnerSpeakingAn
   return apiClient.get<LearnerSpeakingAnalytics>('/v1/speaking/analytics/me');
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Teacher / class analytics
-// ─────────────────────────────────────────────────────────────────────────────
 
 export interface SpeakingClassIssue {
   code: string;
@@ -93,9 +89,7 @@ export async function fetchTutorConsistency(opts?: {
   );
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Admin content difficulty
-// ─────────────────────────────────────────────────────────────────────────────
 
 export interface SpeakingCardDifficulty {
   rolePlayCardId: string;

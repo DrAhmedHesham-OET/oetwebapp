@@ -10,9 +10,7 @@
  * add it here first, then update the endpoint DTO.
  */
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Enums / discriminated unions
-// ─────────────────────────────────────────────────────────────────────────────
 
 // All 12 OET Writing professions (spec §1.2) plus a generic fallback. Ids match
 // the backend WritingContentStructure allow-list and the admin builder dropdown.
@@ -162,9 +160,7 @@ export type WritingGradeConfidenceFlag =
   | 'jev_review'
   | 'tutor_reviewed';
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Onboarding & profile
-// ─────────────────────────────────────────────────────────────────────────────
 
 export interface WritingProfileDto {
   userId: string;
@@ -208,9 +204,7 @@ export interface WritingProfileBudgetDto {
   conflictsWithOtherModules: string[];
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Pathway / today / daily plan
-// ─────────────────────────────────────────────────────────────────────────────
 
 export interface WritingPathwayItemDto {
   id: string;
@@ -264,9 +258,7 @@ export interface WritingTodayPlanDto {
   regenerationsRemaining: number;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Scenarios
-// ─────────────────────────────────────────────────────────────────────────────
 
 export interface WritingScenarioStructuredSentenceDto {
   index: number;
@@ -308,9 +300,7 @@ export interface WritingScenarioDto {
   stimulusPdfDownloadPath?: string | null;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Submissions and grades
-// ─────────────────────────────────────────────────────────────────────────────
 
 export interface WritingSubmissionDto {
   id: string;
@@ -392,9 +382,7 @@ export interface WritingDisputeViolationDto {
   reason: string;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Drafts (V2 table)
-// ─────────────────────────────────────────────────────────────────────────────
 
 export type WritingDraftStatus = 'active' | 'submitted';
 export type WritingDraftPhase = 'reading' | 'writing';
@@ -436,9 +424,7 @@ export interface WritingDraftV2UpsertPayload {
   writingSecondsRemaining?: number | null;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // My work (Post Submissions): drafts + submissions in one list
-// ─────────────────────────────────────────────────────────────────────────────
 
 export type WritingMyWorkState = 'draft' | 'grading' | 'failed' | 'graded';
 export type WritingMyWorkActionKind = 'resume' | 'wait' | 'retry' | 'open_result' | 'view_letter';
@@ -489,9 +475,7 @@ export interface WritingMyWorkDto {
   serverNow?: string;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Canon
-// ─────────────────────────────────────────────────────────────────────────────
 
 export interface WritingCanonRuleV2Dto {
   id: string;
@@ -523,9 +507,7 @@ export interface WritingCanonViolationDto {
   disputeResolution: 'pending' | 'upheld' | 'rejected' | null;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Drills
-// ─────────────────────────────────────────────────────────────────────────────
 
 export interface WritingDrillDto {
   id: string;
@@ -588,9 +570,7 @@ export interface WritingCaseNoteDrillAttemptResultDto {
   }>;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Lessons & quizzes
-// ─────────────────────────────────────────────────────────────────────────────
 
 export interface WritingLessonQuizQuestionDto {
   id: string;
@@ -619,9 +599,7 @@ export interface WritingLessonCompletionDto {
   quizAttempts: number;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Mocks
-// ─────────────────────────────────────────────────────────────────────────────
 
 export interface WritingMockDto {
   id: string;
@@ -655,9 +633,7 @@ export interface WritingMockResultsDto {
   serverNow?: string;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Coach
-// ─────────────────────────────────────────────────────────────────────────────
 
 export interface WritingCoachHintDto {
   id: string;
@@ -687,9 +663,7 @@ export interface WritingCoachCompareDto {
   reasons: string[];
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Stats & readiness
-// ─────────────────────────────────────────────────────────────────────────────
 
 export interface WritingReadinessSubScoreDto {
   mockAverage: number;
@@ -779,9 +753,7 @@ export interface WritingStatsCalendarDto {
   days: Array<{ date: string; count: number }>;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Mistakes
-// ─────────────────────────────────────────────────────────────────────────────
 
 export interface WritingCommonMistakeDto {
   id: string;
@@ -813,9 +785,7 @@ export interface WritingContentAuditListDto {
   items: WritingContentAuditEntryDto[];
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Tutor review
-// ─────────────────────────────────────────────────────────────────────────────
 
 export interface WritingTutorReviewDto {
   id: string;
@@ -829,9 +799,7 @@ export interface WritingTutorReviewDto {
   submittedAt: string | null;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // OCR
-// ─────────────────────────────────────────────────────────────────────────────
 
 export interface WritingOcrJobDto {
   id: string;
@@ -846,9 +814,7 @@ export interface WritingOcrJobDto {
   completedAt: string | null;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Showcase
-// ─────────────────────────────────────────────────────────────────────────────
 
 export interface WritingShowcasePostDto {
   id: string;
@@ -861,9 +827,7 @@ export interface WritingShowcasePostDto {
   reactionCount: number;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Tools (rewrite / paraphrase / ask / outline)
-// ─────────────────────────────────────────────────────────────────────────────
 
 export interface WritingRewriteResultDto {
   originalText: string;
@@ -896,9 +860,7 @@ export interface WritingOutlineResultDto {
   }>;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // OET exam-faithful closure (spec §4/§5/§6/§9/§12/§13/§14/§15/§16/§17/§18)
-// ─────────────────────────────────────────────────────────────────────────────
 
 export type WritingSimulationMode = 'paper' | 'computer' | 'both';
 export type WritingMarkingMode = 'tutor' | 'ai_assisted' | 'double';
@@ -1270,7 +1232,7 @@ export interface WritingAssessmentV11ReportDto {
   modelAnswer: WritingAssessmentV11ModelAnswerDto | null;
 }
 
-// ── Admin analytics (spec §16) ──
+// Admin analytics (spec §16)
 
 export interface WritingAdminAnalyticsDto {
   totals: { tasks: number; submissions: number; reviewed: number; learners: number };

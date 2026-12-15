@@ -177,7 +177,7 @@ export default function StudyPlanTemplateEditorPage() {
     }
   };
 
-  // ── Week / Day / Slot mutations ──
+  // Week / Day / Slot mutations
   const addWeek = () => {
     setBody((b) => ({
       ...b,

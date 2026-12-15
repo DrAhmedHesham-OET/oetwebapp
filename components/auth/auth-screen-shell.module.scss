@@ -972,12 +972,12 @@
   box-shadow: 0 22px 42px rgba(100, 110, 220, 0.32);
 }
 
-/* ─────────────────────────────────────────────────────────────────────
+/*
    Compact "you're all set" variant for /reset-password/success.
    Replaces the earlier dense "Recovery Summary" layout with a calmer
    single-column design that has room to breathe and a visible, pausable
    auto-redirect countdown. Used only by the reset-password success page.
-   ───────────────────────────────────────────────────────────────────── */
+   */
 .successPanelCompact {
   display: grid;
   gap: 1rem;

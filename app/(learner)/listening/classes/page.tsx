@@ -24,8 +24,6 @@ import { useCurrentUser } from '@/lib/hooks/use-current-user';
 import { apiClient } from '@/lib/api';
 import { teacherClassApi } from '@/lib/listening/v2-api';
 
-// ─── Types ──────────────────────────────────────────────────────────────────
-
 interface TeacherClass {
   id: string;
   name: string;
@@ -49,7 +47,7 @@ interface ClassAnalytics {
   learners?: LearnerBreakdown[];
 }
 
-// ─── Create Class Dialog ─────────────────────────────────────────────────────
+// Create Class Dialog
 
 interface CreateClassDialogProps {
   open: boolean;
@@ -122,7 +120,7 @@ function CreateClassDialog({ open, onClose, onCreate }: CreateClassDialogProps) 
   );
 }
 
-// ─── Analytics Panel ─────────────────────────────────────────────────────────
+// Analytics Panel
 
 function AnalyticsPanel({
   analytics,
@@ -200,7 +198,7 @@ function AnalyticsPanel({
   );
 }
 
-// ─── Class card ──────────────────────────────────────────────────────────────
+// Class card
 
 interface ClassCardProps {
   cls: TeacherClass;
@@ -281,8 +279,6 @@ function ClassCard({ cls }: ClassCardProps) {
     </Card>
   );
 }
-
-// ─── Page ────────────────────────────────────────────────────────────────────
 
 type PageState = 'loading' | 'ready' | 'error' | 'unauthorized';
 

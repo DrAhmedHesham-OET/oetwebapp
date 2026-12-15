@@ -16,7 +16,6 @@ import {
   type ListeningSubSectionCode,
 } from '@/lib/listening-authoring-api';
 
-// ── Types ──────────────────────────────────────────────────────────────
 //
 // Part B/C learner cards render the printed question and all three options from
 // this authored structure. The uploaded PDF remains the source of truth, but a

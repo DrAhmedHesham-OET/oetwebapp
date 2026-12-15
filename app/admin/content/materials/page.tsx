@@ -57,7 +57,6 @@ import { MaterialsDownloadAudit } from '@/components/domain/materials/admin/mate
 import { titleFromFilename } from '@/lib/filename-utils';
 import { useProfessions } from '@/lib/hooks/use-professions';
 
-// ── Constants ────────────────────────────────────────────────────────────────
 
 const SUBTEST_OPTIONS = [
   { value: '', label: 'All subtests' },
@@ -82,7 +81,7 @@ const BREADCRUMBS = [
 
 type ToastState = { variant: 'success' | 'error'; message: string } | null;
 
-// ── Folder form defaults ──────────────────────────────────────────────────────
+// Folder form defaults
 
 const defaultFolderForm = {
   name: '',
@@ -94,7 +93,7 @@ const defaultFolderForm = {
   audiences: [] as AudienceRow[],
 };
 
-// ── File form defaults ────────────────────────────────────────────────────────
+// File form defaults
 
 const defaultFileForm = {
   title: '',
@@ -103,7 +102,7 @@ const defaultFileForm = {
   folderId: '',
 };
 
-// ── Folder hierarchy helpers ────────────────────────────────────────────────
+// Folder hierarchy helpers
 
 interface FlatFolder {
   id: string;
@@ -239,7 +238,6 @@ function folderVisibilityHint(
   return { ok: true, label: 'Live', reason: 'Visible to matching candidates.' };
 }
 
-// ── Component ─────────────────────────────────────────────────────────────────
 
 export default function AdminMaterialsPage() {
   // HubTabs reads the open tab from ?tab= through useSearchParams, which needs a Suspense boundary.
@@ -296,7 +294,7 @@ function AdminMaterialsPageInner() {
   const [savingFile, setSavingFile] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // ── Data loading ─────────────────────────────────────────────────────────
+  // Data loading
 
   const loadTree = useCallback(async () => {
     setLoading(true);
@@ -356,7 +354,7 @@ function AdminMaterialsPageInner() {
     [flatFolders],
   );
 
-  // ── Folder actions ────────────────────────────────────────────────────────
+  // Folder actions
 
   function openCreateFolder(parentId: string | null = null) {
     setEditingFolder(null);
@@ -468,7 +466,7 @@ function AdminMaterialsPageInner() {
     }
   }
 
-  // ── Audience actions ──────────────────────────────────────────────────────
+  // Audience actions
 
   function openAudienceModal(folder: MaterialFolderDto) {
     setAudienceTargetFolder(folder);
@@ -497,7 +495,7 @@ function AdminMaterialsPageInner() {
     }
   }
 
-  // ── File actions ──────────────────────────────────────────────────────────
+  // File actions
 
   function openCreateFile() {
     setEditingFile(null);
@@ -682,7 +680,6 @@ function AdminMaterialsPageInner() {
     }
   }
 
-  // ── Render ────────────────────────────────────────────────────────────────
 
   function renderFolderTree(folders: MaterialFolderDto[], depth = 0): React.ReactNode {
     return folders.map((folder) => (
@@ -1135,7 +1132,7 @@ function AdminMaterialsPageInner() {
   );
 }
 
-// ── FolderTreeNode ────────────────────────────────────────────────────────────
+// FolderTreeNode
 
 function FolderTreeNode({
   folder,

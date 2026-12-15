@@ -154,7 +154,7 @@ export default function AdminCampaignsPage() {
     return { total: campaigns.length, draft, scheduled, sent, totalRecipients };
   }, [campaigns]);
 
-  // --- Form handlers ---
+  // Form handlers
 
   const clearAudiencePreview = () => {
     setAudiencePreview(null);
@@ -235,7 +235,7 @@ export default function AdminCampaignsPage() {
     }
   };
 
-  // --- Campaign actions ---
+  // Campaign actions
 
   const handleAction = async (
     campaignId: string,
@@ -253,7 +253,7 @@ export default function AdminCampaignsPage() {
     }
   };
 
-  // --- Table columns ---
+  // Table columns
 
   const columns: Column<Campaign>[] = [
     {

@@ -105,7 +105,7 @@ export default function SpeakingSessionRecordingPage() {
     if (value === 'openai' || value === 'gemini') setRequestedVoiceProvider(value);
   }, []);
 
-  // ── Load session ─────────────────────────────────────────────────────────
+  // Load session
   useEffect(() => {
     if (!sessionId) return;
     let cancelled = false;

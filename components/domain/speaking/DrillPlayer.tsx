@@ -181,7 +181,7 @@ export function DrillPlayer({ drill, attemptId, maxSeconds = DEFAULT_MAX_SECONDS
 
   return (
     <Card className="space-y-6 p-6" data-testid="drill-player">
-      {/* ── Prompt header ─────────────────────────────────────────────── */}
+      {/* Prompt header */}
       <header className="space-y-3">
         <div className="flex items-center gap-2">
           <Badge variant="muted" data-testid="drill-player-kind">
@@ -201,7 +201,7 @@ export function DrillPlayer({ drill, attemptId, maxSeconds = DEFAULT_MAX_SECONDS
         </p>
       </header>
 
-      {/* ── Recorder ──────────────────────────────────────────────────── */}
+      {/* Recorder */}
       <section className="space-y-4">
         <div className="flex items-center gap-4">
           <Button
@@ -246,7 +246,7 @@ export function DrillPlayer({ drill, attemptId, maxSeconds = DEFAULT_MAX_SECONDS
         )}
       </section>
 
-      {/* ── Feedback ──────────────────────────────────────────────────── */}
+      {/* Feedback */}
       {feedback && (
         <section className="space-y-3 border-t pt-4" data-testid="drill-player-feedback">
           <div className="flex items-baseline gap-3">

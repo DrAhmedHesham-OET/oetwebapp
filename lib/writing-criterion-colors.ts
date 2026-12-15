@@ -1,7 +1,5 @@
 /**
- * ============================================================================
  * Writing — Criterion colour palette (shared)
- * ============================================================================
  *
  * Single source of truth for the visual treatment of OET Writing criteria
  * across the expert review console (annotation highlights), the learner
@@ -10,7 +8,6 @@
  * Tailwind classes are pre-baked so there is no need for safelisting at
  * build time — every class string used here is also referenced literally
  * in JSX so the JIT picks them up.
- * ============================================================================
  */
 
 import type { WritingCriterionKey } from '@/lib/types/expert';

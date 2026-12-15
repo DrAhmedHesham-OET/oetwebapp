@@ -108,7 +108,6 @@ export default function AiUsagePage() {
   );
 }
 
-// ═════════════════════════════════════════════════════════════════════════
 function UsagePanel({ onToast }: { onToast: (t: ToastState) => void }) {
   const [status, setStatus] = useState<PageStatus>('loading');
   const [summary, setSummary] = useState<AiUsageSummaryRow[]>([]);
@@ -274,7 +273,6 @@ function UsagePanel({ onToast }: { onToast: (t: ToastState) => void }) {
   );
 }
 
-// ═════════════════════════════════════════════════════════════════════════
 function BudgetPanel({ onToast }: { onToast: (t: ToastState) => void }) {
   const [status, setStatus] = useState<PageStatus>('loading');
   const [policy, setPolicy] = useState<AiGlobalPolicy | null>(null);
@@ -439,7 +437,6 @@ function BudgetPanel({ onToast }: { onToast: (t: ToastState) => void }) {
   );
 }
 
-// ═════════════════════════════════════════════════════════════════════════
 function PlansPanel({ onToast }: { onToast: (t: ToastState) => void }) {
   const [status, setStatus] = useState<PageStatus>('loading');
   const [plans, setPlans] = useState<AiQuotaPlan[]>([]);
@@ -540,7 +537,6 @@ function PlanEditor({ value, onChange }: { value: AiQuotaPlan; onChange: (p: AiQ
   );
 }
 
-// ═════════════════════════════════════════════════════════════════════════
 function AnomaliesPanel({ onToast }: { onToast: (t: ToastState) => void }) {
   const [status, setStatus] = useState<PageStatus>('loading');
   const [data, setData] = useState<Awaited<ReturnType<typeof fetchAiAnomalies>> | null>(null);
@@ -577,13 +573,11 @@ function AnomaliesPanel({ onToast }: { onToast: (t: ToastState) => void }) {
   );
 }
 
-// ---------------------------------------------------------------------------
 // Provider capacity & refill monitoring (Master Catalogue S7 / A33).
 // Platform-level ONLY: shows provider/API request capacity vs used vs
 // remaining per account so admins know when to top up or renew the provider
 // subscription. Candidate credit balances are a different ledger and are
 // never shown here.
-// ---------------------------------------------------------------------------
 type CapacityRow = AiProviderAccountRow & { providerName: string };
 
 function ProviderCapacitySection({ onToast }: { onToast: (t: ToastState) => void }) {

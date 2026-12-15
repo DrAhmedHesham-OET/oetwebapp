@@ -1,4 +1,4 @@
-// ── Content Hierarchy Types ──
+// Content Hierarchy Types
 
 export type ContentStatus = 'Draft' | 'InReview' | 'EditorReview' | 'PublisherApproval' | 'Published' | 'Rejected' | 'Archived';
 export type ProgramType = 'full_course' | 'crash_course' | 'foundation' | 'combo';
@@ -13,7 +13,7 @@ export type PreviewType = 'webinar_replay' | 'sample_lesson' | 'sample_task';
 export type MarketingAssetType = 'package_graphic' | 'promo_video' | 'poster' | 'schedule';
 export type FoundationResourceType = 'basic_english' | 'grammar_foundation' | 'medical_vocabulary' | 'common_words';
 
-// ── Program → Track → Module → Lesson ──
+// Program → Track → Module → Lesson
 
 export interface ContentProgram {
   id: string;
@@ -68,7 +68,7 @@ export interface ContentLesson {
   status: ContentStatus;
 }
 
-// ── Packages & Entitlements ──
+// Packages & Entitlements
 
 export interface ContentPackage {
   id: string;
@@ -92,7 +92,7 @@ export interface ContentPackage {
   publishedAt?: string;
 }
 
-// ── Media Assets ──
+// Media Assets
 
 export interface MediaAsset {
   id: string;
@@ -112,7 +112,7 @@ export interface MediaAsset {
   url?: string;
 }
 
-// ── Testimonials & Marketing ──
+// Testimonials & Marketing
 
 export interface FreePreviewAsset {
   id: string;
@@ -127,15 +127,15 @@ export interface FreePreviewAsset {
   createdAt: string;
 }
 
-// ── Foundation / Remediation ──
+// Foundation / Remediation
 
-// ── Cohort Overlay ──
+// Cohort Overlay
 
-// ── Import Batch ──
+// Import Batch
 
-// ── Extended ContentItem fields (additions to existing types) ──
+// Extended ContentItem fields (additions to existing types)
 
-// ── Paginated response wrapper ──
+// Paginated response wrapper
 
 export interface PaginatedResponse<T> {
   items: T[];
@@ -144,7 +144,7 @@ export interface PaginatedResponse<T> {
   pageSize: number;
 }
 
-// ── Deduplication ──
+// Deduplication
 
 export interface DuplicateGroupSummary {
   duplicateGroupId: string;
@@ -169,7 +169,7 @@ export interface DuplicateGroupItem {
   updatedAt: string;
 }
 
-// ── Content Browser (access-aware) ──
+// Content Browser (access-aware)
 
 export interface BrowsableProgramItem {
   id: string;
@@ -186,9 +186,9 @@ export interface BrowsableProgramItem {
   trackCount: number;
 }
 
-// ── Phase 6: Mock / Diagnostic / Readiness ──
+// Phase 6: Mock / Diagnostic / Readiness
 
-// ── Phase 7: Bulk Import ──
+// Phase 7: Bulk Import
 
 export interface ImportResult {
   batchId: string;
@@ -225,9 +225,9 @@ export interface ContentInventoryItem {
   updatedAt: string;
 }
 
-// ── Phase 9: Search ──
+// Phase 9: Search
 
-// ── Phase 11: Media Normalization ──
+// Phase 11: Media Normalization
 
 export interface MediaAuditResult {
   totalAssets: number;

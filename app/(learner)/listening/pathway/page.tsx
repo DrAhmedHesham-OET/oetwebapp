@@ -20,9 +20,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { listeningV2Api, type ListeningPathwayStageView } from '@/lib/listening/v2-api';
 import { cn } from '@/lib/utils';
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Helpers
-// ─────────────────────────────────────────────────────────────────────────────
 
 // Each stage status keeps its colour; the Badge carries the word, so status is
 // never colour alone.
@@ -94,9 +92,7 @@ function StageCard({ stage, index }: { stage: ListeningPathwayStageView; index: 
   );
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Page
-// ─────────────────────────────────────────────────────────────────────────────
 
 export default function ListeningPathwayPage() {
   const [pathway, setPathway] = useState<ListeningPathwayStageView[] | null>(null);

@@ -9,7 +9,7 @@ import { ensureFreshAccessToken } from './auth-client';
 import { fetchWithTimeout } from './network/fetch-with-timeout';
 import type { BulkActionResultDto } from './types/admin';
 
-// ── Types mirror the .NET contracts 1:1 ─────────────────────────────────
+// Types mirror the .NET contracts 1:1
 
 export type PaperAssetRole =
   | 'Audio'
@@ -250,7 +250,7 @@ export interface WritingStructureResponse {
   updatedAt?: string;
 }
 
-// ── Transport ───────────────────────────────────────────────────────────
+// Transport
 
 function resolveUrl(path: string): string {
   if (path.startsWith('http')) return path;
@@ -270,7 +270,7 @@ function readCsrfCookie(): string | null {
   return m ? decodeURIComponent(m[1]) : null;
 }
 
-// ── Error surfacing ───────────────────────────────────────────────────────
+// Error surfacing
 // The .NET API emits problem payloads shaped like
 //   { code, message, fieldErrors[], retryable, supportHint, correlationId }
 // (see Program.cs UseExceptionHandler), and the same-origin /api/backend proxy
@@ -339,7 +339,7 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
   return apiClient.request<T>(path, init);
 }
 
-// ── Papers ──────────────────────────────────────────────────────────────
+// Papers
 
 export const listContentPapers = (query: Partial<{
   subtest: string; profession: string; status: string;
@@ -427,7 +427,7 @@ export const publishContentPaper = (id: string) =>
 export const unpublishContentPaper = (id: string) =>
   api<void>(`/v1/admin/papers/${id}/unpublish`, { method: 'POST' });
 
-// ── Writing-task authoring + lifecycle (spec §1C / §1E / §19) ───────────
+// Writing-task authoring + lifecycle (spec §1C / §1E / §19)
 
 export interface WritingTaskCreateDto {
   title: string;
@@ -490,7 +490,7 @@ export const getRequiredRoles = (subtest: string) =>
     `/v1/admin/papers/required-roles/${subtest}`,
   );
 
-// ── Chunked uploads ─────────────────────────────────────────────────────
+// Chunked uploads
 
 export const startUpload = (body: {
   originalFilename: string;

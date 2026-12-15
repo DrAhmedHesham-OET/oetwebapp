@@ -211,7 +211,7 @@ export async function fetchLearnerReviewVoiceNotes(reviewRequestId: string): Pro
   return apiRequest(`/v1/reviews/requests/${encodeURIComponent(reviewRequestId)}/voice-notes`);
 }
 
-// ── Per-criterion voice notes (Phase 7b — VoiceNoteRecorder) ──
+// Per-criterion voice notes (Phase 7b — VoiceNoteRecorder)
 //
 // The backend voice-note endpoints (writing on ExpertEndpoints, speaking on
 // SpeakingReviewVoiceNoteEndpoints) accept JSON referencing a MediaAsset. To
@@ -310,7 +310,7 @@ export function uploadWritingReviewCriterionVoiceNote(
   return uploadReviewCriterionVoiceNote('writing', reviewRequestId, body);
 }
 
-// ── Review-level speaking voice notes (SpeakingReviewVoiceNoteEndpoints) ──
+// Review-level speaking voice notes (SpeakingReviewVoiceNoteEndpoints)
 // Same upload-then-JSON flow as the per-criterion recorder above: the backend
 // binds a JSON SpeakingReviewVoiceNoteCreateRequest, never multipart.
 export async function listSpeakingReviewVoiceNotes(reviewRequestId: string): Promise<unknown[]> {
@@ -344,7 +344,7 @@ export async function deleteSpeakingReviewVoiceNote(voiceNoteId: string): Promis
   await apiRequest(`/v1/expert/speaking/voice-notes/${encodeURIComponent(voiceNoteId)}`, { method: 'DELETE' });
 }
 
-// ── Writing V2 marking voice note (System A, submission-keyed) ─────────────────
+// Writing V2 marking voice note (System A, submission-keyed)
 // One overall tutor voice note per writing submission (mock + normal). Distinct
 // from uploadWritingReviewCriterionVoiceNote, which posts per-criterion notes to
 // the older ReviewRequest-keyed expert flow. The signature matches the
@@ -533,7 +533,7 @@ export async function saveCalibrationDraft(
   });
 }
 
-// ─── Expert calibration history + alignment (supplement §4.8) ───
+// Expert calibration history + alignment (supplement §4.8)
 
 export interface ExpertCalibrationHistoryEntry {
   id: string;
@@ -586,7 +586,7 @@ export async function fetchExpertCalibrationAlignment(): Promise<ExpertCalibrati
   return apiRequest<ExpertCalibrationAlignment>('/v1/expert/calibration/alignment');
 }
 
-// ─── Expert availability constraints (supplement: GET /v1/expert/availability/constraints) ───
+// Expert availability constraints (supplement: GET /v1/expert/availability/constraints)
 
 export interface ExpertAvailabilityConstraints {
   minNoticeHours: number;

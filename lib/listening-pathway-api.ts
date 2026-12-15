@@ -16,9 +16,7 @@
 
 import { apiClient } from './api';
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Public type exports
-// ─────────────────────────────────────────────────────────────────────────────
 
 /**
  * Flattened projection of the learner's listening profile.
@@ -274,7 +272,6 @@ export interface DailyPlanItem {
   completedAt: string | null;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // HTTP helper — delegates to the shared API client (lib/api.ts) so every call
 // inherits auth (Bearer), CSRF header, credentials, timeout,
 // retry-on-5xx/408/429, and a normalized `ApiError` (carries `status` + code +
@@ -283,7 +280,6 @@ export interface DailyPlanItem {
 // null mapping in `getListeningProfile` keeps working. Call sites keep passing
 // `JSON.stringify(...)` string bodies, forwarded verbatim with a JSON
 // Content-Type.
-// ─────────────────────────────────────────────────────────────────────────────
 
 interface ApiError extends Error {
   status?: number;
@@ -294,11 +290,9 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
   return apiClient.request<T>(path, init);
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Shape normalisers — backend may emit PascalCase or camelCase depending on
 // the System.Text.Json policy applied by the route handler. Pick whichever is
 // present.
-// ─────────────────────────────────────────────────────────────────────────────
 
 type RawRecord = Record<string, unknown>;
 
@@ -582,9 +576,7 @@ function normalizeStageInfo(raw: unknown): StageInfo {
   return stage;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Display label maps
-// ─────────────────────────────────────────────────────────────────────────────
 
 /**
  * Map an L1..L8 sub-skill code to its human display label.
@@ -618,10 +610,8 @@ export function accentLabel(code: string): string {
   }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // sessionStorage cache helpers — keep diagnostic results recoverable across
 // soft navigations even if the API is briefly unavailable.
-// ─────────────────────────────────────────────────────────────────────────────
 
 function diagnosticCacheKey(sessionId: string): string {
   return `listening_diagnostic_result_${sessionId}`;
@@ -648,9 +638,7 @@ function readCachedDiagnosticResult(sessionId: string): DiagnosticResult | null 
   }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Profile
-// ─────────────────────────────────────────────────────────────────────────────
 
 /**
  * Fetch the learner's listening profile. Resolves to `null` when the learner
@@ -688,9 +676,7 @@ export async function submitAudioCheck(payload: AudioCheckPayload): Promise<{
   };
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Diagnostic
-// ─────────────────────────────────────────────────────────────────────────────
 
 /**
  * Begin a 23-question listening diagnostic (§6.1).
@@ -798,9 +784,7 @@ export async function getDiagnosticResults(sessionId: string): Promise<Diagnosti
   }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Pathway, Stage, and Analytics
-// ─────────────────────────────────────────────────────────────────────────────
 
 /**
  * Fetch the learner's full 12-week listening roadmap.
@@ -839,7 +823,6 @@ export async function getAccentProgress(): Promise<AccentProgress[]> {
   return list.map(normalizeAccentProgress);
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Daily plan engine (Phase 3 §8 / §10)
 //
 // Backend service: IListeningDailyPlanService
@@ -847,7 +830,6 @@ export async function getAccentProgress(): Promise<AccentProgress[]> {
 // /v1/listening-pathway/plan. The list endpoint generates today's items on
 // first touch — so the dashboard can simply call `getTodayPlan()` and trust
 // it to return the canonical plan.
-// ─────────────────────────────────────────────────────────────────────────────
 
 function normalizeDailyPlanItem(raw: unknown): DailyPlanItem {
   const record = asRecord(raw);
@@ -936,12 +918,10 @@ export async function skipPlanItem(
   return normalizeDailyPlanItem(raw);
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Pronunciation library (SM-2 spaced repetition) — Phase 4 §15
 //
 // Backend service: IPronunciationService (Services/Listening/PronunciationService.cs).
 // Endpoints live under /v1/listening-pathway/pronunciation.
-// ─────────────────────────────────────────────────────────────────────────────
 
 /**
  * Per-learner pronunciation card joined to its master row. Mirrors backend
@@ -1088,7 +1068,6 @@ export async function getPronunciationStats(): Promise<PronunciationStatsDto> {
   return normalizePronunciationStats(raw);
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Dictation drills (Phase 4 — OET_LISTENING_MODULE_PATHWAY.md §14).
 //
 // Three RPC-style endpoints:
@@ -1098,7 +1077,6 @@ export async function getPronunciationStats(): Promise<PronunciationStatsDto> {
 //
 // All three are LearnerOnly. Backend grades the answer with healthcare-spelling
 // tolerance (typo within Levenshtein 1 → IsCorrect=false, OffByOneTypo=true).
-// ─────────────────────────────────────────────────────────────────────────────
 
 /**
  * Lightweight per-drill projection used to render the dictation player.
@@ -1225,11 +1203,9 @@ export async function getDictationStats(): Promise<DictationStats> {
   return normalizeDictationStats(raw);
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Consolidated re-export — every function is already exported inline above;
 // this block makes the public surface explicit at the bottom of the file for
 // callers / tooling that prefer a single import-site for the module.
-// ─────────────────────────────────────────────────────────────────────────────
 
 export {
   getListeningProfile as fetchListeningProfile,

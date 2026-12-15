@@ -71,7 +71,7 @@ export async function completeOnboarding(): Promise<void> {
   await apiRequest('/v1/learner/onboarding/complete', { method: 'POST' });
 }
 
-// ── Onboarding product-tour state ───────────────────────────────────────────
+// Onboarding product-tour state
 // Backed by /v1/onboarding/tours (GET + PATCH). Available to every authenticated
 // role so learner, expert/tutor, and admin workspaces can persist their own tours.
 export interface OnboardingTourState {
@@ -139,4 +139,3 @@ export interface DiagnosticOverviewResponse {
 export async function fetchDiagnosticOverview(): Promise<DiagnosticOverviewResponse> {
   return apiRequest<DiagnosticOverviewResponse>('/v1/diagnostic/overview');
 }
-

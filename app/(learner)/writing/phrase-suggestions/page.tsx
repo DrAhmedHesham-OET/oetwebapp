@@ -12,7 +12,7 @@ import { LearnerPageHero } from '@/components/domain';
 import { analytics } from '@/lib/analytics';
 import { apiClient } from '@/lib/api';
 
-/* ── types ─────────────────────────────────────── */
+/* types */
 interface Suggestion {
   id: string;
   type: 'grammar' | 'vocabulary' | 'tone' | 'conciseness' | 'structure';
@@ -43,10 +43,10 @@ interface CoachStats {
   suggestionBreakdown?: Record<string, number>;
 }
 
-/* ── api helper ───────────────────────────────── */
+/* api helper */
 const apiRequest = apiClient.request;
 
-/* ── category config ─────────────────────────── */
+/* category config */
 const TYPE_CONFIG: Record<string, { label: string; color: string; bg: string }> = {
   grammar:      { label: 'Grammar',      color: 'text-danger-strong',  bg: 'bg-danger/10 border-danger/30' },
   vocabulary:   { label: 'Better Phrase', color: 'text-info',    bg: 'bg-info/10 border-info/30' },
@@ -107,7 +107,7 @@ export default function PhraseSuggestionsPage() {
   /* filtered suggestions */
   const filtered = filter ? suggestions.filter(s => s.type === filter) : suggestions;
 
-  /* ── render ────────────────────────────────── */
+  /* render */
   const fieldClassName = 'w-full min-w-0 rounded-control border border-border bg-background-light px-3 text-sm text-navy focus:outline-none focus-visible:ring-2 focus-visible:ring-primary';
   const pillClassName = (selected: boolean, selectedTone: string) => `pressable min-h-11 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${selected ? selectedTone : 'hover-primary border-border bg-background-light text-navy hover:border-primary/50'}`;
 
@@ -119,7 +119,7 @@ export default function PhraseSuggestionsPage() {
         description="Suggestions to replace weak phrases and fix grammar"
       />
 
-      {/* ── Input Section ─────────────────── */}
+      {/* Input Section */}
       <Card padding="lg">
         <label htmlFor="attempt-id" className="mb-2 block text-sm font-semibold text-navy">Attempt ID</label>
         <div className="mb-4 flex gap-2">
@@ -150,7 +150,7 @@ export default function PhraseSuggestionsPage() {
         />
       </Card>
 
-      {/* ── Stats Row ─────────────────────── */}
+      {/* Stats Row */}
       {stats && (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {[
@@ -170,7 +170,7 @@ export default function PhraseSuggestionsPage() {
         </div>
       )}
 
-      {/* ── Filter Pills ──────────────────── */}
+      {/* Filter Pills */}
       {suggestions.length > 0 && (
         <div className="flex flex-wrap gap-2">
           <button
@@ -199,7 +199,7 @@ export default function PhraseSuggestionsPage() {
         </div>
       )}
 
-      {/* ── Suggestions List ──────────────── */}
+      {/* Suggestions List */}
       {filtered.length > 0 && (
         <MotionSection className="space-y-3">
           {filtered.map((s, index) => {

@@ -251,7 +251,7 @@ export default function AdminListeningQuestionsPage() {
   const totalAuthored = questions.length;
   const pdfSlotKey = activePart === 'A' ? 'A' : activeSection;
 
-  // ── Numbering ──────────────────────────────────────────────────────────
+  // Numbering
 
   function nextNumberFor(code: ListeningSubSectionCode): number {
     const used = new Set(questions.map((q) => q.number));
@@ -263,7 +263,7 @@ export default function AdminListeningQuestionsPage() {
     return max + 1;
   }
 
-  // ── Editor handlers ──────────────────────────────────────────────────────
+  // Editor handlers
 
   function startAdd() {
     setForm(emptyForm(nextNumberFor(activeSection), activeSection));
@@ -393,8 +393,6 @@ export default function AdminListeningQuestionsPage() {
     const next = questions.filter((item) => item.id !== q.id);
     await persist(next, 'Question deleted.');
   }
-
-  // ── Render ───────────────────────────────────────────────────────────────
 
   const breadcrumbs = [
     { label: 'Admin', href: '/admin' },

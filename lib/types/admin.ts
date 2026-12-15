@@ -314,7 +314,7 @@ export interface AdminUserDetail {
   tasksCompleted?: number;
   tasksGraded?: number;
   creditBalance?: number;
-  // ── Full editable profile (registration data) ──
+  // Full editable profile (registration data)
   displayName?: string | null;
   firstName?: string | null;
   lastName?: string | null;
@@ -904,7 +904,7 @@ export interface AdminQualityAnalytics {
   };
 }
 
-// ── Admin Permissions (RBAC) ────────────────────────────
+// Admin Permissions (RBAC)
 
 export interface AdminPermissionGrant {
   permission: string;
@@ -927,7 +927,7 @@ export interface PermissionTemplate {
   createdAt: string;
 }
 
-// ── Content Publishing Workflow ─────────────────────────
+// Content Publishing Workflow
 
 export interface AdminPublishRequest {
   id: string;
@@ -964,7 +964,7 @@ export interface AdminPublishRequestsResponse {
   pageSize: number;
 }
 
-// ── Webhook Monitoring ──────────────────────────────────
+// Webhook Monitoring
 
 export interface AdminWebhookEvent {
   id: string;
@@ -1021,7 +1021,7 @@ export interface AdminWebhookSummary {
   }[];
 }
 
-// ── Review Escalation ───────────────────────────────────
+// Review Escalation
 
 export interface AdminReviewEscalation {
   id: string;
@@ -1047,7 +1047,7 @@ export interface AdminEscalationsResponse {
   pageSize: number;
 }
 
-// ── Score Guarantee Claims (Admin) ───────────────────
+// Score Guarantee Claims (Admin)
 
 export interface AdminScoreGuaranteeClaim {
   id: string;
@@ -1164,7 +1164,7 @@ export interface AdminBusinessIntelligenceData {
   expertEfficiency: AdminExpertEfficiencyData | null;
 }
 
-// ── OET 2026 catalog public types ──────────────────────────────────────
+// OET 2026 catalog public types
 
 export interface PublicCatalogPlanRow {
   code: string;

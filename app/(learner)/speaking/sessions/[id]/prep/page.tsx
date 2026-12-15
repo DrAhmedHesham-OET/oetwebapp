@@ -39,7 +39,7 @@ export default function SpeakingSessionPrepPage() {
   const [transitionError, setTransitionError] = useState<string | null>(null);
   const trackedPrepStartRef = useRef(false);
 
-  // ── Load session + server prep clock (a refresh resumes, never restarts) ──
+  // Load session + server prep clock (a refresh resumes, never restarts)
   useEffect(() => {
     if (!sessionId) return;
     let cancelled = false;

@@ -105,9 +105,7 @@ export async function downloadSpeakingSharedResourceMedia(assetId: string): Prom
   return response.blob();
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Real Content folder importer
-// ─────────────────────────────────────────────────────────────────────────────
 
 export type RealContentTarget =
   | 'ListeningPaper' | 'ReadingPaper' | 'WritingPaper' | 'SpeakingPaper'

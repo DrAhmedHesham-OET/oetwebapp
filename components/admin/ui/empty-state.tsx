@@ -7,7 +7,7 @@ import { cva } from 'class-variance-authority';
 import { cn } from '@/lib/utils';
 import { Button } from './button';
 
-/* ─────────────────────────────────────────────────────────────────────
+/*
  * EmptyState — universal feedback container for the OET admin DS.
  *
  * Covers four operational flavors per spec 19-ERROR-EMPTY-STATES.md:
@@ -26,7 +26,7 @@ import { Button } from './button';
  *   - Heading hierarchy controlled by `headingLevel` (defaults to h2).
  *   - Illustration wrapper is `aria-hidden` (decorative).
  *   - Buttons receive a contextual `aria-label` combining label + title.
- * ───────────────────────────────────────────────────────────────────── */
+ */
 
 type EmptyStateAction = {
   label: string;
@@ -75,7 +75,7 @@ export type EmptyStateProps = {
   className?: string;
 } & Omit<React.HTMLAttributes<HTMLDivElement>, 'title'>;
 
-/* --- Container width + spacing per size ---------------------------------- */
+/* Container width + spacing per size */
 const containerVariants = cva(
   [
     'mx-auto flex flex-col items-center text-center',
@@ -94,7 +94,7 @@ const containerVariants = cva(
   },
 );
 
-/* --- Illustration wrapper (tinted circle by variant) --------------------- */
+/* Illustration wrapper (tinted circle by variant) */
 const illustrationWrapperVariants = cva(
   [
     'inline-flex items-center justify-center rounded-full p-4',
@@ -117,7 +117,7 @@ const illustrationWrapperVariants = cva(
   },
 );
 
-/* --- Title sizing -------------------------------------------------------- */
+/* Title sizing */
 const titleVariants = cva(
   'font-semibold text-admin-fg-strong mt-5 tracking-tight',
   {
@@ -132,7 +132,7 @@ const titleVariants = cva(
   },
 );
 
-/* --- Description sizing -------------------------------------------------- */
+/* Description sizing */
 const descriptionVariants = cva(
   'text-admin-fg-muted mt-2 leading-relaxed max-w-[60ch]',
   {

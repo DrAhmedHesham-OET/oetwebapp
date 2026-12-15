@@ -30,7 +30,7 @@ const ADMIN = '/v1/admin/writing/paper';
 
 const id = (value: string) => encodeURIComponent(value);
 
-// ─── Learner ─────────────────────────────────────────────────────────────────
+// Learner
 
 export const getWritingPaperAvailability = () =>
   apiClient.get<WritingPaperAvailability>(`${BASE}/availability`);
@@ -112,7 +112,7 @@ export const writingPaperPageContentPath = (attemptId: string, pageId: string) =
 export const fetchWritingPaperPageBlob = (attemptId: string, pageId: string) =>
   fetchAuthorizedBlob(writingPaperPageContentPath(attemptId, pageId));
 
-// ─── Phone handoff (anonymous, token only) ───────────────────────────────────
+// Phone handoff (anonymous, token only)
 
 export const getWritingPaperHandoffState = (token: string) =>
   apiClient.get<WritingPaperHandoffState>(`${BASE}/handoff/state?token=${id(token)}`);
@@ -141,7 +141,7 @@ export const deleteWritingPaperHandoffPage = (token: string, pageId: string) =>
 export const writingPaperHandoffPageContentPath = (token: string, pageId: string) =>
   `${BASE}/handoff/pages/${id(pageId)}/content?token=${id(token)}`;
 
-// ─── Admin ───────────────────────────────────────────────────────────────────
+// Admin
 
 export const getWritingPaperAdminSettings = () =>
   apiClient.get<WritingPaperSettings>(`${ADMIN}/settings`);

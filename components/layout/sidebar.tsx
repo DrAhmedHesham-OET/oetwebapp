@@ -359,7 +359,7 @@ function NavSection({
   );
 }
 
-/* ─── Desktop Sidebar ─── */
+/* Desktop Sidebar */
 export function Sidebar({
   className,
   items,

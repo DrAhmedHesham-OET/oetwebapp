@@ -96,9 +96,7 @@ export function readRulebookSchema(): unknown {
   return JSON.parse(readFileSync(schemaPath, 'utf-8'));
 }
 
-// ---------------------------------------------------------------------------
 // Lightweight JSON-Schema validator
-// ---------------------------------------------------------------------------
 // We deliberately avoid a runtime dependency (ajv) so this stays in tree.
 // The validator supports the subset of JSON Schema actually used by
 // `rulebook.schema.json`: type, required, enum, properties, $ref to $defs,
@@ -204,9 +202,7 @@ export function validateRulebook(rulebook: unknown, schemaDoc: unknown = readRul
   return ctx.errors;
 }
 
-// ---------------------------------------------------------------------------
 // Coverage helpers
-// ---------------------------------------------------------------------------
 
 /**
  * Assert that every (kind, profession) pair in `pairs` has a rulebook on

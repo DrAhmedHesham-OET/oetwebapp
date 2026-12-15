@@ -1,7 +1,5 @@
 /**
- * ============================================================================
  * OET Canonical Scoring Module — SINGLE SOURCE OF TRUTH
- * ============================================================================
  *
  * MISSION CRITICAL. All OET scoring in this platform MUST route through this
  * module. Do not re-implement thresholds, raw→scaled conversion, or country
@@ -30,12 +28,9 @@
  *   - https://edubenchmark.com/blog/oet-score-calculator-guide/
  *   - https://www.geniusclass.co.uk/oet-calculator
  *
- * ============================================================================
  */
 
-// ---------------------------------------------------------------------------
 // Types
-// ---------------------------------------------------------------------------
 
 /** OET sub-tests. */
 export type OetSubtest = 'listening' | 'reading' | 'writing' | 'speaking';
@@ -86,9 +81,7 @@ export interface CountryRequiredResult {
   subtest: 'writing';
 }
 
-// ---------------------------------------------------------------------------
 // Invariants / constants
-// ---------------------------------------------------------------------------
 
 /** Max raw score on OET Listening and Reading papers. */
 export const OET_LR_RAW_MAX = 42 as const;
@@ -193,9 +186,7 @@ export const SUPPORTED_WRITING_COUNTRIES: readonly SupportedWritingCountry[] = [
   ...WRITING_GRADE_C_PLUS_COUNTRIES,
 ] as const;
 
-// ---------------------------------------------------------------------------
 // Country normalization
-// ---------------------------------------------------------------------------
 
 /**
  * Map of accepted aliases → canonical ISO alpha-2 code.
@@ -263,9 +254,7 @@ export function normalizeWritingCountry(
   return COUNTRY_ALIASES[key] ?? null;
 }
 
-// ---------------------------------------------------------------------------
 // Raw ↔ Scaled conversion (Listening / Reading only)
-// ---------------------------------------------------------------------------
 
 function clampInt(value: number, min: number, max: number): number {
   if (!Number.isFinite(value)) {
@@ -313,9 +302,7 @@ export function oetRawToScaled(rawCorrect: number): number {
   return Math.round(scaled);
 }
 
-// ---------------------------------------------------------------------------
 // Grade band derivation
-// ---------------------------------------------------------------------------
 
 /**
  * Map a scaled 0–500 score to its OET grade letter.
@@ -354,9 +341,7 @@ export function oetGradeLabel(grade: OetGrade): string {
   return `Grade ${grade}`;
 }
 
-// ---------------------------------------------------------------------------
 // Listening / Reading pass logic
-// ---------------------------------------------------------------------------
 
 /**
  * Determine Listening/Reading pass from the raw correct count.
@@ -399,9 +384,7 @@ export function gradeListeningReading(
   };
 }
 
-// ---------------------------------------------------------------------------
 // Writing pass logic (country-aware)
-// ---------------------------------------------------------------------------
 
 /**
  * Return the scaled Writing pass threshold for the given destination country.
@@ -509,9 +492,7 @@ export function deriveWritingResultFromCriteria(
   };
 }
 
-// ---------------------------------------------------------------------------
 // Speaking pass logic (universal)
-// ---------------------------------------------------------------------------
 
 /** Determine Speaking pass from a scaled 0–500 score. */
 export function isSpeakingPass(scaled: number): boolean {
@@ -532,9 +513,7 @@ export function gradeSpeaking(scaled: number): PassFailResult {
   };
 }
 
-// ---------------------------------------------------------------------------
 // Pronunciation projection (advisory)
-// ---------------------------------------------------------------------------
 //
 // Authority: /rulebooks/pronunciation/common/assessment-criteria.json
 //
@@ -591,9 +570,7 @@ export function pronunciationProjectedBand(overall0To100: number): PassFailResul
   return gradeSpeaking(scaled);
 }
 
-// ---------------------------------------------------------------------------
 // Pronunciation score tiers (advisory UI bucketing)
-// ---------------------------------------------------------------------------
 // Centralised tier buckets for per-word and per-criterion 0-100 scores so
 // UI components never hard-code 85/70 thresholds inline. The 70 boundary
 // mirrors the canonical pronunciation pass anchor (70 ≡ 350 scaled).
@@ -625,9 +602,7 @@ export function pronunciationScoreTier(score0To100: number): PronunciationScoreT
   return 'empty';
 }
 
-// ---------------------------------------------------------------------------
 // Conversation projection (advisory) — OET Speaking practice rubric
-// ---------------------------------------------------------------------------
 // 4 criteria (Intelligibility, Fluency, Appropriateness, Grammar & Expression)
 // each scored 0–6. Weighted mean → 0–500.
 // Anchors: 0→0, 3→250, 4.2→350 (PASS), 5→417, 6→500.
@@ -667,9 +642,7 @@ export function conversationProjectedBand(
   return gradeSpeaking(conversationProjectedScaled(mean));
 }
 
-// ---------------------------------------------------------------------------
 // Speaking projection (full official rubric → 0–500)
-// ---------------------------------------------------------------------------
 //
 // Authority: docs/SPEAKING-MODULE-PLAN.md §3 Wave 1 and the canonical
 // 70 ≡ 350 anchor shared with Pronunciation / Conversation.
@@ -764,9 +737,7 @@ export function speakingProjectedScaled(scores: SpeakingCriterionScores): number
   return speakingProjectedScaledFromPercentage(pct);
 }
 
-// ---------------------------------------------------------------------------
 // Speaking REPORTED score — the one candidate-facing number
-// ---------------------------------------------------------------------------
 //
 // Mirror of OetScoring.SpeakingReportedScaled (backend). Owner spec 4 Oct
 // 2026 §2: 0–500 in 10-point steps; display, grade, readiness and pass all use
@@ -813,9 +784,7 @@ export function speakingProjectedBand(scores: SpeakingCriterionScores): PassFail
   return gradeSpeaking(speakingProjectedScaled(scores));
 }
 
-// ---------------------------------------------------------------------------
 // Speaking readiness band (advisory, learner-facing)
-// ---------------------------------------------------------------------------
 //
 // Spec §10. Maps a scaled 0–500 score to a typed band so endpoints and
 // UIs never compare to 350/300 inline. Authoritative pass/fail still
@@ -849,9 +818,7 @@ export function speakingReadinessBandLabel(band: SpeakingReadinessBand): string 
   }
 }
 
-// ---------------------------------------------------------------------------
 // Display formatting
-// ---------------------------------------------------------------------------
 
 /** Format a scaled score as "380/500". */
 export function formatScaledScore(scaled: number): string {
@@ -873,9 +840,7 @@ export function formatListeningReadingDisplay(rawCorrect: number): string {
   return `${formatRawLrScore(result.rawCorrect)} \u2022 ${formatScaledScore(result.scaledScore)} \u2022 ${oetGradeLabel(result.grade)}`;
 }
 
-// ---------------------------------------------------------------------------
 // Invariants (runtime self-check — runs at module load in non-production)
-// ---------------------------------------------------------------------------
 //
 // Goal: catch a broken scoring build the instant it loads in dev/test/CI.
 // Cost: a handful of integer comparisons, executed once per process.

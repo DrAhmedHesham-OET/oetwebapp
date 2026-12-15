@@ -400,7 +400,7 @@ export function PaperUploadClient({ token: rawToken }: { token: string }) {
     }
   };
 
-  // ── Derived view state ────────────────────────────────────────────────────
+  // Derived view state
   const pages = state?.pages ?? [];
   const closed = !!state && (state.phase === 'closed' || !state.canUpload);
   const limitReached = !!state && pages.length >= state.maxPages;

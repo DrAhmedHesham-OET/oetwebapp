@@ -193,7 +193,7 @@ export async function fetchSamiLiveRunResults(
   return { total: body.total ?? 0, items: body.items ?? [] };
 }
 
-// ── Assets for the SCN_ATTACH pack (PDFs, scans, screenshots, voice notes) ───────────────────────────
+// Assets for the SCN_ATTACH pack (PDFs, scans, screenshots, voice notes)
 
 export interface LiveRunAsset {
   id: string;

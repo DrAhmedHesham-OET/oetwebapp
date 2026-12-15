@@ -160,7 +160,7 @@ export default function WritingPracticeSessionPage() {
   const scenarioRef = useRef<WritingScenarioDto | null>(null);
   scenarioRef.current = scenario;
 
-  // ── Strict 45-minute exam clock, paused while away ─────────────────────────
+  // Strict 45-minute exam clock, paused while away
   // 5 min forced reading (pad LOCKED) → 40 min writing → hard auto-submit. The
   // seconds left are saved with the draft (and on this device), so closing the
   // page — even the browser — pauses the clock and reopening resumes it.
@@ -241,7 +241,7 @@ export default function WritingPracticeSessionPage() {
     description: 'Your draft is saved and your practice timer keeps running. You can come back and continue where you left off.',
   });
 
-  // ── Load: draft first, then (only for a new attempt) eligibility ───────────
+  // Load: draft first, then (only for a new attempt) eligibility
   // 1. Strict draft GET: only a 404 means "no draft" — a 5xx or a dropped
   //    connection is the Retry state, never "blank editor + overwrite".
   // 2. Submitted and still grading, or failed with Retry available → the
@@ -414,7 +414,7 @@ export default function WritingPracticeSessionPage() {
     setPreviousText(null);
   };
 
-  // ── Highlight autosave (reading + writing) ───────────────────────────────────
+  // Highlight autosave (reading + writing)
   // Persists Case Notes marks per (user, scenario) the moment they change, so
   // they survive refresh and pre-load on every future attempt. Debounced; skips
   // when nothing changed and once the exam is over.
@@ -549,7 +549,7 @@ export default function WritingPracticeSessionPage() {
   submitPathRef.current = { sendLetter, openGrading, showSubmitFailure };
   const submitNowRef = useRef<() => void>(() => {});
 
-  // ── Phase transitions ───────────────────────────────────────────────────────
+  // Phase transitions
   const beganWritingRef = useRef(false);
   const handleReadingEnd = useCallback(() => {
     if (beganWritingRef.current) return;

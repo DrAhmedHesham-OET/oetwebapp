@@ -21,7 +21,7 @@ export interface PlacementStatus {
   standaloneTestsEnabled?: boolean;
 }
 
-// ── Five ways in ─────────────────────────────────────────────────────
+// Five ways in
 
 /** The Complete Placement Test and the four stand-alone skill tests: one engine, five entry points. */
 export type PlacementEntryMode = 'complete' | 'listening' | 'reading' | 'speaking' | 'writing';
@@ -53,7 +53,7 @@ export function canAccessPlacement(status: PlacementStatus | null | undefined): 
   return Boolean(status?.enabled) && (status?.access ?? 'granted') === 'granted';
 }
 
-// ── Goal ─────────────────────────────────────────────────────────────
+// Goal
 
 /** What the learner is preparing for. Guidance only: it never changes the
  *  questions, the difficulty or the scoring. */
@@ -79,7 +79,7 @@ export const PLACEMENT_DEFAULT_GOAL: PlacementGoal = 'General English';
 /** Longest optional target text the server accepts. */
 export const PLACEMENT_GOAL_DETAIL_MAX = 80;
 
-// ── Session ──────────────────────────────────────────────────────────
+// Session
 
 export interface PlacementAccommodations {
   extended_time?: boolean;
@@ -246,7 +246,7 @@ export interface PlacementWritingTask {
   draft?: string | null;
 }
 
-// ── Result report ────────────────────────────────────────────────────
+// Result report
 
 export interface PlacementSkillResult {
   /** 'RD' | 'LSN' | 'SPK' | 'WRT' — Language Systems is never a skill. */
@@ -376,7 +376,7 @@ export function isPlacementReportProcessing(report: PlacementResultReport | null
   return report.processing === true || (report.skills ?? []).some((skill) => skill.status === 'processing');
 }
 
-// ── History ──────────────────────────────────────────────────────────
+// History
 
 export interface PlacementHistorySkill {
   skill: string;
@@ -431,8 +431,6 @@ export interface PlacementHistoryItem {
   retestAdvice: string | null;
   processing: boolean;
 }
-
-// ── Helpers ──────────────────────────────────────────────────────────
 
 function asString(value: unknown): string | null {
   return typeof value === 'string' && value.length > 0 ? value : null;
@@ -521,7 +519,7 @@ export async function probePlacementConnection(): Promise<{ ok: boolean; elapsed
   }
 }
 
-// ── Client telemetry ─────────────────────────────────────────────────
+// Client telemetry
 
 /** The event types the server accepts; it ignores anything else. */
 export type PlacementTelemetryType =
@@ -999,7 +997,7 @@ export async function fetchPlacementStoredResult(resultId: string): Promise<Plac
   return apiRequest<PlacementResultReport>(`/v1/placement/history/${encodeURIComponent(resultId)}`);
 }
 
-// ── Speaking ─────────────────────────────────────────────────────────
+// Speaking
 
 export async function fetchPlacementSpeakingTasks(sessionId: string): Promise<PlacementSpeakingTask[]> {
   const payload = await apiRequest<ApiRecord[]>(
@@ -1212,7 +1210,7 @@ export async function reportPlacementSpeakingUnavailable(
   return readSubmitResult(payload);
 }
 
-// ── Writing ──────────────────────────────────────────────────────────
+// Writing
 
 export async function fetchPlacementWritingTasks(sessionId: string): Promise<PlacementWritingTask[]> {
   const payload = await apiRequest<ApiRecord[]>(
@@ -1329,7 +1327,7 @@ export async function submitPlacementWriting(
   return readSubmitResult(payload);
 }
 
-// ── Audio ────────────────────────────────────────────────────────────
+// Audio
 
 /**
  * Engine audio URLs are engine-relative ("/api/media/audio/x.mp3"); the proxy

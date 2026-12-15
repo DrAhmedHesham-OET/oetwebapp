@@ -77,7 +77,4 @@ export async function adminDeleteRecallSetTag(code: string): Promise<{ archived:
   });
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Result-template gallery (images displayed on learner mock-result pages)
-// ─────────────────────────────────────────────────────────────────────────────
-

@@ -4,11 +4,11 @@
 
 import type { UserRole } from '@/lib/types/auth';
 
-// ─── Assistant Role ─────────────────────────────────────────────────────────
+// Assistant Role
 
 export type AssistantRole = 'admin' | 'expert' | 'learner';
 
-// ─── Message Types ──────────────────────────────────────────────────────────
+// Message Types
 
 /**
  * `greeting` is Sami's one scripted opening line of a brand-new conversation;
@@ -104,7 +104,7 @@ export interface AiAssistantThread {
 /** Backwards-compatible alias */
 export type AiThread = AiAssistantThread;
 
-// ─── Stream Events (SignalR hub events) ─────────────────────────────────────
+// Stream Events (SignalR hub events)
 
 export interface TextDeltaEvent {
   type: 'TextDelta';
@@ -144,7 +144,7 @@ export type StreamEvent =
   | TurnCompleteEvent
   | TurnErrorEvent;
 
-// ─── Legacy stream event types (kept for backward compat with tests) ────────
+// Legacy stream event types (kept for backward compat with tests)
 
 export type StreamEventType =
   | 'message_start'
@@ -199,11 +199,11 @@ export interface StreamDoneEvent {
   messageId: string;
 }
 
-// ─── Streaming State ────────────────────────────────────────────────────────
+// Streaming State
 
 export type StreamingStatus = 'idle' | 'thinking' | 'streaming' | 'tool-calling';
 
-// ─── Type Guards ────────────────────────────────────────────────────────────
+// Type Guards
 
 export function isTextDelta(event: StreamEvent): event is TextDeltaEvent {
   return event.type === 'TextDelta';
@@ -253,7 +253,7 @@ export function isToolMessage(message: AiAssistantMessage): boolean {
   return message.role === 'tool';
 }
 
-// ─── Permissions ────────────────────────────────────────────────────────────
+// Permissions
 
 export type AiAssistantPermission =
   | 'ai_assistant:chat'
@@ -268,6 +268,6 @@ export interface AiAssistantAccess {
   canConfigureAssistant: boolean;
 }
 
-// ─── Role mapping helper type ───────────────────────────────────────────────
+// Role mapping helper type
 
 export type { UserRole };

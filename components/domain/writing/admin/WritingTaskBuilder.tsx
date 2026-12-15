@@ -577,7 +577,7 @@ export function WritingTaskBuilder({ taskId, mode }: WritingTaskBuilderProps) {
     [patch],
   );
 
-  // ---- Render guards ------------------------------------------------------
+  // Render guards
 
   if (!authLoading && (!isAuthenticated || role !== 'admin')) {
     return (

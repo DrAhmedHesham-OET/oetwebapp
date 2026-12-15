@@ -16,16 +16,12 @@ import { useAdminAuth } from '@/lib/hooks/use-admin-auth';
 import { useProfessions } from '@/lib/hooks/use-professions';
 import { createAdminLiveClass, type AdminLiveClassUpsertPayload } from '@/lib/api';
 
-/* ------------------------------------------------------------------ */
 /* Constants                                                           */
-/* ------------------------------------------------------------------ */
 
 const CLASS_TYPES = ['GroupClass', 'Masterclass', 'OneToOne', 'MockReview', 'OfficeHours'] as const;
 const LEVELS = ['All', 'Beginner', 'Intermediate', 'Advanced'] as const;
 
-/* ------------------------------------------------------------------ */
 /* Helpers                                                             */
-/* ------------------------------------------------------------------ */
 
 function toLocalInputValue(date: Date): string {
   const copy = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
@@ -34,9 +30,7 @@ function toLocalInputValue(date: Date): string {
 
 const defaultMinStart = toLocalInputValue(new Date(Date.now() + 60 * 60 * 1000)); // 1 h from now
 
-/* ------------------------------------------------------------------ */
 /* Form state                                                          */
-/* ------------------------------------------------------------------ */
 
 interface FormState {
   title: string;
@@ -74,9 +68,7 @@ const initialForm: FormState = {
   autoPublish: false,
 };
 
-/* ------------------------------------------------------------------ */
 /* Validation                                                          */
-/* ------------------------------------------------------------------ */
 
 type FieldErrors = Partial<Record<keyof FormState, string>>;
 
@@ -115,9 +107,7 @@ function validate(form: FormState): FieldErrors {
   return errors;
 }
 
-/* ------------------------------------------------------------------ */
 /* Shared field components                                             */
-/* ------------------------------------------------------------------ */
 
 function FieldWrapper({
   label,
@@ -163,9 +153,7 @@ const textareaClass =
 const selectClass =
   'mt-1 h-10 w-full rounded-admin-md border border-admin-border bg-admin-bg-surface px-3 text-sm text-admin-fg-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--admin-primary)] focus-visible:ring-offset-1';
 
-/* ------------------------------------------------------------------ */
 /* Page                                                                */
-/* ------------------------------------------------------------------ */
 
 export default function AdminLiveClassNewPage() {
   useAdminAuth();
@@ -249,7 +237,7 @@ export default function AdminLiveClassNewPage() {
         <form onSubmit={(e) => void handleSubmit(e)} noValidate>
           <div className="grid gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
 
-            {/* ── Left column: content ── */}
+            {/* Left column: content */}
             <div className="space-y-5">
 
               {/* Core details */}
@@ -379,7 +367,7 @@ export default function AdminLiveClassNewPage() {
 
             </div>
 
-            {/* ── Right column: scheduling + publishing ── */}
+            {/* Right column: scheduling + publishing */}
             <div className="space-y-5">
 
               {/* Scheduling */}

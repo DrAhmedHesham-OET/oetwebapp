@@ -24,9 +24,7 @@ import { ensureFreshAccessToken } from '@/lib/auth-client';
 import { env } from '@/lib/env';
 import type { BulkActionResultDto } from '@/lib/types/admin';
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Enums
-// ─────────────────────────────────────────────────────────────────────────────
 
 export type SpeakingDrillKind =
   | 'Opening'
@@ -64,9 +62,7 @@ export type SpeakingDrillAttemptSource =
 
 export type SpeakingDrillStatus = 'draft' | 'inreview' | 'published' | 'archived' | string;
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Learner-facing DTOs
-// ─────────────────────────────────────────────────────────────────────────────
 
 export interface DrillSummary {
   id: string;
@@ -117,9 +113,7 @@ export interface ListDrillsParams {
 
 type RawDrillSummary = Partial<DrillSummary> & Record<string, unknown>;
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Admin-facing DTOs
-// ─────────────────────────────────────────────────────────────────────────────
 
 export interface AdminDrillSummary {
   drillId: string;
@@ -154,9 +148,7 @@ export interface AdminDrillCreateInput {
 
 export type AdminDrillUpdateInput = Partial<AdminDrillCreateInput>;
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Learner-facing API
-// ─────────────────────────────────────────────────────────────────────────────
 
 function toQuery(params: Record<string, string | undefined>): string {
   const entries = Object.entries(params).filter(([, v]) => v !== undefined && v !== '');
@@ -270,9 +262,7 @@ export async function scoreDrillAttempt(attemptId: string): Promise<DrillScoring
   );
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Admin-facing API
-// ─────────────────────────────────────────────────────────────────────────────
 
 export interface ListAdminDrillsParams {
   drillKind?: SpeakingDrillKind | string;
@@ -362,9 +352,7 @@ export async function bulkAdminDrills(
   });
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Phase 11 (G.11) — AI-assisted draft
-// ─────────────────────────────────────────────────────────────────────────────
 
 /** Seed for `POST /v1/admin/speaking/drills/ai-draft`. */
 export interface AdminSpeakingDrillAiDraftInput {
@@ -407,9 +395,7 @@ export async function draftSpeakingDrill(
   );
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // helpers
-// ─────────────────────────────────────────────────────────────────────────────
 
 function guessExtension(mime: string): string {
   const lower = (mime || '').toLowerCase();

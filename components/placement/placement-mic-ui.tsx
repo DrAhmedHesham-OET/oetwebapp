@@ -93,7 +93,7 @@ export function RecorderUnsupportedNotice({ className = '' }: { className?: stri
   );
 }
 
-// ── Level bar ────────────────────────────────────────────────────────
+// Level bar
 
 /** From here up the input is close to full scale. */
 const LOUD_LEVEL = 0.9;

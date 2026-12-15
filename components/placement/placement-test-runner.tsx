@@ -299,7 +299,7 @@ async function resolveResume(): Promise<ResumeOutcome> {
   }
 }
 
-// ── Runner ───────────────────────────────────────────────────────────
+// Runner
 
 export function PlacementTestRunner() {
   const router = useRouter();

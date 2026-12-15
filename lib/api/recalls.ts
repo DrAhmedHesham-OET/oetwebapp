@@ -140,7 +140,7 @@ export async function fetchRecallsAudio(termId: string, speed: 'normal' | 'slow'
   return { url: URL.createObjectURL(blob), provider };
 }
 
-// ── Spelling practice / test (§3B, §3C) ──────────────────────────────────────
+// Spelling practice / test (§3B, §3C)
 // Grading is a direct comparison against the stored canonical spelling on the
 // server — no LLM tokens, no TTS, no AI-credit deduction.
 
@@ -220,7 +220,7 @@ export async function fetchRecallsLibrary(opts?: { bucket?: 'starred' | 'weak' |
   return apiRequest<{ items: RecallsLibraryItem[] }>(`/v1/recalls/library${qs ? `?${qs}` : ''}`);
 }
 
-// ── Resume Learning (Listening Recalls) ─────────────────────────────────────
+// Resume Learning (Listening Recalls)
 
 /** `spelling_test` (mini spelling test) counts the word without moving the saved place. */
 export type RecallStudyKind = 'audio' | 'spelling' | 'spelling_test' | 'marked' | 'bookmark' | 'bookmark_undo';

@@ -17,9 +17,7 @@
 import { type CSSProperties, type ReactElement } from 'react';
 import { oetGradeFromScaled, OET_SCALED_MAX, OET_SCALED_MIN } from '@/lib/scoring';
 
-// ─────────────────────────────────────────────────────────────────────────
 // Types
-// ─────────────────────────────────────────────────────────────────────────
 
 export interface OetSorCandidate {
   name: string;
@@ -63,9 +61,7 @@ export interface OetStatementOfResultsProps {
   suppressPracticeDisclaimer?: boolean;
 }
 
-// ─────────────────────────────────────────────────────────────────────────
 // Chart geometry — extracted constants so tests can assert math directly
-// ─────────────────────────────────────────────────────────────────────────
 
 export const CHART = {
   width: 720,
@@ -102,9 +98,7 @@ const SUBTEST_LABELS: Record<Subtest, string> = {
   writing: 'Writing',
 };
 
-// ─────────────────────────────────────────────────────────────────────────
 // Math helpers — unit-testable
-// ─────────────────────────────────────────────────────────────────────────
 
 /** Chart plot rectangle (inside padding). */
 function plotRect() {
@@ -148,9 +142,7 @@ export function labelFitsInside(score: number): boolean {
   return y - halfBar > top + 2 && y + halfBar < top + h - 2;
 }
 
-// ─────────────────────────────────────────────────────────────────────────
 // Component
-// ─────────────────────────────────────────────────────────────────────────
 
 export function OetStatementOfResultsCard({
   data,
@@ -177,9 +169,7 @@ export function OetStatementOfResultsCard({
   );
 }
 
-// ─────────────────────────────────────────────────────────────────────────
 // Test Details table (§2 of the spec)
-// ─────────────────────────────────────────────────────────────────────────
 
 function TestDetailsTable({ data }: { data: OetStatementOfResults }) {
   const rows: Array<[string, string | undefined]> = [
@@ -212,9 +202,7 @@ function TestDetailsTable({ data }: { data: OetStatementOfResults }) {
   );
 }
 
-// ─────────────────────────────────────────────────────────────────────────
 // TEST RESULTS summary strip (§3)
-// ─────────────────────────────────────────────────────────────────────────
 
 function TestResultsStrip({ scores }: { scores: OetSorScores }) {
   return (
@@ -244,9 +232,7 @@ function TestResultsStrip({ scores }: { scores: OetSorScores }) {
   );
 }
 
-// ─────────────────────────────────────────────────────────────────────────
 // Band chart SVG (§4) — the signature visual
-// ─────────────────────────────────────────────────────────────────────────
 
 function BandChart({ scores }: { scores: OetSorScores }) {
   const plot = plotRect();
@@ -401,9 +387,7 @@ function BandChart({ scores }: { scores: OetSorScores }) {
   );
 }
 
-// ─────────────────────────────────────────────────────────────────────────
 // Accessible fallback table for screen readers
-// ─────────────────────────────────────────────────────────────────────────
 
 function AccessibleTable({ data }: { data: OetStatementOfResults }) {
   return (
@@ -429,9 +413,7 @@ function AccessibleTable({ data }: { data: OetStatementOfResults }) {
   );
 }
 
-// ─────────────────────────────────────────────────────────────────────────
 // Certification stamp + signature (§5)
-// ─────────────────────────────────────────────────────────────────────────
 
 function CertificationBlock() {
   return (
@@ -493,9 +475,7 @@ function OetStamp() {
   );
 }
 
-// ─────────────────────────────────────────────────────────────────────────
 // Footers (§6)
-// ─────────────────────────────────────────────────────────────────────────
 
 function Footers({ isPractice, suppress }: { isPractice: boolean; suppress: boolean }) {
   return (
@@ -518,9 +498,7 @@ function Footers({ isPractice, suppress }: { isPractice: boolean; suppress: bool
   );
 }
 
-// ─────────────────────────────────────────────────────────────────────────
 // Inline styles (keep everything self-contained so print is identical)
-// ─────────────────────────────────────────────────────────────────────────
 
 const rootStyle: CSSProperties = {
   width: '100%',

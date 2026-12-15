@@ -52,7 +52,7 @@ export function maskEmail(value: string | null | undefined): string {
   return `${text.slice(0, 1)}***${text.slice(at)}`;
 }
 
-// ── Statuses ──────────────────────────────────────────────────────────────
+// Statuses
 
 export const STATUS_LABEL: Record<EmailCampaignStatus, string> = {
   draft: 'Draft',
@@ -134,7 +134,7 @@ export function totalsLine(totals: EmailCampaignTotals): string {
   return `${formatNumber(totals.sent)} sent, ${formatNumber(totals.delivered)} delivered, ${formatNumber(totals.failed)} failed, ${formatNumber(totals.clicked)} clicked`;
 }
 
-// ── The editor form ───────────────────────────────────────────────────────
+// The editor form
 
 export interface CampaignForm {
   name: string;
@@ -220,7 +220,7 @@ export function inputSignature(form: CampaignForm): string {
   return JSON.stringify(toInput(form));
 }
 
-// ── Message markup toolbar ────────────────────────────────────────────────
+// Message markup toolbar
 
 export type MarkupAction = 'bold' | 'italic' | 'heading' | 'bullet' | 'link';
 
@@ -285,7 +285,7 @@ export function applyMarkup(action: MarkupAction, text: string, start: number, e
 export const MARKUP_HELP =
   'Blank line = new paragraph. ## Heading. Lines starting "- " are bullets. **bold**, *italic*, [label](https://address). Raw HTML is not accepted.';
 
-// ── Audience ──────────────────────────────────────────────────────────────
+// Audience
 
 export const AUDIENCE_OPTIONS: ReadonlyArray<{ value: EmailCampaignAudienceMode; title: string; help: string }> = [
   {

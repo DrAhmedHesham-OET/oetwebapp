@@ -40,9 +40,7 @@ const SKIP_LINK_CLASSES = [
   'focus:ring-offset-2 focus:ring-offset-[var(--admin-bg-page)]',
 ] as const;
 
-/* ------------------------------------------------------------------ */
 /* Error boundary                                                      */
-/* ------------------------------------------------------------------ */
 
 type ErrorBoundaryProps = {
   children: React.ReactNode;
@@ -95,9 +93,7 @@ class AdminPageShellErrorBoundary extends React.Component<
   }
 }
 
-/* ------------------------------------------------------------------ */
 /* Suspense fallback                                                   */
-/* ------------------------------------------------------------------ */
 
 function DefaultLoadingFallback() {
   return (
@@ -119,9 +115,7 @@ function DefaultLoadingFallback() {
   );
 }
 
-/* ------------------------------------------------------------------ */
 /* Public component                                                    */
-/* ------------------------------------------------------------------ */
 
 export interface AdminPageShellProps
   extends React.HTMLAttributes<HTMLDivElement> {

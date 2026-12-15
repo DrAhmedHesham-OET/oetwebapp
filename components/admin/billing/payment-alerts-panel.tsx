@@ -14,7 +14,7 @@ import {
 } from '@/lib/api';
 import { formatProofAmount, titleiseProofValue } from './proof-order-summary';
 
-// ── Ads-funnel fields on a payment row (docs/ADS-FUNNEL-2026-12-01.md). Every field is optional: an API build without
+// Ads-funnel fields on a payment row (docs/ADS-FUNNEL-2026-12-01.md). Every field is optional: an API build without
 // them simply shows nothing. ──
 
 const SOURCE_LABELS: Record<string, string> = { ads_page: 'Ads page', website: 'Website', app: 'App' };

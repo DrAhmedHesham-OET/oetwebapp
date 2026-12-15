@@ -8,8 +8,6 @@
 
 import { apiClient } from './api';
 
-// ── Types ─────────────────────────────────────────────────────────────────────
-
 export type MaterialAudienceMode = 'Inherit' | 'Everyone' | 'Restricted';
 export type MaterialStatus = 'Draft' | 'Published' | 'Archived';
 export type MaterialScopeKind = 'shared' | 'profession' | 'general_english';
@@ -107,7 +105,7 @@ export interface MaterialCourseMap {
   generalEnglish: { id: string; label: string; folderCount: number; fileCount: number; folders: MaterialCourseMapFolder[]; files: MaterialCourseMapItem[] };
 }
 
-// ── Fetch helper ────────────────────────────────────────────────────────────
+// Fetch helper
 //
 // Delegates to the shared API client (lib/api.ts) so every call inherits its
 // auth (Bearer), CSRF header, credentials, timeout, retry-on-5xx/408/429, and
@@ -119,13 +117,13 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return apiClient.request<T>(path, init);
 }
 
-// ── Learner API ───────────────────────────────────────────────────────────────
+// Learner API
 
 export function fetchMaterialsTree(): Promise<LearnerMaterialsTreeDto> {
   return request<LearnerMaterialsTreeDto>('/v1/materials');
 }
 
-// ── Admin API ─────────────────────────────────────────────────────────────────
+// Admin API
 
 /** On-demand inventory of every published material file (owner brief 23 Nov 2026, download QA gate). Read only. */
 export interface MaterialDownloadAuditReport {

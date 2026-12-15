@@ -7,7 +7,7 @@ import { motion, useReducedMotionConfig } from 'motion/react';
 import { getSurfaceMotion, prefersReducedMotion } from '@/lib/motion';
 import { Button } from './button';
 
-/* ─── Empty State ─── */
+/* Empty State */
 interface EmptyStateProps {
   icon?: ReactNode;
   title: string;
@@ -50,7 +50,7 @@ export function EmptyState({ icon, title, description, action, className, headin
   );
 }
 
-/* ─── Error State ─── */
+/* Error State */
 interface ErrorStateProps {
   title?: string;
   message?: string;

@@ -109,7 +109,7 @@ export async function downloadAiReportAttachment(
   }
 }
 
-// ─── Reviewer-subscription and candidate-Sami monitoring (owner directive 2026-10-17) ───────────────────────────
+// Reviewer-subscription and candidate-Sami monitoring (owner directive 2026-10-17)
 // GET /v1/admin/ai/reports/monitoring?window=today|7d|30d|all. Read-only evidence; nothing here changes a reviewer,
 // a route or a quota. A subscription review's dollar figure is an INTERNAL ESTIMATE and is never cash.
 
@@ -223,7 +223,7 @@ export function fetchAiMonitoring(
   return apiClient.get(`${base}/monitoring?window=${window}`);
 }
 
-// ─── Cache effectiveness (cache programme 2026-10-24) ──────────────────────────────────────────────────────────────
+// Cache effectiveness (cache programme 2026-10-24)
 // GET /v1/admin/ai/pipelines/cache-report?window=today|7d|30d|all. Read-only evidence from the usage ledger: it writes no
 // usage row and feeds no budget, credit, quota or account rotation. Every dollar figure is an estimate at list prices,
 // never a charge. A missing figure is null (shown as "-"), never a made-up zero.

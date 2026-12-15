@@ -1,7 +1,5 @@
 /**
- * ============================================================================
  * Generic Rule Coverage Matrix
- * ============================================================================
  *
  * Kind-agnostic generalization of the Writing coverage matrix
  * (`writing-coverage.ts`, which is now a thin wrapper over this module). For
@@ -18,7 +16,6 @@
  * it as an unsupported checkId.
  *
  * Browser-safe: pulls rulebooks from the static `loader.ts`, never `node:fs`.
- * ============================================================================
  */
 
 import { loadRulebook } from './loader';

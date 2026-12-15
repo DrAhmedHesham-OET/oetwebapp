@@ -375,7 +375,7 @@ export default function AiPipelinesPage() {
     }
   }
 
-  // ── Phase 2 actions: credits + subscription accounts ───────────────────
+  // Phase 2 actions: credits + subscription accounts
   async function drainAccount(account: PipelineSubscriptionAccountView, drain: boolean) {
     const label = account.name ?? account.providerCode;
     setAccountsBusy(account.providerCode);

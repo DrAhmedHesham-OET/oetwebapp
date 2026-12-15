@@ -157,7 +157,7 @@ export function WaveformCuePointEditor({
       ? clampMs(audioEndMs, durationMs || Number.MAX_SAFE_INTEGER)
       : durationMs;
 
-  // ── Fetch + decode the section audio ──────────────────────────────────────
+  // Fetch + decode the section audio
   useEffect(() => {
     if (!isBrowser() || !audioUrl) {
       setStatus(audioUrl ? 'loading' : 'idle');
@@ -231,7 +231,7 @@ export function WaveformCuePointEditor({
     };
   }, []);
 
-  // ── Draw the waveform + selection overlay ──────────────────────────────────
+  // Draw the waveform + selection overlay
   const draw = useCallback(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -296,7 +296,7 @@ export function WaveformCuePointEditor({
     return () => observer.disconnect();
   }, [status, draw]);
 
-  // ── Pointer dragging ───────────────────────────────────────────────────────
+  // Pointer dragging
   const msFromClientX = useCallback(
     (clientX: number): number => {
       const track = trackRef.current;
@@ -357,7 +357,7 @@ export function WaveformCuePointEditor({
     else commitWindow(effectiveStartMs, effectiveEndMs + delta);
   };
 
-  // ── Numeric inputs ─────────────────────────────────────────────────────────
+  // Numeric inputs
   const handleNumeric = (field: 'start' | 'end') => (event: React.ChangeEvent<HTMLInputElement>) => {
     const raw = event.target.value.trim();
     const max = durationMs || Number.MAX_SAFE_INTEGER;
@@ -378,7 +378,7 @@ export function WaveformCuePointEditor({
     else commitWindow(effectiveStartMs, value);
   };
 
-  // ── Segment preview ────────────────────────────────────────────────────────
+  // Segment preview
   const stopPreview = useCallback(() => {
     const el = audioElementRef.current;
     if (el) {
@@ -424,7 +424,7 @@ export function WaveformCuePointEditor({
     }
   };
 
-  // ── Save ───────────────────────────────────────────────────────────────────
+  // Save
   const handleSave = async () => {
     setSaving(true);
     setSaveError(null);

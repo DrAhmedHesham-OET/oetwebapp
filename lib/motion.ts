@@ -278,7 +278,7 @@ export function getSharedLayoutId(namespace: string, value: string | number) {
   return `${namespace}:${value}`;
 }
 
-/* ─── Microinteraction Presets ─── */
+/* Microinteraction Presets */
 
 /**
  * Hover / tap / focus presets for interactive controls.
@@ -402,7 +402,7 @@ export function getRecordingPulseTransition(reducedMotion = false): Transition {
   );
 }
 
-/* ─── Desktop lifecycle transitions ─── */
+/* Desktop lifecycle transitions */
 
 /** CSS transition spec for desktop window focus/blur visual feedback. */
 export function getDesktopFocusTransitionCSS() {
@@ -413,7 +413,7 @@ export function getDesktopFocusTransitionCSS() {
   } as const;
 }
 
-/* ─── Mobile resume transition ─── */
+/* Mobile resume transition */
 
 /** Subtle fade-in for Capacitor mobile app resume. */
 export function getMobileResumeMotion(reducedMotion = false) {

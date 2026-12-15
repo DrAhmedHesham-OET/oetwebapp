@@ -4,7 +4,7 @@ import { fetchAuthorizedObjectUrl } from '@/lib/api/binary';
 import type { PlacementSpeakingTask } from '@/lib/api/placement';
 import { SECONDARY_BUTTON } from './placement-shared';
 
-// ── Speaking ─────────────────────────────────────────────────────────
+// Speaking
 
 /**
  * The state of one Speaking response. Every state has a way out (a retry, a skip or a timeout), so no control is

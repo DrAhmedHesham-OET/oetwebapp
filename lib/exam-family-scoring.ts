@@ -1,6 +1,4 @@
-// ============================================================================
 // Exam-Family Scoring Strategy Pattern & Dispatcher — Shared-Core Microkernel
-// ============================================================================
 //
 // This module implements the Extensible Strategy Pattern for multi-exam scoring
 // (OET, IELTS, PTE, TOEFL). Shared-core workflows MUST use these strategy
@@ -8,7 +6,6 @@
 //
 // OET-specific code should still import from `lib/scoring.ts` directly when
 // the context is known to be OET-only.
-// ============================================================================
 
 import type { ExamFamilyCode } from './mock-data';
 import { oetGradeFromScaled, oetGradeLabel, OET_SCALED_MIN, OET_SCALED_MAX } from './scoring';
@@ -38,9 +35,7 @@ import {
   TOEFL_DEFAULT_TARGET_SCORE,
 } from './toefl-scoring';
 
-// ---------------------------------------------------------------------------
 // Shared Types & Strategy Interface
-// ---------------------------------------------------------------------------
 
 /** Readiness band for any exam family, normalized to a shared vocabulary. */
 export type SharedReadinessBand = 'not_ready' | 'developing' | 'borderline' | 'exam_ready' | 'strong';
@@ -62,9 +57,7 @@ export interface IExamScoringStrategy {
   isPass(score: number, countryCode?: string | null): boolean;
 }
 
-// ---------------------------------------------------------------------------
 // Concrete Strategy Implementations
-// ---------------------------------------------------------------------------
 
 /** OET Canonical Scoring Strategy */
 export class OetScoringStrategy implements IExamScoringStrategy {
@@ -221,9 +214,7 @@ export class ToeflScoringStrategy implements IExamScoringStrategy {
   }
 }
 
-// ---------------------------------------------------------------------------
 // Strategy Registry
-// ---------------------------------------------------------------------------
 
 const registry: Record<string, IExamScoringStrategy> = {
   oet: new OetScoringStrategy(),
@@ -248,9 +239,7 @@ export function getExamScoringStrategy(examFamily: ExamFamilyCode | string | nul
   return registry[key] || registry['oet'];
 }
 
-// ---------------------------------------------------------------------------
 // Backward-Compatible Exported Wrappers
-// ---------------------------------------------------------------------------
 
 /**
  * Format a score for display according to the exam family's conventions.

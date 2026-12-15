@@ -88,7 +88,7 @@ export function useOwnerAgentUnlock(): UnlockSnapshot {
   return useSyncExternalStore(subscribeUnlock, getUnlockSnapshot, getServerUnlockSnapshot);
 }
 
-// ─── Console-level hook ─────────────────────────────────────────────────────
+// Console-level hook
 
 export interface UseOwnerAgentOptions {
   /** Disable all network activity (tests / non-owner shells). */
@@ -357,7 +357,7 @@ export function useOwnerAgent(options: UseOwnerAgentOptions = {}): UseOwnerAgent
   };
 }
 
-// ─── Session-level hook ─────────────────────────────────────────────────────
+// Session-level hook
 
 export interface UseOwnerAgentSessionOptions {
   /** Stream + load only while true (e.g. console unlocked). */
@@ -559,7 +559,7 @@ export function useOwnerAgentSession(
   };
 }
 
-// ─── History hook ───────────────────────────────────────────────────────────
+// History hook
 
 export const OWNER_AGENT_HISTORY_PAGE_SIZE = 50;
 

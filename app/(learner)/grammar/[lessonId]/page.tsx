@@ -37,7 +37,6 @@ import type {
 
 type View = 'intro' | 'study' | 'practice' | 'result';
 
-// ─────────────────────────────────────────────────────────────────────────
 export default function GrammarLessonPage() {
   const params   = useParams<{ lessonId: string }>();
   const lessonId = params?.lessonId ?? '';
@@ -122,7 +121,6 @@ export default function GrammarLessonPage() {
     return map;
   }, [result]);
 
-  // ── loading ────────────────────────────────────────────────────────
   if (loading) {
     return (
       <>
@@ -163,10 +161,9 @@ export default function GrammarLessonPage() {
       : []),
   ];
 
-  // ── render ─────────────────────────────────────────────────────────
   return (
     <>
-      {/* ── Hero — same visual contract as every learner page ── */}
+      {/* Hero — same visual contract as every learner page */}
       <LearnerPageHero
         eyebrow="Grammar lesson"
         icon={BookMarked}
@@ -184,7 +181,7 @@ export default function GrammarLessonPage() {
 
       {error ? <InlineAlert variant="warning">{error}</InlineAlert> : null}
 
-      {/* ── INTRO view ── */}
+      {/* INTRO view */}
       {view === 'intro' ? (
         <MotionSection>
           <Card>
@@ -243,7 +240,7 @@ export default function GrammarLessonPage() {
         </MotionSection>
       ) : null}
 
-      {/* ── STUDY view ── */}
+      {/* STUDY view */}
       {view === 'study' ? (
         <MotionSection className="space-y-5">
           {/* Teaching notes are long-form reading: a 3xl column keeps lines readable. */}
@@ -273,7 +270,7 @@ export default function GrammarLessonPage() {
         </MotionSection>
       ) : null}
 
-      {/* ── PRACTICE view ── */}
+      {/* PRACTICE view */}
       {view === 'practice' ? (
         <div className="space-y-5">
           {/* Inline progress strip — uses primary bar on cream background */}
@@ -313,7 +310,7 @@ export default function GrammarLessonPage() {
         </div>
       ) : null}
 
-      {/* ── RESULT view ── */}
+      {/* RESULT view */}
       {view === 'result' && result ? (
         <MotionSection className="space-y-6">
           <ResultSummary result={result} />
@@ -347,8 +344,6 @@ export default function GrammarLessonPage() {
     </>
   );
 }
-
-// ── sub-components ────────────────────────────────────────────────────────
 
 function BackLink({
   topicSlug,

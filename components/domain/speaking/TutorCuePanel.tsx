@@ -106,7 +106,7 @@ export function TutorCuePanel({
     onTimerCompleteRef.current = onTimerComplete;
   }, [onTimerComplete]);
 
-  // -- Fetch script -----------------------------------------------------------
+  // Fetch script
   useEffect(() => {
     let cancelled = false;
     window.queueMicrotask(() => {
@@ -137,7 +137,7 @@ export function TutorCuePanel({
     };
   }, [cardId]);
 
-  // -- 5-minute timer ---------------------------------------------------------
+  // 5-minute timer
   useEffect(() => {
     window.queueMicrotask(() => setSecondsLeft(Math.max(0, Math.floor(rolePlayDurationSeconds))));
     timerCompletedRef.current = false;

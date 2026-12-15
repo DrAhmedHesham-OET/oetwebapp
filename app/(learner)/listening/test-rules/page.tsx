@@ -1,7 +1,6 @@
 'use client';
 
 // Phase 9 of LISTENING-MODULE-PLAN.md
-// ─────────────────────────────────────────────────────────────────────────────
 // Pre-flight Listening test-rules lesson. This is a learner-facing briefing
 // that loads before someone enters a computer-based mode (or any first attempt at a real
 // Listening mock) so they go in knowing exactly how the OET Listening sub-

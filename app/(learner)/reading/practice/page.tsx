@@ -247,7 +247,7 @@ export default function ReadingPracticePage() {
         </InlineAlert>
       ) : null}
 
-      {/* ── Untimed Practice ─────────────────────────────────────── */}
+      {/* Untimed Practice */}
       {homeFailed ? null : (
       <MotionSection delayIndex={0}>
         <section>
@@ -315,7 +315,7 @@ export default function ReadingPracticePage() {
       </MotionSection>
       )}
 
-      {/* ── Mini-Tests ─────────────────────────────────────── */}
+      {/* Mini-Tests */}
       {homeFailed ? null : (
       <MotionSection delayIndex={1}>
         <section>

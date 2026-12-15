@@ -451,7 +451,7 @@ export function MockExamAssessmentWorkspace({ apiBase, assessmentId, backHref }:
       </Card>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        {/* ── Material ─────────────────────────────── */}
+        {/* Material */}
         <div className="space-y-4">
           {isWriting && writing ? (
             <>
@@ -516,7 +516,7 @@ export function MockExamAssessmentWorkspace({ apiBase, assessmentId, backHref }:
           ) : null}
         </div>
 
-        {/* ── Assessment form ─────────────────────── */}
+        {/* Assessment form */}
         <div className="space-y-4">
           <Card padding="none" className="space-y-4 p-5">
             <div className="flex items-center justify-between gap-2">

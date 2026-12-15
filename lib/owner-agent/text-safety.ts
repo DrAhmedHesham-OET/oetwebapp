@@ -188,7 +188,7 @@ export function countNonAscii(text: string): number {
   return count;
 }
 
-// ─── Base64 preview ─────────────────────────────────────────────────────────
+// Base64 preview
 
 export interface DecodedBase64Segment {
   encoded: string;
@@ -257,7 +257,7 @@ export function findDecodableBase64(text: string): DecodedBase64Segment[] {
   return results;
 }
 
-// ─── Markdown neutralisation ────────────────────────────────────────────────
+// Markdown neutralisation
 
 const IMAGE_PATTERN = /!\[([^\]\n]*)\]\(([^)\n]*)\)/g;
 const LINK_PATTERN = /\[([^\]\n]+)\]\(([^)\n]+)\)/g;
@@ -320,7 +320,7 @@ export function toSafeConsoleMarkdown(markdown: string): string {
     .join('\n');
 }
 
-// ─── URLs ───────────────────────────────────────────────────────────────────
+// URLs
 
 /**
  * Return the URL only when it is https and its host is (a subdomain of) one of

@@ -49,7 +49,7 @@ export default function SpeakingSessionLiveTutorPage() {
   const joinedAtRef = useRef<number | null>(null);
   const trackedJoinRef = useRef(false);
 
-  // -- Load session + provision room + token --------------------------------
+  // Load session + provision room + token
   useEffect(() => {
     if (!sessionId) return;
     let cancelled = false;

@@ -50,7 +50,7 @@ export function detectBillingRegion(): Promise<RegionDetection> {
   return apiClient.get<RegionDetection>('/v1/billing/region');
 }
 
-// ── Admin: Region pricing ─────────────────────────────────────────
+// Admin: Region pricing
 
 export interface RegionPricingDto {
   id: string;
@@ -90,7 +90,7 @@ export function deleteRegionPricing(id: string): Promise<void> {
   return apiClient.delete<void>(`/v1/admin/billing/region-pricings/${encodeURIComponent(id)}`);
 }
 
-// ── Admin: Gateway routing ───────────────────────────────────────
+// Admin: Gateway routing
 
 export interface GatewayRouteDto {
   id: string;

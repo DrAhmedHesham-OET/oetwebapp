@@ -16,7 +16,7 @@ import type {
 // Re-export legacy aliases for backward compat
 export type { AiAssistantMessage as AiMessage, AiAssistantThread as AiThread } from './types';
 
-// ─── Response Types ─────────────────────────────────────────────────────────
+// Response Types
 
 // NOTE: the learner endpoints return BARE ARRAYS and page with `skip`/`take`.
 // This client previously declared `{threads,total,page,pageSize}` and
@@ -24,7 +24,7 @@ export type { AiAssistantMessage as AiMessage, AiAssistantThread as AiThread } f
 // and `result.messages` were always undefined and paging was ignored. The
 // shapes below match `AiAssistantEndpoints` as deployed.
 
-// ─── Thread API ─────────────────────────────────────────────────────────────
+// Thread API
 
 export async function createThread(role?: AssistantRole, title?: string): Promise<AiAssistantThread> {
   return apiClient.post<AiAssistantThread>('/v1/ai-assistant/threads', {
@@ -81,7 +81,7 @@ export async function archiveThread(threadId: string): Promise<void> {
   return apiClient.delete(`/v1/ai-assistant/threads/${threadId}`);
 }
 
-// ─── Messages API ───────────────────────────────────────────────────────────
+// Messages API
 
 /** Raw message row as the server sends it. Citations arrive as a JSON string. */
 interface ApiMessage extends Omit<AiAssistantMessage, 'threadId' | 'citations'> {
@@ -125,7 +125,7 @@ function parseCitations(raw?: string | null): MessageCitation[] | undefined {
   }
 }
 
-// ─── Recovery state + documents ─────────────────────────────────────────────
+// Recovery state + documents
 
 /** Is a turn still running on the server, and is the last message unanswered? */
 export async function getThreadState(threadId: string): Promise<AssistantThreadState> {

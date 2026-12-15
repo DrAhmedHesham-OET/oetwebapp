@@ -704,7 +704,7 @@ export async function getAdminBillingPlanData(params?: Parameters<typeof fetchAd
     archivedAt: toNullableString(item.archivedAt),
     createdAt: toNullableString(item.createdAt) ?? undefined,
     updatedAt: toNullableString(item.updatedAt) ?? undefined,
-    // ── OET 2026 catalog fields ───────────────────────────
+    // OET 2026 catalog fields
     originalPriceGbp: item.originalPriceGbp == null ? null : toNumberValue(item.originalPriceGbp),
     accessDurationDays: item.accessDurationDays == null ? undefined : toNumberValue(item.accessDurationDays),
     writingAddonsEnabled: toBooleanValue(item.writingAddonsEnabled),
@@ -759,7 +759,7 @@ export async function getAdminBillingAddOnData(params?: Parameters<typeof fetchA
     grantEntitlements: asRecord(item.grantEntitlements),
     createdAt: toStringValue(item.createdAt),
     updatedAt: toStringValue(item.updatedAt),
-    // ── OET 2026 catalog fields ───────────────────────────
+    // OET 2026 catalog fields
     originalPriceGbp: item.originalPriceGbp == null ? null : toNumberValue(item.originalPriceGbp),
     addonKind: toNullableString(item.addonKind) ?? undefined,
     requiresEligibleParent: toBooleanValue(item.requiresEligibleParent),
@@ -1276,7 +1276,7 @@ export async function getAdminQualityAnalyticsData(params?: Parameters<typeof fe
   };
 }
 
-// ── Content Publishing Workflow ─────────────────────────
+// Content Publishing Workflow
 
 export async function getAdminPublishRequestsData(
   params?: Parameters<typeof fetchPublishRequests>[0],
@@ -1331,7 +1331,7 @@ function normalizePublishRequestStage(value: unknown): AdminPublishRequest['stag
   return 'editor_review';
 }
 
-// ── Webhook Monitoring ──────────────────────────────────
+// Webhook Monitoring
 
 export async function getAdminWebhookEventsData(
   params?: Parameters<typeof fetchWebhookEvents>[0],
@@ -1405,7 +1405,7 @@ export async function getAdminWebhookSummaryData(): Promise<AdminWebhookSummary>
   };
 }
 
-// ── Review Escalation ───────────────────────────────────
+// Review Escalation
 
 export async function getAdminEscalationsData(
   params?: Parameters<typeof fetchReviewEscalations>[0],
@@ -1441,7 +1441,7 @@ function normalizeEscalationStatus(value: unknown): 'pending' | 'assigned' | 're
   return 'pending';
 }
 
-// ── Score Guarantee Claims (Admin) ──────────────────
+// Score Guarantee Claims (Admin)
 
 export async function getAdminScoreGuaranteeClaimsData(
   params?: Parameters<typeof fetchAdminScoreGuaranteeClaims>[0],

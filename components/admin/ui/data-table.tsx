@@ -35,7 +35,7 @@ import { Input } from './input';
 import { TableSkeleton } from './skeleton';
 import { DataTablePagination } from './data-table-pagination';
 
-/* ─────────────────────────────────────────────────────────────────────
+/*
  * DataTable — generic admin data-table primitive (TanStack Table v8).
  *
  * Composes: Toolbar (search • bulk actions • column visibility •
@@ -55,7 +55,7 @@ import { DataTablePagination } from './data-table-pagination';
  *   - Selected <tr aria-selected="true">.
  *   - Row-click rows expose role="button" + tabIndex=0 + Enter/Space
  *     keyboard activation when onRowClick is provided.
- * ───────────────────────────────────────────────────────────────────── */
+ */
 
 export type DataTableProps<TData, TValue> = {
   columns: ColumnDef<TData, TValue>[];
@@ -110,7 +110,7 @@ function DataTableInner<TData, TValue>({
   bulkActions,
   className,
 }: DataTableProps<TData, TValue>) {
-  /* ── State ──────────────────────────────────────────────────────── */
+  /* State */
   const [sorting, setSorting] = React.useState<SortingState>([]);
   const [columnFilters, setColumnFilters] = React.useState<ColumnFiltersState>(
     [],
@@ -120,7 +120,7 @@ function DataTableInner<TData, TValue>({
   const [rowSelection, setRowSelection] = React.useState({});
   const [globalFilter, setGlobalFilter] = React.useState('');
 
-  /* ── Inject selection checkbox column when enabled ──────────────── */
+  /* Inject selection checkbox column when enabled */
   const effectiveColumns = React.useMemo<ColumnDef<TData, TValue>[]>(() => {
     if (!enableSelection) return columns;
     const selectColumn: ColumnDef<TData, TValue> = {
@@ -159,7 +159,7 @@ function DataTableInner<TData, TValue>({
     return [selectColumn, ...columns];
   }, [columns, enableSelection]);
 
-  /* ── Global filter resolver ─────────────────────────────────────── */
+  /* Global filter resolver */
   // When searchableColumns is provided, restrict the filter to those
   // column ids; otherwise stringify every cell value.
   const globalFilterFn = React.useCallback<
@@ -182,7 +182,7 @@ function DataTableInner<TData, TValue>({
     [searchableColumns],
   );
 
-  /* ── TanStack Table instance ────────────────────────────────────── */
+  /* TanStack Table instance */
   const table = useReactTable({
     data,
     columns: effectiveColumns,
@@ -215,7 +215,7 @@ function DataTableInner<TData, TValue>({
     getFacetedUniqueValues: getFacetedUniqueValues(),
   });
 
-  /* ── Derived values ─────────────────────────────────────────────── */
+  /* Derived values */
   const selectedRowModels = table.getFilteredSelectedRowModel().rows;
   const hasSelection = enableSelection && selectedRowModels.length > 0;
   const visibleColumnCount = table
@@ -224,7 +224,7 @@ function DataTableInner<TData, TValue>({
   const rowsToRender = table.getRowModel().rows;
   const isEmpty = !loading && rowsToRender.length === 0;
 
-  /* ── Toolbar (normal vs bulk-selection mode) ────────────────────── */
+  /* Toolbar (normal vs bulk-selection mode) */
   const renderToolbar = () => {
     if (hasSelection) {
       const selectedData = selectedRowModels.map((r) => r.original);
@@ -330,7 +330,7 @@ function DataTableInner<TData, TValue>({
     );
   };
 
-  /* ── Cell wrapping helper for click + keyboard semantics ─────────── */
+  /* Cell wrapping helper for click + keyboard semantics */
   const handleRowKeyDown = (
     event: React.KeyboardEvent<HTMLTableRowElement>,
     row: TData,
@@ -342,7 +342,7 @@ function DataTableInner<TData, TValue>({
     }
   };
 
-  /* ── Render ──────────────────────────────────────────────────────── */
+  /* Render */
   return (
     <div
       className={cn(

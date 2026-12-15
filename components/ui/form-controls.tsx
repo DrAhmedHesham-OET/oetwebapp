@@ -23,7 +23,7 @@ function useErrorReveal() {
       };
 }
 
-/* ─── Input ─── */
+/* Input */
 export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   label?: string;
   error?: string;
@@ -70,7 +70,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
 );
 Input.displayName = 'Input';
 
-/* ─── Textarea ─── */
+/* Textarea */
 export interface TextareaProps extends TextareaHTMLAttributes<HTMLTextAreaElement> {
   label?: string;
   error?: string;
@@ -116,7 +116,7 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
 );
 Textarea.displayName = 'Textarea';
 
-/* ─── Select ─── */
+/* Select */
 export interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
   label?: string;
   error?: string;
@@ -186,7 +186,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
 );
 Select.displayName = 'Select';
 
-/* ─── Checkbox ─── */
+/* Checkbox */
 export interface CheckboxProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'type'> {
   label: string;
   error?: string;
@@ -213,7 +213,7 @@ export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(
 );
 Checkbox.displayName = 'Checkbox';
 
-/* ─── Checkbox Group (multi-select) ─── */
+/* Checkbox Group (multi-select) */
 export interface CheckboxGroupOption {
   value: string;
   label: string;
@@ -257,7 +257,7 @@ export function CheckboxGroup({ label, options, values, onChange, error, classNa
   );
 }
 
-/* ─── Radio Group ─── */
+/* Radio Group */
 export interface RadioOption {
   value: string;
   label: string;

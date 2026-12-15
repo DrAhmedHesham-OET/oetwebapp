@@ -1,4 +1,4 @@
-// ── Settings > My Subscriptions & Packages ─────────────────────────────────────────────────────────
+// Settings > My Subscriptions & Packages
 // Shape of GET /v1/me/subscriptions/overview (owner handover 2 Nov 2026). All dates are UTC instants; the page shows
 // them in the candidate's saved time zone (`timeZone`). While a freeze runs, a paused item has no expiry date and its
 // `remainingSeconds` is the exact validity saved for it.

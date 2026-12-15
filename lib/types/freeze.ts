@@ -1,4 +1,4 @@
-// ── Freeze Feature Types ────────────────────────────────
+// Freeze Feature Types
 // Shared between admin and learner freeze pages.
 
 export interface FreezePolicy {

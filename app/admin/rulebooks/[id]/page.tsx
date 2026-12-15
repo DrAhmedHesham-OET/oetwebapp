@@ -95,7 +95,7 @@ export default function AdminRulebookDetailPage() {
     return filterSection ? data.rules.filter((r) => r.sectionCode === filterSection) : data.rules;
   }, [data, filterSection]);
 
-  // ── Meta + Publish ──
+  // Meta + Publish
   async function handlePublish() {
     if (!confirm('Publish this rulebook? Any other Published version for the same kind/profession will be archived.')) return;
     try {
@@ -215,7 +215,7 @@ export default function AdminRulebookDetailPage() {
     } catch (e) { setToast({ variant: 'error', message: (e as Error).message }); }
   }
 
-  // ── Sections ──
+  // Sections
   async function handleCreateSection() {
     if (!newSection.code.trim() || !newSection.title.trim()) {
       setToast({ variant: 'error', message: 'Code and title required.' });
@@ -247,7 +247,7 @@ export default function AdminRulebookDetailPage() {
     } catch (e) { setToast({ variant: 'error', message: (e as Error).message }); }
   }
 
-  // ── Rules ──
+  // Rules
   function openRuleEditor(rule?: AdminRulebookRule) {
     if (rule) {
       setEditingRuleId(rule.id);

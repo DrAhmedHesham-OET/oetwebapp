@@ -294,7 +294,7 @@ export default function SchedulePage() {
             </Card>
           </section>
 
-          {/* ── Schedule Exceptions ─────────────────────── */}
+          {/* Schedule Exceptions */}
           <section className="space-y-4">
             <ExpertRouteSectionHeader
               eyebrow="Date Overrides"

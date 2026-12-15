@@ -2,7 +2,7 @@ import { cn } from '@/lib/utils';
 import { formatLocaleInTimeZone } from '@/lib/domain/local-time';
 import { type HTMLAttributes } from 'react';
 
-/* ─── Generic Badge ─── */
+/* Generic Badge */
 export interface BadgeProps extends HTMLAttributes<HTMLSpanElement> {
   variant?: 'default' | 'success' | 'warning' | 'danger' | 'info' | 'muted' | 'outline' | 'violet' | 'sky' | 'rose' | 'emerald' | 'slate' | 'indigo';
   size?: 'sm' | 'md';
@@ -42,7 +42,7 @@ export function Badge({ variant = 'default', size = 'sm', className, children, .
   );
 }
 
-/* ─── Status Badge ─── */
+/* Status Badge */
 export type StatusType = 'not_started' | 'in_progress' | 'completed' | 'failed' | 'queued' | 'processing' | 'pending_review' | 'reviewed';
 
 const statusConfig: Record<StatusType, { label: string; variant: BadgeProps['variant'] }> = {
@@ -61,7 +61,7 @@ export function StatusBadge({ status, className }: { status: StatusType; classNa
   return <Badge variant={variant} className={className}>{label}</Badge>;
 }
 
-/* ─── Score Range Badge ─── */
+/* Score Range Badge */
 export function ScoreRangeBadge({ low, high, label, className }: { low: number; high: number; label?: string; className?: string }) {
   return (
     <span className={cn('inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary/10 text-primary font-bold text-sm', className)}>
@@ -71,7 +71,7 @@ export function ScoreRangeBadge({ low, high, label, className }: { low: number; 
   );
 }
 
-/* ─── Confidence Badge ─── */
+/* Confidence Badge */
 export type ConfidenceLevel = 'high' | 'medium' | 'low';
 
 const confidenceConfig: Record<ConfidenceLevel, { label: string; variant: BadgeProps['variant'] }> = {
@@ -85,7 +85,7 @@ export function ConfidenceBadge({ level, className }: { level: ConfidenceLevel; 
   return <Badge variant={variant} className={className}>{label}</Badge>;
 }
 
-/* ─── Criterion Chip ─── */
+/* Criterion Chip */
 export function CriterionChip({ label, active, onClick, className }: { label: string; active?: boolean; onClick?: () => void; className?: string }) {
   return (
     <button

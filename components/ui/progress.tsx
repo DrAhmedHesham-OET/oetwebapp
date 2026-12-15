@@ -5,7 +5,7 @@ import { motion, useReducedMotionConfig } from 'motion/react';
 import { getProgressFillTransition, prefersReducedMotion } from '@/lib/motion';
 import { CountUp } from './count-up';
 
-/* ─── Linear Progress Bar ─── */
+/* Linear Progress Bar */
 interface ProgressBarProps {
   value: number; // 0-100
   max?: number;
@@ -56,7 +56,7 @@ export function ProgressBar({ value, max = 100, label, ariaLabel, showValue, siz
   );
 }
 
-/* ─── Circular Progress ─── */
+/* Circular Progress */
 interface CircularProgressProps {
   value: number; // 0-100
   size?: number;

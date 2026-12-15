@@ -1,4 +1,4 @@
-// ── Offline Sync Module ──────────────────────────────────────────
+// Offline Sync Module
 // Manages offline content caching, attempt queuing, and sync-on-reconnect
 
 import { encryptForStorage, decryptFromStorage, isEncryptionAvailable } from './offline-crypto';
@@ -77,7 +77,7 @@ function openDb(): Promise<IDBDatabase> {
   });
 }
 
-// ── Content Cache ───────────────────────────────────────────────
+// Content Cache
 
 /** Session-scoped encryption passphrase — set once per user session. */
 let _encryptionKey: string | null = null;
@@ -181,7 +181,7 @@ export async function clearExpiredContent(): Promise<number> {
   });
 }
 
-// ── Offline Attempt Queue ───────────────────────────────────────
+// Offline Attempt Queue
 
 export async function queueOfflineAttempt(
   subtest: string,
@@ -286,7 +286,7 @@ export async function markAttemptConflict(id: string): Promise<void> {
   });
 }
 
-// ── Sync Engine ─────────────────────────────────────────────────
+// Sync Engine
 
 type SyncCallback = (attempt: OfflineAttempt) => Promise<boolean>;
 
@@ -317,7 +317,7 @@ export async function syncPendingAttempts(syncFn: SyncCallback): Promise<{ synce
   return { synced, failed };
 }
 
-// ── Online/Offline Detection ────────────────────────────────────
+// Online/Offline Detection
 
 export function isOnline(): boolean {
   if (!isBrowser()) return true;
@@ -348,7 +348,7 @@ export function enableAutoSync(syncFn: SyncCallback): () => void {
   });
 }
 
-// ── Meta Store ──────────────────────────────────────────────────
+// Meta Store
 
 async function setMeta(key: string, value: string): Promise<void> {
   const db = await openDb();
@@ -374,7 +374,7 @@ async function getMeta(key: string): Promise<string | null> {
   });
 }
 
-// ── Status ──────────────────────────────────────────────────────
+// Status
 
 export async function getOfflineSyncStatus(): Promise<SyncStatus> {
   try {
@@ -405,7 +405,7 @@ export async function getOfflineSyncStatus(): Promise<SyncStatus> {
   }
 }
 
-// ── Vocabulary Offline Cache ────────────────────────────────────
+// Vocabulary Offline Cache
 
 export async function cacheVocabularyTerms(terms: unknown[]): Promise<void> {
   const db = await openDb();
@@ -433,7 +433,7 @@ export async function getCachedVocabularyTerms(): Promise<unknown[]> {
   });
 }
 
-// ── Clear All Offline Data ──────────────────────────────────────
+// Clear All Offline Data
 
 export async function clearOfflineData(): Promise<void> {
   if (!isBrowser()) return;

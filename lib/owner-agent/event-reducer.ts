@@ -169,7 +169,7 @@ export function createInitialRenderModel(sessionId: string | null = null): Sessi
   };
 }
 
-// ─── Defensive field readers (the stream is data, never trusted to be well formed) ───
+// Defensive field readers (the stream is data, never trusted to be well formed)
 
 type Data = Record<string, unknown>;
 
@@ -253,7 +253,7 @@ function appendCapped(current: string, addition: string, cap: number): { text: s
   return { text: combined.slice(combined.length - cap), truncated: true };
 }
 
-// ─── Mutable draft helpers (one clone per batch, not per event) ───
+// Mutable draft helpers (one clone per batch, not per event)
 
 function cloneForBatch(model: SessionRenderModel): SessionRenderModel {
   return {

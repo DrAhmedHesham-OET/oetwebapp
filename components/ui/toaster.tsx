@@ -4,7 +4,7 @@ import * as React from 'react';
 import { useTheme } from 'next-themes';
 import { Toaster as SonnerToaster, toast } from 'sonner';
 
-/* ─────────────────────────────────────────────────────────────────────
+/*
  * Toaster — sonner-backed global transient feedback, mounted once in
  * app/providers.tsx for every surface (learner, expert, admin).
  *
@@ -15,7 +15,7 @@ import { Toaster as SonnerToaster, toast } from 'sonner';
  *
  * Re-exports `toast` so callers import one module:
  *   import { toast } from '@/components/ui/toaster';
- * ───────────────────────────────────────────────────────────────────── */
+ */
 
 type ToasterProps = React.ComponentProps<typeof SonnerToaster>;
 

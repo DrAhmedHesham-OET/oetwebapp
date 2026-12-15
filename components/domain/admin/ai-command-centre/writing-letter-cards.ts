@@ -396,7 +396,7 @@ export function useLetterCards(kind: CardKind, limits: CardLimits, draftId: stri
 
 export type LetterCardsApi = ReturnType<typeof useLetterCards>;
 
-// ── What the pages say, once read ──────────────────────────────────────────
+// What the pages say, once read
 
 /** The text one page puts into the letter: what was typed here for it, else what was read. A page that failed or is not read has none. */
 export function cardText(card: LetterCard): string {

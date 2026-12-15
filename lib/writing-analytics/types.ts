@@ -1,13 +1,10 @@
 /**
- * ============================================================================
  * Writing — Weakness Analytics types
- * ============================================================================
  *
  * Canonical error-tag taxonomy mirrors WRITING.md section 20 (rewrites table)
  * and the deterministic drill grader in `lib/writing-drills/grader.ts`. New
  * tags must be appended (never re-ordered) — analytics charts are keyed by
  * position in this list.
- * ============================================================================
  */
 
 import type { WritingCriterionKey } from '@/lib/types/expert';

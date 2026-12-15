@@ -42,8 +42,6 @@ import {
   type AcceptedVariant,
 } from './accepted-variants';
 
-// ── Constants ──────────────────────────────────────────────────────────
-
 const ALLOWED_TYPES: Record<ReadingPartCode, ReadingQuestionType[]> = {
   A: ['MatchingTextReference', 'ShortAnswer', 'SentenceCompletion'],
   B: ['MultipleChoice3'],
@@ -74,7 +72,7 @@ function normaliseMatchingTextAnswer(answer: string, questionType: ReadingQuesti
   return trimmed.toUpperCase();
 }
 
-// ── Form state interfaces ──────────────────────────────────────────────
+// Form state interfaces
 
 interface QuestionFormState {
   id: string | null;
@@ -191,7 +189,7 @@ function acceptedSynonymsJsonForForm(form: QuestionFormState): string | null {
   return serializeAcceptedVariants(form.acceptedVariants);
 }
 
-// ── Page Component ─────────────────────────────────────────────────────
+// Page Component
 
 export default function ReadingQuestionsEditorPage() {
   const params = useParams<{ paperId: string }>();
@@ -296,8 +294,6 @@ export default function ReadingQuestionsEditorPage() {
   const totalQuestions = allQuestions.length;
   const publishedCount = allQuestions.filter((q) => q.reviewState === 'Published').length;
   const allPublished = totalQuestions > 0 && publishedCount === totalQuestions;
-
-  // ── Handlers ─────────────────────────────────────────────────────────
 
   function startAdd() {
     if (!activePart) return;
@@ -555,7 +551,7 @@ export default function ReadingQuestionsEditorPage() {
     }
   }
 
-  // ── Render Helpers ───────────────────────────────────────────────────
+  // Render Helpers
 
   function renderQuestionList() {
     if (!activePart) return <p className="text-admin-fg-muted text-sm">No part data found.</p>;
@@ -914,7 +910,7 @@ export default function ReadingQuestionsEditorPage() {
     );
   }
 
-  // ── Main Render ──────────────────────────────────────────────────────
+  // Main Render
 
   return (
     <>

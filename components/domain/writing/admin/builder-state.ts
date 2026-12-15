@@ -25,7 +25,7 @@ import type {
   WritingMarkingMode,
 } from '@/lib/writing/types';
 
-// ── UI label maps + option lists (owned here; not in the contract) ──────────
+// UI label maps + option lists (owned here; not in the contract)
 
 export const WRITING_LETTER_TYPES: WritingLetterType[] = [
   'LT-RR',

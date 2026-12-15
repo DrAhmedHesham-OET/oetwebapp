@@ -494,7 +494,7 @@ export default function ExpertPrivateSpeakingPage() {
         scrollable={false}
       />
 
-      {/* ── Sessions Tab ────────────────────────────── */}
+      {/* Sessions Tab */}
       {tab === 'sessions' && (
         <div role="tabpanel" id="tabpanel-sessions" aria-labelledby="tab-sessions" className="space-y-6">
           <ExpertRouteSectionHeader title="Upcoming Sessions" icon={Calendar} />
@@ -604,7 +604,7 @@ export default function ExpertPrivateSpeakingPage() {
         </div>
       )}
 
-      {/* ── Availability Tab ────────────────────────── */}
+      {/* Availability Tab */}
       {tab === 'availability' && (
         <div role="tabpanel" id="tabpanel-availability" aria-labelledby="tab-availability" className="space-y-4">
           <ExpertRouteSectionHeader title="Weekly Availability Rules" icon={Clock} />
@@ -687,7 +687,7 @@ export default function ExpertPrivateSpeakingPage() {
         </div>
       )}
 
-      {/* ── Cancel Confirmation Dialog ────────────── */}
+      {/* Cancel Confirmation Dialog */}
       {cancelTarget && (
         <div className="overlay-safe-area fixed inset-0 z-50 flex items-center justify-center bg-navy/40 backdrop-blur-sm">
           <div role="dialog" aria-modal="true" aria-labelledby="cancel-session-title" className="max-h-[calc(100dvh-2rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-full max-w-md overflow-y-auto rounded-2xl border border-border bg-surface p-6 shadow-xl">

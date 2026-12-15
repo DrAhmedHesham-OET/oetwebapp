@@ -31,7 +31,7 @@ import { analytics } from '@/lib/analytics';
 import { apiClient } from '@/lib/api';
 import { useAdminAuth } from '@/lib/hooks/use-admin-auth';
 
-/* ── types ─────────────────────────────────────── */
+/* types */
 interface FeatureFlag {
   id: string;
   name: string;
@@ -62,7 +62,7 @@ interface FreeTierContentResponse {
   professions: FreeTierProfession[];
 }
 
-/* ── api helper ───────────────────────────────── */
+/* api helper */
 const apiRequest = apiClient.request;
 
 // Rollout changes save this long after the last slider move (mouse, touch or arrow keys).
@@ -236,7 +236,7 @@ function FreeTierStrategyPageInner() {
   ];
   const description = 'Feature access for free-tier and premium learners.';
 
-  /* ── render ────────────────────────────────── */
+  /* render */
   if (loading) {
     return (
       <AdminTableLayout

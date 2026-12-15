@@ -23,9 +23,7 @@ import { fetchProfessionCatalog, professionCatalogOptions } from '@/lib/api/prof
 import { professions } from '@/lib/auth/enrollment';
 import type { BulkActionResultDto } from '@/lib/types/admin';
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Types — mirrors backend DTOs returned from AdminSpeakingContentEndpoints
-// ─────────────────────────────────────────────────────────────────────────────
 
 export type RolePlayCardStatus = 'Draft' | 'InReview' | 'Published' | 'Archived';
 export type ResistanceLevelCode = 'low' | 'medium' | 'high';
@@ -228,9 +226,7 @@ export interface UpsertInterlocutorScriptInput {
   secondVisitCarryFacts?: string[];
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Card types (2026-06-11 rebuild) — fully configurable admin taxonomy
-// ─────────────────────────────────────────────────────────────────────────────
 
 export interface SpeakingCardTypeDetail {
   id: string;
@@ -288,9 +284,7 @@ export interface ListRolePlayCardsFilters {
   status?: string;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Admin functions
-// ─────────────────────────────────────────────────────────────────────────────
 
 export async function adminListRolePlayCards(filters: ListRolePlayCardsFilters = {}): Promise<RolePlayCardSummary[]> {
   const qs = new URLSearchParams();
@@ -376,10 +370,8 @@ export async function adminUpsertInterlocutorScript(
   );
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Learner functions — FINAL 2026-09-06: server-side profession +
 // primary-category filters with a server-derived totalCount.
-// ─────────────────────────────────────────────────────────────────────────────
 
 export interface LearnerRolePlayCardSummary {
   cardId: string;
@@ -440,9 +432,7 @@ export async function getFreeSpeakingCard(cardId?: string): Promise<RolePlayCard
   return apiRequest<RolePlayCardLearnerDetail>(`/v1/speaking/role-play-cards/free${query}`);
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Phase 11 (G.11) — AI-assisted draft
-// ─────────────────────────────────────────────────────────────────────────────
 
 /** Seed for `POST /v1/admin/speaking/role-play-cards/ai-draft`. */
 export interface AdminRolePlayCardAiDraftInput {
@@ -482,9 +472,7 @@ export async function draftSpeakingRolePlayCard(
   );
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // WS9 (SPK-007) — scanned/text PDF import → structured draft
-// ─────────────────────────────────────────────────────────────────────────────
 
 /** One field-presence check from the import builder-validation report. */
 export interface SpeakingImportFieldCheck {
@@ -543,17 +531,13 @@ export async function importSpeakingRolePlayCard(input: {
   );
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Learner function (no interlocutor data)
-// ─────────────────────────────────────────────────────────────────────────────
 
 export async function learnerGetRolePlayCard(cardId: string): Promise<RolePlayCardLearnerDetail> {
   return apiRequest<RolePlayCardLearnerDetail>(`/v1/speaking/role-play-cards/${encodeURIComponent(cardId)}`);
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Constants for forms
-// ─────────────────────────────────────────────────────────────────────────────
 
 /**
  * Profession choices for card authoring, video access tagging and expert

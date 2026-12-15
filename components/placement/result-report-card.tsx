@@ -530,7 +530,7 @@ function SkillTile({
   );
 }
 
-// ── Skill details ────────────────────────────────────────────────────
+// Skill details
 
 const INDICATORS: Record<string, { label: string; filled: number; tone: string; fill: string }> = {
   strength: { label: 'Strength', filled: 3, tone: 'text-success-strong', fill: 'bg-success' },
@@ -617,7 +617,7 @@ function SkillDetails({
   );
 }
 
-// ── Goal guidance ────────────────────────────────────────────────────
+// Goal guidance
 
 function GoalGuidance({ report, headingTag: Heading }: { report: PlacementResultReport; headingTag: SubHeadingTag }) {
   const goal = report.goal;
@@ -647,7 +647,7 @@ function GoalGuidance({ report, headingTag: Heading }: { report: PlacementResult
   );
 }
 
-// ── Grammar & Vocabulary (separate diagnostic) ───────────────────────
+// Grammar & Vocabulary (separate diagnostic)
 
 function DiagnosticArea({ label, area }: { label: string; area: PlacementDiagnosticArea }) {
   const strengths = area.strengths ?? [];

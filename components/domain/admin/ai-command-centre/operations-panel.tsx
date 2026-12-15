@@ -43,7 +43,7 @@ function pct(value: number | null): string {
   return value === null ? 'n/a' : `${value > 0 ? '+' : ''}${value.toFixed(2)}%`;
 }
 
-// ── provider status board ──────────────────────────────────────────────────
+// provider status board
 
 function ProviderBoard() {
   const { data, error, loading, reload } = useAccData(() => aiccPlaygroundApi.providerBoard());
@@ -136,7 +136,7 @@ function ProviderBoard() {
   );
 }
 
-// ── model catalogue ────────────────────────────────────────────────────────
+// model catalogue
 
 function capabilityBadges(m: PgCatalogueModel): string[] {
   if (!m.probed) return [];
@@ -228,7 +228,7 @@ function ModelCatalogue() {
   );
 }
 
-// ── batch estimator ────────────────────────────────────────────────────────
+// batch estimator
 
 function Estimator() {
   const [kind, setKind] = useState('generation');
@@ -306,7 +306,7 @@ function Estimator() {
   );
 }
 
-// ── period totals, who pays, efficiency ────────────────────────────────────
+// period totals, who pays, efficiency
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const isoDay = (d: Date) => d.toISOString().slice(0, 10);
@@ -568,7 +568,7 @@ function PeriodReport() {
   );
 }
 
-// ── reconciliation ─────────────────────────────────────────────────────────
+// reconciliation
 
 function Reconciliation() {
   const isSuperAdmin = useIsSuperAdmin();
@@ -817,7 +817,7 @@ function Reconciliation() {
   );
 }
 
-// ── governance registers ───────────────────────────────────────────────────
+// governance registers
 
 function FieldInput({ def, value, onChange }: { def: PgFieldDef; value: string; onChange: (v: string) => void }) {
   if (def.type === 'longtext') {
@@ -1009,7 +1009,7 @@ function Governance() {
   );
 }
 
-// ── candidate issue intake ─────────────────────────────────────────────────
+// candidate issue intake
 
 const CASE_STATUSES = ['open', 'investigating', 'resolved', 'wont_fix'];
 
@@ -1307,7 +1307,7 @@ function CaseIntake() {
   );
 }
 
-// ── errors and traces ──────────────────────────────────────────────────────
+// errors and traces
 
 function Errors() {
   const { data, error, loading, reload } = useAccData(() => aiccPlaygroundApi.errors());
@@ -1437,7 +1437,7 @@ function Errors() {
   );
 }
 
-// ── deferred register ──────────────────────────────────────────────────────
+// deferred register
 
 function Deferred() {
   const { data, error, loading } = useAccData(() => aiccPlaygroundApi.deferred());
@@ -1468,7 +1468,7 @@ function Deferred() {
   );
 }
 
-// ── the panel ──────────────────────────────────────────────────────────────
+// the panel
 
 /** Provider status, model catalogue, spend alerts and estimates, reconciliation, governance registers, candidate issue intake, errors and the deferred register (spec sections 04, 12 and 13). */
 export default function OperationsPanel() {

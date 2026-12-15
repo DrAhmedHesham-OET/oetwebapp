@@ -1,12 +1,10 @@
-// ──────────────────────────────────────────────
 // Canonical domain types for the OET Learner App
 //
 // These types define the frontend contract for API responses and component
 // props across the learner, expert, and admin surfaces. They are imported
 // by lib/api.ts and consumed throughout the application.
-// ──────────────────────────────────────────────
 
-// ═══════════════════ SHARED TYPES ═══════════════════
+// SHARED TYPES
 
 export type SubTest = 'Writing' | 'Speaking' | 'Reading' | 'Listening';
 export type ExamFamilyCode = 'oet' | 'ielts' | 'pte' | 'toefl';
@@ -54,7 +52,7 @@ export interface StudyPlanTask {
   route?: string;
 }
 
-// ═══════════════════ WRITING TYPES ═══════════════════
+// WRITING TYPES
 
 export interface WritingTask {
   id: string;
@@ -163,7 +161,7 @@ export interface WritingSubmission {
   reviewStatus: ReviewStatus;
 }
 
-// ═══════════════════ SPEAKING TYPES ═══════════════════
+// SPEAKING TYPES
 
 export interface SpeakingTask {
   id: string;
@@ -323,7 +321,7 @@ export interface PhrasingSegment {
   drillPrompt: string;
 }
 
-// ═══════════════════ READING TYPES ═══════════════════
+// READING TYPES
 
 export interface ReadingText {
   id: string;
@@ -380,7 +378,7 @@ export interface ReadingResult {
   items: ReadingResultItem[];
 }
 
-// ═══════════════════ LISTENING TYPES ═══════════════════
+// LISTENING TYPES
 
 export interface ListeningTask {
   id: string;
@@ -448,7 +446,7 @@ export interface ListeningReview {
   recommendedDrill?: { id: string; title: string; description: string };
 }
 
-// ═══════════════════ MOCK TYPES ═══════════════════
+// MOCK TYPES
 
 /**
  * Canonical OET mock-type taxonomy (spec §1, Wave 1).
@@ -698,7 +696,7 @@ export interface MockDiagnosticEntitlement {
   message?: string | null;
 }
 
-// ═══════════════════ PROGRESS & READINESS TYPES ═══════════════════
+// PROGRESS & READINESS TYPES
 
 export interface ReadinessHistoryPoint {
   weekStartDate: string;
@@ -798,7 +796,7 @@ export interface SubmissionComparison {
   comparisonGroupId?: string | null;
 }
 
-// ═══════════════════ BILLING TYPES ═══════════════════
+// BILLING TYPES
 
 export interface Invoice {
   id: string;
@@ -868,7 +866,7 @@ export interface SpeakingTranscriptReview {
   roleCard?: RoleCard;
 }
 
-// ═══════════════════ EXPERT REVIEW TYPES ═══════════════════
+// EXPERT REVIEW TYPES
 
 export interface TurnaroundOption {
   id: string;
@@ -884,7 +882,7 @@ export interface FocusArea {
   description: string;
 }
 
-// ═══════════════════ DIAGNOSTIC TYPES ═══════════════════
+// DIAGNOSTIC TYPES
 
 export interface DiagnosticSubTest {
   subTest: SubTest;
@@ -912,7 +910,7 @@ export interface DiagnosticResult {
   criterionBreakdown: CriterionFeedback[];
 }
 
-// ─── Phase 1 P1.4 — MockDiagnosticService output extensions ──────────────────
+// Phase 1 P1.4 — MockDiagnosticService output extensions
 // Mirrors the new fields on the backend `ReadinessScore` record so the
 // diagnostic page can render the recommended level, recommended starter
 // modules, and 4-week study path emitted by `MockDiagnosticService`.
@@ -937,6 +935,4 @@ export interface DiagnosticRecommendedPlan {
   studyPath: DiagnosticStudyPathStep[];
 }
 
-// ══════════════════════════════════════════════════════
 //                    MOCK DATA FIXTURES
-// ══════════════════════════════════════════════════════

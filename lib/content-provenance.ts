@@ -1,17 +1,12 @@
-// ============================================================================
 // Content Provenance & QA Tracking Types
-// ============================================================================
 //
 // Content operations maturity requires structured authoring provenance,
 // stale-content review, rubric coverage visibility, and performance analytics.
 // These types are consumed by admin content surfaces and backend contracts.
 //
 // Document: docs/product-strategy/06_feature_strategy_and_blueprint.md §Slice F
-// ============================================================================
 
-// ---------------------------------------------------------------------------
 // Provenance
-// ---------------------------------------------------------------------------
 
 /** Source of a content item or revision. */
 export type ContentSource =
@@ -49,9 +44,7 @@ export interface ContentProvenanceRecord {
   aiPromptVersion?: string | null;
 }
 
-// ---------------------------------------------------------------------------
 // Stale-content review
-// ---------------------------------------------------------------------------
 
 /** Staleness assessment for a content item. */
 export interface ContentStalenessAssessment {
@@ -68,9 +61,7 @@ export interface ContentStalenessAssessment {
   missingRubricCriteria: string[];
 }
 
-// ---------------------------------------------------------------------------
 // Rubric coverage
-// ---------------------------------------------------------------------------
 
 /** Coverage of a rubric criterion within a content item. */
 export interface RubricCriterionCoverage {
@@ -93,9 +84,7 @@ export interface RubricCoverageReport {
   excess: string[]; // criteria over-covered (optional audit)
 }
 
-// ---------------------------------------------------------------------------
 // Content performance analytics
-// ---------------------------------------------------------------------------
 
 /** Performance metrics for a single content item. */
 export interface ContentPerformanceMetrics {

@@ -10,7 +10,7 @@
  * never enumerate them here or anywhere in the UI.
  */
 
-// ─── §1 Vocabulary ──────────────────────────────────────────────────────────
+// §1 Vocabulary
 
 export type Engine = 'claude' | 'codex' | 'opencode';
 export type Mode = 'read_only' | 'guarded' | 'autopilot';
@@ -34,7 +34,7 @@ export function isMode(value: unknown): value is Mode {
   return value === 'read_only' || value === 'guarded' || value === 'autopilot';
 }
 
-// ─── §3 Shapes ──────────────────────────────────────────────────────────────
+// §3 Shapes
 
 export interface ModelInfo {
   value: string;
@@ -305,7 +305,7 @@ export interface GithubTokensBody {
   shipToken?: string;
 }
 
-// ─── §4 Events ──────────────────────────────────────────────────────────────
+// §4 Events
 
 export type TurnCompleteStatus = 'ok' | 'interrupted' | 'error' | 'max_turns';
 export type ApprovalResolvedBy = 'owner' | 'autopilot' | 'lease_expired' | 'kill' | 'timeout';
@@ -367,7 +367,7 @@ export type KnownAgentEvent = {
   [K in AgentEventType]: Omit<AgentEvent, 'type' | 'data'> & { type: K; data: AgentEventDataMap[K] };
 }[AgentEventType];
 
-// ─── §5 Public API extras ───────────────────────────────────────────────────
+// §5 Public API extras
 
 /** GET /v1/owner-agent/me — non-owners get `{ isOwner: false }` only. */
 export interface OwnerAgentMe {
@@ -434,8 +434,6 @@ export interface OwnerAgentAuditPage {
   /** False when any row in the page breaks the hash chain. */
   chainIntact: boolean;
 }
-
-// ─── Constants ──────────────────────────────────────────────────────────────
 
 export const OWNER_AGENT_API_BASE = '/v1/owner-agent';
 export const OWNER_AGENT_HUB_PATH = '/v1/owner-agent/hub';

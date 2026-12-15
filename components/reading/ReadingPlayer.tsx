@@ -6,7 +6,6 @@ import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { sanitizeBodyHtml } from '@/lib/wizard/sanitize-html';
 
-// ─── Types ────────────────────────────────────────────────────────────────────
 
 export interface ReadingQuestionDto {
   id: string;
@@ -35,7 +34,7 @@ export interface ReadingPlayerProps {
   timeLimitSeconds?: number;
 }
 
-// ─── Progress dots (inline for co-location) ───────────────────────────────────
+// Progress dots (inline for co-location)
 
 interface ProgressDotsProps {
   total: number;
@@ -79,7 +78,7 @@ function ProgressDots({ total, current, answered, marked, questionIds, onJump }:
   );
 }
 
-// ─── Passage panel ────────────────────────────────────────────────────────────
+// Passage panel
 
 
 interface PlayerAnnotationRange {
@@ -173,7 +172,7 @@ function PassagePanel({
   );
 }
 
-// ─── Question card ────────────────────────────────────────────────────────────
+// Question card
 
 interface QuestionCardProps {
   question: ReadingQuestionDto;
@@ -313,7 +312,7 @@ function QuestionCard({
   );
 }
 
-// ─── Passage + questions group ────────────────────────────────────────────────
+// Passage + questions group
 
 interface ReadingGroup {
   passage: ReadingPassageDto | null;
@@ -401,7 +400,7 @@ function ReadingGroupBlock({
   );
 }
 
-// ─── Timer display ────────────────────────────────────────────────────────────
+// Timer display
 
 function TimerDisplay({
   elapsed,
@@ -438,7 +437,6 @@ function TimerDisplay({
   );
 }
 
-// ─── Main component ───────────────────────────────────────────────────────────
 
 export default function ReadingPlayer({
   mode,
@@ -567,7 +565,7 @@ export default function ReadingPlayer({
         </div>
       </div>
 
-      {/* ── Sticky footer (progress + submit) ─────────────────────────────────*/}
+      {/* Sticky footer (progress + submit) */}
       <div className="sticky bottom-0 z-10 flex items-center justify-between gap-3 border-t border-border bg-surface px-4 py-3 shadow-sm">
         <span className="text-xs font-medium text-muted">
           {answeredSet.size} of {questions.length} answered
@@ -580,7 +578,7 @@ export default function ReadingPlayer({
   );
 }
 
-// ─── Passage annotation helpers ───────────────────────────────────────────────
+// Passage annotation helpers
 // Session-only DOM annotations scoped strictly to the passage container. Marks
 // are applied with the one yellow Highlighter. They never touch
 // answers or scoring and live only as long as the passage HTML stays mounted.

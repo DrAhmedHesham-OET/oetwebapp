@@ -2,8 +2,6 @@
 
 import { Capacitor } from '@capacitor/core';
 
-// ── Types ───────────────────────────────────────────────────────
-
 export interface AppVersionInfo {
   currentVersion: string;
   currentBuild: string;
@@ -16,8 +14,6 @@ export interface UpdateCheckResult {
   latestVersion: string | null;
   storeUrl: string | null;
 }
-
-// ── Configuration ───────────────────────────────────────────────
 
 // Google Play is the primary Android distribution channel, so a Play-installed
 // app is sent to the Play listing to update. The manual APK instructions page
@@ -42,7 +38,7 @@ function getStoreUrl(platform: 'android' | 'ios'): string | null {
 /** Sideload fallback — only for installs that did not come from Google Play. */
 export const ANDROID_SIDELOAD_URL = ANDROID_SIDELOAD_INSTRUCTIONS_URL;
 
-// ── Version Retrieval ───────────────────────────────────────────
+// Version Retrieval
 
 export async function getAppVersion(): Promise<AppVersionInfo | null> {
   if (!Capacitor.isNativePlatform()) {
@@ -62,7 +58,7 @@ export async function getAppVersion(): Promise<AppVersionInfo | null> {
   }
 }
 
-// ── Version Comparison ──────────────────────────────────────────
+// Version Comparison
 
 export function compareVersions(current: string, latest: string): number {
   const parse = (value: string): number[] | null => {
@@ -87,7 +83,7 @@ export function compareVersions(current: string, latest: string): number {
   return 0;
 }
 
-// ── Update Check ────────────────────────────────────────────────
+// Update Check
 
 /**
  * Check if the app needs a forced update by calling the backend version endpoint.
@@ -164,7 +160,7 @@ export async function checkForUpdate(
   }
 }
 
-// ── Store Redirect ──────────────────────────────────────────────
+// Store Redirect
 
 export async function openAppStore(overrideUrl?: string | null): Promise<boolean> {
   const platform = Capacitor.getPlatform() as 'android' | 'ios';

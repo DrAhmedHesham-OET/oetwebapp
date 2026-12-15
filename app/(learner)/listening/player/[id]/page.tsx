@@ -1088,7 +1088,7 @@ function PlayerContent() {
     }
   };
 
-  // --- OET Listening forward-only section machine -----------------------------
+  // OET Listening forward-only section machine
   const sectionGroups = useMemo(
     () => (session ? groupQuestionsBySection(session.questions) : null),
     [session],
@@ -1851,7 +1851,6 @@ function PlayerContent() {
       autoAdvanceInFlightRef.current = false;
     }
   };
-  // ---------------------------------------------------------------------------
 
   if (loadingTask) {
     return (

@@ -39,9 +39,7 @@ import { cn } from '@/lib/utils';
 import { setAppBadgeCount } from '@/lib/mobile/app-badge';
 import type { NotificationFeedItem, NotificationSeverity } from '@/lib/types/notifications';
 
-/* ────────────────────────────────────────────────────────────── */
 /*  Helpers                                                       */
-/* ────────────────────────────────────────────────────────────── */
 
 function relativeTime(value: string, timeZone: string): string {
   const now = Date.now();
@@ -64,7 +62,7 @@ function humanizeCategory(raw: string): string {
   return raw.split('_').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
 }
 
-/* ── Severity visuals ── */
+/* Severity visuals */
 
 const SEVERITY_STYLES: Record<NotificationSeverity, { bg: string; text: string; accent: string; icon: ReactNode }> = {
   info:     { bg: 'bg-info/10',       text: 'text-info',       accent: 'bg-info',    icon: <Info className="h-4 w-4" /> },
@@ -73,7 +71,7 @@ const SEVERITY_STYLES: Record<NotificationSeverity, { bg: string; text: string; 
   critical: { bg: 'bg-danger/10',         text: 'text-danger-strong',         accent: 'bg-danger',     icon: <Shield className="h-4 w-4" /> },
 };
 
-/* ── Category icons ── */
+/* Category icons */
 
 const CATEGORY_ICONS: Record<string, ReactNode> = {
   results:     <Target className="h-4 w-4" />,
@@ -97,7 +95,7 @@ function itemIcon(item: NotificationFeedItem): ReactNode {
   return SEVERITY_STYLES[item.severity]?.icon ?? <Megaphone className="h-4 w-4" />;
 }
 
-/* ── Date grouping ── */
+/* Date grouping */
 
 function dateGroupLabel(value: string, timeZone: string): string {
   // Whole days are cut in the candidate's own time zone (`YYYY-MM-DD` keys compare in order).
@@ -144,9 +142,7 @@ function buildCategoryFacets(items: NotificationFeedItem[]): CategoryFacet[] {
     .sort((left, right) => right.unread - left.unread || right.total - left.total || left.label.localeCompare(right.label));
 }
 
-/* ────────────────────────────────────────────────────────────── */
 /*  Small building blocks                                         */
-/* ────────────────────────────────────────────────────────────── */
 
 function HeaderIconButton({
   label,
@@ -175,9 +171,7 @@ function HeaderIconButton({
   );
 }
 
-/* ────────────────────────────────────────────────────────────── */
 /*  Notification Item                                             */
-/* ────────────────────────────────────────────────────────────── */
 
 /*
  * Admin fulfilment alerts reuse the generic NotificationItem renderer, mapped
@@ -235,15 +229,15 @@ function NotificationItem({
           : 'bg-primary/[0.04] hover:bg-primary/[0.07] dark:bg-primary/[0.10] dark:hover:bg-primary/[0.14]',
       )}
     >
-      {/* ── Severity accent (unread only) ── */}
+      {/* Severity accent (unread only) */}
       {!item.isRead && <span className={cn('absolute inset-y-2 left-0 w-[3px] rounded-full', severity.accent)} />}
 
-      {/* ── Avatar icon ── */}
+      {/* Avatar icon */}
       <div className={cn('mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl', severity.bg, severity.text)}>
         {itemIcon(item)}
       </div>
 
-      {/* ── Content ── */}
+      {/* Content */}
       <div className="min-w-0 flex-1">
         <div className="flex items-start justify-between gap-2">
           <p className={cn('text-sm leading-snug', item.isRead ? 'font-medium text-navy/75' : 'font-semibold text-navy')}>
@@ -265,7 +259,7 @@ function NotificationItem({
         </div>
       </div>
 
-      {/* ── Unread dot ── */}
+      {/* Unread dot */}
       {!item.isRead && (
         <span className="absolute right-3 top-3 h-2 w-2 rounded-full bg-primary" />
       )}
@@ -273,9 +267,7 @@ function NotificationItem({
   );
 }
 
-/* ────────────────────────────────────────────────────────────── */
 /*  Panel Content                                                 */
-/* ────────────────────────────────────────────────────────────── */
 
 function NotificationCenterContent({
   variant,
@@ -352,7 +344,7 @@ function NotificationCenterContent({
       )}
     >
 
-      {/* ━━ Header ━━ */}
+      {/* Header */}
       <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border/70 pb-3">
         <div className="flex min-w-0 items-center gap-2.5">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
@@ -394,7 +386,7 @@ function NotificationCenterContent({
         </div>
       </div>
 
-      {/* ━━ Tabs + Mark all read ━━ */}
+      {/* Tabs + Mark all read */}
       <div className="flex shrink-0 items-center justify-between px-0.5 pt-3">
         <div className="flex rounded-lg bg-background-light p-0.5">
           {(['all', 'unread'] as const).map((value) => (
@@ -425,7 +417,7 @@ function NotificationCenterContent({
         </button>
       </div>
 
-      {/* ━━ Category filter chips ━━ */}
+      {/* Category filter chips */}
       {facets.length > 1 && (
         <div className="-mx-1 mt-2 flex shrink-0 gap-1.5 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <button
@@ -466,7 +458,7 @@ function NotificationCenterContent({
         </div>
       )}
 
-      {/* ━━ Connection warning ━━ */}
+      {/* Connection warning */}
       {(connectionStatus === 'reconnecting' || connectionStatus === 'disconnected') && (
         <div className="mx-0.5 mt-2 flex shrink-0 items-center gap-2 rounded-lg bg-warning/10 px-3 py-2 text-xs text-warning-strong">
           <WifiOff className="h-3.5 w-3.5 shrink-0" />
@@ -474,12 +466,12 @@ function NotificationCenterContent({
         </div>
       )}
 
-      {/* ━━ Error ━━ */}
+      {/* Error */}
       {error && (
         <div className="mx-0.5 mt-2 shrink-0 rounded-lg bg-danger/10 px-3 py-2 text-xs text-danger-strong">{error}</div>
       )}
 
-      {/* ━━ Admin ops alerts (above the personal feed, independent of tabs/filters) ━━ */}
+      {/* Admin ops alerts (above the personal feed, independent of tabs/filters) */}
       {adminAlerts.length > 0 && (
         <div className="mx-0.5 mt-2 shrink-0 overflow-hidden rounded-xl border border-warning/20">
           <div className="flex items-center justify-between border-b border-inherit bg-warning/10 px-3 py-2">
@@ -508,7 +500,7 @@ function NotificationCenterContent({
         </div>
       )}
 
-      {/* ━━ Notification list ━━ */}
+      {/* Notification list */}
       <div className="mt-2 flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
         {isLoading && filtered.length === 0 && (
           <div className="flex flex-1 items-center justify-center py-16" role="status">
@@ -578,7 +570,7 @@ function NotificationCenterContent({
         ))}
       </div>
 
-      {/* ━━ Sticky footer ━━ */}
+      {/* Sticky footer */}
       <div className="shrink-0 border-t border-border/70 pt-2.5">
         {hasMore ? (
           <Button
@@ -622,9 +614,7 @@ function NotificationCenterContent({
   );
 }
 
-/* ────────────────────────────────────────────────────────────── */
 /*  Bell Button                                                   */
-/* ────────────────────────────────────────────────────────────── */
 
 type NotificationBellButtonProps = ComponentPropsWithoutRef<'button'> & { open?: boolean };
 
@@ -701,9 +691,7 @@ const NotificationBellButton = forwardRef<HTMLButtonElement, NotificationBellBut
   },
 );
 
-/* ────────────────────────────────────────────────────────────── */
 /*  Notification Center (export)                                  */
-/* ────────────────────────────────────────────────────────────── */
 
 export function NotificationCenter({ triggerClassName }: { triggerClassName?: string } = {}) {
   const notificationState = useOptionalNotificationState();

@@ -1,6 +1,4 @@
-// ============================================================================
 // Profession-Specific Speaking Coaching Guidance
-// ============================================================================
 //
 // Per docs/product-strategy/06_feature_strategy_and_blueprint.md §OET features:
 // "Profession-specific speaking coaching — Speaking role-play scenarios,
@@ -10,7 +8,6 @@
 // This module provides profession-aware speaking coaching tips that can be
 // surfaced in speaking result feedback, self-practice, and 1-on-1 coaching
 // sessions.
-// ============================================================================
 
 export interface SpeakingCoachingTip {
   criterionCode: string;

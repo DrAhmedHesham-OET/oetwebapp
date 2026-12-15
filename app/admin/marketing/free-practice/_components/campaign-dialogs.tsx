@@ -45,7 +45,7 @@ import {
   periodLabel,
 } from './format';
 
-// ── Window length (day / week / month) ────────────────────────────────────────
+// Window length (day / week / month)
 
 function PeriodPicker({
   value,
@@ -84,7 +84,7 @@ function PeriodPicker({
   );
 }
 
-// ── Generic confirmation ──────────────────────────────────────────────────────
+// Generic confirmation
 
 export function ConfirmDialog({
   open,
@@ -130,7 +130,7 @@ export function ConfirmDialog({
   );
 }
 
-// ── New campaign ──────────────────────────────────────────────────────────────
+// New campaign
 
 export function CreateCampaignDialog({
   open,
@@ -265,7 +265,7 @@ export function CreateCampaignDialog({
   );
 }
 
-// ── Review before activation ──────────────────────────────────────────────────
+// Review before activation
 
 export function ActivationDialog({
   open,
@@ -417,7 +417,7 @@ export function ActivationDialog({
   );
 }
 
-// ── Allowance / window edit ───────────────────────────────────────────────────
+// Allowance / window edit
 
 /** What the policy dialog starts from: the cohort's own newest policy, or (for a cohort with none yet) the default it falls back to. */
 export interface PolicyDialogBase {

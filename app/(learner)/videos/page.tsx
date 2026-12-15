@@ -273,7 +273,7 @@ export default function VideoLibraryPage() {
       );
     }
 
-    // ── Drill-down: collection videos (level 3) ─────────────────────────────
+    // Drill-down: collection videos (level 3)
     if (activeModule && activeCategory) {
       return (
         <MotionSection className="space-y-5">
@@ -298,7 +298,7 @@ export default function VideoLibraryPage() {
       );
     }
 
-    // ── Drill-down: a module's collections (level 2) ────────────────────────
+    // Drill-down: a module's collections (level 2)
     if (activeModule) {
       const Icon = activeModule.meta.icon;
       return (
@@ -359,7 +359,7 @@ export default function VideoLibraryPage() {
       );
     }
 
-    // ── Drill-down: the four subtest cards plus Basic English Course ────────
+    // Drill-down: the four subtest cards plus Basic English Course
     return (
       <MotionSection className="space-y-4">
         <LearnerSurfaceSectionHeader

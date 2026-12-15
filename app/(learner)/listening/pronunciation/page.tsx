@@ -32,7 +32,6 @@ import {
   type PronunciationStatsDto,
 } from '@/lib/listening-pathway-api';
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Pronunciation library hub — Phase 4 of OET_LISTENING_MODULE_PATHWAY §15.
 //
 // Mirrors the Reading vocab hub at app/reading/vocab/page.tsx: header KPIs,
@@ -42,7 +41,6 @@ import {
 // Audio playback is wired through the master row's AudioBritishUrl /
 // AudioAustralianUrl. When the audio asset is missing (typical for a fresh
 // stub card) the speaker button is rendered disabled.
-// ─────────────────────────────────────────────────────────────────────────────
 
 /** DESIGN.md §7: the stat strip sizes to its container. */
 const STAT_GRID = 'grid grid-cols-[repeat(auto-fit,minmax(min(100%,8.5rem),1fr))] gap-3';

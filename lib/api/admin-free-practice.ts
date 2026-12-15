@@ -467,7 +467,7 @@ export const fetchFreePracticePaidTraining = (search: string, skip: number, take
 export const runFreePracticeSelfCheck = () =>
   apiRequest<FreePracticeSelfCheckReport>(`${BASE}/self-check`, { method: 'POST' }, WRITE);
 
-// ── One-time Free Practice Trial (owner specification of 8 Dec 2026) ────────────────────────────────────────────
+// One-time Free Practice Trial (owner specification of 8 Dec 2026)
 // Routes under /v1/admin/free-practice/trial (FreeTrialEndpoints.cs, FreeTrialAdminService*.cs). The master switch, the eligibility
 // policy, overrides, accounts and their actions, bulk audience actions, the curated catalogue, analytics, the audit trail and the
 // legacy reconciliation. Every write needs a reason and is audited.
@@ -879,7 +879,7 @@ export const updateFreeTrialContent = (id: string, body: { sortOrder?: number; a
 
 export const removeFreeTrialContent = (id: string) => send<void>(`${TRIAL}/content/${encodeURIComponent(id)}`, 'DELETE');
 
-// ── Eligibility policy, overrides, individual and bulk actions, audit ────────────────────────────────────────────
+// Eligibility policy, overrides, individual and bulk actions, audit
 
 export type FreeTrialPolicyChoice = 'allow' | 'exclude';
 export type FreeTrialRegistrationMode = 'all' | 'from' | 'before' | 'range' | 'last_days';

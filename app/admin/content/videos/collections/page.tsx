@@ -427,7 +427,7 @@ export default function AdminVideoCollectionsPage() {
     }
   }
 
-  // ── Drag-and-drop: drag a video card (or the whole selection) onto a folder ──
+  // Drag-and-drop: drag a video card (or the whole selection) onto a folder
   function handleVideoDragStart(video: AdminCollectionVideo) {
     // Dragging a card that's part of the current selection carries the whole set;
     // dragging an unselected card carries just that one.
@@ -514,7 +514,7 @@ export default function AdminVideoCollectionsPage() {
           </Card>
         ) : (
           <div className="grid gap-4 lg:grid-cols-[340px_1fr]">
-            {/* ── Left: collections ── */}
+            {/* Left: collections */}
             <Card>
               <CardContent className="p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
@@ -556,7 +556,7 @@ export default function AdminVideoCollectionsPage() {
               </CardContent>
             </Card>
 
-            {/* ── Right: videos in the selected collection ── */}
+            {/* Right: videos in the selected collection */}
             <Card>
               <CardContent className="p-4">
                 {!selected ? (
@@ -733,7 +733,7 @@ export default function AdminVideoCollectionsPage() {
         )}
       </AdminOperationsLayout>
 
-      {/* ── New collection / sub-folder ── */}
+      {/* New collection / sub-folder */}
       <Modal open={createOpen} onClose={() => setCreateOpen(false)} title="New folder" size="sm">
         <form className="space-y-4" onSubmit={handleCreate}>
           <NativeSelect
@@ -768,7 +768,7 @@ export default function AdminVideoCollectionsPage() {
         </form>
       </Modal>
 
-      {/* ── Rename collection ── */}
+      {/* Rename collection */}
       <Modal open={Boolean(renaming)} onClose={() => setRenaming(null)} title="Rename Bunny collection" size="sm">
         {renaming ? (
           <form className="space-y-4" onSubmit={handleRename}>
@@ -794,7 +794,7 @@ export default function AdminVideoCollectionsPage() {
         ) : null}
       </Modal>
 
-      {/* ── Move video ── */}
+      {/* Move video */}
       <Modal open={Boolean(moving)} onClose={() => setMoving(null)} title="Move video" size="sm">
         {moving ? (
           <form className="space-y-4" onSubmit={handleMove}>
@@ -822,7 +822,7 @@ export default function AdminVideoCollectionsPage() {
         ) : null}
       </Modal>
 
-      {/* ── Move several videos at once ── */}
+      {/* Move several videos at once */}
       <Modal open={bulkMoveOpen} onClose={() => setBulkMoveOpen(false)} title="Move selected videos" size="sm">
         <form className="space-y-4" onSubmit={handleBulkMove}>
           <p className="text-sm text-admin-fg-muted">
@@ -847,7 +847,7 @@ export default function AdminVideoCollectionsPage() {
         </form>
       </Modal>
 
-      {/* ── Delete collection ── */}
+      {/* Delete collection */}
       <AlertDialog
         open={Boolean(deletingCollection)}
         onOpenChange={(open) => !open && setDeletingCollection(null)}
@@ -877,7 +877,7 @@ export default function AdminVideoCollectionsPage() {
         </AlertDialogContent>
       </AlertDialog>
 
-      {/* ── Permanently delete a Bunny video ── */}
+      {/* Permanently delete a Bunny video */}
       <AlertDialog open={Boolean(bunnyDeleting)} onOpenChange={(open) => !open && setBunnyDeleting(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>

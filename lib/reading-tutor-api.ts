@@ -16,7 +16,7 @@
 import { apiClient } from './api';
 import type { ReadingDistractorCategory, ReadingPartCode } from './reading-authoring-api';
 
-// ── Route helpers ─────────────────────────────────────────────────────────
+// Route helpers
 
 export type ReadingTutorArea = 'admin' | 'expert';
 
@@ -24,7 +24,7 @@ function tutorBase(area: ReadingTutorArea): string {
   return `/v1/${area}/reading`;
 }
 
-// ── Request bodies ──────────────────────────────────────────────────────────
+// Request bodies
 
 export interface ReadingScoreOverrideInput {
   rawScore?: number | null;
@@ -61,7 +61,7 @@ export interface ReadingCohortAnalyticsInput {
   userIds: string[];
 }
 
-// ── Response DTOs (mirror the .NET records 1:1) ──────────────────────────────
+// Response DTOs (mirror the .NET records 1:1)
 
 export interface ReadingRecalcResult {
   recalculatedCount: number;
@@ -214,7 +214,7 @@ export interface ReadingCohortAnalytics {
 // Re-exported for convenience at tutor call sites.
 export type { ReadingDistractorCategory, ReadingPartCode };
 
-// ── Manual override ─────────────────────────────────────────────────────────
+// Manual override
 
 export const overrideReadingAttemptScore = (
   attemptId: string,
@@ -234,7 +234,7 @@ export const clearReadingAttemptScoreOverride = (
     `${tutorBase(area)}/attempts/${attemptId}/override`,
   );
 
-// ── Accepted-answer recalculation ────────────────────────────────────────────
+// Accepted-answer recalculation
 
 export const recalcReadingPaper = (
   paperId: string,
@@ -246,7 +246,7 @@ export const recalcReadingPaper = (
     body,
   );
 
-// ── Privileged (non-redacted) attempt review ─────────────────────────────────
+// Privileged (non-redacted) attempt review
 
 export const getPrivilegedReadingAttemptReview = (
   attemptId: string,
@@ -256,7 +256,7 @@ export const getPrivilegedReadingAttemptReview = (
     `${tutorBase(area)}/attempts/${attemptId}`,
   );
 
-// ── Feedback CRUD ─────────────────────────────────────────────────────────
+// Feedback CRUD
 
 export const listReadingAttemptFeedback = (
   attemptId: string,
@@ -296,7 +296,7 @@ export const deleteReadingAttemptFeedback = (
     `${tutorBase(area)}/attempts/${attemptId}/feedback/${feedbackId}`,
   );
 
-// ── Assignment workflow ─────────────────────────────────────────────────────
+// Assignment workflow
 
 export const createReadingAssignment = (
   body: ReadingAssignmentCreateInput,
@@ -325,7 +325,7 @@ export const cancelReadingAssignment = (
 export const listMyReadingAssignments = () =>
   apiClient.get<ReadingAssignmentDto[]>('/v1/reading/assignments');
 
-// ── Cohort analytics ────────────────────────────────────────────────────────
+// Cohort analytics
 
 export const getReadingCohortAnalytics = (
   { paperId, userIds }: ReadingCohortAnalyticsInput,

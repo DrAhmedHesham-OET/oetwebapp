@@ -126,7 +126,7 @@ export function TutorMarkingWorkspace({
   // the senior marker for this submission (spec §14 — "user is acting as senior").
   const canModerate = context?.markerSequence === 'senior';
 
-  // ── Load context ────────────────────────────────────────────────────────────
+  // Load context
   useEffect(() => {
     if (!submissionId) return;
     let cancelled = false;
@@ -168,7 +168,7 @@ export function TutorMarkingWorkspace({
     };
   }, [submissionId]);
 
-  // ── Annotations ───────────────────────────────────────────────────────────────
+  // Annotations
   const handleCreateAnnotation = useCallback(
     async (payload: WritingAnnotationCreatePayload) => {
       setAnnotationBusy(true);
@@ -200,7 +200,7 @@ export function TutorMarkingWorkspace({
     [submissionId, annotations],
   );
 
-  // ── AI pre-assessment confirm / reject ──────────────────────────────────────
+  // AI pre-assessment confirm / reject
   const applyAiSuggestion = useCallback(() => {
     if (!context) return;
     const bands = aiSuggestion ?? context.preAssessment.estimatedBands;
@@ -222,7 +222,7 @@ export function TutorMarkingWorkspace({
     setAcceptedAi(false);
   }, []);
 
-  // ── Comment helpers ─────────────────────────────────────────────────────────
+  // Comment helpers
   const insertTemplate = useCallback((code: WritingCriterionCode, snippet: string) => {
     setComments((cur) => {
       const existing = cur[code].trim();
@@ -230,7 +230,7 @@ export function TutorMarkingWorkspace({
     });
   }, []);
 
-  // ── Submit review ────────────────────────────────────────────────────────────
+  // Submit review
   const handleSubmit = useCallback(async () => {
     if (!context) return;
     setSubmitting(true);
@@ -273,7 +273,7 @@ export function TutorMarkingWorkspace({
     }
   }, [context, submissionId, comments, scoreDraft, freeText, acceptedAi, onComplete, onCompleteHref]);
 
-  // ── Finalize moderation (senior) ────────────────────────────────────────────
+  // Finalize moderation (senior)
   const handleFinalize = useCallback(async () => {
     setFinalizing(true);
     setToast(null);
@@ -294,7 +294,6 @@ export function TutorMarkingWorkspace({
     }
   }, [submissionId, finalDraft, finalNote]);
 
-  // ── Render ───────────────────────────────────────────────────────────────────
   if (loading) {
     return (
       <Card padding="lg" className="text-sm text-muted">
@@ -337,7 +336,7 @@ export function TutorMarkingWorkspace({
       ) : null}
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
-        {/* ── LEFT PANE: case notes + task + model answer ── */}
+        {/* LEFT PANE: case notes + task + model answer */}
         <aside className="space-y-3" aria-label="Task and case notes">
           <Card padding="md">
             <div className="flex items-start justify-between gap-2">
@@ -406,7 +405,7 @@ export function TutorMarkingWorkspace({
           ) : null}
         </aside>
 
-        {/* ── RIGHT PANE: response + marking ── */}
+        {/* RIGHT PANE: response + marking */}
         <div className="space-y-4">
           {/* Response + annotations */}
           <Card padding="md">

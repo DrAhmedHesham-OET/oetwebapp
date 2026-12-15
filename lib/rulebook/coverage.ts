@@ -1,7 +1,5 @@
 /**
- * ============================================================================
  * Browser-safe Rule Enforcement Classifier
- * ============================================================================
  *
  * The single, honest answer to "is this rule actually enforced, and how?" —
  * usable from the admin conformance dashboard (client-side) because it imports
@@ -18,7 +16,6 @@
  *   - `enforcement === 'human-review-only'` (a tutor/expert scores it).
  * A dead/unsupported `checkId`, or no marker at all, is `not-enforced` — a
  * SILENT gap, which is exactly what the gate must catch.
- * ============================================================================
  */
 
 import { isSupportedCheckId } from './check-ids';
@@ -83,9 +80,7 @@ export function summarizeRuleCoverage(rules: readonly Rule[], kind: RuleKind): C
   return { total: rules.length, byStatus, unenforcedCriticalMajor };
 }
 
-// ---------------------------------------------------------------------------
 // Conformance report — data source for the admin /admin/conformance dashboard
-// ---------------------------------------------------------------------------
 
 export interface ConformanceRuleRow {
   ruleId: string;

@@ -26,7 +26,7 @@ import {
 } from './placement-shared';
 import { useSoundCheckClip } from './placement-sound-check';
 
-// ── Chrome ───────────────────────────────────────────────────────────
+// Chrome
 
 export function ProgressHeader({ part, completed, fraction }: { part: number; completed: number; fraction: number }) {
   const info = PARTS[part];
@@ -157,7 +157,7 @@ export function TransitionCard({
   );
 }
 
-// ── Overview ─────────────────────────────────────────────────────────
+// Overview
 
 function latestAttemptLabel(status: string | undefined): string {
   if (status === 'completed') return 'latest complete';
@@ -273,7 +273,7 @@ export function OverviewCard({
   );
 }
 
-// ── Audio / microphone checks ────────────────────────────────────────
+// Audio / microphone checks
 
 // One element reused for every Listening unit. iOS Safari unlocks autoplay
 // per media element, so priming this element inside the Start Listening tap

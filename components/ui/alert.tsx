@@ -7,7 +7,7 @@ import { AnimatePresence, motion, useReducedMotionConfig } from 'motion/react';
 import { getCelebrateMotion, getSurfaceMotion, getMotionPresenceMode, prefersReducedMotion } from '@/lib/motion';
 import { triggerImpactHaptic } from '@/lib/mobile/haptics';
 
-/* ─── Inline Alert ─── */
+/* Inline Alert */
 type AlertVariant = 'info' | 'success' | 'warning' | 'error';
 
 const alertConfig: Record<AlertVariant, { icon: typeof Info; bgClass: string; textClass: string; borderClass: string }> = {
@@ -73,7 +73,7 @@ export function InlineAlert({ variant = 'info', title, children, dismissible, on
   );
 }
 
-/* ─── Toast (simple notification) ─── */
+/* Toast (simple notification) */
 interface ToastProps {
   variant?: AlertVariant;
   message: string;

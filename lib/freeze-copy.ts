@@ -1,4 +1,4 @@
-// ── Freeze copy helpers ─────────────────────────────────────────────
+// Freeze copy helpers
 // Used by Settings > My Subscriptions & Packages so freeze eligibility reason codes are described identically
 // everywhere. The freeze is ONE self-service pause per account, ever (owner handover 2 Nov 2026).
 

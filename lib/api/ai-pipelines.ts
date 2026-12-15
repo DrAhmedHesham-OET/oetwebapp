@@ -201,7 +201,7 @@ export function runPipelineSelfCheck(live: boolean): Promise<SelfCheckResponse> 
   return apiClient.post<SelfCheckResponse>(`${base}/self-check?live=${live ? 'true' : 'false'}`);
 }
 
-// ── Phase 2: usage/cost overview, subscriptions, credits ──────────────────
+// Phase 2: usage/cost overview, subscriptions, credits
 // Every USD figure the overview returns is INTERNALLY TRACKED (our rate-card
 // estimate over AiUsageRecords); subscription figures come from our own
 // sidecars. Nothing here is provider-verified — the UI must keep saying so.
@@ -664,7 +664,7 @@ export function probeAnthropicCredit(force = false): Promise<AnthropicCreditProb
   return apiClient.post<AnthropicCreditProbe>(`${base}/credit-probe?force=${force ? 'true' : 'false'}`, {});
 }
 
-// ── Cost breakdown (owner directive 2026-10-10) ──────────────────────────
+// Cost breakdown (owner directive 2026-10-10)
 // Writing and Speaking cost by processing stage. Every figure is an internally
 // tracked estimate (provider-reported tokens x list prices, or connected live
 // voice minutes x an operator rate). A subscription route is never an API
@@ -885,7 +885,7 @@ export function fetchCostReconciliation(window: OverviewWindow = '7d'): Promise<
   return apiClient.get<CostReconciliation>(`${base}/cost-breakdown/reconciliation?window=${encodeURIComponent(window)}`);
 }
 
-// ── Route benchmarks (the gate a model that leaves Claude must pass) ─────────
+// Route benchmarks (the gate a model that leaves Claude must pass)
 
 export interface BenchmarkRun {
   id: string;

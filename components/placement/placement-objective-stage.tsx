@@ -19,7 +19,7 @@ import { StemText, StimulusText } from './placement-stimulus-text';
 import { UnitAudio } from './placement-unit-audio';
 import { SLOW_PENDING_MESSAGE, SLOW_REQUEST_MS, useSlowPending } from './use-slow-pending';
 
-// ── Objective modules (LS / RD / LSN) ────────────────────────────────
+// Objective modules (LS / RD / LSN)
 
 /** Shown when repeated technical audio failures end Listening without enough evidence. */
 export const LISTENING_TECHNICAL_END_MESSAGE =

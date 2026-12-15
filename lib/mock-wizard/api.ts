@@ -17,7 +17,7 @@ import type {
   PaperAssetRole,
 } from '@/lib/content-upload-api';
 
-// ── Listening structure ────────────────────────────────────────────────
+// Listening structure
 
 export type ListeningPartCode = 'A1' | 'A2' | 'B' | 'C1' | 'C2';
 export type ListeningQuestionType = 'short_answer' | 'multiple_choice_3';
@@ -43,7 +43,7 @@ export interface ListeningAuthoredQuestionList {
   counts?: Record<string, number>;
 }
 
-// ── Reading structure (manifest import) ────────────────────────────────
+// Reading structure (manifest import)
 
 export type ReadingPartCode = 'A' | 'B' | 'C';
 
@@ -99,7 +99,7 @@ export interface ReadingStructureManifest {
   parts: ReadingPartManifest[];
 }
 
-// ── Writing structure ──────────────────────────────────────────────────
+// Writing structure
 
 export interface WritingStructurePayload {
   taskPrompt?: string;
@@ -112,7 +112,7 @@ export interface WritingStructurePayload {
   modelAnswerText?: string;
 }
 
-// ── Speaking structure ─────────────────────────────────────────────────
+// Speaking structure
 
 export interface SpeakingStructurePayload {
   candidateCard?: {
@@ -139,7 +139,7 @@ export interface SpeakingStructurePayload {
   criteriaFocus?: string[];
 }
 
-// ── Wrappers ───────────────────────────────────────────────────────────
+// Wrappers
 
 export const fetchAdminContentPaper = (paperId: string) =>
   apiClient.get<ContentPaperDto>(`/v1/admin/papers/${encodeURIComponent(paperId)}`);

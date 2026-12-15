@@ -96,7 +96,7 @@ export function updateUserPackageDates(
   );
 }
 
-// ── Allocation rules (mirrored from the backend so the form can pre-empt them) ──
+// Allocation rules (mirrored from the backend so the form can pre-empt them)
 
 export function planAccessDurationDays(plan: AdminBillingPlan | undefined): number {
   const days = plan?.accessDurationDays;

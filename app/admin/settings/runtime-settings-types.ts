@@ -16,7 +16,7 @@ export interface EmailSettings {
   productFromName: string;
   supportFromAddress: string;
   supportFromName: string;
-  // ── Email partial-coverage gap (Wave 3) ──
+  // Email partial-coverage gap (Wave 3)
   brevoWelcomeTemplateId: number | null;
   brevoPasswordChangedTemplateId: number | null;
   brevoMfaEnabledTemplateId: number | null;
@@ -67,7 +67,7 @@ export interface OAuthSettings {
   applePrivateKey: string;
   facebookAppId: string;
   facebookAppSecret: string;
-  // ── Auth external providers (Wave 4) — LinkedIn + per-provider toggles ──
+  // Auth external providers (Wave 4) — LinkedIn + per-provider toggles
   linkedInClientId: string;
   linkedInClientSecret: string;
   linkedInEnabled: boolean | null;
@@ -505,7 +505,7 @@ export interface RuntimeSettingsResponse {
   writing: WritingSettings;
   platform: PlatformSettings;
   messaging: MessagingSettings;
-  // ── Wave 4 ──
+  // Wave 4
   fx: FxSettings;
   billingCore: BillingCoreSettings;
   storage: StorageSettings;

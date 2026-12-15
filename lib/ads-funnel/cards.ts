@@ -140,7 +140,7 @@ export function buildAdsCard(
   };
 }
 
-// ── Comparison ────────────────────────────────────────────────────────────
+// Comparison
 
 export interface CompareRow {
   label: string;

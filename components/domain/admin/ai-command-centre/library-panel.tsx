@@ -157,7 +157,7 @@ function DuplicateMatches({ report }: { report: LibDuplicateReport }) {
   );
 }
 
-// ── Search, selection, version tools ────────────────────────────────────────
+// Search, selection, version tools
 
 interface Filters {
   q: string;
@@ -793,7 +793,7 @@ function SearchSection() {
   );
 }
 
-// ── Coverage map and generate-from-gap ──────────────────────────────────────
+// Coverage map and generate-from-gap
 
 function CoverageSection() {
   const [skill, setSkill] = useState('');
@@ -969,7 +969,7 @@ function CoverageSection() {
   );
 }
 
-// ── Duplicate guard: arbitrary text and batches ─────────────────────────────
+// Duplicate guard: arbitrary text and batches
 
 function DuplicatesSection() {
   const { busy, message, act } = useAct();
@@ -1073,7 +1073,7 @@ function DuplicatesSection() {
   );
 }
 
-// ── Clinical currency ───────────────────────────────────────────────────────
+// Clinical currency
 
 interface ResolveDraft {
   outcome: 'still_current' | 'update_required' | 'dismissed';
@@ -1387,7 +1387,7 @@ function CurrencySection() {
   );
 }
 
-// ── Mock assembler with exposure control ────────────────────────────────────
+// Mock assembler with exposure control
 
 function AssemblerSection() {
   const canEdit = useCanEdit();
@@ -1595,7 +1595,7 @@ function PlanView({ plan }: { plan: LibAssemblyPlan }) {
   );
 }
 
-// ── The panel ───────────────────────────────────────────────────────────────
+// The panel
 
 const SECTIONS = [
   { id: 'search', label: 'Search and version tools' },

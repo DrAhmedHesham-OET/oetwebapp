@@ -35,7 +35,7 @@ export interface TutorInterlocutorTrainingState {
   isEligibleForLiveRooms: boolean;
 }
 
-// ── Admin ───────────────────────────────────────────────────────────────────
+// Admin
 
 export interface ListModuleFilters {
   stage?: InterlocutorTrainingStage | string | null;
@@ -115,7 +115,7 @@ export async function adminArchiveInterlocutorModule(
   );
 }
 
-// ── Tutor ───────────────────────────────────────────────────────────────────
+// Tutor
 
 export async function tutorListInterlocutorTraining(): Promise<TutorInterlocutorTrainingState> {
   return apiClient.get<TutorInterlocutorTrainingState>(

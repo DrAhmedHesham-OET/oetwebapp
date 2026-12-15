@@ -14,7 +14,7 @@ import { analytics } from '@/lib/analytics';
 import { apiClient } from '@/lib/api';
 import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
 
-/* ── types ─────────────────────────────────────── */
+/* types */
 interface Certificate {
   id: string;
   type: string;
@@ -24,10 +24,10 @@ interface Certificate {
   issuedAt: string;
 }
 
-/* ── api helper ───────────────────────────────── */
+/* api helper */
 const apiRequest = apiClient.request;
 
-/* ── certificate type config ──────────────────── */
+/* certificate type config */
 const TYPE_CONFIG: Record<string, { icon: typeof Award; color: string; bg: string }> = {
   study_plan_complete:  { icon: Trophy,   color: 'text-warning-strong',  bg: 'bg-warning/10' },
   mock_exam_passed:     { icon: Star,     color: 'text-info',     bg: 'bg-info/10' },

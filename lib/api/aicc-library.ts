@@ -24,7 +24,7 @@ export interface LibBulkItem {
   message: string;
 }
 
-// ── Export and fidelity ─────────────────────────────────────────────────────
+// Export and fidelity
 
 export interface LibFidelityCheck {
   format: string;
@@ -55,7 +55,7 @@ export interface LibBulkExport {
   items: LibBulkItem[];
 }
 
-// ── Tutor Book ──────────────────────────────────────────────────────────────
+// Tutor Book
 
 export interface LibTutorBookItem {
   versionId: string;
@@ -88,7 +88,7 @@ export interface LibTutorBookBuild {
   warnings: string[];
 }
 
-// ── Search, compare, where-used ─────────────────────────────────────────────
+// Search, compare, where-used
 
 export interface LibSearchParams {
   q?: string;
@@ -193,7 +193,7 @@ export interface LibVersionWhereUsed {
   entries: LibWhereUsedEntry[];
 }
 
-// ── Duplicate guard ─────────────────────────────────────────────────────────
+// Duplicate guard
 
 export interface LibDuplicateMatch {
   assetId: string;
@@ -233,7 +233,7 @@ export interface LibDuplicateBatch {
   internalPairs: LibDuplicatePair[];
 }
 
-// ── Coverage ────────────────────────────────────────────────────────────────
+// Coverage
 
 export interface LibCoverageCell {
   skill: string;
@@ -275,7 +275,7 @@ export interface LibCoverageReport {
   outsideGrid: Array<{ skill: string; profession: string | null; topic: string | null; difficulty: string | null; count: number }>;
 }
 
-// ── Clinical currency ───────────────────────────────────────────────────────
+// Clinical currency
 
 export interface LibCurrencyTag {
   id: string;
@@ -338,7 +338,7 @@ export interface LibCurrencyScan {
   dueSoon: LibCurrencyDue[];
 }
 
-// ── Mock assembler ──────────────────────────────────────────────────────────
+// Mock assembler
 
 export interface LibAssembleInput {
   skill: string;
@@ -390,7 +390,7 @@ export interface LibExposureRow {
   lastSource: string | null;
 }
 
-// ── Request plumbing ────────────────────────────────────────────────────────
+// Request plumbing
 
 const q = (params: Record<string, string | number | boolean | undefined | null>) => {
   const p = new URLSearchParams();

@@ -123,7 +123,7 @@ export function MotionItem(props: Omit<MotionRevealProps, 'surface'>) {
   return <MotionReveal surface="item" {...props} />;
 }
 
-/* ─── MotionPresence ─── */
+/* MotionPresence */
 
 interface MotionPresenceProps {
   children: ReactNode;
@@ -138,7 +138,7 @@ export function MotionPresence({ children, mode }: MotionPresenceProps) {
   return <AnimatePresence mode={resolvedMode}>{children}</AnimatePresence>;
 }
 
-/* ─── MotionCollapse ─── */
+/* MotionCollapse */
 
 interface MotionCollapseProps {
   open: boolean;
@@ -172,7 +172,7 @@ export function MotionCollapse({ open, children, className, ...accessibilityProp
   );
 }
 
-/* ─── MotionFadeSwitch ─── */
+/* MotionFadeSwitch */
 
 interface MotionFadeSwitchProps {
   /** Unique key identifying the current content; change triggers animation. */

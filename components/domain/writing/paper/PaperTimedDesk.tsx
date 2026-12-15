@@ -84,7 +84,7 @@ export function PaperTimedDesk({ attempt, onRefresh, onFinish }: PaperTimedDeskP
     return () => window.clearTimeout(timer);
   }, [highlights, reading, attempt.scenarioId]);
 
-  // ── Clock: server remaining seconds, ticked locally, re-read at zero ───────────
+  // Clock: server remaining seconds, ticked locally, re-read at zero
   const onRefreshRef = useRef(onRefresh);
   onRefreshRef.current = onRefresh;
   const activeDeadline = deadlines ? (reading ? deadlines.readingMs : deadlines.writingMs) : null;
@@ -99,7 +99,7 @@ export function PaperTimedDesk({ attempt, onRefresh, onFinish }: PaperTimedDeskP
   const totalSeconds = reading ? attempt.readingSeconds : attempt.writingSeconds;
   const progress = totalSeconds > 0 ? Math.min(100, Math.max(0, ((totalSeconds - seconds) / totalSeconds) * 100)) : 0;
 
-  // ── Cues at 10 / 5 / 1 minutes (writing only) ──────────────────────────────────
+  // Cues at 10 / 5 / 1 minutes (writing only)
   const shownCuesRef = useRef<Set<number>>(new Set());
   const [cue, setCue] = useState<number | null>(null);
   useEffect(() => {

@@ -34,9 +34,7 @@ import { AdminPageShell, type AdminPageShellProps } from './admin-page-shell';
  * See: docs/admin-redesign/axelit-study/03-ADMIN_MACROSTRUCTURE.md §5 Template D
  */
 
-/* ------------------------------------------------------------------ */
 /* SettingsNav                                                         */
-/* ------------------------------------------------------------------ */
 
 export type SettingsNavItem = {
   label: string;
@@ -152,9 +150,7 @@ const SettingsNav = React.forwardRef<HTMLElement, SettingsNavProps>(
 );
 SettingsNav.displayName = 'SettingsNav';
 
-/* ------------------------------------------------------------------ */
 /* SettingsSection                                                     */
-/* ------------------------------------------------------------------ */
 
 export interface SettingsSectionProps
   extends Omit<React.HTMLAttributes<HTMLElement>, 'title'> {
@@ -212,9 +208,7 @@ const SettingsSection = React.forwardRef<HTMLElement, SettingsSectionProps>(
 );
 SettingsSection.displayName = 'SettingsSection';
 
-/* ------------------------------------------------------------------ */
 /* Mobile nav (collapsible disclosure shown < lg)                      */
-/* ------------------------------------------------------------------ */
 
 function MobileSettingsNav({
   sidebar,
@@ -269,9 +263,7 @@ function MobileSettingsNav({
   );
 }
 
-/* ------------------------------------------------------------------ */
 /* Layout                                                              */
-/* ------------------------------------------------------------------ */
 
 export interface AdminSettingsLayoutProps
   extends Omit<AdminPageShellProps, 'children' | 'title'> {

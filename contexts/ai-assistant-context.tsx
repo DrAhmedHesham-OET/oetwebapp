@@ -24,7 +24,7 @@ import { useAuth } from '@/contexts/auth-context';
 import { useAiAssistant, type UseAiAssistantReturn } from '@/hooks/use-ai-assistant';
 import { canAccessAssistant } from '@/lib/ai-assistant/permissions';
 
-// ─── Context Value ──────────────────────────────────────────────────────────
+// Context Value
 
 export interface AiAssistantContextValue extends UseAiAssistantReturn {
   /** Whether the chat panel is visible */
@@ -46,7 +46,7 @@ export interface AiAssistantContextValue extends UseAiAssistantReturn {
 
 const AiAssistantContext = createContext<AiAssistantContextValue | null>(null);
 
-// ─── Provider ───────────────────────────────────────────────────────────────
+// Provider
 
 export function AiAssistantProvider({ children }: { children: ReactNode }) {
   const { session, user } = useAuth();
@@ -105,7 +105,7 @@ export function AiAssistantProvider({ children }: { children: ReactNode }) {
   );
 }
 
-// ─── Hook ───────────────────────────────────────────────────────────────────
+// Hook
 
 export function useAiAssistantContext(): AiAssistantContextValue {
   const context = useContext(AiAssistantContext);

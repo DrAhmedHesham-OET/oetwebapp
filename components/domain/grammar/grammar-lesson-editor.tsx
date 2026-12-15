@@ -164,7 +164,7 @@ export function GrammarLessonEditor({
 
   return (
     <div className="space-y-6">
-      {/* ── Metadata ─────────────────────────────────────────────── */}
+      {/* Metadata */}
       <Card className="space-y-4 p-5">
         <h2 className="eyebrow text-muted">Lesson metadata</h2>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -203,7 +203,7 @@ export function GrammarLessonEditor({
         <Textarea label="Description" value={draft.description} onChange={(e) => update('description', e.target.value)} placeholder="Short lesson description surfaced on cards" />
       </Card>
 
-      {/* ── Content blocks ───────────────────────────────────────── */}
+      {/* Content blocks */}
       <Card className="space-y-4 p-5">
         <div className="flex items-center justify-between">
           <h2 className="eyebrow text-muted">Content blocks ({draft.contentBlocks.length})</h2>
@@ -243,7 +243,7 @@ export function GrammarLessonEditor({
         ))}
       </Card>
 
-      {/* ── Exercises ────────────────────────────────────────────── */}
+      {/* Exercises */}
       <Card className="space-y-4 p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="eyebrow text-muted">Exercises ({draft.exercises.length})</h2>
@@ -266,7 +266,7 @@ export function GrammarLessonEditor({
         ))}
       </Card>
 
-      {/* ── Publish gate ─────────────────────────────────────────── */}
+      {/* Publish gate */}
       {publishErrors && publishErrors.length > 0 ? (
         <Card className="border-danger/20 bg-danger/10 p-4 text-sm text-danger-strong">
           <p className="font-semibold">Publish gate failures</p>

@@ -5,7 +5,7 @@
 import type { UserRole } from '@/lib/types/auth';
 import type { AiAssistantAccess, AssistantRole } from './types';
 
-// ─── Role Mapping ───────────────────────────────────────────────────────────
+// Role Mapping
 
 /**
  * Maps a platform user role to the assistant's capability tier.
@@ -26,7 +26,7 @@ export function getAssistantRole(userRole: UserRole | null | undefined): Assista
   }
 }
 
-// ─── Access Checks ──────────────────────────────────────────────────────────
+// Access Checks
 
 /**
  * Returns whether a given user role is permitted to access the AI assistant.

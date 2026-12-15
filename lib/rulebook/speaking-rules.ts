@@ -1,12 +1,9 @@
 /**
- * ============================================================================
  * Speaking Rule Engine — Deterministic Detectors
- * ============================================================================
  *
  * Consumes a transcript of turns plus optional audio-timing metadata and
  * produces `LintFinding[]` tied to rulebook rule IDs. Pure and
  * unit-testable. Mirrors backend/src/OetLearner.Api/Services/SpeakingRules.cs.
- * ============================================================================
  */
 
 import { loadRulebook, rulesApplicableTo } from './loader';

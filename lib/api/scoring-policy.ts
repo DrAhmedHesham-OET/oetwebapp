@@ -6,9 +6,7 @@ import { fetchWithTimeout } from '../network/fetch-with-timeout';
  * Admin scoring policy CRUD + rulebook reference PDFs.
  * Extracted verbatim from `lib/api.ts`; re-exported there.
  */
-// -----------------------------------------------------------------------------
 // Scoring Policy (admin singleton document + learner read)
-// -----------------------------------------------------------------------------
 
 export interface ScoringPolicyDto {
   id: string;
@@ -56,9 +54,7 @@ export async function learnerGetScoringPolicy(): Promise<ScoringPolicyLearnerDto
   return apiRequest<ScoringPolicyLearnerDto | null>('/v1/scoring-policy');
 }
 
-// -----------------------------------------------------------------------------
 // Rulebook reference PDF (human-readable companion to the JSON rulebook)
-// -----------------------------------------------------------------------------
 
 export interface RulebookReferencePdfDto {
   id: string;
@@ -102,7 +98,4 @@ export async function learnerGetRulebookReferencePdf(kind: string, profession: s
   }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Recall set tags (practice-collection labels) — admin CRUD
-// ─────────────────────────────────────────────────────────────────────────────
-

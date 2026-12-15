@@ -23,8 +23,6 @@ type StrategyWithSkill = ReadingStrategyWithProgressDto & {
   strategy: { skillCode?: string };
 };
 
-// ─── Page ─────────────────────────────────────────────────────────────────────
-
 export default function StrategyDetailPage() {
   const params = useParams<{ slug: string }>();
   const slug = params?.slug ?? '';

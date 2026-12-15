@@ -21,9 +21,7 @@
 
 import { apiBlobRequest, apiRequest } from './client';
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Types — public surface
-// ─────────────────────────────────────────────────────────────────────────────
 
 /**
  * The 9 OET Speaking criteria. The first four are scored 0-6 (linguistic);
@@ -412,9 +410,7 @@ export interface TutorSessionContext {
   comments: TimestampedComment[];
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Learner — dual assessment fetch
-// ─────────────────────────────────────────────────────────────────────────────
 
 export async function learnerGetDualAssessment(sessionId: string): Promise<DualAssessmentResponse> {
   return apiRequest<DualAssessmentResponse>(
@@ -441,9 +437,7 @@ export async function tutorGetSessionRecordingObjectUrl(sessionId: string): Prom
   return URL.createObjectURL(blob);
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Tutor — queue management
-// ─────────────────────────────────────────────────────────────────────────────
 
 export async function tutorListQueue(filters: TutorQueueFilters = {}): Promise<TutorQueueResponse> {
   const qs = new URLSearchParams();
@@ -488,9 +482,7 @@ export async function tutorReleaseSession(sessionId: string): Promise<void> {
   );
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Tutor — draft + submit
-// ─────────────────────────────────────────────────────────────────────────────
 
 export async function tutorCreateDraft(
   sessionId: string,
@@ -526,9 +518,7 @@ export async function tutorSubmitAssessment(
   );
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Tutor — timestamped comments
-// ─────────────────────────────────────────────────────────────────────────────
 
 export async function tutorAddTimestampedComment(
   sessionId: string,
@@ -551,9 +541,7 @@ export async function tutorAddTimestampedComment(
   };
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Helpers — agreement band → tone for the divergence banner
-// ─────────────────────────────────────────────────────────────────────────────
 
 export function agreementBandTone(band: AgreementBand): 'success' | 'warning' | 'danger' {
   switch (band) {
@@ -588,14 +576,12 @@ export function readinessBandLabel(band: string): string {
   }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Double-marking + senior moderation (§15.4 / §15.5)
 //   GET  /v1/expert/speaking/moderation/queue?professionId=
 //   GET  /v1/expert/speaking/sessions/{id}/moderation
 //   POST /v1/expert/speaking/sessions/{id}/moderation/open
 //   POST /v1/expert/speaking/sessions/{id}/moderation/second-mark
 //   POST /v1/expert/speaking/sessions/{id}/moderation/finalize
-// ─────────────────────────────────────────────────────────────────────────────
 
 export type SpeakingModerationStatus =
   | 'pending_second'
@@ -745,4 +731,3 @@ export function moderationStatusLabel(status: SpeakingModerationStatus): string 
       return status;
   }
 }
-

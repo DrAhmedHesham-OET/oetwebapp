@@ -6,7 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ArrowRight, Clock } from 'lucide-react';
 
-/* ─── Task Card ─── */
+/* Task Card */
 interface TaskCardProps {
   id: string;
   title: string;

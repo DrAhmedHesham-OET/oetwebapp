@@ -109,7 +109,7 @@ function WritingMockSessionInner() {
   const [autoTry, setAutoTry] = useState(0);
   const autoTriedRef = useRef(-1);
 
-  // ----- Attempt-event emission (computer mode; fire-and-forget) -----
+  // Attempt-event emission (computer mode; fire-and-forget)
   const contentRef = useRef(content);
   contentRef.current = content;
 

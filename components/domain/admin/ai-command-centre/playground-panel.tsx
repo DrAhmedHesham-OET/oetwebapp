@@ -103,7 +103,7 @@ function cfgKey(c: Config): string {
   return `${c.provider}|${c.model.trim().toLowerCase()}|${c.effort}`;
 }
 
-// ── provider, model and effort picker ──────────────────────────────────────
+// provider, model and effort picker
 
 function ModelPicker({ catalogue, value, onChange, label }: { catalogue: PgCatalogue; value: Config; onChange: (c: Config) => void; label: string }) {
   const [custom, setCustom] = useState(false);
@@ -195,7 +195,7 @@ function ModelPicker({ catalogue, value, onChange, label }: { catalogue: PgCatal
   );
 }
 
-// ── privacy gate ───────────────────────────────────────────────────────────
+// privacy gate
 
 function PrivacyBox({
   form,
@@ -364,7 +364,7 @@ function PrivacyBox({
   );
 }
 
-// ── results ────────────────────────────────────────────────────────────────
+// results
 
 function Stats({ run }: { run: PgRunResult }) {
   return (
@@ -512,7 +512,7 @@ function ReviewBlock({ review }: { review: PgReviewResult }) {
   );
 }
 
-// ── the panel ──────────────────────────────────────────────────────────────
+// the panel
 
 /** Manual, Compare and Smart mode (spec section 04, MODEL-04 to MODEL-07, AT-X1 and AT-X6). Every run is a paid, ledgered call behind the Command Centre's switches. */
 export default function PlaygroundPanel() {

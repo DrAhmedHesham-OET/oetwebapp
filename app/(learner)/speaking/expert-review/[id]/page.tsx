@@ -24,7 +24,7 @@ function ExpertReviewRequestContent() {
   const rawId = params?.id;
   const id = Array.isArray(rawId) ? rawId[0] ?? '' : rawId ?? '';
 
-  // --- Data State ---
+  // Data State
   const [focusAreas, setFocusAreas] = useState<{ id: string; label: string; description: string }[]>([]);
   const [turnaroundOptions, setTurnaroundOptions] = useState<TurnaroundOption[]>([]);
   const [credits, setCredits] = useState(0);
@@ -32,7 +32,7 @@ function ExpertReviewRequestContent() {
   const [error, setError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
-  // --- Form State ---
+  // Form State
   const [selectedFocus, setSelectedFocus] = useState<string[]>([]);
   const [notes, setNotes] = useState('');
   const [turnaroundId, setTurnaroundId] = useState('');

@@ -8,7 +8,7 @@ import type { HubConnection, HubConnectionState } from '@microsoft/signalr';
 import { env } from '@/lib/env';
 import { ensureFreshAccessToken } from '@/lib/auth-client';
 
-// ─── Connection State ───────────────────────────────────────────────────────
+// Connection State
 
 export type AssistantConnectionState =
   | 'disconnected'
@@ -33,7 +33,7 @@ export function mapHubState(state: HubConnectionState): AssistantConnectionState
   }
 }
 
-// ─── Exponential Backoff Policy ─────────────────────────────────────────────
+// Exponential Backoff Policy
 
 const RETRY_DELAYS_MS = [0, 1000, 2000, 5000, 10000, 15000, 30000];
 
@@ -45,7 +45,7 @@ function getRetryDelay(previousRetryCount: number): number | null {
   return RETRY_DELAYS_MS[previousRetryCount];
 }
 
-// ─── Hub URL Resolution ─────────────────────────────────────────────────────
+// Hub URL Resolution
 
 function resolveHubUrl(): string {
   // In browser, use same-origin proxy path
@@ -57,7 +57,7 @@ function resolveHubUrl(): string {
   return `${base}/v1/ai-assistant/hub`;
 }
 
-// ─── Connection Factory ─────────────────────────────────────────────────────
+// Connection Factory
 
 export interface AssistantConnectionOptions {
   onReconnecting?: (error?: Error) => void;
@@ -129,7 +129,7 @@ export async function createAssistantConnection(
   return connection;
 }
 
-// ─── Hub Method Invokers ────────────────────────────────────────────────────
+// Hub Method Invokers
 
 export async function invokeCreateThread(
   connection: HubConnection,
@@ -187,7 +187,7 @@ export async function invokeCancelTurn(
   return connection.invoke('CancelTurn', threadId);
 }
 
-// ─── Event Registration Helpers ─────────────────────────────────────────────
+// Event Registration Helpers
 
 export interface AssistantHubCallbacks {
   onTextDelta?: (text: string) => void;

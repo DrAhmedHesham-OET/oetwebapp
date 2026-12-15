@@ -407,7 +407,7 @@ export default function ExpertOnboardingPage() {
   );
 }
 
-/* ─── Step Components ─── */
+/* Step Components */
 
 function WelcomeStep() {
   return (

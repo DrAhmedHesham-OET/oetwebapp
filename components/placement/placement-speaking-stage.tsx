@@ -52,7 +52,7 @@ import {
 } from './placement-speaking-audio';
 import { SLOW_PENDING_MESSAGE, SLOW_REQUEST_MS, useSlowPending } from './use-slow-pending';
 
-// ── Saved attempt (survives a reload before the response is submitted) ──
+// Saved attempt (survives a reload before the response is submitted)
 
 interface SavedAttempt {
   storagePath: string;
@@ -92,7 +92,7 @@ function isRecordingRefused(error: unknown): boolean {
   return isApiError(error) && (error.status === 400 || error.status === 413 || error.status === 415 || error.status === 422);
 }
 
-// ── Stage ────────────────────────────────────────────────────────────
+// Stage
 
 export function SpeakingStage({
   sessionId,
@@ -208,7 +208,7 @@ export function SpeakingStage({
   );
 }
 
-// ── One task ─────────────────────────────────────────────────────────
+// One task
 
 /** The latest copies of the handlers that long-lived listeners (timers, recorder and track events) call, so a
  *  listener attached in an earlier render never runs a stale closure. */
@@ -396,7 +396,7 @@ function SpeakingTask({
     }
   }, []);
 
-  // ── Task facts ──
+  // Task facts
   const prepSeconds = task.prepSeconds ?? 0;
   const responseSeconds = task.speakingSeconds ?? 60;
   const promptPath = task.audio ? resolvePlacementAudioUrl(task.audio.storagePath) : null;
@@ -410,7 +410,7 @@ function SpeakingTask({
   // This screen only renders in the browser, after the test has loaded.
   const recorderSupported = recordingSupported();
 
-  // ── Microphone ──
+  // Microphone
 
   const releaseMic = () => {
     meterRef.current?.stop();
@@ -554,7 +554,7 @@ function SpeakingTask({
     fallbackPhase();
   };
 
-  // ── Recording ──
+  // Recording
 
   /** Starts the recorder on the microphone already held. Synchronous, so "Start recording now" and the end of
    *  planning respond at once, and a second call while recording or finishing is ignored. */
@@ -668,7 +668,7 @@ function SpeakingTask({
     void uploadAttempt();
   };
 
-  // ── Countdown: one deadline, recomputed on every tick and whenever the page comes back ──
+  // Countdown: one deadline, recomputed on every tick and whenever the page comes back
 
   const tick = () => {
     // A revoked permission or an unplugged device ends the track without any click.
@@ -712,7 +712,7 @@ function SpeakingTask({
     };
   }, [timerOn]);
 
-  // ── Upload and submit ──
+  // Upload and submit
 
   const uploadAttempt = async () => {
     if (uploadingRef.current) return;
@@ -849,7 +849,7 @@ function SpeakingTask({
     }
   };
 
-  // ── Starting a take ──
+  // Starting a take
 
   /** First start of a response: microphone first, then planning (when the task has any), then recording. */
   const startTask = async () => {

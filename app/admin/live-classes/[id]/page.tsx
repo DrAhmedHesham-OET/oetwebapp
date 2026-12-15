@@ -48,7 +48,7 @@ import {
   type LiveClassSessionSummary,
 } from '@/lib/api';
 
-/* ─── helpers ──────────────────────────────────────────────────────────── */
+/* helpers */
 
 function fmtDateTime(iso: string) {
   return new Intl.DateTimeFormat('en-AU', {
@@ -84,7 +84,7 @@ function sessionBadge(status: string): StatusTone {
   return 'default';
 }
 
-/* ─── sub-components ───────────────────────────────────────────────────── */
+/* sub-components */
 
 function ZoomCell({ session }: { session: LiveClassSessionSummary }) {
   if (session.zoomMeetingId) {
@@ -97,7 +97,7 @@ function ZoomCell({ session }: { session: LiveClassSessionSummary }) {
   );
 }
 
-/* ─── Cancel modal ─────────────────────────────────────────────────────── */
+/* Cancel modal */
 
 type CancelModalProps = {
   session: LiveClassSessionSummary | null;
@@ -163,7 +163,7 @@ function CancelSessionModal({ session, onClose, onConfirm }: CancelModalProps) {
   );
 }
 
-/* ─── Add session modal ─────────────────────────────────────────────────── */
+/* Add session modal */
 
 type AddSessionModalProps = {
   open: boolean;
@@ -264,7 +264,7 @@ function AddSessionModal({ open, defaultDuration, defaultCapacity, onClose, onSu
   );
 }
 
-/* ─── Page ─────────────────────────────────────────────────────────────── */
+/* Page */
 
 export default function AdminLiveClassDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -421,7 +421,7 @@ export default function AdminLiveClassDetailPage({ params }: { params: Promise<{
 
           {error ? <InlineAlert variant="warning" className="mb-4">{error}</InlineAlert> : null}
 
-          {/* ── Header meta strip ── */}
+          {/* Header meta strip */}
           <div className="flex flex-wrap items-center gap-2 mb-5">
             <Badge variant={classBadge(detail.status)}>{detail.status}</Badge>
             <Badge variant="default">{detail.type}</Badge>
@@ -432,7 +432,7 @@ export default function AdminLiveClassDetailPage({ params }: { params: Promise<{
             ))}
           </div>
 
-          {/* ── KPI row ── */}
+          {/* KPI row */}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 mb-5">
             <div className="rounded-admin-lg border border-admin-border bg-admin-bg-surface p-4">
               <p className="text-xs text-admin-fg-muted mb-1">Sessions</p>

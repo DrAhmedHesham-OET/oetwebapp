@@ -147,9 +147,7 @@ function Toggle({ label, checked, onChange }: { label: string; checked: boolean;
   );
 }
 
-// ---------------------------------------------------------------------------
 // Pure helpers
-// ---------------------------------------------------------------------------
 
 const nonBlank = (value: unknown): string | undefined =>
   typeof value === 'string' && value.trim() !== '' ? value : undefined;
@@ -497,9 +495,7 @@ function clockTime(): string {
   return new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
-// ---------------------------------------------------------------------------
 // Editor
-// ---------------------------------------------------------------------------
 
 export function SubscriptionsPackagesEditor({ canWrite = true }: { canWrite?: boolean }) {
   const [loading, setLoading] = useState(true);

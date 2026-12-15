@@ -264,10 +264,8 @@ export const writingSkillLabels: Record<string, string> = {
   W8: 'Time management',
 };
 
-// ─────────────────────────────────────────────────────────────────────────────
 // V2 additive helpers (kept here for existing pathway page convenience).
 // Full V2 surface lives in `lib/writing/api.ts`.
-// ─────────────────────────────────────────────────────────────────────────────
 
 export interface WritingReadinessSubScoresDto {
   mockAverage: number;

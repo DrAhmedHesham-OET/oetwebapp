@@ -104,7 +104,7 @@ export default function CompanionAccessPage() {
   const [saving, setSaving] = useState(false);
   const [tab, setTab] = useState('plans');
 
-  // ── Per-learner lookup (SAMI §9) ──────────────────────────────────────────
+  // Per-learner lookup (SAMI §9)
   const [userQuery, setUserQuery] = useState('');
   const [userRow, setUserRow] = useState<UserAccessRow | null>(null);
   const [userStatus, setUserStatus] = useState<UserStatus>('idle');

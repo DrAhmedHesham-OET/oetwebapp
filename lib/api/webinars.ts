@@ -18,8 +18,6 @@ export function webinarImageSrc(path: string | null | undefined): string | null 
   return path ? resolveApiUrl(path) : null;
 }
 
-// ── Public ────────────────────────────────────────────────────────────────
-
 export interface WebinarPublicCard {
   slug: string;
   title: string;
@@ -127,7 +125,7 @@ export function resendWebinarInvitation(slug: string, email: string, formToken: 
   }, { maxRetries: 0 });
 }
 
-// ── Candidate account ─────────────────────────────────────────────────────
+// Candidate account
 
 export interface MyWebinarRegistration {
   id: string;
@@ -160,7 +158,7 @@ export function fetchMyWebinarJoinUrl(registrationId: string) {
   return apiRequest<{ url: string }>(`/v1/me/webinars/registrations/${encodeURIComponent(registrationId)}/join`, { method: 'POST' }, { maxRetries: 0 });
 }
 
-// ── Admin ─────────────────────────────────────────────────────────────────
+// Admin
 
 export interface WebinarIssue { field: string; code: string; message: string; blocking: boolean }
 

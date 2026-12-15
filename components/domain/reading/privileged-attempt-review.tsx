@@ -75,7 +75,7 @@ function partLabel(partCode: string): string {
   return PART_LABELS[partCode] ?? `Part ${partCode}`;
 }
 
-// ── Override banner ─────────────────────────────────────────────────────────
+// Override banner
 
 function OverrideBanner({ review }: { review: ReadingPrivilegedAttemptReview }) {
   if (!review.hasOverride) return null;
@@ -143,7 +143,7 @@ function AdminReviewBanner({ review }: { review: ReadingPrivilegedAttemptReview 
   );
 }
 
-// ── Score summary ─────────────────────────────────────────────────────────
+// Score summary
 
 function ScoreSummary({ review }: { review: ReadingPrivilegedAttemptReview }) {
   return (
@@ -175,7 +175,7 @@ function ScoreSummary({ review }: { review: ReadingPrivilegedAttemptReview }) {
   );
 }
 
-// ── Section table ─────────────────────────────────────────────────────────
+// Section table
 
 function SectionTable({ sections }: { sections: ReadingPrivilegedSection[] }) {
   if (sections.length === 0) return null;
@@ -229,7 +229,7 @@ function SectionTable({ sections }: { sections: ReadingPrivilegedSection[] }) {
   );
 }
 
-// ── Question card ───────────────────────────────────────────────────────────
+// Question card
 
 function QuestionCard({ question }: { question: ReadingPrivilegedQuestion }) {
   const [open, setOpen] = useState(false);
@@ -366,7 +366,7 @@ function QuestionCard({ question }: { question: ReadingPrivilegedQuestion }) {
   );
 }
 
-// ── Root ─────────────────────────────────────────────────────────────────
+// Root
 
 export interface PrivilegedAttemptReviewProps {
   review: ReadingPrivilegedAttemptReview;

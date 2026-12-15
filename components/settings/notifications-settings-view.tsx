@@ -155,7 +155,7 @@ export function NotificationsSettingsView() {
     });
   };
 
-  // ── Honest channel state ──────────────────────────────────────────────────────
+  // Honest channel state
   const isWebBrowser = runtimeKind === 'web';
   const browserPushUsable = isWebBrowser && pushSupported && pushPublicKeyConfigured && pushPermission !== 'denied';
   let browserPushNote: string | null = null;
@@ -218,7 +218,7 @@ export function NotificationsSettingsView() {
 
       {preferencesError ? <InlineAlert variant="error">{preferencesError}</InlineAlert> : null}
 
-      {/* ── What you receive ─────────────────────────────────────────────────── */}
+      {/* What you receive */}
       <section className="space-y-3">
         <LearnerSurfaceSectionHeader
           icon={Bell}
@@ -273,7 +273,7 @@ export function NotificationsSettingsView() {
         <SaveStatus state={saveState} error={saveError} savedLabel="Your notification choices are saved" />
       </section>
 
-      {/* ── Where you receive them ───────────────────────────────────────────── */}
+      {/* Where you receive them */}
       <section className="space-y-3">
         <LearnerSurfaceSectionHeader icon={Smartphone} title="Where you receive them" description="The channels available to you on this device." />
         <Card className="divide-y divide-border p-0">
@@ -331,7 +331,7 @@ export function NotificationsSettingsView() {
         </Card>
       </section>
 
-      {/* ── Quiet hours and time zone ────────────────────────────────────────── */}
+      {/* Quiet hours and time zone */}
       <section className="space-y-3">
         <LearnerSurfaceSectionHeader icon={MoonStar} title="Quiet hours & time zone" />
         <Card className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -346,7 +346,7 @@ export function NotificationsSettingsView() {
         </Card>
       </section>
 
-      {/* ── Reset ────────────────────────────────────────────────────────────── */}
+      {/* Reset */}
       <section className="flex flex-col gap-2 sm:items-start">
         {confirmReset ? (
           <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-surface p-3">

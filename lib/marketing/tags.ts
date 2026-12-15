@@ -340,7 +340,7 @@ export async function reportVerifiedPurchase(quoteId: string): Promise<void> {
   }
 }
 
-// ── Ads funnel events (owner spec v1.2 page 15; docs/ADS-FUNNEL-2026-12-01.md section 5) ─────────────────────────
+// Ads funnel events (owner spec v1.2 page 15; docs/ADS-FUNNEL-2026-12-01.md section 5)
 
 /**
  * The ads funnel's data-layer events, GA4 names as the spec gives them. Never a browser Purchase: the only purchase

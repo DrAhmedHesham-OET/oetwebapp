@@ -10,7 +10,7 @@
 import { apiClient, fetchAuthorizedBlob } from '@/lib/api';
 import { stampQuoteAttribution } from './billing-core';
 
-// ── Manual payments ───────────────────────────────────────────────
+// Manual payments
 
 /** `learner_upload` = the buyer uploaded a file; `gateway_receipt` = the system wrote a
  * receipt row when a card gateway completed, and there is no file to view. */
@@ -63,7 +63,7 @@ export interface ManualPaymentDto {
   shareMessage?: string | null;
   /** `https://wa.me/<support number>?text=<shareMessage>`; open it only AFTER a submission succeeded. */
   whatsAppUrl?: string | null;
-  // ── Ads funnel (docs/ADS-FUNNEL-2026-12-01.md); all optional, older API builds omit them. ──
+  // Ads funnel (docs/ADS-FUNNEL-2026-12-01.md); all optional, older API builds omit them.
   /** Where the order started: `ads_page` | `website` | `app`. */
   source?: string | null;
   /** Campaign label (utm_campaign) when the order carries attribution. */
@@ -291,7 +291,7 @@ export function getManualPaymentProofBlob(id: string): Promise<Blob> {
   return fetchAuthorizedBlob(`/v1/admin/billing/manual-payments/${encodeURIComponent(id)}/proof`);
 }
 
-// ── Manual fulfilment queue ──────────────────────────────────────
+// Manual fulfilment queue
 
 export type DeliveryMethod = 'automatic_web' | 'manual_web' | 'whatsapp' | 'manual_material';
 
@@ -341,7 +341,7 @@ export function markSubscriptionFulfilled(subscriptionId: string, notes?: string
   );
 }
 
-// ── TutorBook delivery ledger (Final Master brief, 30 Oct 2026) ───────────────
+// TutorBook delivery ledger (Final Master brief, 30 Oct 2026)
 
 /** A subscription that holds a TutorBook. `owed` is true until an admin marks the book delivered. */
 export interface TutorBookDeliveryDto {
@@ -372,7 +372,7 @@ export function setTutorBookDelivered(subscriptionId: string, delivered: boolean
   );
 }
 
-// ── Existing-buyer access audit ──────────────────────────────────
+// Existing-buyer access audit
 
 export interface PaidAccessIssueDto {
   code: string;
@@ -432,7 +432,7 @@ export function ensureAdminBillingInvoiceForSubscription(subscriptionId: string)
   );
 }
 
-// ── Payment methods (admin-configurable) ─────────────────────────
+// Payment methods (admin-configurable)
 
 export interface PaymentMethodConfigDto {
   id: string;
@@ -608,7 +608,7 @@ export function updateAdminPaymentGateway(
   );
 }
 
-// ── Scholarships ──────────────────────────────────────────────────
+// Scholarships
 
 export interface ScholarshipDto {
   id: string;
@@ -647,7 +647,7 @@ export function revokeScholarship(id: string): Promise<ScholarshipDto> {
   return apiClient.post<ScholarshipDto>(`/v1/admin/billing/scholarships/${encodeURIComponent(id)}/revoke`, {});
 }
 
-// ── Affiliates ────────────────────────────────────────────────────
+// Affiliates
 
 export interface AffiliateDto {
   id: string;
@@ -688,7 +688,7 @@ export function updateAffiliate(id: string, payload: AffiliateUpsertRequest): Pr
   return apiClient.put<AffiliateDto>(`/v1/admin/billing/affiliates/${encodeURIComponent(id)}`, payload);
 }
 
-// ── Dunning + metrics (read-only) ─────────────────────────────────
+// Dunning + metrics (read-only)
 
 export interface DunningCampaignDto {
   id: string;
@@ -731,7 +731,7 @@ export function rollupBillingMetrics(date?: string): Promise<string> {
   return apiClient.post<string>(`/v1/admin/billing/metrics/rollup${qs}`, {});
 }
 
-// ── Stripe accounts (admin-managed, multi-account) ────────────────
+// Stripe accounts (admin-managed, multi-account)
 
 /** Masked admin view of a stored Stripe account — the server never returns
  * decrypted secrets, only presence flags and a `sk_live_••••1234`-style hint.
@@ -794,7 +794,7 @@ export function deleteStripeAccount(id: string): Promise<void> {
   return apiClient.delete(`/v1/admin/billing/stripe-accounts/${encodeURIComponent(id)}`);
 }
 
-// ── Orders ledger (Admin > Billing > Orders > All orders) ───────────
+// Orders ledger (Admin > Billing > Orders > All orders)
 // docs/LANDING-PAGE-PAYMENTS-AND-TRACKING-2026-12-10.md: one authoritative list of every order, landing page included.
 
 export interface LandingOrderQueryParams {

@@ -105,7 +105,7 @@ export async function createOwnerAgentConnection(options: OwnerAgentConnectionOp
   return connection;
 }
 
-// ─── Hub error classification ───────────────────────────────────────────────
+// Hub error classification
 
 /** Unlock failures (backend `OwnerAgentFailureCodes.UnlockCodes`). */
 const UNLOCK_ERROR_CODES = [
@@ -142,7 +142,7 @@ export function isTerminalStreamError(error: unknown): boolean {
   return TERMINAL_ERROR.test(errorText(error));
 }
 
-// ─── Resumable stream ───────────────────────────────────────────────────────
+// Resumable stream
 
 export interface OwnerAgentEventStreamOptions {
   sessionId: string;

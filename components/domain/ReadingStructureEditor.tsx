@@ -368,7 +368,7 @@ function ManifestJsonModal({ state, busy, onChange, onClose, onImport }: {
   );
 }
 
-// ── Part block ──────────────────────────────────────────────────────────
+// Part block
 
 function PartEditor({
   part,
@@ -506,7 +506,7 @@ function PartEditor({
   );
 }
 
-// ── Text modal ───────────────────────────────────────────────────────────
+// Text modal
 
 function TextEditorModal({ draft, saving, onChange, onClose, onSave }: {
   draft: TextDraft; saving: boolean;
@@ -541,7 +541,7 @@ function TextEditorModal({ draft, saving, onChange, onClose, onSave }: {
   );
 }
 
-// ── Question modal ───────────────────────────────────────────────────────
+// Question modal
 
 function QuestionEditorModal({ draft, texts, saving, onChange, onClose, onSave }: {
   draft: QuestionDraft;

@@ -151,8 +151,6 @@ export interface SpeakingExamResults {
   combinedState?: 'ready' | 'pending' | 'failed' | 'legacy' | null;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-
 /** "Try again" for the combined judgement of a Full Mock that failed: re-queues it, no charge. */
 export function retrySpeakingExamCombinedAssessment(examId: string) {
   return apiClient.post<{ combinedState: string }>(
@@ -181,7 +179,7 @@ export function createSpeakingExamFromBookingAsTutor(bookingId: string) {
   );
 }
 
-// ── Tutor-only view of a live-tutor exam (roleplayer cards + phase) ──────────
+// Tutor-only view of a live-tutor exam (roleplayer cards + phase)
 
 export interface SpeakingExamRoleplayerCard {
   cardNumber: number;

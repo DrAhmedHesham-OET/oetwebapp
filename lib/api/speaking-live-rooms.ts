@@ -88,9 +88,7 @@ export interface IssueLiveRoomTokenInput {
   role: LiveRoomRole;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // API functions
-// ─────────────────────────────────────────────────────────────────────────────
 
 export async function createLiveRoom(input: CreateLiveRoomInput): Promise<CreateLiveRoomResponse> {
   return apiClient.post<CreateLiveRoomResponse>('/v1/speaking/live-rooms', input);

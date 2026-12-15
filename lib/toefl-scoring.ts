@@ -1,6 +1,4 @@
-// ============================================================================
 // TOEFL iBT Canonical Scoring Module — SINGLE SOURCE OF TRUTH
-// ============================================================================
 //
 // Verified from ETS TOEFL iBT official sources:
 //   - Total score scale: 0–120 (sum of 4 section scores)
@@ -10,13 +8,10 @@
 //
 // References:
 //   - https://www.ets.org/toefl/test-takers/ibt/scores/understand-scores.html
-// ============================================================================
 
 import type { SharedReadinessBand } from './exam-family-scoring';
 
-// ---------------------------------------------------------------------------
 // Types
-// ---------------------------------------------------------------------------
 
 /** TOEFL iBT sub-tests. */
 export type ToeflSubtest = 'reading' | 'listening' | 'speaking' | 'writing';
@@ -47,9 +42,7 @@ export interface ToeflScoreResult {
   readinessBand: SharedReadinessBand;
 }
 
-// ---------------------------------------------------------------------------
 // Invariants / Constants
-// ---------------------------------------------------------------------------
 
 /** Total score bounds. */
 export const TOEFL_SCORE_MIN = 0 as const;
@@ -73,9 +66,7 @@ export const TOEFL_SECTION_THRESHOLDS: Record<
   writing: { advanced: 24, highIntermediate: 17, lowIntermediate: 13 },
 } as const;
 
-// ---------------------------------------------------------------------------
 // Pure Scoring & Normalization Helpers
-// ---------------------------------------------------------------------------
 
 /** Clamp a TOEFL total score to the valid 0–120 range. */
 export function clampToeflScore(value: number): number {
@@ -193,9 +184,7 @@ export function formatToeflGradeDisplay(score: number): string {
   return `Score ${clampToeflScore(score)}`;
 }
 
-// ---------------------------------------------------------------------------
 // Invariant Self-Check IIFE
-// ---------------------------------------------------------------------------
 (() => {
   const minClamped = clampToeflScore(-10);
   const maxClamped = clampToeflScore(150);

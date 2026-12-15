@@ -1,6 +1,4 @@
-// ============================================================================
 // IELTS Canonical Scoring Module — SINGLE SOURCE OF TRUTH
-// ============================================================================
 //
 // MISSION CRITICAL. All IELTS scoring in this platform MUST route through
 // this module. Do not re-implement band thresholds, task weighting, or
@@ -15,11 +13,8 @@
 //
 // References:
 //   - https://ielts.org/take-a-test/preparation-resources/writing-test-resources
-// ============================================================================
 
-// ---------------------------------------------------------------------------
 // Types
-// ---------------------------------------------------------------------------
 
 /** IELTS exam pathway. */
 export type IeltsPathway = 'academic' | 'general';
@@ -66,9 +61,7 @@ export interface IeltsCriterionBand {
   description: string;
 }
 
-// ---------------------------------------------------------------------------
 // Invariants / constants
-// ---------------------------------------------------------------------------
 
 /** Minimum IELTS band score. */
 export const IELTS_BAND_MIN = 0 as const;
@@ -98,9 +91,7 @@ export const IELTS_LR_RAW_TO_BAND: ReadonlyArray<readonly [number, number]> = [
   [31, 9], [32, 9], [33, 9], [34, 9], [35, 9], [36, 9], [37, 9], [38, 9], [39, 9], [40, 9],
 ] as const;
 
-// ---------------------------------------------------------------------------
 // Helpers
-// ---------------------------------------------------------------------------
 
 function clampBand(value: number): number {
   if (!Number.isFinite(value)) return IELTS_BAND_MIN;
@@ -121,9 +112,7 @@ export function ieltsBandDisplay(band: number): string {
   return Number.isInteger(rounded) ? `${rounded}.0` : String(rounded);
 }
 
-// ---------------------------------------------------------------------------
 // Listening / Reading band from raw score
-// ---------------------------------------------------------------------------
 
 /**
  * Convert a Listening raw score (0–40) to an IELTS band.
@@ -149,9 +138,7 @@ export function ieltsReadingBandFromRaw(rawScore: number): IeltsBandResult {
   return ieltsListeningBandFromRaw(rawScore);
 }
 
-// ---------------------------------------------------------------------------
 // Writing band calculation (Task 1 + Task 2 weighted)
-// ---------------------------------------------------------------------------
 
 /**
  * Compute the overall Writing band from Task 1 and Task 2 criterion scores.
@@ -183,9 +170,7 @@ function averageBand(values: number[]): number {
   return nums.reduce((a, b) => a + b, 0) / nums.length;
 }
 
-// ---------------------------------------------------------------------------
 // Speaking band calculation
-// ---------------------------------------------------------------------------
 
 /**
  * Compute the overall Speaking band from the four public criteria.
@@ -204,9 +189,7 @@ export function ieltsSpeakingBand(
   };
 }
 
-// ---------------------------------------------------------------------------
 // Overall band (simple average of four sub-tests)
-// ---------------------------------------------------------------------------
 
 /**
  * Compute the overall IELTS band from four sub-test bands.
@@ -228,9 +211,7 @@ export function ieltsOverallBand(
   };
 }
 
-// ---------------------------------------------------------------------------
 // Academic vs General pathway helpers
-// ---------------------------------------------------------------------------
 
 /** Task 1 label by pathway. */
 export function ieltsWritingTask1Label(pathway: IeltsPathway): string {
@@ -247,9 +228,7 @@ export function ieltsPathwayLabel(pathway: IeltsPathway): string {
   return pathway === 'academic' ? 'IELTS Academic' : 'IELTS General Training';
 }
 
-// ---------------------------------------------------------------------------
 // Score validation for goals/onboarding
-// ---------------------------------------------------------------------------
 
 /** Validate that a string input is a valid IELTS band (0–9 in 0.5 increments). */
 export function isValidIeltsBand(value: string | number | null | undefined): boolean {
@@ -266,9 +245,7 @@ export function sanitizeIeltsBand(value: number): number {
   return ieltsRoundBand(value);
 }
 
-// ---------------------------------------------------------------------------
 // Invariants (runtime self-check)
-// ---------------------------------------------------------------------------
 
 /* istanbul ignore next */
 (function selfCheckInvariants() {

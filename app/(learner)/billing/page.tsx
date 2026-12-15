@@ -38,7 +38,6 @@ import { isFreezeEffective, maskProviderId } from '@/components/domain/billing';
 import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
 import { formatLocaleInTimeZone } from '@/lib/domain/local-time';
 
-// ─── Helpers ─────────────────────────────────────────────────────────
 
 function formatOptionalDate(value: string | null | undefined, timeZone: string, fallback = 'Not scheduled') {
   if (!value) return fallback;
@@ -114,7 +113,6 @@ const TAB_COPY_KEYS: Record<BillingTabId, string> = {
   invoices: 'billing.tab.invoices',
 };
 
-// ─── Component ───────────────────────────────────────────────────────
 
 export default function BillingPage() {
   const searchParams = useSearchParams();
@@ -308,7 +306,7 @@ export default function BillingPage() {
         onChange={(id) => setActiveTab(id as BillingTabId)}
       />
 
-      {/* ── OVERVIEW ────────────────────────────────────────────── */}
+      {/* OVERVIEW */}
       <TabPanel id="overview" activeTab={activeTab} className="space-y-6 sm:space-y-8">
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.4fr_1fr] lg:items-stretch">
           {/* Current subscription */}
@@ -437,7 +435,7 @@ export default function BillingPage() {
         </MotionSection>
       </TabPanel>
 
-      {/* ── INVOICES ──────────────────────────────────────────── */}
+      {/* INVOICES */}
       <TabPanel id="invoices" activeTab={activeTab} className="space-y-4">
         <LearnerSurfaceSectionHeader
           eyebrow={copy('billing.invoices.eyebrow')}

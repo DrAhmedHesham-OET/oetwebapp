@@ -264,8 +264,6 @@ export function ListeningStructureEditor({ paperId }: { paperId: string }) {
   );
 }
 
-// ── Subcomponents ──────────────────────────────────────────────────────────
-
 function CountsPill({
   label, actual, expected,
 }: { label: string; actual: number; expected: number }) {

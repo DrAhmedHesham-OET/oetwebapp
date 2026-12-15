@@ -47,7 +47,7 @@ function firstParam(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
 }
 
-// ── Per-question answer-key row state ─────────────────────────────────────────
+// Per-question answer-key row state
 
 interface AnswerRowState {
   questionId: string;
@@ -77,7 +77,7 @@ function hasRowChanged(row: AnswerRowState): boolean {
   );
 }
 
-// ── Per-sub-part section ───────────────────────────────────────────────────────
+// Per-sub-part section
 
 interface SubPartSectionProps {
   paperId: string;
@@ -644,7 +644,7 @@ function SubPartSection({
   );
 }
 
-// ── Answer-key row ────────────────────────────────────────────────────────────
+// Answer-key row
 
 interface AnswerKeyRowProps {
   row: AnswerRowState;
@@ -770,8 +770,6 @@ function AnswerKeyRow({
     </div>
   );
 }
-
-// ── Page ──────────────────────────────────────────────────────────────────────
 
 export default function AdminListeningPartAPage() {
   const params = useParams<{ paperId?: string | string[] }>();

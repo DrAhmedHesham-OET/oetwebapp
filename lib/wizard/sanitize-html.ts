@@ -1,7 +1,5 @@
 /**
- * ============================================================================
  * Wizard — sanitize-html (Medium #2, May 2026 audit closure)
- * ============================================================================
  *
  * The Mocks Authoring Wizard captures author-supplied HTML in the Reading
  * Step's text body fields. The wizard never renders that HTML directly to the
@@ -31,7 +29,6 @@
  * import { sanitizeBodyHtml } from '@/lib/wizard/sanitize-html';
  * <div dangerouslySetInnerHTML={{ __html: sanitizeBodyHtml(bodyHtml) }} />
  * ```
- * ============================================================================
  */
 
 const SCRIPT_TAG = /<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi;

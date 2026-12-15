@@ -220,7 +220,7 @@ export function cardsFromAccess(access: UserAccess | null, now: number = Date.no
   return items;
 }
 
-// ── Display ──────────────────────────────────────────────────────────────
+// Display
 
 const KIND_LABELS: Record<AccessOverviewKind, string> = {
   package: 'Package',

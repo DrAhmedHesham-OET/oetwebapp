@@ -38,9 +38,7 @@ import { analytics, type EventProperties } from '@/lib/analytics';
  * available to `trackSpeaking` and to `SpeakingEventName`.
  */
 export const SPEAKING_EVENTS = {
-  // ---------------------------------------------------------------------------
   // Module entry + profession gate
-  // ---------------------------------------------------------------------------
 
   /** Learner lands on the Speaking module entry page (`/speaking`). */
   module_entry: { props: ['from'] as const },
@@ -51,9 +49,7 @@ export const SPEAKING_EVENTS = {
    */
   profession_set: { props: ['professionId'] as const },
 
-  // ---------------------------------------------------------------------------
   // Session lifecycle: warm-up
-  // ---------------------------------------------------------------------------
 
   /** Warm-up conversation begins (state machine: `WarmUp` entered). */
   warmup_started: { props: ['sessionId'] as const },
@@ -61,16 +57,12 @@ export const SPEAKING_EVENTS = {
   /** Warm-up finished — either by timer expiry or learner-clicked "Continue". */
   warmup_finished: { props: ['sessionId', 'durationSeconds'] as const },
 
-  // ---------------------------------------------------------------------------
   // Session lifecycle: prep
-  // ---------------------------------------------------------------------------
 
   /** Learner enters the 3-minute role-play card preparation phase. */
   prep_started: { props: ['sessionId', 'cardId'] as const },
 
-  // ---------------------------------------------------------------------------
   // Session lifecycle: role-play (AI patient or live tutor)
-  // ---------------------------------------------------------------------------
 
   /** Role-play begins — `Active` state, mic/cam wired, timer started. */
   roleplay_started: { props: ['sessionId', 'cardId'] as const },
@@ -89,9 +81,7 @@ export const SPEAKING_EVENTS = {
     props: ['sessionId', 'durationSeconds', 'reason'] as const,
   },
 
-  // ---------------------------------------------------------------------------
   // Assessment surfaces (AI advisory + tutor authoritative)
-  // ---------------------------------------------------------------------------
 
   /** AI assessment view rendered to the learner. `estimatedBand` is the readiness band. */
   ai_assessment_viewed: {
@@ -101,9 +91,7 @@ export const SPEAKING_EVENTS = {
   /** Tutor (human) assessment view rendered to the learner. */
   tutor_assessment_viewed: { props: ['sessionId', 'estimatedBand'] as const },
 
-  // ---------------------------------------------------------------------------
   // Micro-drills (course pathway recommendations)
-  // ---------------------------------------------------------------------------
 
   /** Drill recorder opens for a specific drill. `criterion` is the OET criterion tag. */
   drill_started: { props: ['drillId', 'criterion'] as const },
@@ -111,16 +99,12 @@ export const SPEAKING_EVENTS = {
   /** Drill scored — `score` is the 0–9 single-criterion score for the attempt. */
   drill_scored: { props: ['drillId', 'score'] as const },
 
-  // ---------------------------------------------------------------------------
   // Course pathway (weakest-criterion-first practice queue)
-  // ---------------------------------------------------------------------------
 
   /** Learner opens `/speaking/pathway`. */
   pathway_viewed: { props: [] as const },
 
-  // ---------------------------------------------------------------------------
   // Recordings (self-management / GDPR)
-  // ---------------------------------------------------------------------------
 
   /**
    * Learner deletes one of their own recordings from
@@ -132,9 +116,7 @@ export const SPEAKING_EVENTS = {
   speaking_pdf_download_succeeded: { props: ['resultId'] as const },
   speaking_pdf_download_failed: { props: ['resultId', 'errorName'] as const },
 
-  // ---------------------------------------------------------------------------
   // Two-role-play mock orchestrator
-  // ---------------------------------------------------------------------------
 
   /** Learner starts a Speaking Mock Set (`/speaking/mocks/[id]`). */
   mock_started: { props: ['mockSetId'] as const },
@@ -150,9 +132,7 @@ export const SPEAKING_EVENTS = {
     props: ['mockSetId', 'estimatedBand'] as const,
   },
 
-  // ---------------------------------------------------------------------------
   // LiveKit live tutor rooms
-  // ---------------------------------------------------------------------------
 
   /** Participant joined the LiveKit room. `role` is `'learner' | 'tutor'`. */
   live_room_joined: {

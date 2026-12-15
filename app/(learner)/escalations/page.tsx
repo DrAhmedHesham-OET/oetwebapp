@@ -134,7 +134,7 @@ export default function EscalationsPage() {
         <InlineAlert variant="success" live="polite">Escalation submitted successfully. It will be reviewed shortly.</InlineAlert>
       ) : null}
 
-      {/* ─── Submit Form ─── */}
+      {/* Submit Form */}
       {showForm ? (
         <MotionSection>
           <Card padding="lg" className="space-y-4">
@@ -187,7 +187,6 @@ export default function EscalationsPage() {
         </MotionSection>
       ) : null}
 
-      {/* ─── Loading ─── */}
       {loading ? (
         <div className="space-y-4" role="status" aria-busy="true" aria-label="Loading">
           {[1, 2, 3].map((i) => (
@@ -196,10 +195,10 @@ export default function EscalationsPage() {
         </div>
       ) : null}
 
-      {/* ─── Error ─── */}
+      {/* Error */}
       {!loading && error ? <ErrorState message={error} onRetry={loadEscalations} /> : null}
 
-      {/* ─── Empty ─── */}
+      {/* Empty */}
       {!loading && !error && escalations.length === 0 ? (
         <EmptyState
           icon={<FileText className="h-8 w-8" />}
@@ -208,7 +207,7 @@ export default function EscalationsPage() {
         />
       ) : null}
 
-      {/* ─── Escalation List ─── */}
+      {/* Escalation List */}
       {!loading && !error && escalations.length > 0 ? (
         <div className="space-y-3">
           {escalations.map((esc, index) => (

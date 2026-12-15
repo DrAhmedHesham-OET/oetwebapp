@@ -157,7 +157,7 @@ export default function AdminBulkOperationsPage() {
     return { total: papers.length, draft, published, retired };
   }, [papers]);
 
-  // --- Bulk actions ---
+  // Bulk actions
 
   const runBulkAction = useCallback(
     async (action: 'publish' | 'retire', ids: string[]) => {
@@ -290,7 +290,7 @@ export default function AdminBulkOperationsPage() {
     }
   };
 
-  // --- Table columns ---
+  // Table columns
 
   const columns: Column<ContentPaper>[] = [
     {
@@ -354,7 +354,7 @@ export default function AdminBulkOperationsPage() {
     },
   ];
 
-  // --- Bulk action bar config ---
+  // Bulk action bar config
 
   const bulkActions = useMemo(
     () => [

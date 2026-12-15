@@ -1,7 +1,5 @@
 /**
- * ============================================================================
  * OET Rulebook — Canonical Types
- * ============================================================================
  *
  * Shared types for the rulebook rule engine. Authored against Dr. Ahmed
  * Hesham's Writing and Speaking rulebooks, with profession-aware tagging
@@ -10,7 +8,6 @@
  *
  * This file is the TypeScript mirror of the JSON schema at
  * `rulebooks/schema/rulebook.schema.json`. Keep the two in sync.
- * ============================================================================
  */
 
 export type RuleKind =
@@ -147,9 +144,7 @@ export interface Rulebook {
   stateMachines?: Record<string, unknown>;
 }
 
-// ---------------------------------------------------------------------------
 // Lint findings
-// ---------------------------------------------------------------------------
 
 export interface LintFinding {
   ruleId: string;
@@ -190,9 +185,7 @@ export interface WritingLintInput {
   profession?: ExamProfession;
 }
 
-// ---------------------------------------------------------------------------
 // Speaking audit
-// ---------------------------------------------------------------------------
 
 export interface SpeakingTurn {
   speaker: 'candidate' | 'patient' | 'interlocutor';
@@ -210,9 +203,7 @@ export interface SpeakingAuditInput {
   silenceAfterDiagnosisMs?: number;
 }
 
-// ---------------------------------------------------------------------------
 // AI prompt grounding
-// ---------------------------------------------------------------------------
 
 export interface AiGroundingContext {
   kind: RuleKind;

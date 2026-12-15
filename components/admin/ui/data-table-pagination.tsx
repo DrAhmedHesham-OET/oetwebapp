@@ -19,7 +19,7 @@ import {
   SelectValue,
 } from './select';
 
-/* ─────────────────────────────────────────────────────────────────────
+/*
  * DataTablePagination — footer for the DataTable primitive.
  *
  * Layout (lg+):
@@ -33,7 +33,7 @@ import {
  *   "Page X / Y" + prev / next only.
  *
  * Consumer wires the TanStack Table<TData> instance via props.
- * ───────────────────────────────────────────────────────────────────── */
+ */
 
 export interface DataTablePaginationProps<TData> {
   table: Table<TData>;

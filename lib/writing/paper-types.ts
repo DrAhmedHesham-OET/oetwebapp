@@ -119,7 +119,7 @@ export interface WritingPaperTranscriptionErrorInput {
   note?: string;
 }
 
-// ─── Admin ────────────────────────────────────────────────────────────────────
+// Admin
 
 export interface WritingPaperSettings {
   globalEnabled: boolean;
@@ -204,7 +204,7 @@ export interface WritingPaperOverview {
   integrity?: WritingPaperIntegrityStats | null;
 }
 
-// ─── OCR monitoring (GET /v1/admin/writing/paper/ocr-monitor) ────────────────
+// OCR monitoring (GET /v1/admin/writing/paper/ocr-monitor)
 
 export type MonitoringSeverity = 'critical' | 'warning' | 'info' | string;
 
@@ -419,7 +419,7 @@ export interface WritingPaperSelfCheck {
   cases: WritingPaperSelfCheckCase[];
 }
 
-// ─── Booklet-text incident controls (owner brief 10 Nov 2026) ─────────────────
+// Booklet-text incident controls (owner brief 10 Nov 2026)
 
 export interface WritingPaperIntegrityStats {
   excludedPrintedSpans: number;

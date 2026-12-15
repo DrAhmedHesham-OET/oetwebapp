@@ -97,9 +97,7 @@ export const CONSENT_TYPE_LABELS: Record<SpeakingConsentType, string> = {
 };
 
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Phase 10 P10.1 — learner self-management
-// ─────────────────────────────────────────────────────────────────────────────
 
 export interface MyRecordingRow {
   recordingId: string;
@@ -123,9 +121,7 @@ export async function fetchMySpeakingRecordings(): Promise<MyRecordingsResponse>
   return apiClient.get<MyRecordingsResponse>('/v1/speaking/recordings/mine');
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Phase 10 P10.2 — admin recording-access audit
-// ─────────────────────────────────────────────────────────────────────────────
 
 export interface SpeakingAccessAuditFilter {
   recordingId?: string;
@@ -171,9 +167,7 @@ export async function fetchSpeakingAccessAudit(
   );
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Phase 10 P10.3 — erasure preflight
-// ─────────────────────────────────────────────────────────────────────────────
 
 export interface ErasurePreflightRecording {
   recordingId: string;
@@ -200,9 +194,7 @@ export async function fetchSpeakingErasurePreflight(): Promise<ErasurePreflightR
   return apiClient.get<ErasurePreflightResponse>('/v1/speaking/recordings/erasure-preflight');
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Phase 8 — pathway + Phase 9 — analytics (typed as `unknown` until contracts ship)
-// ─────────────────────────────────────────────────────────────────────────────
 
 export interface SpeakingPathwayStage {
   code: string;

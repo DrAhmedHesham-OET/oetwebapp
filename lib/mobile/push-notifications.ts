@@ -2,8 +2,6 @@
 
 import { Capacitor } from '@capacitor/core';
 
-// ── Types ───────────────────────────────────────────────────────
-
 export interface PushNotificationToken {
   value: string;
 }
@@ -28,7 +26,7 @@ export interface PushNotificationHandlers {
   beforePermissionPrompt?: () => Promise<boolean>;
 }
 
-// ── Lazy Module Loading ─────────────────────────────────────────
+// Lazy Module Loading
 
 type PushModule = typeof import('@capacitor/push-notifications');
 let pushModulePromise: Promise<PushModule> | null = null;
@@ -65,7 +63,7 @@ async function nativePushRegistrationSupported(): Promise<boolean> {
   }
 }
 
-// ── Permission Check ────────────────────────────────────────────
+// Permission Check
 
 export async function checkPushPermission(): Promise<'prompt' | 'prompt-with-rationale' | 'granted' | 'denied'> {
   if (!Capacitor.isNativePlatform()) {
@@ -95,7 +93,7 @@ export async function requestPushPermission(): Promise<'granted' | 'denied'> {
   }
 }
 
-// ── Registration ────────────────────────────────────────────────
+// Registration
 
 export async function registerPushNotifications(
   handlers: PushNotificationHandlers = {},
@@ -177,7 +175,7 @@ export async function registerPushNotifications(
   };
 }
 
-// ── Badge Management ────────────────────────────────────────────
+// Badge Management
 
 export async function getDeliveredNotifications(): Promise<PushNotificationData[]> {
   if (!Capacitor.isNativePlatform()) {

@@ -127,7 +127,7 @@ export function PaperUploadStage({ attempt, onAttemptChange, onRefresh, onSubmit
     setPending(pendingRef.current);
   }, []);
 
-  // ── Upload window clock ───────────────────────────────────────────────────────
+  // Upload window clock
   const deadlines = usePaperDeadlines(attempt);
   // The countdown runs only while the timed upload window is open (a needs_reupload attempt has no clock).
   const uploadPhase = attempt.state === 'upload' && attempt.phase === 'upload';
@@ -136,7 +136,7 @@ export function PaperUploadStage({ attempt, onAttemptChange, onRefresh, onSubmit
   });
   const shownUploadSeconds = deadlines ? uploadSeconds : attempt.uploadSecondsRemaining;
 
-  // ── Connection state ──────────────────────────────────────────────────────────
+  // Connection state
   useEffect(() => {
     setOnline(navigator.onLine);
     const on = () => setOnline(true);
@@ -149,7 +149,7 @@ export function PaperUploadStage({ attempt, onAttemptChange, onRefresh, onSubmit
     };
   }, []);
 
-  // ── Upload one prepared page (one at a time, never retried silently) ──────────
+  // Upload one prepared page (one at a time, never retried silently)
   const runUpload = useCallback(
     async (item: PendingUpload) => {
       updatePending((list) => list.map((p) => (p.key === item.key ? { ...p, status: 'uploading', error: undefined, network: false } : p)));
@@ -292,7 +292,7 @@ export function PaperUploadStage({ attempt, onAttemptChange, onRefresh, onSubmit
     void handleFiles(files, target);
   };
 
-  // ── Page actions ──────────────────────────────────────────────────────────────
+  // Page actions
   const movePage = async (index: number, delta: -1 | 1) => {
     const pages = [...attempt.pages];
     const target = index + delta;
@@ -365,7 +365,7 @@ export function PaperUploadStage({ attempt, onAttemptChange, onRefresh, onSubmit
     }
   };
 
-  // ── Derived view state ────────────────────────────────────────────────────────
+  // Derived view state
   const pages = attempt.pages;
   const uploadingNew = pending.filter((p) => p.status === 'uploading' && !p.replacePageId);
   const replacingIds = new Set(pending.filter((p) => p.status === 'uploading' && p.replacePageId).map((p) => p.replacePageId));

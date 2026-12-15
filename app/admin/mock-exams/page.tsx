@@ -57,7 +57,7 @@ const sittingHref = (id: string) => `${BASE}/sittings/${encodeURIComponent(id)}`
 const assessmentHref = (id: string) => `${BASE}/assessments/${encodeURIComponent(id)}`;
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
-// ── Small shared pieces ────────────────────────────────────────────────────
+// Small shared pieces
 
 function Section({ title, description, actions, children }: { title: string; description?: ReactNode; actions?: ReactNode; children: ReactNode }) {
   return (
@@ -144,7 +144,7 @@ function ReleaseMode({ mode }: { mode: string }) {
   );
 }
 
-// ── Overview ───────────────────────────────────────────────────────────────
+// Overview
 
 function OverviewTab() {
   const [data, setData] = useState<MockExamOverview | null>(null);
@@ -266,7 +266,7 @@ function InventoryTable({ inventory }: { inventory: MockExamOverview['inventory'
   );
 }
 
-// ── Sittings ───────────────────────────────────────────────────────────────
+// Sittings
 
 function SittingsTab() {
   const [filter, setFilter] = useState({ state: '', q: '', n: 0 });
@@ -316,7 +316,7 @@ function SittingsTab() {
   );
 }
 
-// ── Assessments ────────────────────────────────────────────────────────────
+// Assessments
 
 function AssessmentsTab() {
   const [filter, setFilter] = useState({ component: '', includePublished: false, n: 0 });
@@ -370,7 +370,7 @@ function AssessmentsTab() {
   );
 }
 
-// ── Mentors & calendar ─────────────────────────────────────────────────────
+// Mentors & calendar
 
 function MentorsTab() {
   const [data, setData] = useState<MockExamMentorList | null>(null);
@@ -595,7 +595,7 @@ function CalendarPanel({ names }: { names: Map<string, string> }) {
   );
 }
 
-// ── Content sets ───────────────────────────────────────────────────────────
+// Content sets
 
 const MANIFEST_TEMPLATE = `{
   "code": "MX-SET-01",
@@ -793,7 +793,7 @@ function SetPanel({ id, onChanged }: { id: string; onChanged: () => void }) {
   );
 }
 
-// ── Products & release ─────────────────────────────────────────────────────
+// Products & release
 
 interface ProductForm {
   id: string | null;
@@ -900,7 +900,7 @@ function ProductsTab() {
   );
 }
 
-// ── Candidates & grants ────────────────────────────────────────────────────
+// Candidates & grants
 
 function CandidatesTab() {
   const [lookup, setLookup] = useState('');
@@ -1025,7 +1025,7 @@ function CandidatesTab() {
   );
 }
 
-// ── Hub ────────────────────────────────────────────────────────────────────
+// Hub
 
 /** Admin Panel > Mock Examination Centre: operations, assessments, mentors, content, products and grants. */
 export default function AdminMockExamsPage() {

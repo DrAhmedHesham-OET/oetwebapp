@@ -26,14 +26,14 @@ function BetterPhrasingContent() {
   const rawId = params?.id;
   const id = Array.isArray(rawId) ? rawId[0] ?? '' : rawId ?? '';
 
-  // --- Data State ---
+  // Data State
   const [title, setTitle] = useState('');
   const [segments, setSegments] = useState<PhrasingSegment[]>([]);
   const [disclaimer, setDisclaimer] = useState<string | undefined>();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
 
-  // --- UI State ---
+  // UI State
   const [currentIndex, setCurrentIndex] = useState(0);
 
   useEffect(() => {

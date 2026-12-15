@@ -28,7 +28,6 @@ import type {
   GrammarTopicLearner,
 } from '@/lib/grammar/types';
 
-// ── constants ─────────────────────────────────────────────────────────────
 const EXAM_TYPES = [
   { value: 'oet',   label: 'OET'   },
 ];
@@ -40,7 +39,6 @@ const LEVELS = [
   { value: 'advanced',     label: 'Advanced'     },
 ];
 
-// ── page ──────────────────────────────────────────────────────────────────
 export default function GrammarPage() {
   const [overview,       setOverview]       = useState<GrammarOverview | null>(null);
   const [lessons,        setLessons]        = useState<GrammarLessonSummary[]>([]);
@@ -114,10 +112,9 @@ export default function GrammarPage() {
     } catch { /* non-fatal */ }
   }
 
-  // ── render ───────────────────────────────────────────────────────────
   return (
     <>
-      {/* ── Hero ── */}
+      {/* Hero */}
       <LearnerPageHero
         eyebrow="Grammar Foundations"
         title="Fix the grammar mistakes that cost you marks"
@@ -128,7 +125,7 @@ export default function GrammarPage() {
 
       {error ? <InlineAlert variant="warning">{error}</InlineAlert> : null}
 
-      {/* ── Recommendations ── */}
+      {/* Recommendations */}
       {!loading && overview && (overview.recommendations?.length ?? 0) > 0 ? (
         <MotionSection>
           <GrammarRecommendationStrip
@@ -139,7 +136,7 @@ export default function GrammarPage() {
         </MotionSection>
       ) : null}
 
-      {/* ── Topic grid ── */}
+      {/* Topic grid */}
       <MotionSection>
         <section aria-label="Grammar topics" className="space-y-4">
           <LearnerSurfaceSectionHeader
@@ -187,7 +184,7 @@ export default function GrammarPage() {
         </section>
       </MotionSection>
 
-      {/* ── Filter + Lesson list ── */}
+      {/* Filter + Lesson list */}
       <MotionSection>
         <section aria-label="Lesson library" className="space-y-4">
           <LearnerSurfaceSectionHeader
@@ -243,13 +240,11 @@ export default function GrammarPage() {
         </section>
       </MotionSection>
 
-      {/* ── Overall progress footer ── */}
+      {/* Overall progress footer */}
       <GlobalProgressFooter overview={overview} loading={loading} />
     </>
   );
 }
-
-// ── sub-components ────────────────────────────────────────────────────────
 
 /** Toggle chip: a primary tint when pressed, a cream surface chip otherwise; 44px tall on touch layouts. */
 function FilterChip({

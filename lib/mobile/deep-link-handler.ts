@@ -3,8 +3,6 @@
 import { Capacitor } from '@capacitor/core';
 import { parseNativeAuthReturn, type NativeAuthReturn } from '@/lib/auth/native-social-auth';
 
-// ── Types ───────────────────────────────────────────────────────
-
 export interface DeepLinkEvent {
   url: string;
   path: string;
@@ -27,11 +25,9 @@ export interface DeepLinkHandlers {
   onPairing?: (code: string) => void;
 }
 
-// ── Configuration ───────────────────────────────────────────────
-
 const ALLOWED_HOSTS = ['app.oetwithdrhesham.co.uk'] as const;
 
-// ── URL Validation ──────────────────────────────────────────────
+// URL Validation
 
 function isAllowedDeepLinkUrl(rawUrl: string): boolean {
   try {
@@ -67,7 +63,7 @@ function parseDeepLinkUrl(rawUrl: string): DeepLinkEvent | null {
   }
 }
 
-// ── Deep Link Listener ──────────────────────────────────────────
+// Deep Link Listener
 
 export async function initializeDeepLinkHandler(
   handlers: DeepLinkHandlers = {},
@@ -127,7 +123,7 @@ export async function initializeDeepLinkHandler(
   };
 }
 
-// ── Dispatch ──────────────────────────────────────────────────
+// Dispatch
 
 const PAIRING_CODE_REGEX = /^[A-Za-z0-9]{6,8}$/;
 

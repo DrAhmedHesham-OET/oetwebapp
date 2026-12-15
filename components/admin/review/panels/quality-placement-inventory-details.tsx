@@ -79,7 +79,7 @@ function bandsText(bands: Record<string, number>): string {
   return keys.map((key) => `${key} ×${bands[key]}`).join(', ');
 }
 
-/* ───────────────────────── Band matrices ───────────────────────── */
+/* Band matrices */
 
 function BandMatrix({
   title,
@@ -205,7 +205,7 @@ function TaskTypeMatrix({ inventory, moduleKey }: { inventory: PlacementInventor
   );
 }
 
-/* ───────────────────────── Findings ───────────────────────── */
+/* Findings */
 
 /**
  * One findings list, grouped by module, collapsed behind "Show all" once it is longer
@@ -395,7 +395,7 @@ function ListeningVoicesBlock({ voices }: { voices: PlacementListeningVoices | n
   );
 }
 
-/* ───────────────────────── Content packs, Writing sets, exposure ───────────────────────── */
+/* Content packs, Writing sets, exposure */
 
 const REVIEW_LABEL: Record<string, string> = {
   pending: 'Pending',
@@ -606,7 +606,7 @@ function ExposureBlock({ exposure }: { exposure: PlacementExposure | null }) {
   );
 }
 
-/* ───────────────────────── Question bank audit ───────────────────────── */
+/* Question bank audit */
 
 const KEY_AUDIT_REASON_LABEL: Record<string, string> = {
   no_key: 'No recorded key',
@@ -851,7 +851,7 @@ export function InventoryDetails({
   );
 }
 
-/* ───────────────────────── CSV export ───────────────────────── */
+/* CSV export */
 
 // The first six columns are the original layout; the rest carry the closure-brief sections.
 const CSV_HEADER = [

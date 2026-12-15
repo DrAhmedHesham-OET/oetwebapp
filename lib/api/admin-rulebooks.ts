@@ -4,7 +4,7 @@
  */
 import { apiRequest } from './client';
 
-// -- Admin: Rulebook Management ------------------------------------------
+// Admin: Rulebook Management
 export interface AdminRulebookSummary {
   id: string;
   kind: string;
@@ -119,7 +119,7 @@ export async function adminImportRulebook(json: string, mode: 'create' | 'replac
   });
 }
 
-// === SUBAGENT_BACKEND: admin-content-management START ===
+// SUBAGENT_BACKEND: admin-content-management START
 // Wrappers for the soft-publish + unarchive + bulk endpoints added so the
 // admin web UI can manage every content type without server-side gate
 // restrictions. Publish endpoints now always succeed and surface any
@@ -236,4 +236,4 @@ export async function adminConversationAiDraft(payload: AdminConversationAiDraft
     { maxRetries: 0, timeoutMs: 180_000 },
   );
 }
-// === SUBAGENT_BACKEND: admin-content-management END ===
+// SUBAGENT_BACKEND: admin-content-management END

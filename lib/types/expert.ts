@@ -495,7 +495,7 @@ export interface ExpertReviewHistory {
   entries: ExpertReviewHistoryEntry[];
 }
 
-// ── Amend submitted review ──
+// Amend submitted review
 
 export interface ExpertAmendEligibility {
   canAmend: boolean;
@@ -511,7 +511,7 @@ export interface ExpertReviewAmendResult {
   amendedAt: string;
 }
 
-// ── Rework chain ──
+// Rework chain
 
 export interface ExpertReworkChainIteration {
   iteration: number;
@@ -527,7 +527,7 @@ export interface ExpertReworkChain {
   chain: ExpertReworkChainIteration[];
 }
 
-// ── Bulk operations ──
+// Bulk operations
 
 export interface ExpertBulkActionResult {
   claimedIds?: string[];
@@ -536,7 +536,7 @@ export interface ExpertBulkActionResult {
   warning?: string | null;
 }
 
-// ── Messaging ──
+// Messaging
 
 export interface ExpertMessageThread {
   id: string;
@@ -563,7 +563,7 @@ export interface ExpertMessageThreadDetail extends ExpertMessageThread {
   replies: ExpertMessageReply[];
 }
 
-// ── Compensation ──
+// Compensation
 
 export interface ExpertCompensationSummary {
   pendingEarningsMinorUnits: number;
@@ -600,7 +600,7 @@ export interface ExpertPayoutItem {
   approvedAt?: string | null;
 }
 
-// ── Listening expert review types ──
+// Listening expert review types
 
 export interface ListeningExpertAttemptSummary {
   attemptId: string;

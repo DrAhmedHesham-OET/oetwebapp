@@ -33,7 +33,6 @@ import type { RoleCard } from '@/lib/mock-data';
 import { deriveDeliveryMode, deliveryModeLabel } from '@/lib/mocks/delivery-mode';
 import { getFreeSpeakingCard } from '@/lib/api/speaking-role-play-cards';
 
-// --- Types ---
 type TaskMode = 'self' | 'exam';
 type RecordingState = 'idle' | 'recording' | 'paused' | 'finished';
 
@@ -61,7 +60,7 @@ function LiveSpeakingTaskContent() {
   const deliveryMode = deriveDeliveryMode(searchParams);
   const mode: TaskMode = requestedMode === 'exam' ? 'exam' : 'self';
 
-  // --- Card State ---
+  // Card State
   const [card, setCard] = useState<RoleCard | null>(null);
   const [cardLoading, setCardLoading] = useState(true);
   const [freeAccessKnown, setFreeAccessKnown] = useState(!requestedFree);
@@ -112,7 +111,6 @@ function LiveSpeakingTaskContent() {
     router.replace(`/speaking/roleplay/${encodeURIComponent(id)}`);
   }, [freeAccessGranted, freeAccessKnown, id, requestedFree, router]);
 
-  // --- State ---
   const [recordingState, setRecordingState] = useState<RecordingState>('idle');
   const recordingStateRef = useRef<RecordingState>('idle');
   const [showStopConfirm, setShowStopConfirm] = useState(false);
@@ -143,7 +141,7 @@ function LiveSpeakingTaskContent() {
       .catch(() => setCompliance(null));
   }, []);
 
-  // --- Refs ---
+  // Refs
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
   const nativePulseRef = useRef<number | null>(null);
@@ -168,7 +166,7 @@ function LiveSpeakingTaskContent() {
   const isNativeRecorder = Capacitor.isNativePlatform();
   const nativePauseSupported = isNativeRecorder && nativeSpeakingPauseSupported();
 
-  // --- Timer ---
+  // Timer
   useEffect(() => {
     recordingStateRef.current = recordingState;
   }, [recordingState]);
@@ -382,7 +380,7 @@ function LiveSpeakingTaskContent() {
     };
   }, [showStopConfirm, showSubmitConfirm, trapDialogFocus]);
 
-  // --- Local Recording Controls (Self/Exam Mode) ---
+  // Local Recording Controls (Self/Exam Mode)
   const handleStartRecording = async () => {
     setSubmitError(null);
     setMicPermissionDenied(false);
@@ -556,7 +554,6 @@ function LiveSpeakingTaskContent() {
     return () => window.clearInterval(interval);
   }, [elapsedSeconds, mode, recordingState, roleplayTimeSeconds, showSubmitConfirm]);
 
-  // --- Handlers ---
   const handleStop = () => setShowStopConfirm(true);
   const handleSubmit = () => {
     setSubmitError(null);

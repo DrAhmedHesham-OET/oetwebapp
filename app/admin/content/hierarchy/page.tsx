@@ -47,7 +47,7 @@ type PageStatus = 'loading' | 'success' | 'empty' | 'error';
 type ToastState = { variant: 'success' | 'error'; message: string } | null;
 type EntityTab = 'programs' | 'packages';
 
-// ── Form state types ──
+// Form state types
 
 interface ProgramFormState {
   code: string;
@@ -101,7 +101,7 @@ interface PackageFormState {
   comparisonFeaturesText: string;
 }
 
-// ── Defaults ──
+// Defaults
 
 const defaultProgramForm: ProgramFormState = {
   code: '', title: '', description: '', professionId: '', instructionLanguage: 'en',
@@ -208,19 +208,18 @@ export default function AdminContentHierarchyPage() {
   const [reloadNonce, setReloadNonce] = useState(0);
   const [toast, setToast] = useState<ToastState>(null);
 
-  // ── Data ──
   const [programs, setPrograms] = useState<ContentProgram[]>([]);
   const [packages, setPackages] = useState<ContentPackage[]>([]);
   const [tracks, setTracks] = useState<ContentTrack[]>([]);
   const [modules, setModules] = useState<ContentModule[]>([]);
   const [lessons, setLessons] = useState<ContentLesson[]>([]);
 
-  // ── Drill-down selection ──
+  // Drill-down selection
   const [selectedProgramId, setSelectedProgramId] = useState<string | null>(null);
   const [selectedTrackId, setSelectedTrackId] = useState<string | null>(null);
   const [selectedModuleId, setSelectedModuleId] = useState<string | null>(null);
 
-  // ── Modal state ──
+  // Modal state
   const [isProgramModalOpen, setIsProgramModalOpen] = useState(false);
   const [isTrackModalOpen, setIsTrackModalOpen] = useState(false);
   const [isModuleModalOpen, setIsModuleModalOpen] = useState(false);
@@ -228,27 +227,27 @@ export default function AdminContentHierarchyPage() {
   const [isPackageModalOpen, setIsPackageModalOpen] = useState(false);
   const [isArchiveConfirmOpen, setIsArchiveConfirmOpen] = useState(false);
 
-  // ── Form state ──
+  // Form state
   const [programForm, setProgramForm] = useState<ProgramFormState>(defaultProgramForm);
   const [trackForm, setTrackForm] = useState<TrackFormState>(defaultTrackForm);
   const [moduleForm, setModuleForm] = useState<ModuleFormState>(defaultModuleForm);
   const [lessonForm, setLessonForm] = useState<LessonFormState>(defaultLessonForm);
   const [packageForm, setPackageForm] = useState<PackageFormState>(defaultPackageForm);
 
-  // ── Edit IDs ──
+  // Edit IDs
   const [editingProgramId, setEditingProgramId] = useState<string | null>(null);
   const [editingTrackId, setEditingTrackId] = useState<string | null>(null);
   const [editingModuleId, setEditingModuleId] = useState<string | null>(null);
   const [editingLessonId, setEditingLessonId] = useState<string | null>(null);
   const [editingPackageId, setEditingPackageId] = useState<string | null>(null);
 
-  // ── Saving flags ──
+  // Saving flags
   const [isSaving, setIsSaving] = useState(false);
 
-  // ── Archive confirm state ──
+  // Archive confirm state
   const [archiveTarget, setArchiveTarget] = useState<{ type: string; id: string; title: string } | null>(null);
 
-  // ── Load programs and packages ──
+  // Load programs and packages
   useEffect(() => {
     let cancelled = false;
     async function load() {
@@ -275,7 +274,7 @@ export default function AdminContentHierarchyPage() {
     return () => { cancelled = true; };
   }, [isAuthenticated, reloadNonce]);
 
-  // ── Load tracks when program selected ──
+  // Load tracks when program selected
   useEffect(() => {
     if (!selectedProgramId) { setTracks([]); return; }
     let cancelled = false;
@@ -291,7 +290,7 @@ export default function AdminContentHierarchyPage() {
     return () => { cancelled = true; };
   }, [selectedProgramId, reloadNonce]);
 
-  // ── Load modules when track selected ──
+  // Load modules when track selected
   useEffect(() => {
     if (!selectedTrackId) { setModules([]); return; }
     let cancelled = false;
@@ -307,7 +306,7 @@ export default function AdminContentHierarchyPage() {
     return () => { cancelled = true; };
   }, [selectedTrackId, reloadNonce]);
 
-  // ── Load lessons when module selected ──
+  // Load lessons when module selected
   useEffect(() => {
     if (!selectedModuleId) { setLessons([]); return; }
     let cancelled = false;
@@ -323,7 +322,7 @@ export default function AdminContentHierarchyPage() {
     return () => { cancelled = true; };
   }, [selectedModuleId, reloadNonce]);
 
-  // ── Editor openers ──
+  // Editor openers
   function openProgramEditor(program?: ContentProgram) {
     setEditingProgramId(program?.id ?? null);
     setProgramForm(program ? toProgramForm(program) : defaultProgramForm);
@@ -371,7 +370,7 @@ export default function AdminContentHierarchyPage() {
     setIsArchiveConfirmOpen(true);
   }
 
-  // ── Save handlers ──
+  // Save handlers
   async function handleSaveProgram() {
     if (!programForm.title.trim()) {
       setToast({ variant: 'error', message: 'Title is required.' });
@@ -571,7 +570,7 @@ export default function AdminContentHierarchyPage() {
     }
   }
 
-  // ── Column definitions ──
+  // Column definitions
   const programColumns: Column<ContentProgram>[] = [
     {
       key: 'title', header: 'Title',
@@ -691,7 +690,7 @@ export default function AdminContentHierarchyPage() {
     },
   ];
 
-  // ── Breadcrumb helper ──
+  // Breadcrumb helper
   const selectedProgram = programs.find((p) => p.id === selectedProgramId);
   const selectedTrack = tracks.find((t) => t.id === selectedTrackId);
   const selectedModule = modules.find((m) => m.id === selectedModuleId);
@@ -845,7 +844,7 @@ export default function AdminContentHierarchyPage() {
         )}
       </AsyncStateWrapper>
 
-      {/* ── Program Modal ── */}
+      {/* Program Modal */}
       <Modal
         open={isProgramModalOpen}
         onClose={() => { setIsProgramModalOpen(false); setEditingProgramId(null); setProgramForm(defaultProgramForm); }}
@@ -874,7 +873,7 @@ export default function AdminContentHierarchyPage() {
         </div>
       </Modal>
 
-      {/* ── Track Modal ── */}
+      {/* Track Modal */}
       <Modal
         open={isTrackModalOpen}
         onClose={() => { setIsTrackModalOpen(false); setEditingTrackId(null); setTrackForm(defaultTrackForm); }}
@@ -903,7 +902,7 @@ export default function AdminContentHierarchyPage() {
         </div>
       </Modal>
 
-      {/* ── Module Modal ── */}
+      {/* Module Modal */}
       <Modal
         open={isModuleModalOpen}
         onClose={() => { setIsModuleModalOpen(false); setEditingModuleId(null); setModuleForm(defaultModuleForm); }}
@@ -930,7 +929,7 @@ export default function AdminContentHierarchyPage() {
         </div>
       </Modal>
 
-      {/* ── Lesson Modal ── */}
+      {/* Lesson Modal */}
       <Modal
         open={isLessonModalOpen}
         onClose={() => { setIsLessonModalOpen(false); setEditingLessonId(null); setLessonForm(defaultLessonForm); }}
@@ -970,7 +969,7 @@ export default function AdminContentHierarchyPage() {
         </div>
       </Modal>
 
-      {/* ── Package Modal ── */}
+      {/* Package Modal */}
       <Modal
         open={isPackageModalOpen}
         onClose={() => { setIsPackageModalOpen(false); setEditingPackageId(null); setPackageForm(defaultPackageForm); }}
@@ -999,7 +998,7 @@ export default function AdminContentHierarchyPage() {
         </div>
       </Modal>
 
-      {/* ── Archive Confirmation Modal ── */}
+      {/* Archive Confirmation Modal */}
       <Modal
         open={isArchiveConfirmOpen}
         onClose={() => { setIsArchiveConfirmOpen(false); setArchiveTarget(null); }}

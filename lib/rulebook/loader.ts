@@ -8,7 +8,7 @@
  * The TypeScript engine mirrors the .NET engine — keep behaviour identical.
  */
 
-// --- Writing rulebooks (13 professions) ---------------------------------
+// Writing rulebooks (13 professions)
 import writingMedicineV1 from '../../rulebooks/writing/medicine/rulebook.v1.json';
 import writingNursingV1 from '../../rulebooks/writing/nursing/rulebook.v1.json';
 import writingDentistryV1 from '../../rulebooks/writing/dentistry/rulebook.v1.json';
@@ -23,7 +23,7 @@ import writingPodiatryV1 from '../../rulebooks/writing/podiatry/rulebook.v1.json
 import writingDieteticsV1 from '../../rulebooks/writing/dietetics/rulebook.v1.json';
 import writingOtherAlliedHealthV1 from '../../rulebooks/writing/other-allied-health/rulebook.v1.json';
 
-// --- Speaking rulebooks (6 UI professions) ------------------------------
+// Speaking rulebooks (6 UI professions)
 import speakingMedicineV1 from '../../rulebooks/speaking/medicine/rulebook.v1.json';
 import speakingNursingV1 from '../../rulebooks/speaking/nursing/rulebook.v1.json';
 import speakingDentistryV1 from '../../rulebooks/speaking/dentistry/rulebook.v1.json';
@@ -32,19 +32,19 @@ import speakingPhysiotherapyV1 from '../../rulebooks/speaking/physiotherapy/rule
 import speakingOtherAlliedHealthV1 from '../../rulebooks/speaking/other-allied-health/rulebook.v1.json';
 import speakingRadiographyV1 from '../../rulebooks/speaking/radiography/rulebook.v1.json';
 
-// --- Listening rulebooks (4 professions: authoring-shape rules) ---------
+// Listening rulebooks (4 professions: authoring-shape rules)
 import listeningMedicineV1 from '../../rulebooks/listening/medicine/rulebook.v1.json';
 import listeningNursingV1 from '../../rulebooks/listening/nursing/rulebook.v1.json';
 import listeningDentistryV1 from '../../rulebooks/listening/dentistry/rulebook.v1.json';
 import listeningPhysiotherapyV1 from '../../rulebooks/listening/physiotherapy/rulebook.v1.json';
 import listeningExamModeV1 from '../../rulebooks/listening/_exam-mode/rulebook.v1.json';
 
-// --- Reading rulebooks (2 professions: authoring-shape rules) -----------
+// Reading rulebooks (2 professions: authoring-shape rules)
 import readingMedicineV1 from '../../rulebooks/reading/medicine/rulebook.v1.json';
 import readingNursingV1 from '../../rulebooks/reading/nursing/rulebook.v1.json';
 import readingExamModeV1 from '../../rulebooks/reading/_exam-mode/rulebook.v1.json';
 
-// --- Grammar rulebooks (6 UI professions) -------------------------------
+// Grammar rulebooks (6 UI professions)
 import grammarMedicineV1 from '../../rulebooks/grammar/medicine/rulebook.v1.json';
 import grammarNursingV1 from '../../rulebooks/grammar/nursing/rulebook.v1.json';
 import grammarDentistryV1 from '../../rulebooks/grammar/dentistry/rulebook.v1.json';
@@ -53,7 +53,7 @@ import grammarPhysiotherapyV1 from '../../rulebooks/grammar/physiotherapy/rulebo
 import grammarOtherAlliedHealthV1 from '../../rulebooks/grammar/other-allied-health/rulebook.v1.json';
 import grammarRadiographyV1 from '../../rulebooks/grammar/radiography/rulebook.v1.json';
 
-// --- Vocabulary rulebooks (6 UI professions) ----------------------------
+// Vocabulary rulebooks (6 UI professions)
 import vocabularyMedicineV1 from '../../rulebooks/vocabulary/medicine/rulebook.v1.json';
 import vocabularyNursingV1 from '../../rulebooks/vocabulary/nursing/rulebook.v1.json';
 import vocabularyDentistryV1 from '../../rulebooks/vocabulary/dentistry/rulebook.v1.json';
@@ -62,7 +62,7 @@ import vocabularyPhysiotherapyV1 from '../../rulebooks/vocabulary/physiotherapy/
 import vocabularyOtherAlliedHealthV1 from '../../rulebooks/vocabulary/other-allied-health/rulebook.v1.json';
 import vocabularyRadiographyV1 from '../../rulebooks/vocabulary/radiography/rulebook.v1.json';
 
-// --- Pronunciation rulebooks (8 professions) ----------------------------
+// Pronunciation rulebooks (8 professions)
 import pronunciationMedicineV1 from '../../rulebooks/pronunciation/medicine/rulebook.v1.json';
 import pronunciationNursingV1 from '../../rulebooks/pronunciation/nursing/rulebook.v1.json';
 import pronunciationDentistryV1 from '../../rulebooks/pronunciation/dentistry/rulebook.v1.json';
@@ -73,7 +73,7 @@ import pronunciationOtherAlliedHealthV1 from '../../rulebooks/pronunciation/othe
 import pronunciationSpeechPathologyV1 from '../../rulebooks/pronunciation/speech-pathology/rulebook.v1.json';
 import pronunciationRadiographyV1 from '../../rulebooks/pronunciation/radiography/rulebook.v1.json';
 
-// --- Conversation rulebooks (6 professions) -----------------------------
+// Conversation rulebooks (6 professions)
 import conversationMedicineV1 from '../../rulebooks/conversation/medicine/rulebook.v1.json';
 import conversationNursingV1 from '../../rulebooks/conversation/nursing/rulebook.v1.json';
 import conversationDentistryV1 from '../../rulebooks/conversation/dentistry/rulebook.v1.json';
@@ -82,7 +82,7 @@ import conversationPhysiotherapyV1 from '../../rulebooks/conversation/physiother
 import conversationOtherAlliedHealthV1 from '../../rulebooks/conversation/other-allied-health/rulebook.v1.json';
 import conversationRadiographyV1 from '../../rulebooks/conversation/radiography/rulebook.v1.json';
 
-// --- Remediation rulebooks (6 UI professions) ---------------------------
+// Remediation rulebooks (6 UI professions)
 import remediationMedicineV1 from '../../rulebooks/remediation/medicine/rulebook.v1.json';
 import remediationNursingV1 from '../../rulebooks/remediation/nursing/rulebook.v1.json';
 import remediationDentistryV1 from '../../rulebooks/remediation/dentistry/rulebook.v1.json';
@@ -91,7 +91,7 @@ import remediationPhysiotherapyV1 from '../../rulebooks/remediation/physiotherap
 import remediationOtherAlliedHealthV1 from '../../rulebooks/remediation/other-allied-health/rulebook.v1.json';
 import remediationRadiographyV1 from '../../rulebooks/remediation/radiography/rulebook.v1.json';
 
-// --- Assessment criteria (cross-domain rubric definitions) --------------
+// Assessment criteria (cross-domain rubric definitions)
 import writingAssessment from '../../rulebooks/writing/common/assessment-criteria.json';
 import speakingAssessment from '../../rulebooks/speaking/common/assessment-criteria.json';
 import grammarAssessment from '../../rulebooks/grammar/common/assessment-criteria.json';

@@ -494,7 +494,7 @@ export async function setListeningExtractContext(
 // former "single audio" Part A mode and its GET/PATCH part-a-audio-mode
 // endpoint were removed in favour of the per-section audio model.
 
-// ── Part A AI-assisted data entry (Mistral OCR + Claude) ────────────────
+// Part A AI-assisted data entry (Mistral OCR + Claude)
 //
 // Mirrors POST /extract, GET /extractions[/{id}], POST .../approve|reject.
 // The pipeline OCRs the uploaded QuestionPaper + AnswerKey PDFs and stages a
@@ -569,7 +569,7 @@ export const importListeningPartAFromUpload = (
   );
 };
 
-// ── Part B/C AI extraction (OCR) ───────────────────────────────────────────
+// Part B/C AI extraction (OCR)
 
 export interface ListeningPartBCAnswer {
   number: number;
@@ -641,7 +641,7 @@ export const rejectListeningExtraction = (paperId: string, draftId: string, reas
     { method: 'POST', body: JSON.stringify({ reason: reason ?? null }) },
   );
 
-// ── Learner: course pathway snapshot ───────────────────────────────────
+// Learner: course pathway snapshot
 //
 // Mirrors `ListeningPathwaySnapshot` from
 // `backend/src/OetLearner.Api/Services/Listening/ListeningPathwayService.cs`.
@@ -694,7 +694,7 @@ export interface ListeningPathwaySnapshot {
 export const getListeningPathway = () =>
   api<ListeningPathwaySnapshot>('/v1/listening-papers/me/pathway');
 
-// ── Phase 6: per-learner Listening analytics ───────────────────────────
+// Phase 6: per-learner Listening analytics
 //
 // Mirrors `ListeningStudentAnalyticsDto` in
 // `backend/src/OetLearner.Api/Services/Listening/ListeningAnalyticsService.cs`.
@@ -732,7 +732,7 @@ export interface ListeningStudentAnalytics {
 export const getListeningStudentAnalytics = () =>
   api<ListeningStudentAnalytics>('/v1/listening-papers/me/analytics');
 
-// ── Phase 7: admin-side Listening analytics ────────────────────────────
+// Phase 7: admin-side Listening analytics
 
 export interface ListeningHardestQuestion {
   paperId: string;
@@ -781,7 +781,7 @@ export const getListeningAdminAnalytics = (days: number = 30) =>
 export const exportListeningAdminAttempt = (attemptId: string) =>
   api<unknown>(`/v1/admin/listening/attempts/${encodeURIComponent(attemptId)}/export`);
 
-// ── Canonical scaffold ─────────────────────────────────────────────────────
+// Canonical scaffold
 
 export const LISTENING_CANONICAL_TOTAL = 42;
 export const LISTENING_PART_A_COUNT = 24; // 12 + 12 across two consultations
@@ -826,7 +826,7 @@ export function buildCanonicalListeningSkeleton(): ListeningAuthoredQuestion[] {
   return items;
 }
 
-// ── WS4: Admin Sequence Builder ────────────────────────────────────────
+// WS4: Admin Sequence Builder
 //
 // Optional explicit exam-sequence for a Listening paper. Mirrors
 // `ListeningSequence` / `ListeningSequenceItem` in
@@ -913,7 +913,7 @@ export const validateListeningSequence = (
     { method: 'POST', body: JSON.stringify(sequence) },
   );
 
-// ── WS5: spec §19 full-test JSON manifest import / export ───────────────
+// WS5: spec §19 full-test JSON manifest import / export
 //
 // Mirrors `lib/reading-authoring-api.ts`'s `importReadingStructureManifest` /
 // `exportReadingStructureManifest`. The manifest is the §19 Listening shape
@@ -1014,7 +1014,7 @@ export const importListeningManifest = (
     body: JSON.stringify({ replaceExisting, manifest }),
   });
 
-// ── Part B/C source-stem recovery ────────────────────────────────────────
+// Part B/C source-stem recovery
 // Restores the printed question above a Part B/C item from the paper's own
 // question-paper text. Needed for papers whose stems were overwritten by the
 // 2026-11-28 migration and then blanked, which the ordinary authoring routes

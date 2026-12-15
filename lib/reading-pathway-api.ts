@@ -14,7 +14,7 @@ import { ensureFreshAccessToken } from './auth-client';
 import { fetchWithTimeout } from './network/fetch-with-timeout';
 import { OET_LR_RAW_MAX } from './scoring';
 
-// ── DTOs ─────────────────────────────────────────────────────────────────────
+// DTOs
 
 export interface LearnerReadingProfileDto {
   userId: string;
@@ -232,7 +232,7 @@ export interface MockResultDto {
   studyPlanRoute: string | null;
 }
 
-// ── Vocabulary DTOs ───────────────────────────────────────────────────────────
+// Vocabulary DTOs
 
 export interface VocabItemDto {
   id: string;
@@ -269,7 +269,7 @@ export interface VocabularyListDto {
   previewWords: string[];
 }
 
-// ── Lesson DTOs ───────────────────────────────────────────────────────────────
+// Lesson DTOs
 
 export interface ReadingLessonDto {
   id: string;
@@ -308,7 +308,7 @@ export interface LessonProgressRequest {
   quizScore?: number;
 }
 
-// ── Strategy DTOs ─────────────────────────────────────────────────────────────
+// Strategy DTOs
 
 export interface ReadingStrategyDto {
   id: string;
@@ -326,7 +326,7 @@ export interface ReadingStrategyWithProgressDto {
   readAt: string | null;
 }
 
-// ── Analytics DTOs ────────────────────────────────────────────────────────────
+// Analytics DTOs
 
 export interface SkillRadarDto {
   skills: Array<{
@@ -366,7 +366,7 @@ export interface ReadingDashboardDto {
   skillRadar: SkillRadarDto;
 }
 
-// ── Community DTOs ────────────────────────────────────────────────────────────
+// Community DTOs
 
 export interface CommentDto {
   id: string;
@@ -471,7 +471,7 @@ interface RawMockResultDto {
   studyPlanRoute?: string | null;
 }
 
-// ── HTTP helper ───────────────────────────────────────────────────────────────
+// HTTP helper
 //
 // The common case delegates to the shared API client (lib/api.ts) so calls
 // inherit auth (Bearer), CSRF header, credentials, timeout,
@@ -536,12 +536,12 @@ async function api<T>(path: string, init?: RequestInitWithTimeout): Promise<T> {
   return apiClient.request<T>(path, init);
 }
 
-// ── Profile ──────────────────────────────────────────────────────
+// Profile
 
 export const getReadingProfile = () =>
   api<LearnerReadingProfileDto>('/v1/reading-pathway/profile');
 
-// ── Pathway & Daily Plan ──────────────────────────────────────────────────────
+// Pathway & Daily Plan
 
 export const getPathway = () =>
   api<PathwayDto>('/v1/reading-pathway/pathway');
@@ -558,7 +558,7 @@ export const skipPlanItem = (itemId: string, reason: string) =>
     body: JSON.stringify({ reason }),
   });
 
-// ── Practice Sessions ─────────────────────────────────────────────────────────
+// Practice Sessions
 
 export const startPracticeSession = (req: PracticeSessionStartRequest) =>
   api<PracticeSessionDto>('/v1/reading-pathway/practice/sessions', {
@@ -591,7 +591,7 @@ export const getExplanation = (questionId: string, wrongOption: string) =>
     `/v1/reading-pathway/questions/${encodeURIComponent(questionId)}/explanation?wrongOption=${encodeURIComponent(wrongOption)}`,
   );
 
-// ── Mock Tests ────────────────────────────────────────────────────────────────
+// Mock Tests
 
 export const startMock = (mockTemplateId: string) =>
   api<PracticeSessionDto>('/v1/reading-pathway/mocks/start', {
@@ -638,7 +638,7 @@ export const getMockResults = (sessionId: string) =>
     };
   });
 
-// ── Vocabulary (SM-2 spaced repetition) ──────────────────────────────────────
+// Vocabulary (SM-2 spaced repetition)
 
 /** Fetch all vocab items due for review today (SM-2 schedule). */
 export const getVocabDue = () =>
@@ -673,7 +673,7 @@ export const getVocabLists = () =>
 export const subscribeToVocabList = (listId: string) =>
   api<void>(`/v1/reading-pathway/vocab/lists/${encodeURIComponent(listId)}/subscribe`, { method: 'POST' });
 
-// ── Lessons ───────────────────────────────────────────────────────────────────
+// Lessons
 
 export const getLessons = () =>
   api<ReadingLessonWithProgressDto[]>('/v1/reading-pathway/lessons');
@@ -687,7 +687,7 @@ export const updateLessonProgress = (slug: string, req: LessonProgressRequest) =
     body: JSON.stringify(req),
   });
 
-// ── Strategies ────────────────────────────────────────────────────────────────
+// Strategies
 
 export interface StrategiesParams {
   category?: string;
@@ -710,7 +710,7 @@ export const getStrategy = (slug: string) =>
 export const markStrategyRead = (slug: string) =>
   api<void>(`/v1/reading-pathway/strategies/${encodeURIComponent(slug)}/mark-read`, { method: 'POST' });
 
-// ── Analytics ─────────────────────────────────────────────────────────────────
+// Analytics
 
 export const getReadingDashboard = () =>
   api<RawDashboardStatsDto>('/v1/reading-pathway/stats/dashboard').then((raw) => ({
@@ -748,7 +748,7 @@ export const getActivityCalendar = () =>
     })),
   }));
 
-// ── Community ─────────────────────────────────────────────────────────────────
+// Community
 
 export const getQuestionComments = (questionId: string) =>
   api<CommentDto[]>(`/v1/reading-pathway/questions/${encodeURIComponent(questionId)}/comments`);

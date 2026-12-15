@@ -1,4 +1,4 @@
-// ── Score Guarantee ──────────────────────────────────
+// Score Guarantee
 
 export interface ScoreGuaranteePledge {
   id: string;
@@ -15,7 +15,7 @@ export interface ScoreGuaranteePledge {
   expiresAt: string;
 }
 
-// ── Score Equivalences ──────────────────────────────
+// Score Equivalences
 
 export interface ScoreEquivalenceRow {
   oetGrade: string;
@@ -37,7 +37,7 @@ export interface ScoreEquivalencesData {
   institutions: InstitutionRequirement[];
 }
 
-// ── Study Commitment ────────────────────────────────
+// Study Commitment
 
 export interface StudyCommitment {
   id: string;
@@ -48,7 +48,7 @@ export interface StudyCommitment {
   isActive: boolean;
 }
 
-// ── Certificates ────────────────────────────────────
+// Certificates
 
 export interface LearnerCertificate {
   id: string;
@@ -61,7 +61,7 @@ export interface LearnerCertificate {
   issuedAt: string;
 }
 
-// ── Referral ────────────────────────────────────────
+// Referral
 
 export interface ReferralInfo {
   referralCode: string | null;
@@ -76,7 +76,7 @@ export interface ReferralInfo {
   }>;
 }
 
-// ── Expert Annotation Templates ─────────────────────
+// Expert Annotation Templates
 
 export interface ExpertAnnotationTemplate {
   id: string;
@@ -91,7 +91,7 @@ export interface ExpertAnnotationTemplate {
   updatedAt: string;
 }
 
-// ── Learner Escalations (Disputes) ──────────────────
+// Learner Escalations (Disputes)
 
 export type EscalationStatus = 'Pending' | 'InReview' | 'Resolved' | 'Rejected';
 

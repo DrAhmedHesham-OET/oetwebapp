@@ -86,4 +86,4 @@ export async function fetchDiagnosticResults(): Promise<DiagnosticResult[]> {
   }));
 }
 
-// ─── Expert Console API ───
+// Expert Console API

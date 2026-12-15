@@ -854,7 +854,7 @@ function AdminPrivateSpeakingPageInner() {
 
       <HubTabs tabs={tabs} param="tab" />
 
-      {/* ── Booking action modals ─────────────────── */}
+      {/* Booking action modals */}
       <Dialog open={Boolean(bookingModal && activeBooking)} onOpenChange={open => { if (!open) closeBookingModal(); }}>
         {bookingModal && activeBooking ? (
           <DialogContent size="md" className="gap-0">

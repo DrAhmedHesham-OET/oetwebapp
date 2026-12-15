@@ -443,7 +443,7 @@ export function ListeningPostSubmitReview({ attemptId }: { attemptId: string | u
       />
       <ListeningPartBreakdown items={items} />
 
-      {/* ── Audio replay: one player, one set of section tabs ─────────────── */}
+      {/* Audio replay: one player, one set of section tabs */}
       <section id="listening-audio-replay" aria-label="Audio replay" className={cn(cardClassName({ padding: 'lg' }), 'scroll-mt-24')}>
         <LearnerSurfaceSectionHeader eyebrow="Audio replay" title="Replay what you heard" className="mb-4" />
         {hasAudio ? (
@@ -525,7 +525,7 @@ export function ListeningPostSubmitReview({ attemptId }: { attemptId: string | u
         )}
       </section>
 
-      {/* ── Script: one control, expands inline ───────────────────────────── */}
+      {/* Script: one control, expands inline */}
       <section id="show-script" className={cn(cardClassName({ padding: 'lg' }), 'scroll-mt-24')}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
@@ -574,7 +574,7 @@ export function ListeningPostSubmitReview({ attemptId }: { attemptId: string | u
         a real examiner may allow more.
       </InlineAlert>
 
-      {/* ── Detailed question review ──────────────────────────────────────── */}
+      {/* Detailed question review */}
       <section aria-label="Detailed question review" className="space-y-3">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <LearnerSurfaceSectionHeader eyebrow="Detailed review" title="Question by question" className="mb-0" />

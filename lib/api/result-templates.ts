@@ -119,7 +119,4 @@ export async function learnerGetActiveResultTemplate(): Promise<LearnerResultTem
   }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Speaking shared resources (Warm-up Questions + Assessment Criteria PDFs)
-// ─────────────────────────────────────────────────────────────────────────────
-

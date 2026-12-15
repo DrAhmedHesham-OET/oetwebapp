@@ -73,7 +73,7 @@ function isAdminAlertItem(value: unknown): value is AdminAlertItem {
   );
 }
 
-/* ──────────────────────────────────────────────────────────────────────
+/*
  * Ref-counted singleton store.
  *
  * The Billing Ops badge (app/admin/layout.tsx) and the bell integration
@@ -82,7 +82,7 @@ function isAdminAlertItem(value: unknown): value is AdminAlertItem {
  * interval and ONE underlying request per tick — regardless of how many
  * components subscribe. State identity is REPLACED on every update (never
  * mutated) so useSyncExternalStore change detection stays trivial.
- * ──────────────────────────────────────────────────────────────────── */
+ */
 
 const NO_COUNTS = { totalAlertCount: 0, fulfilmentCount: 0, fulfilmentRoute: null, proofCount: 0, proofRoute: null } as const;
 

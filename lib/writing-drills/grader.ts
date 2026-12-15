@@ -1,7 +1,5 @@
 /**
- * ============================================================================
  * Writing Drills — Pure Deterministic Graders
- * ============================================================================
  *
  * Each grader is pure: (drill, submission) -> DrillGradeResult.
  * No I/O, no AI calls, fully synchronous, fully testable.
@@ -11,7 +9,6 @@
  *   - Pass threshold is 70% by default (0.8 for difficulty=exam) — chosen to
  *     align with the rulebook's "Grade B = 5/7 on most criteria" guidance.
  *   - Error tags map to WRITING markdown section 20.
- * ============================================================================
  */
 
 import type {
@@ -28,9 +25,7 @@ import type {
   ToneDrill,
 } from './types';
 
-// ---------------------------------------------------------------------------
 // Helpers
-// ---------------------------------------------------------------------------
 
 const passThreshold = (d: Drill): number => (d.difficulty === 'exam' ? 0.8 : 0.7);
 
@@ -71,9 +66,7 @@ function buildResult(
   };
 }
 
-// ---------------------------------------------------------------------------
 // 1. Relevance
-// ---------------------------------------------------------------------------
 
 export function gradeRelevance(
   drill: RelevanceDrill,
@@ -116,9 +109,7 @@ export function gradeRelevance(
   );
 }
 
-// ---------------------------------------------------------------------------
 // 2. Opening
-// ---------------------------------------------------------------------------
 
 export function gradeOpening(
   drill: OpeningDrill,
@@ -171,9 +162,7 @@ export function gradeOpening(
   return overrideResult;
 }
 
-// ---------------------------------------------------------------------------
 // 3. Ordering
-// ---------------------------------------------------------------------------
 
 export function gradeOrdering(
   drill: OrderingDrill,
@@ -202,9 +191,7 @@ export function gradeOrdering(
   );
 }
 
-// ---------------------------------------------------------------------------
 // 4. Sentence expansion
-// ---------------------------------------------------------------------------
 
 function gradeExpansionTarget(
   target: ExpansionTarget,
@@ -278,9 +265,7 @@ export function gradeExpansion(
   );
 }
 
-// ---------------------------------------------------------------------------
 // 5. Tone converter
-// ---------------------------------------------------------------------------
 
 export function gradeTone(
   drill: ToneDrill,
@@ -320,9 +305,7 @@ export function gradeTone(
   );
 }
 
-// ---------------------------------------------------------------------------
 // 6. Abbreviation
-// ---------------------------------------------------------------------------
 
 export function gradeAbbreviation(
   drill: AbbreviationDrill,
@@ -353,9 +336,7 @@ export function gradeAbbreviation(
   );
 }
 
-// ---------------------------------------------------------------------------
 // Dispatcher
-// ---------------------------------------------------------------------------
 
 export function gradeDrill(drill: Drill, submission: DrillSubmission): DrillGradeResult {
   if (drill.type !== submission.type) {

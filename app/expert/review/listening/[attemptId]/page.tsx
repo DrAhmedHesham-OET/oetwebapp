@@ -27,7 +27,7 @@ import type {
   SubmitListeningFeedbackRequest,
 } from '@/lib/types/expert';
 
-// ── Part groups ────────────────────────────────────────────────────────────
+// Part groups
 
 const PART_ORDER = ['A1', 'A2', 'B', 'C1', 'C2'] as const;
 type PartCode = (typeof PART_ORDER)[number];
@@ -58,7 +58,7 @@ function humaniseTag(tag: string): string {
   return tag.replace(/_/g, ' ');
 }
 
-// ── Score override UI ──────────────────────────────────────────────────────
+// Score override UI
 
 function ScoreOverrideSection({
   maxRaw,
@@ -122,7 +122,7 @@ function ScoreOverrideSection({
   );
 }
 
-// ── Recommended areas tag input ────────────────────────────────────────────
+// Recommended areas tag input
 
 const SUGGESTED_AREAS = [
   'speaker_attitude',
@@ -208,7 +208,7 @@ function RecommendedAreasInput({
   );
 }
 
-// ── Metadata card ──────────────────────────────────────────────────────────
+// Metadata card
 
 function MetadataCard({
   bundle,
@@ -295,7 +295,7 @@ function MetadataCard({
   );
 }
 
-// ── Question card ──────────────────────────────────────────────────────────
+// Question card
 
 /**
  * Dedicated Part A tutor view: renders each consultation note (A1/A2) with the
@@ -499,7 +499,7 @@ function QuestionCard({
   );
 }
 
-// ── Main page ──────────────────────────────────────────────────────────────
+// Main page
 
 export default function ListeningReviewWorkspacePage() {
   const params = useParams();
@@ -656,7 +656,7 @@ export default function ListeningReviewWorkspacePage() {
     scoreOverride,
   ]);
 
-  // ── Render: loading ────────────────────────────────────────────────────
+  // Render: loading
 
   if (loading) {
     return (

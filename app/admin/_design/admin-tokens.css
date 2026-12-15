@@ -1,4 +1,4 @@
-/* ============================================================================
+/*
  * OET Admin — Design Tokens
  *
  * The admin workspace shares the product design system in app/globals.css
@@ -12,17 +12,17 @@
  *
  * docs/admin-redesign/axelit-study/06-DESIGN_TOKENS.md describes the former
  * blue palette; superseded 2026-09-28 (owner decision: violet everywhere).
- * ========================================================================== */
+ */
 
-/* --------------------------------------------------------------------------
+/*
  * LIGHT MODE
- * -------------------------------------------------------------------------- */
+ */
 :root,
 :root:not(.dark),
 [data-theme="light"] {
   color-scheme: light;
 
-  /* ---------- Brand role colors -------------------------------------- */
+  /* Brand role colors */
   --admin-primary:              #7c3aed;            /* = --color-primary-600 */
   --admin-primary-hover:        #6d28d9;
   --admin-primary-active:       #5b21b6;
@@ -71,44 +71,44 @@
   --admin-info-tint-strong:     rgba(37, 99, 235, 0.24);
   --admin-info-rgb:             37, 99, 235;
 
-  /* ---------- Surfaces ----------------------------------------------- */
+  /* Surfaces */
   --admin-bg-page:              #f8fafc;
   --admin-bg-surface:           #ffffff;
   --admin-bg-elevated:          #ffffff;
   --admin-bg-subtle:            #f5f6f9;            /* table header strip, inset wells */
   --admin-bg-inverse:           #0f172a;
 
-  /* ---------- Text (= navy / muted roles) ---------------------------- */
+  /* Text (= navy / muted roles) */
   --admin-fg-strong:            #0f172a;
   --admin-fg-default:           #334155;
   --admin-fg-muted:             #526072;            /* = --color-muted */
   --admin-fg-disabled:          #94a3b8;
   --admin-fg-inverse:           #ffffff;
 
-  /* ---------- Borders ----------------------------------------------- */
+  /* Borders */
   --admin-border-default:       #e4e7ec;
   --admin-border-strong:        #cbd5e1;
   --admin-border-focus:         var(--admin-primary);
 
-  /* ---------- State overlays ----------------------------------------- */
+  /* State overlays */
   --admin-state-hover:          rgba(15, 23, 42, 0.04);
   --admin-state-active:         rgba(15, 23, 42, 0.08);
   --admin-state-selected:       var(--admin-primary-tint);
   --admin-state-disabled-opacity: 0.45;
 
-  /* ---------- Shadows (= shared elevation scale) ---------------------- */
+  /* Shadows (= shared elevation scale) */
   --admin-shadow-sm:            0 1px 2px rgba(15, 23, 42, 0.04);
   --admin-shadow-md:            0 4px 6px -1px rgba(15, 23, 42, 0.08), 0 2px 4px -2px rgba(15, 23, 42, 0.04);
   --admin-shadow-lg:            0 12px 24px rgba(15, 23, 42, 0.08);
   --admin-shadow-focus-ring:    0 0 0 3px rgba(124, 58, 237, 0.30);
 }
 
-/* --------------------------------------------------------------------------
+/*
  * DARK MODE — html.dark (next-themes) or explicit [data-theme="dark"].
  * Previously the surface/text tokens here still held LIGHT values, so admin
  * primitives rendered white cards with dark text inside the dark admin chrome
  * (.admin-compact-theme). They now use the same dark palette as that chrome.
- * -------------------------------------------------------------------------- */
+ */
 .dark,
 [data-theme="dark"] {
   color-scheme: dark;
@@ -162,32 +162,32 @@
   --admin-info-tint-strong:     hsla(217, 66%, 64%, 0.32);
   --admin-info-rgb:             97, 146, 226;
 
-  /* ---------- Surfaces (lightness encodes elevation) ------------------ */
+  /* Surfaces (lightness encodes elevation) */
   --admin-bg-page:              #060912;
   --admin-bg-surface:           #0b1220;
   --admin-bg-elevated:          #111a2e;
   --admin-bg-subtle:            #131c30;
   --admin-bg-inverse:           #e5eef9;
 
-  /* ---------- Text ---------------------------------------------------- */
+  /* Text */
   --admin-fg-strong:            #e5eef9;
   --admin-fg-default:           #cbd5e1;
   --admin-fg-muted:             #94a3b8;
   --admin-fg-disabled:          #64748b;
   --admin-fg-inverse:           #0f172a;
 
-  /* ---------- Borders ------------------------------------------------- */
+  /* Borders */
   --admin-border-default:       #1f2937;
   --admin-border-strong:        #334155;
   --admin-border-focus:         var(--admin-primary);
 
-  /* ---------- State overlays ----------------------------------------- */
+  /* State overlays */
   --admin-state-hover:          rgba(255, 255, 255, 0.06);
   --admin-state-active:         rgba(255, 255, 255, 0.12);
   --admin-state-selected:       rgba(167, 139, 250, 0.18);
   --admin-state-disabled-opacity: 0.40;
 
-  /* ---------- Shadows ------------------------------------------------- */
+  /* Shadows */
   --admin-shadow-sm:            0 1px 2px rgba(0, 0, 0, 0.5);
   --admin-shadow-md:            0 4px 12px rgba(0, 0, 0, 0.55);
   --admin-shadow-lg:            0 12px 32px rgba(0, 0, 0, 0.6);
@@ -197,19 +197,19 @@
   scrollbar-color: rgba(255, 255, 255, 0.20) transparent;
 }
 
-/* --------------------------------------------------------------------------
+/*
  * MODE-INDEPENDENT TOKENS (radii, type scale, spacing, motion, layout)
  * Defined once on :root — never overridden by mode.
- * -------------------------------------------------------------------------- */
+ */
 :root {
-  /* ---------- Aliases referenced by admin primitives ----------------- */
+  /* Aliases referenced by admin primitives */
   /* Resolved on <html>, where .dark also lives, so they follow the mode. */
   --admin-bg-canvas:            var(--admin-bg-page);
   --admin-bg-inset:             var(--admin-bg-subtle);
   --admin-border:               var(--admin-border-default);
   --admin-warning-strong:       var(--admin-warning-active); /* AA text: #b45309 light, light amber dark */
 
-  /* ---------- Radii -------------------------------------------------- */
+  /* Radii */
   --admin-radius-sm:            4px;
   --admin-radius-md:            8px;
   --admin-radius-lg:            12px;   /* Default for cards */
@@ -217,7 +217,7 @@
   --admin-radius-2xl:           20px;
   --admin-radius-pill:          9999px;
 
-  /* ---------- Spacing (4px grid) ----------------------------------- */
+  /* Spacing (4px grid) */
   --admin-space-1:              4px;
   --admin-space-2:              8px;
   --admin-space-3:              12px;
@@ -228,7 +228,7 @@
   --admin-space-10:             40px;
   --admin-space-12:             48px;
 
-  /* ---------- Type scale (14px base · 1.25× modular) --------------- */
+  /* Type scale (14px base · 1.25× modular) */
   --admin-font-size-xs:         11px;     /* 14 / 1.25 / 1.02 */
   --admin-font-size-sm:         12.5px;   /* 14 / 1.12 */
   --admin-font-size-base:       14px;
@@ -255,7 +255,7 @@
   --admin-font-body:            var(--font-sans), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --admin-font-mono:            ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
 
-  /* ---------- Motion ----------------------------------------------- */
+  /* Motion */
   --admin-dur-fast:             var(--duration-instant);
   --admin-dur-base:             var(--duration-normal);
   --admin-dur-slow:             var(--duration-slow);
@@ -264,17 +264,17 @@
   --admin-ease-in:              cubic-bezier(0.7, 0, 0.84, 0);
   --admin-ease-in-out:          cubic-bezier(0.87, 0, 0.13, 1);
 
-  /* ---------- Layout ------------------------------------------------ */
+  /* Layout */
   --admin-sidebar-width:           272px;
   --admin-sidebar-collapsed-width: 72px;
   --admin-header-height:           64px;
   --admin-content-max-width:       1440px;
 }
 
-/* --------------------------------------------------------------------------
+/*
  * COMPONENT-LEVEL DARK-MODE FIXES (file 13 §5.2)
  * Autofill, scrollbar, native form controls.
- * -------------------------------------------------------------------------- */
+ */
 
 /* Autofill — Chrome/Edge override the user's bg with a yellow/white box.
    This forces the admin surface color inside the autofilled input.        */
@@ -315,11 +315,11 @@
   background-color: rgba(255, 255, 255, 0.30);
 }
 
-/* --------------------------------------------------------------------------
+/*
  * REDUCED MOTION
  * Zero out all admin duration tokens when the user has requested it.
  * Components that read --admin-dur-* will pick this up automatically.
- * -------------------------------------------------------------------------- */
+ */
 @media (prefers-reduced-motion: reduce) {
   :root {
     --admin-dur-fast: 0ms;

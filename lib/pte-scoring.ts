@@ -1,6 +1,4 @@
-// ============================================================================
 // PTE Canonical Scoring Types & Helpers — Foundation Layer
-// ============================================================================
 //
 // PTE is DEFERRED per product strategy (Documents 01/04/06). This module
 // provides ONLY the shared type contracts and score-range validation so
@@ -15,11 +13,8 @@
 //
 // Reference:
 //   - https://www.pearsonpte.com/ctf-assets/yqwtwibiobs4/4WyCZezpBrj8Ft7oyEnYkY/e1e5bb43fa60cd2be42fa295ff18f347/Test_Taker_Handbook_-_PTE_Academic_-_July_2025__web_.pdf
-// ============================================================================
 
-// ---------------------------------------------------------------------------
 // Types
-// ---------------------------------------------------------------------------
 
 /** PTE communicative skills. */
 export type PteCommunicativeSkill = 'listening' | 'reading' | 'speaking' | 'writing';
@@ -47,9 +42,7 @@ export interface PteScoreReport {
 export const PTE_SCORE_MIN = 10 as const;
 export const PTE_SCORE_MAX = 90 as const;
 
-// ---------------------------------------------------------------------------
 // Helpers
-// ---------------------------------------------------------------------------
 
 /** Clamp a PTE score to the valid 10–90 range. */
 export function clampPteScore(value: number): number {

@@ -40,7 +40,7 @@ import {
   type AdminAudioBatch,
 } from '@/lib/api';
 
-/* ─── Types ─── */
+/* Types */
 interface VoiceDesignSample {
   id: string;
   text: string;
@@ -67,7 +67,7 @@ interface ElevenLabsSettings {
   useSpeakerBoost: boolean;
 }
 
-/* ─── Constants ─── */
+/* Constants */
 const OET_SAMPLES = [
   'Good morning, Mrs Johnson. I\'m going to check your blood pressure today.',
   'The patient presents with acute respiratory distress requiring immediate intervention.',
@@ -90,14 +90,14 @@ const DEFAULT_ELEVEN_SETTINGS: ElevenLabsSettings = {
   useSpeakerBoost: true,
 };
 
-/* ─── Section Collapse Hook ─── */
+/* Section Collapse Hook */
 function useCollapsible(initial = true) {
   const [open, setOpen] = useState(initial);
   const toggle = useCallback(() => setOpen((v) => !v), []);
   return { open, toggle };
 }
 
-/* ─── Page Component ─── */
+/* Page Component */
 export default function AdminVoiceDesignPage() {
   // HubTabs reads the open tab from ?tab= through useSearchParams, which needs a Suspense boundary.
   return (
@@ -161,14 +161,14 @@ function VoiceDesignPageInner() {
     if (audioRef.current?.src) URL.revokeObjectURL(audioRef.current.src);
   }, []);
 
-  // ─── Toast auto-dismiss ───
+  // Toast auto-dismiss
   useEffect(() => {
     if (!toast) return;
     const t = setTimeout(() => setToast(null), 4000);
     return () => clearTimeout(t);
   }, [toast]);
 
-  // ─── Auto-refresh batches ───
+  // Auto-refresh batches
   const fetchBatches = useCallback(async () => {
     setLoadingBatches(true);
     try {
@@ -234,7 +234,6 @@ function VoiceDesignPageInner() {
     forceRegenerate: scope === 'all',
   } as const), [audioType, scope, elevenSettings.model, elevenSettings.voiceId]);
 
-  // ─── Handlers ───
   const handleFetchVoices = useCallback(async () => {
     setProbing(true);
     try {
@@ -394,7 +393,7 @@ function VoiceDesignPageInner() {
     setSamples((prev) => prev.map((s) => (s.id === sampleId ? { ...s, rating } : s)));
   }, []);
 
-  // ─── Computed ───
+  // Computed
   const activeBatches = batches.filter((b) => b.status === 'running');
   const completedBatches = batches.filter((b) => b.status !== 'running').slice(0, 10);
   const todayCount = batches.filter((b) => b.completedAt && new Date(b.completedAt).toDateString() === new Date().toDateString()).reduce((sum, b) => sum + b.completedItems, 0);
@@ -410,7 +409,7 @@ function VoiceDesignPageInner() {
   const canPreviewCount = settingsReady;
   const canStartRegeneration = Boolean(dryRunResult) && settingsReady && !regenerating;
 
-  // ─── Tab panels ───
+  // Tab panels
   // Each panel groups the existing sections unchanged. All state, hooks, handlers and the batch polling stay in
   // this one component, so switching tabs never loses a draft setting, a generated sample or a running batch.
 
@@ -509,7 +508,7 @@ function VoiceDesignPageInner() {
         </AnimatePresence>
       </AdminRoutePanel>
 
-      {/* ─── Section 2: Multi-Sample Preview ─── */}
+      {/* Section 2: Multi-Sample Preview */}
       <AdminRoutePanel title="Multi-Sample Preview" className="overflow-visible">
         <SectionToggle label="Preview Panel" open={previewPanel.open} onToggle={previewPanel.toggle} />
         <AnimatePresence initial={false}>
@@ -841,7 +840,7 @@ function VoiceDesignPageInner() {
         </AnimatePresence>
       </AdminRoutePanel>
 
-      {/* ─── Section 5: Job Progress Tracker ─── */}
+      {/* Section 5: Job Progress Tracker */}
       <AdminRoutePanel title="Job Progress" className="overflow-visible">
         <SectionToggle label="Job Progress Tracker" open={jobTracker.open} onToggle={jobTracker.toggle} />
         <AnimatePresence initial={false}>
@@ -934,7 +933,7 @@ function VoiceDesignPageInner() {
 
       <HubTabs tabs={tabs} param="tab" />
 
-      {/* ─── Confirmation Modal ─── */}
+      {/* Confirmation Modal */}
       <Modal open={confirmModal} onClose={() => setConfirmModal(false)} title="Confirm Bulk Regeneration" size="md">
         <div className="space-y-4">
           <div className="rounded-xl border border-admin-border bg-admin-bg-subtle p-4 space-y-2">
@@ -977,7 +976,7 @@ function VoiceDesignPageInner() {
         </div>
       </Modal>
 
-      {/* ─── Toast ─── */}
+      {/* Toast */}
       <AnimatePresence>
         {toast && (
           <Toast
@@ -992,7 +991,7 @@ function VoiceDesignPageInner() {
   );
 }
 
-/* ─── Sub-components ─── */
+/* Sub-components */
 
 function SectionToggle({ label, open, onToggle }: { label: string; open: boolean; onToggle: () => void }) {
   return (

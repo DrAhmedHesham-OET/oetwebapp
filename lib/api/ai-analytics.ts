@@ -3,7 +3,7 @@
  */
 import { apiClient } from '@/lib/api';
 
-// ── Usage analytics ───────────────────────────────────────────────
+// Usage analytics
 
 export interface FeatureBreakdownDto {
   featureCode: string;
@@ -88,7 +88,7 @@ export function fetchAdminAiUsage(params: { from?: string; to?: string; feature?
   return apiClient.get(`/v1/admin/ai-analytics/summary${qs ? `?${qs}` : ''}`);
 }
 
-// ── Churn ─────────────────────────────────────────────────────────
+// Churn
 
 export interface ChurnRiskSnapshotDto {
   id: string;
@@ -114,7 +114,7 @@ export function recomputeAdminChurn(): Promise<string> {
   return apiClient.post('/v1/admin/ai-analytics/churn/recompute', {});
 }
 
-// ── Forecast ──────────────────────────────────────────────────────
+// Forecast
 
 export interface UsageForecastSnapshotDto {
   id: string;
@@ -145,7 +145,7 @@ export function recomputeAdminForecast(): Promise<string> {
   return apiClient.post('/v1/admin/ai-analytics/forecast/recompute', {});
 }
 
-// ── FX rates ──────────────────────────────────────────────────────
+// FX rates
 
 export interface ExchangeRateDto {
   id: string;
@@ -169,7 +169,7 @@ export function refreshFxRates(): Promise<string> {
   return apiClient.post('/v1/admin/fx/refresh', {});
 }
 
-// ── Pricing experiments ──────────────────────────────────────────
+// Pricing experiments
 
 export interface PricingExperimentDto {
   id: string;

@@ -161,7 +161,7 @@ const failureCode = (error: unknown) => apiErrorInfo(error)?.code || (error inst
 
 const delay = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
 
-// ── Provider-reported usage (cost reporting only) ──────────────────────────────────────────────
+// Provider-reported usage (cost reporting only)
 // The realtime media and its events never pass through the API, so the browser forwards the token usage the provider
 // reports. It is read defensively (snake or camel case, any missing field is 0) and sent once at stop(); nothing about
 // grading, credits or the transcript depends on it, and a failure is ignored.

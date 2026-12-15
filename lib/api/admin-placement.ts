@@ -295,7 +295,7 @@ export interface PlacementExposure {
   hotMinSessions: number;
 }
 
-// ── Question bank audit (specification Q-01 / Q-02) ─────────────────
+// Question bank audit (specification Q-01 / Q-02)
 
 /** Where the correct answers sit among the stored option positions. Delivery shuffles the options per candidate. */
 export interface PlacementKeyAuditSlots {
@@ -819,7 +819,7 @@ export async function setPlacementPackEnabled(
   return { packId: String(result?.pack_id ?? packId), enabled: result?.enabled === true };
 }
 
-// ── Listening audio and accents ──────────────────────────────────────
+// Listening audio and accents
 
 /**
  * Another recording of the SAME script in a different, legitimate accent. A variant is made here, listened to
@@ -1133,7 +1133,7 @@ export async function fetchPlacementAudioManifest(options: { verify?: boolean } 
   };
 }
 
-// ── Operations report ────────────────────────────────────────────────
+// Operations report
 
 /**
  * `GET /v1/admin/placement/ops` (camelCase JSON): the production truth, how long a
@@ -1358,7 +1358,7 @@ export interface PlacementOpsCost {
   spendMonthUsd: number | null;
 }
 
-// ── Measured cost report (owner specification C-02, 1 Dec 2026) ──────
+// Measured cost report (owner specification C-02, 1 Dec 2026)
 // Every figure is derived from recorded provider calls and the stored sessions. `null` means "not measured"
 // (never zero); a call that recorded tokens but no cost is counted in `unpricedCalls`, so the cost beside it is a lower bound.
 
@@ -1799,7 +1799,7 @@ export async function retryPlacementRatingNow(sessionId: string, taskId: string)
   };
 }
 
-// ── Rating live check (owner order 2026-10-21) ───────────────────────
+// Rating live check (owner order 2026-10-21)
 
 export type PlacementLiveCheckStage = 'models' | 'writing' | 'speaking' | 'second-rater' | 'audio' | 'opencode-audio' | 'opencode-audio-formats' | 'compare-writing' | 'compare-speaking' | 'compare-listening';
 
@@ -1848,7 +1848,7 @@ export async function runPlacementRatingLiveCheck(stage: PlacementLiveCheckStage
   };
 }
 
-// ── Extra-time accommodations ────────────────────────────────────────
+// Extra-time accommodations
 
 /**
  * Extra time on the placement test is granted by an administrator and never
@@ -1946,7 +1946,7 @@ export async function revokePlacementAccommodation(id: string, reason?: string):
   return toAccommodation(row ?? {});
 }
 
-// ── Engine self-check ────────────────────────────────────────────────
+// Engine self-check
 
 export interface PlacementSelfCheckItem {
   name: string;

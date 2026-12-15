@@ -51,7 +51,7 @@ function p(template: string, parts: Record<string, string>): string {
   });
 }
 
-// ── Admin: unified writing-task builder (spec §3/§4/§5/§6/§18/§19.2) ──────────
+// Admin: unified writing-task builder (spec §3/§4/§5/§6/§18/§19.2)
 
 export interface WritingTaskListQuery {
   profession?: WritingProfession;
@@ -135,7 +135,7 @@ export const bulkWritingTasks = (
     ...(reason !== undefined ? { reason } : {}),
   });
 
-// ── Attempt events (spec §17.7) ───────────────────────────────────────────────
+// Attempt events (spec §17.7)
 
 export const postWritingAttemptEvents = (events: WritingAttemptEventDto[]) =>
   apiClient.post<{ accepted: number }>('/v1/writing/attempt-events', { events });
@@ -144,7 +144,7 @@ export const postWritingAttemptEvents = (events: WritingAttemptEventDto[]) =>
 export const recordWritingAttemptEvent = (event: WritingAttemptEventDto) =>
   postWritingAttemptEvents([event]);
 
-// ── Tutor marking, annotations, moderation (spec §12/§13/§14) ─────────────────
+// Tutor marking, annotations, moderation (spec §12/§13/§14)
 
 export const getTutorMarkingContext = (submissionId: string) =>
   apiClient.get<WritingTutorMarkingContextDto>(
@@ -213,7 +213,7 @@ export const finalizeWritingModeration = (submissionId: string, payload: Writing
     payload,
   );
 
-// ── Result-visibility config (spec §15.1) ─────────────────────────────────────
+// Result-visibility config (spec §15.1)
 
 export const getEffectiveResultVisibility = (scenarioId?: string) =>
   apiClient.get<WritingResultVisibilityDto>(
@@ -230,7 +230,7 @@ export const updateResultVisibilityConfig = (
 ) =>
   apiClient.put<WritingResultVisibilityDto>('/v1/admin/writing/result-visibility', payload);
 
-// ── Admin analytics + quality control (spec §16) ──────────────────────────────
+// Admin analytics + quality control (spec §16)
 
 export interface WritingAnalyticsQuery {
   profession?: WritingProfession;

@@ -13,4 +13,4 @@ export async function fetchExpertDashboard(): Promise<ExpertDashboardData> {
   return apiRequest<ExpertDashboardData>('/v1/expert/dashboard');
 }
 
-// ── Expert Onboarding ─────────────────────────────────────
+// Expert Onboarding
