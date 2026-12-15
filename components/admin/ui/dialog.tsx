@@ -117,6 +117,8 @@ const DialogContent = React.forwardRef<
             'focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--admin-primary)]',
             'focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--admin-bg-elevated)]',
             'disabled:pointer-events-none',
+            // 44px hit area on touch screens around the 16px icon
+            'pointer-coarse:after:absolute pointer-coarse:after:left-1/2 pointer-coarse:after:top-1/2 pointer-coarse:after:size-11 pointer-coarse:after:-translate-x-1/2 pointer-coarse:after:-translate-y-1/2',
           )}
         >
           <X className="h-4 w-4" aria-hidden="true" />

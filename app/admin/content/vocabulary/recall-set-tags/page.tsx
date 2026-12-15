@@ -231,8 +231,8 @@ export default function AdminRecallSetTagsPage() {
                     <Button size="sm" variant="secondary" onClick={() => void handleArchiveToggle(row)} disabled={busyCode === row.code}>
                       {row.isActive ? 'Archive' : 'Unarchive'}
                     </Button>
-                    <Button size="sm" variant="ghost" onClick={() => void handleDelete(row)} disabled={busyCode === row.code}>
-                      <Trash2 className="h-4 w-4" />
+                    <Button size="sm" variant="ghost" aria-label={`Delete recall set tag ${row.code}`} onClick={() => void handleDelete(row)} disabled={busyCode === row.code}>
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
                     </Button>
                   </div>
                 </div>

@@ -49,8 +49,8 @@ function lineClass(line: string): string | false {
   if (line.startsWith('+++') || line.startsWith('---') || line.startsWith('diff --git') || line.startsWith('index ')) {
     return 'text-admin-fg-muted';
   }
-  if (line.startsWith('+')) return 'bg-emerald-500/10 text-emerald-800 dark:text-emerald-300';
-  if (line.startsWith('-')) return 'bg-red-500/10 text-red-800 dark:text-red-300';
+  if (line.startsWith('+')) return 'bg-emerald-500/10 text-success-strong';
+  if (line.startsWith('-')) return 'bg-red-500/10 text-danger-strong';
   if (line.startsWith('@@')) return 'text-sky-700 dark:text-sky-300';
   return false;
 }
@@ -113,8 +113,8 @@ export function SessionDiffViewer({ diff, loading = false, error, onRefresh }: S
             <>
               <span className="font-mono">{diff.baseRef}</span> … <span className="font-mono">{diff.branch}</span> @{' '}
               <span className="font-mono">{diff.head.slice(0, 12)}</span> · {diff.files.length} file(s) ·{' '}
-              <span className="text-emerald-700 dark:text-emerald-300">+{totals.add}</span>{' '}
-              <span className="text-red-700 dark:text-red-300">−{totals.del}</span>
+              <span className="text-success-strong">+{totals.add}</span>{' '}
+              <span className="text-danger-strong">−{totals.del}</span>
             </>
           ) : loading ? (
             'Loading diff…'
@@ -129,7 +129,7 @@ export function SessionDiffViewer({ diff, loading = false, error, onRefresh }: S
         ) : null}
       </div>
       {error ? (
-        <p className="text-xs text-red-700 dark:text-red-300" role="alert">
+        <p className="text-xs text-danger-strong" role="alert">
           {error}
         </p>
       ) : null}
@@ -144,8 +144,8 @@ export function SessionDiffViewer({ diff, loading = false, error, onRefresh }: S
             <li key={`${file.status}:${file.path}`} className="flex items-center gap-2 px-3 py-1.5">
               <Badge variant={STATUS_VARIANT[file.status] ?? 'muted'}>{file.status}</Badge>
               <span className="min-w-0 flex-1 truncate font-mono"><VisibleText text={file.path} className="whitespace-nowrap" /></span>
-              <span className="text-emerald-700 dark:text-emerald-300">+{file.additions}</span>
-              <span className="text-red-700 dark:text-red-300">−{file.deletions}</span>
+              <span className="text-success-strong">+{file.additions}</span>
+              <span className="text-danger-strong">−{file.deletions}</span>
             </li>
           ))}
         </ul>

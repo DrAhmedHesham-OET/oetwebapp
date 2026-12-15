@@ -5,6 +5,10 @@ import { NotebookTabs, Plus, RefreshCcw, Trash2 } from 'lucide-react';
 import { Badge } from '@/components/admin/ui/badge';
 import { Button } from '@/components/admin/ui/button';
 import { Card, CardContent } from '@/components/admin/ui/card';
+import { Input } from '@/components/admin/ui/input';
+import { NativeSelect } from '@/components/admin/ui/native-select';
+import { Textarea } from '@/components/admin/ui/textarea';
+import { Drawer } from '@/components/ui/modal';
 import { PageHeader } from '@/components/admin/ui/page-header';
 import { apiClient } from '@/lib/api';
 import { AdminPermission, hasPermission } from '@/lib/admin-permissions';
@@ -120,7 +124,7 @@ export default function AdminWritingMistakesPage() {
         }
       />
 
-      {error ? <p role="alert" className="rounded-admin border border-admin-danger/30 bg-admin-danger/10 p-3 text-sm text-red-700 dark:text-red-300">{error}</p> : null}
+      {error ? <p role="alert" className="rounded-admin border border-admin-danger/30 bg-admin-danger/10 p-3 text-sm text-danger-strong">{error}</p> : null}
 
       <Card>
         <CardContent>
@@ -159,31 +163,27 @@ export default function AdminWritingMistakesPage() {
         </CardContent>
       </Card>
 
-      {editing ? (
-        <aside role="dialog" aria-modal="true" aria-label="Mistake editor" className="fixed inset-0 z-50 flex items-stretch justify-end bg-black/40">
-          <div className="flex h-full w-full max-w-2xl flex-col gap-3 overflow-y-auto bg-surface p-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl">
-            <header className="flex items-center justify-between gap-2">
-              <h2 className="text-lg font-bold text-navy">{editing.id ? 'Edit mistake' : 'New mistake'}</h2>
-              <Button variant="ghost" onClick={() => setEditing(null)}>Close</Button>
-            </header>
+      <Drawer closeOnBackdrop={false} open={editing !== null} onClose={() => setEditing(null)} title={editing?.id ? 'Edit mistake' : 'New mistake'} className="max-w-2xl">
+        {editing ? (
+          <div className="flex flex-col gap-3">
 
             <div className="grid gap-2 md:grid-cols-3">
-              <label className="flex flex-col gap-1 text-xs font-bold uppercase tracking-wider text-muted">Category<input value={editing.category} onChange={(event) => setEditing({ ...editing, category: event.target.value })} className="min-h-9 rounded border border-border bg-background px-2 text-sm" /></label>
-              <label className="flex flex-col gap-1 text-xs font-bold uppercase tracking-wider text-muted">Canon rule<input value={editing.canonRuleId} onChange={(event) => setEditing({ ...editing, canonRuleId: event.target.value })} placeholder="SC-012" className="min-h-9 rounded border border-border bg-background px-2 text-sm" /></label>
-              <label className="flex flex-col gap-1 text-xs font-bold uppercase tracking-wider text-muted">Skill<select value={editing.relatedSubSkill} onChange={(event) => setEditing({ ...editing, relatedSubSkill: event.target.value })} className="min-h-9 rounded border border-border bg-background px-2 text-sm"><option value="">None</option>{['W1', 'W2', 'W3', 'W4', 'W5', 'W6', 'W7', 'W8'].map((skill) => <option key={skill} value={skill}>{skill}</option>)}</select></label>
+              <Input label="Category" value={editing.category} onChange={(event) => setEditing({ ...editing, category: event.target.value })} />
+              <Input label="Canon rule" value={editing.canonRuleId} onChange={(event) => setEditing({ ...editing, canonRuleId: event.target.value })} placeholder="SC-012" />
+              <NativeSelect label="Skill" value={editing.relatedSubSkill} onChange={(event) => setEditing({ ...editing, relatedSubSkill: event.target.value })}><option value="">None</option>{['W1', 'W2', 'W3', 'W4', 'W5', 'W6', 'W7', 'W8'].map((skill) => <option key={skill} value={skill}>{skill}</option>)}</NativeSelect>
             </div>
 
-            <label className="flex flex-col gap-1 text-xs font-bold uppercase tracking-wider text-muted">Summary<input value={editing.summary} onChange={(event) => setEditing({ ...editing, summary: event.target.value })} className="min-h-9 rounded border border-border bg-background px-2 text-sm" /></label>
-            <label className="flex flex-col gap-1 text-xs font-bold uppercase tracking-wider text-muted">Wrong example<textarea rows={5} value={editing.exampleWrong} onChange={(event) => setEditing({ ...editing, exampleWrong: event.target.value })} className="rounded border border-border bg-background p-2 text-sm" /></label>
-            <label className="flex flex-col gap-1 text-xs font-bold uppercase tracking-wider text-muted">Corrected example<textarea rows={5} value={editing.exampleRight} onChange={(event) => setEditing({ ...editing, exampleRight: event.target.value })} className="rounded border border-border bg-background p-2 text-sm" /></label>
+            <Input label="Summary" value={editing.summary} onChange={(event) => setEditing({ ...editing, summary: event.target.value })} />
+            <Textarea label="Wrong example" rows={5} value={editing.exampleWrong} onChange={(event) => setEditing({ ...editing, exampleWrong: event.target.value })} />
+            <Textarea label="Corrected example" rows={5} value={editing.exampleRight} onChange={(event) => setEditing({ ...editing, exampleRight: event.target.value })} />
 
-            <footer className="mt-auto flex items-center justify-end gap-2">
+            <footer className="mt-2 flex items-center justify-end gap-2">
               <Button variant="outline" onClick={() => setEditing(null)}>Cancel</Button>
               <Button onClick={() => void save()} loading={busy === 'save'} disabled={!canWriteContent}>Save</Button>
             </footer>
           </div>
-        </aside>
-      ) : null}
+        ) : null}
+      </Drawer>
     </div>
   );
 }

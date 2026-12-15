@@ -161,7 +161,7 @@ export default function AdminStripeAccountsPage() {
     try {
       const updated = await testStripeAccountConnection(row.id);
       if (updated.lastTestResult === 'ok') {
-        toast.success(`Connection OK — ${updated.stripeAccountId ?? 'account verified'}.`);
+        toast.success(`Connection OK: ${updated.stripeAccountId ?? 'account verified'}.`);
       } else {
         toast.error(updated.lastTestResult ?? 'Connection test failed.');
       }
@@ -234,14 +234,14 @@ export default function AdminStripeAccountsPage() {
       id: 'secret',
       header: 'Secret key',
       cell: ({ row }) => (
-        <span className="font-mono text-xs">{row.original.secretKeyHint ?? '—'}</span>
+        <span className="font-mono text-xs">{row.original.secretKeyHint ?? 'Not set'}</span>
       ),
     },
     {
       id: 'account',
       header: 'Stripe account',
       cell: ({ row }) => (
-        <span className="font-mono text-xs">{row.original.stripeAccountId ?? '—'}</span>
+        <span className="font-mono text-xs">{row.original.stripeAccountId ?? 'Not recorded'}</span>
       ),
     },
     {
@@ -337,7 +337,7 @@ export default function AdminStripeAccountsPage() {
   return (
     <AdminTableLayout
       title="Stripe accounts"
-      description="Manage multiple Stripe accounts. The default active account powers checkout and webhook verification — switch it here without redeploying."
+      description="Manage multiple Stripe accounts. The default active account powers checkout and webhook verification. Switch it here without redeploying."
       breadcrumbs={[
         { label: 'Admin', href: '/admin' },
         { label: 'Billing', href: '/admin/billing' },
@@ -354,7 +354,7 @@ export default function AdminStripeAccountsPage() {
         columns={columns}
         data={rows}
         loading={loading}
-        emptyMessage="No Stripe accounts yet — add one to route payments through it."
+        emptyMessage="No Stripe accounts yet. Add one to route payments through it."
         searchPlaceholder="Search Stripe accounts…"
       />
 
@@ -430,7 +430,7 @@ export default function AdminStripeAccountsPage() {
                 label="Routing countries (optional, CSV)"
                 value={editing.routingCountriesCsv}
                 onChange={(e) => update('routingCountriesCsv', e.target.value)}
-                placeholder="e.g. GB,AE,SA — informational routing note"
+                placeholder="e.g. GB,AE,SA (informational routing note)"
               />
               <div className="flex items-center gap-6">
                 <div className="flex items-center gap-2">
@@ -451,7 +451,7 @@ export default function AdminStripeAccountsPage() {
                 </div>
               </div>
               <p className="text-xs text-muted-foreground">
-                Secrets are encrypted at rest and never shown again — only a masked hint is
+                Secrets are encrypted at rest and never shown again. Only a masked hint is
                 displayed. Use <strong>Save &amp; Test Connection</strong> to verify the key against
                 Stripe and store the connected account identifier immediately.
               </p>

@@ -94,7 +94,7 @@ function PageTranscript({ card }: { card: LetterCard }) {
     const removed = card.read?.removedBookletLines ?? [];
     return (
       <div className="space-y-2">
-        <p className="text-sm text-red-700 dark:text-red-300">{card.error ?? NO_TEXT} This page is not in the text.</p>
+        <p className="text-sm text-danger-strong">{card.error ?? NO_TEXT} This page is not in the text.</p>
         {removed.length > 0 ? (
           <details className="rounded-admin-lg border border-admin-border p-2 text-xs">
             <summary className="cursor-pointer">
@@ -222,7 +222,7 @@ function PageCard({ card, index, total, locked, dragging, state, readEstimateUsd
         </div>
         {card.qualityMessage && card.quality !== 'ok' ? <p className="text-admin-fg-muted">{card.qualityMessage}</p> : null}
         {checks.length > 0 ? (
-          <ul className="list-disc space-y-0.5 pl-4 text-amber-700 dark:text-amber-300" aria-label={`Page ${number}: possible missing text`}>
+          <ul className="list-disc space-y-0.5 pl-4 text-warning-strong" aria-label={`Page ${number}: possible missing text`}>
             {checks.map((c) => (
               <li key={c}>{c}</li>
             ))}
@@ -230,7 +230,7 @@ function PageCard({ card, index, total, locked, dragging, state, readEstimateUsd
         ) : null}
         {card.status === 'failed' ? (
           <div className="space-y-1">
-            <p className="text-red-700 dark:text-red-300">{card.error ?? NO_TEXT} This page is not in the text.</p>
+            <p className="text-danger-strong">{card.error ?? NO_TEXT} This page is not in the text.</p>
             <div className="flex flex-col gap-1">
               <Button size="sm" variant="outline" className="h-auto whitespace-normal py-1" disabled={locked} onClick={() => onRetry(card.id)}>
                 Retry{about(estimate)}
@@ -248,7 +248,7 @@ function PageCard({ card, index, total, locked, dragging, state, readEstimateUsd
         ) : null}
         {card.needsReread && card.status === 'waiting' ? (
           <div className="space-y-1">
-            <p className="text-amber-700 dark:text-amber-300">The photo was turned after it was read, so the page has no text now. Reading it again is one more paid read{about(estimate)}.</p>
+            <p className="text-warning-strong">The photo was turned after it was read, so the page has no text now. Reading it again is one more paid read{about(estimate)}.</p>
             <div className="flex flex-col gap-1">
               <Button size="sm" variant="outline" className="h-auto whitespace-normal py-1" disabled={locked} onClick={() => onRetry(card.id)}>
                 Read again{about(estimate)}
@@ -260,7 +260,7 @@ function PageCard({ card, index, total, locked, dragging, state, readEstimateUsd
           </div>
         ) : null}
       </div>
-      <div className="grid grid-cols-3 gap-1">
+      <div className="flex flex-wrap gap-1">
         <Button size="sm" variant="ghost" aria-label={`Move page ${number} earlier`} title="Move earlier" disabled={locked || index === 0} onClick={() => state.move(card.id, -1)}>
           <ChevronLeft className="h-4 w-4" aria-hidden="true" />
         </Button>
@@ -440,7 +440,7 @@ export default function LetterPages({ heading, hint, uploadLabel, readLabel, sta
           </>
         ) : null}
         {stale && cards.length > 0 ? (
-          <p className="text-xs text-amber-700 dark:text-amber-300">
+          <p className="text-xs text-warning-strong">
             The pages were changed after the text was read. Press &quot;{readLabel}&quot; to rebuild the text in the new order (pages already read are not read again).
           </p>
         ) : null}

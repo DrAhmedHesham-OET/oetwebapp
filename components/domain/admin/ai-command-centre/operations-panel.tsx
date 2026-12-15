@@ -967,7 +967,7 @@ function Governance() {
                   {f.label}
                   {f.required ? ' *' : ''}
                   <FieldInput def={f} value={values[f.name] ?? ''} onChange={(v) => setValues((prev) => ({ ...prev, [f.name]: v }))} />
-                  {f.hint ? <span className="mt-0.5 block text-[11px] font-normal">{f.hint}</span> : null}
+                  {f.hint ? <span className="mt-0.5 block text-2xs font-normal">{f.hint}</span> : null}
                 </label>
               ))}
               {def.statuses.length > 1 ? (

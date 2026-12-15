@@ -226,7 +226,7 @@ export default function AIConfigPage() {
             </Button>
           ) : null}
           {config.status === 'deprecated' ? (
-            <Button variant="ghost" size="sm" className="text-[var(--admin-danger)]" onClick={() => handleDelete(config.id)}>
+            <Button variant="ghost" size="sm" className="text-danger-strong" onClick={() => handleDelete(config.id)}>
               <Trash2 className="h-3.5 w-3.5" />
             </Button>
           ) : null}

@@ -778,10 +778,10 @@ export function PlacementAudioCard() {
                 <ul className="flex flex-wrap gap-1.5">
                   {waitingAssets.map((asset) => (
                     <li key={asset.assetId}>
-                      <span className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[11px] text-navy">
+                      <span className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-2xs text-navy">
                         {asset.assetId}
                       </span>
-                      {asset.packId ? <span className="ms-1 text-[11px] text-muted">({asset.packId})</span> : null}
+                      {asset.packId ? <span className="ms-1 text-2xs text-muted">({asset.packId})</span> : null}
                     </li>
                   ))}
                 </ul>

@@ -418,7 +418,7 @@ export default function AdminListeningQuestionsPage() {
     <AdminTableLayout
       eyebrow="Listening authoring"
       title="Listening Questions"
-      description="Author per part. Part A uses note-completion gaps; Part B and Part C are PDF-backed answer sheets — record only the correct option for each item."
+      description="Author per part. Part A uses note-completion gaps; Part B and Part C are PDF-backed answer sheets: record only the correct option for each item."
       breadcrumbs={breadcrumbs}
       actions={
         <div className="flex flex-wrap items-center gap-2">
@@ -478,15 +478,14 @@ export default function AdminListeningQuestionsPage() {
         {state === 'ready' && (
           <div className="space-y-4">
             {/* Part tabs A / B / C */}
-            <div role="tablist" aria-label="Listening parts" className="flex flex-wrap gap-1.5">
+            <div role="group" aria-label="Listening parts" className="flex flex-wrap gap-1.5">
               {(['A', 'B', 'C'] as PartTab[]).map((part) => {
                 const isActive = part === activePart;
                 return (
                   <button
                     key={part}
                     type="button"
-                    role="tab"
-                    aria-selected={isActive}
+                    aria-pressed={isActive}
                     onClick={() => setActivePart(part)}
                     className={
                       'inline-flex items-center gap-1.5 rounded-admin border px-3 py-1.5 text-sm font-semibold transition-colors ' +
@@ -648,7 +647,7 @@ export default function AdminListeningQuestionsPage() {
                     <CardTitle className="text-sm">
                       {form.id ? `Edit question ${form.number}` : `New question ${form.number}`} · {activeSection}
                     </CardTitle>
-                    <CardDescription>Advanced editor — choose a content type and fill in the answer details.</CardDescription>
+                    <CardDescription>Advanced editor: choose a content type and fill in the answer details.</CardDescription>
                   </div>
                 </CardHeader>
                 <CardContent>
@@ -815,6 +814,7 @@ function QuestionEditor({
             </div>
             <div className="mt-3 flex items-center gap-2">
               <Input
+                aria-label="New accepted variant"
                 placeholder="Add variant…"
                 value={variantDraft}
                 onChange={(e) => onVariantDraftChange(e.target.value)}

@@ -483,7 +483,7 @@ function AssetSummary({
         onClick={() => void onRemove(asset.id)}
         disabled={removing}
         aria-label={`Remove ${filename}`}
-        className="text-[var(--admin-danger)] hover:bg-[var(--admin-danger-tint)] hover:text-[var(--admin-danger)]"
+        className="text-danger-strong hover:bg-[var(--admin-danger-tint)] hover:text-danger-strong"
       >
         {removing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
       </Button>

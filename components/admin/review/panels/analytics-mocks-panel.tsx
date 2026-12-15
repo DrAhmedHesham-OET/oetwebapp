@@ -247,10 +247,10 @@ function AverageReadinessPanel({ data }: { data: AdminMocksAnalyticsAverageReadi
 
   const total = data.sampleSize;
   const bars: Array<{ key: string; label: string; count: number; barClass: string }> = [
-    { key: 'red', label: 'Red (<320)', count: data.distribution.red, barClass: 'bg-rose-500' },
-    { key: 'amber', label: 'Amber (320–349)', count: data.distribution.amber, barClass: 'bg-amber-500' },
-    { key: 'green', label: 'Green (350–399)', count: data.distribution.green, barClass: 'bg-emerald-500' },
-    { key: 'darkGreen', label: 'Dark green (≥400)', count: data.distribution.darkGreen, barClass: 'bg-emerald-700' },
+    { key: 'red', label: 'Red (<320)', count: data.distribution.red, barClass: 'bg-admin-danger' },
+    { key: 'amber', label: 'Amber (320–349)', count: data.distribution.amber, barClass: 'bg-admin-warning' },
+    { key: 'green', label: 'Green (350–399)', count: data.distribution.green, barClass: 'bg-admin-success' },
+    { key: 'darkGreen', label: 'Dark green (≥400)', count: data.distribution.darkGreen, barClass: 'bg-[var(--admin-success-active)]' },
   ];
 
   return (

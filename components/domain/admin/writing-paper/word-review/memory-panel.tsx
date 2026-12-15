@@ -110,11 +110,11 @@ export function WordReviewMemoryPanel() {
         Words you decided once. A later match settles the same word without asking you again. Disable an entry that is wrong.
       </p>
 
-      <div role="status" aria-live="polite" className="text-sm text-admin-success empty:hidden">{notice}</div>
+      <div role="status" aria-live="polite" className="text-sm text-success-strong empty:hidden">{notice}</div>
 
       {error ? (
         <Card surface="tinted-danger">
-          <CardContent className="p-4 text-sm text-admin-danger" role="alert">{error}</CardContent>
+          <CardContent className="p-4 text-sm text-danger-strong" role="alert">{error}</CardContent>
         </Card>
       ) : null}
 
@@ -163,7 +163,7 @@ export function WordReviewMemoryPanel() {
                   </td>
                   <td className="px-3 py-2 text-xs tabular-nums">
                     {fmtCount(row.shadowAgreements)} agree
-                    <span className={row.shadowDisagreements > 0 ? 'block font-semibold text-admin-danger' : 'block'}>
+                    <span className={row.shadowDisagreements > 0 ? 'block font-semibold text-danger-strong' : 'block'}>
                       {fmtCount(row.shadowDisagreements)} disagree
                     </span>
                   </td>
@@ -231,7 +231,7 @@ export function WordReviewMemoryPanel() {
               disabled={disabling}
               onChange={(event) => setReason(event.target.value)}
             />
-            {disableError ? <p role="alert" className="text-sm text-admin-danger">{disableError}</p> : null}
+            {disableError ? <p role="alert" className="text-sm text-danger-strong">{disableError}</p> : null}
             <DialogFooter>
               <Button type="button" variant="ghost" onClick={closeDialog} disabled={disabling}>Cancel</Button>
               <Button type="submit" variant="destructive" loading={disabling} disabled={disabling || !reason.trim()}>

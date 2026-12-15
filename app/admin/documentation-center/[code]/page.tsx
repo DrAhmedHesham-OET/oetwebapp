@@ -127,13 +127,13 @@ function DocumentationModuleDetailPageInner() {
     { key: 'versionNumber', header: 'Version', render: (v) => <span className="font-semibold text-admin-fg-strong">v{v.versionNumber}</span> },
     { key: 'status', header: 'Status', render: (v) => <Badge variant={statusToTone(v.status)} size="sm">{v.status}</Badge> },
     { key: 'generatedAt', header: 'Generated', render: (v) => <span className="text-admin-fg-muted">{new Date(v.generatedAt).toLocaleDateString()}</span> },
-    { key: 'approvedByName', header: 'Approved by', render: (v) => <span className="text-admin-fg-muted">{v.approvedByName ?? '—'}</span> },
+    { key: 'approvedByName', header: 'Approved by', render: (v) => <span className="text-admin-fg-muted">{v.approvedByName ?? 'Not recorded'}</span> },
   ];
 
   return (
     <AdminPageShell mainAriaLabel="Documentation Center module detail">
       <PageHeader
-        title={detail ? `${detail.code} — ${detail.title}` : code}
+        title={detail ? `${detail.code}: ${detail.title}` : code}
         description={detail?.description ?? 'Loading module…'}
         breadcrumbs={breadcrumbs}
         actions={headerActions}

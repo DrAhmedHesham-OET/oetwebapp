@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useId, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AlertTriangle, Save, Volume2, ArrowLeft } from 'lucide-react';
@@ -449,13 +449,15 @@ function KeyInput({
   draft: Record<string, unknown>;
   set: (k: string, v: string) => void;
 }) {
+  const inputId = useId();
   return (
     <div>
       <div className="mb-1 flex items-center justify-between">
-        <span className="text-xs font-medium uppercase tracking-wide text-admin-fg-muted">{label}</span>
+        <label htmlFor={inputId} className="text-xs font-medium uppercase tracking-wide text-admin-fg-muted">{label}</label>
         {present ? <Badge variant="success" size="sm">set</Badge> : <Badge variant="muted" size="sm">not set</Badge>}
       </div>
       <input
+        id={inputId}
         type="password"
         placeholder="Leave blank to keep current"
         value={(draft[draftKey] as string) ?? ''}

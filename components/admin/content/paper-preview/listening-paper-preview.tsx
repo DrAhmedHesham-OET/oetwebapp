@@ -26,8 +26,8 @@ type PreviewSectionCode = (typeof PREVIEW_SECTION_CODES)[number];
 
 function formatAudioWindow(startMs: number | null, endMs: number | null): string {
   if (startMs == null && endMs == null) return 'No authored cue window';
-  const start = startMs == null ? '—' : `${(startMs / 1000).toFixed(1)}s`;
-  const end = endMs == null ? '—' : `${(endMs / 1000).toFixed(1)}s`;
+  const start = startMs == null ? 'not set' : `${(startMs / 1000).toFixed(1)}s`;
+  const end = endMs == null ? 'not set' : `${(endMs / 1000).toFixed(1)}s`;
   return `${start}–${end}`;
 }
 
@@ -174,11 +174,12 @@ export function ListeningPaperPreview({ paperId }: { paperId: string }) {
                 </div>
               </CardHeader>
               <CardContent className="space-y-4">
-                <div className="flex flex-wrap gap-2" role="tablist" aria-label="Preview mode">
+                <div className="flex flex-wrap gap-2" role="group" aria-label="Preview mode">
                   <Button
                     type="button"
                     variant={mode === 'candidate' ? 'primary' : 'outline'}
                     size="sm"
+                    aria-pressed={mode === 'candidate'}
                     onClick={() => setMode('candidate')}
                     startIcon={<ShieldCheck className="h-4 w-4" />}
                   >
@@ -188,6 +189,7 @@ export function ListeningPaperPreview({ paperId }: { paperId: string }) {
                     type="button"
                     variant={mode === 'marking' ? 'primary' : 'outline'}
                     size="sm"
+                    aria-pressed={mode === 'marking'}
                     onClick={() => setMode('marking')}
                     startIcon={<KeyRound className="h-4 w-4" />}
                   >
@@ -212,13 +214,14 @@ export function ListeningPaperPreview({ paperId }: { paperId: string }) {
                   <InlineAlert variant="info">
                     Local authoring preview only. This countdown does not create an attempt, change server time, or alter scored timer rules.
                   </InlineAlert>
-                  <div className="flex flex-wrap gap-2" role="tablist" aria-label="Listening preview sections">
+                  <div className="flex flex-wrap gap-2" role="group" aria-label="Listening preview sections">
                     {PREVIEW_SECTION_CODES.map((section) => (
                       <Button
                         key={section}
                         type="button"
                         size="sm"
                         variant={activePreviewSection === section ? 'primary' : 'outline'}
+                        aria-pressed={activePreviewSection === section}
                         onClick={() => setActivePreviewSection(section)}
                       >
                         {section}
@@ -495,7 +498,7 @@ function PreviewQuestion({
       ) : null}
 
       {showAnswer && answer && (
-        <p className="mt-3 flex items-center gap-1.5 text-sm font-semibold text-[var(--admin-success)]">
+        <p className="mt-3 flex items-center gap-1.5 text-sm font-semibold text-success-strong">
           <CheckCircle2 className="h-4 w-4" />
           Correct answer: {answer}
         </p>

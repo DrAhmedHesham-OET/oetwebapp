@@ -63,7 +63,7 @@ const COST_ROWS: Array<{ label: string; pick: (cost: PlacementOpsCost) => Placem
   { label: 'Last 30 days', pick: (cost) => cost.last30d },
 ];
 
-const NO_VALUE = '—';
+const NO_VALUE = 'Not recorded';
 
 function formatInt(value: number | null): string {
   return value === null ? NO_VALUE : Math.round(value).toLocaleString();

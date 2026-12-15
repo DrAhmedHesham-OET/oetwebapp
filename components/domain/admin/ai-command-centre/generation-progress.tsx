@@ -150,7 +150,7 @@ export default function GenerationProgress({ initial, stageLabels, readyText, op
             </Badge>
             <span>{plainStage(s.name, stageLabels)}</span>
             {s.costUsd !== null && s.costUsd !== undefined ? <span className="text-xs text-admin-fg-muted">actual cost {usd(s.costUsd)}</span> : null}
-            {s.status === 'failed' && s.errorMessage ? <span className="text-xs text-red-700 dark:text-red-300">{s.errorMessage}</span> : null}
+            {s.status === 'failed' && s.errorMessage ? <span className="text-xs text-danger-strong">{s.errorMessage}</span> : null}
           </li>
         ))}
       </ol>

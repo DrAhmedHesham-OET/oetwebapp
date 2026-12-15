@@ -173,7 +173,7 @@ export default function TutorBookPanel() {
                         {item.title}
                         {item.title !== item.versionId ? <span className="block font-mono text-xs text-admin-fg-muted">{item.versionId}</span> : null}
                         {refusal ? (
-                          <span className="mt-1 block text-xs text-red-700 dark:text-red-300" role="alert">
+                          <span className="mt-1 block text-xs text-danger-strong" role="alert">
                             Cannot be included: {refusal.reasons.join(' ')}
                           </span>
                         ) : null}

@@ -83,16 +83,7 @@ export default function AdminReadinessLearnersPage() {
       accessorKey: 'targetExamDate',
       header: 'Target date',
       cell: ({ row }) => (
-        <span className="text-admin-fg-muted">{row.original.targetExamDate ?? '-'}</span>
-      ),
-    },
-    {
-      accessorKey: 'overallReadiness',
-      header: 'Overall',
-      cell: ({ row }) => (
-        <span className="font-semibold tabular-nums text-admin-fg-strong">
-          {Math.round(row.original.overallReadiness)}
-        </span>
+        <span className="text-admin-fg-muted">{row.original.targetExamDate ?? 'Not set'}</span>
       ),
     },
     {
@@ -109,17 +100,6 @@ export default function AdminReadinessLearnersPage() {
       header: 'Weakest',
       cell: ({ row }) => (
         <span className="text-admin-fg-muted">{row.original.weakestSubtest ?? '-'}</span>
-      ),
-    },
-    {
-      accessorKey: 'targetDateProbability',
-      header: 'Probability',
-      cell: ({ row }) => (
-        <span className="text-admin-fg-muted tabular-nums">
-          {row.original.targetDateProbability != null
-            ? `${Math.round(row.original.targetDateProbability)}%`
-            : '-'}
-        </span>
       ),
     },
     {
@@ -162,7 +142,7 @@ export default function AdminReadinessLearnersPage() {
   return (
     <AdminOperationsLayout
       title="Learner readiness oversight"
-      description="Identify learners at risk of missing target dates and trigger intervention."
+      description="Find learners with sub-tests below their own target and trigger intervention."
       breadcrumbs={[
         { label: 'Admin', href: '/admin' },
         { label: 'Learner readiness' },
@@ -176,7 +156,7 @@ export default function AdminReadinessLearnersPage() {
       {error && (
         <Card surface="tinted-danger">
           <CardContent>
-            <p className="text-sm font-medium text-[var(--admin-danger)]">{error}</p>
+            <p className="text-sm font-medium text-danger-strong">{error}</p>
           </CardContent>
         </Card>
       )}
@@ -205,7 +185,7 @@ export default function AdminReadinessLearnersPage() {
       </Card>
 
       {!data ? (
-        <TableSkeleton rows={6} columns={8} />
+        error ? null : <TableSkeleton rows={6} columns={7} />
       ) : data.items.length === 0 ? (
         <Card>
           <CardContent>
@@ -260,7 +240,7 @@ export default function AdminReadinessLearnersPage() {
         <Card surface="tinted-danger">
           <CardContent>
             <div className="flex items-start gap-3">
-              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-[var(--admin-danger)]" />
+              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-[var(--admin-danger)]" aria-hidden="true" />
               <div>
                 <p className="text-sm font-semibold text-admin-fg-strong">
                   Intervention candidates detected

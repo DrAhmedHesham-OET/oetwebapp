@@ -196,8 +196,8 @@ export function ConversationTemplateEditor({ templateId }: Props) {
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
             <Input label="Title" value={form.title} onChange={(e) => setForm((p) => ({ ...p, title: e.target.value }))} />
             <div>
-              <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-muted">Task Type</label>
-              <select value={form.taskTypeCode}
+              <label htmlFor="conversation-template-task-type" className="mb-1 block text-xs font-medium uppercase tracking-wide text-muted">Task Type</label>
+              <select id="conversation-template-task-type" value={form.taskTypeCode}
                 onChange={(e) => setForm((p) => ({ ...p, taskTypeCode: e.target.value as 'oet-roleplay' | 'oet-handover' }))}
                 className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm">
                 <option value="oet-roleplay">OET Clinical Role Play</option>
@@ -208,8 +208,8 @@ export function ConversationTemplateEditor({ templateId }: Props) {
               onChange={(e) => setForm((p) => ({ ...p, professionId: e.target.value }))}
               placeholder="medicine, nursing, pharmacy, physiotherapy, dentistry" />
             <div>
-              <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-muted">Difficulty</label>
-              <select value={form.difficulty}
+              <label htmlFor="conversation-template-difficulty" className="mb-1 block text-xs font-medium uppercase tracking-wide text-muted">Difficulty</label>
+              <select id="conversation-template-difficulty" value={form.difficulty}
                 onChange={(e) => setForm((p) => ({ ...p, difficulty: e.target.value as 'easy' | 'medium' | 'hard' }))}
                 className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm">
                 <option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard</option>
@@ -279,15 +279,16 @@ function ListEditor({ label, values, onChange, onAdd, onRemove }: ListEditorProp
   return (
     <div className="mt-6">
       <div className="mb-2 flex items-center justify-between">
-        <label className="text-xs font-medium uppercase tracking-wide text-muted">{label}</label>
-        <Button variant="secondary" onClick={onAdd}>Add</Button>
+        <h3 className="text-xs font-medium uppercase tracking-wide text-muted">{label}</h3>
+        <Button variant="secondary" onClick={onAdd} aria-label={`Add ${label} item`}>Add</Button>
       </div>
       <div className="space-y-2">
-        {values.map((item) => (
+        {values.map((item, index) => (
           <div key={item.id} className="flex items-center gap-2">
             <input value={item.value} onChange={(e) => onChange(item.id, e.target.value)}
+              aria-label={`${label}, item ${index + 1}`}
               className="flex-1 rounded-lg border border-border bg-surface px-3 py-2 text-sm" />
-            <Button variant="secondary" onClick={() => onRemove(item.id)}>Remove</Button>
+            <Button variant="secondary" onClick={() => onRemove(item.id)} aria-label={`Remove ${label} item ${index + 1}`}>Remove</Button>
           </div>
         ))}
       </div>

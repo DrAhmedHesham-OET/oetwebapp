@@ -79,27 +79,27 @@ export function LabeledBoxesManager({ boxes, onChange }: LabeledBoxesManagerProp
                 type="button"
                 onClick={() => moveUp(idx)}
                 disabled={idx === 0}
-                className="p-0.5 text-admin-fg-muted hover:text-primary disabled:opacity-30 disabled:cursor-not-allowed"
-                aria-label="Move box up"
+                className="inline-flex h-6 w-6 items-center justify-center rounded text-admin-fg-muted hover:text-primary disabled:opacity-30 disabled:cursor-not-allowed"
+                aria-label={`Move box ${box.key} up`}
               >
-                <ArrowUp className="h-3 w-3" />
+                <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
               <button
                 type="button"
                 onClick={() => moveDown(idx)}
                 disabled={idx >= boxes.length - 1}
-                className="p-0.5 text-admin-fg-muted hover:text-primary disabled:opacity-30 disabled:cursor-not-allowed"
-                aria-label="Move box down"
+                className="inline-flex h-6 w-6 items-center justify-center rounded text-admin-fg-muted hover:text-primary disabled:opacity-30 disabled:cursor-not-allowed"
+                aria-label={`Move box ${box.key} down`}
               >
-                <ArrowDown className="h-3 w-3" />
+                <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
               <button
                 type="button"
                 onClick={() => removeBox(idx)}
-                className="p-0.5 text-admin-danger hover:text-[var(--admin-danger-hover)]"
-                aria-label="Remove box"
+                className="inline-flex h-6 w-6 items-center justify-center rounded text-danger-strong hover:text-[var(--admin-danger-hover)]"
+                aria-label={`Remove box ${box.key}`}
               >
-                <Trash2 className="h-3 w-3" />
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
             </div>
           </div>

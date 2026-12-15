@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { Button } from '@/components/admin/ui/button';
+import { InlineAlert } from '@/components/ui/alert';
 import { adminGetAudienceOptions, type AudienceOptions, type AudienceRow, type MaterialAudienceMode } from '@/lib/materials-api';
 
 interface Props {
@@ -23,7 +25,7 @@ const MODE_OPTIONS: { value: MaterialAudienceMode; label: string; description: s
   },
   {
     value: 'Restricted',
-    label: 'Restricted — specific plans / cohorts',
+    label: 'Restricted to specific plans or cohorts',
     description: 'Only visible to learners with a matching plan or cohort membership.',
   },
 ];
@@ -31,16 +33,17 @@ const MODE_OPTIONS: { value: MaterialAudienceMode; label: string; description: s
 export function AudiencePicker({ audienceMode, audiences, onChange, disabled }: Props) {
   const [options, setOptions] = useState<AudienceOptions | null>(null);
   const [loadingOptions, setLoadingOptions] = useState(false);
+  const [optionsError, setOptionsError] = useState(false);
 
   useEffect(() => {
     if (audienceMode !== 'Restricted') return;
-    if (options) return;
+    if (options || optionsError) return;
     setLoadingOptions(true);
     adminGetAudienceOptions()
       .then(setOptions)
-      .catch(() => setOptions({ plans: [], cohorts: [], institutions: [] }))
+      .catch(() => setOptionsError(true))
       .finally(() => setLoadingOptions(false));
-  }, [audienceMode, options]);
+  }, [audienceMode, options, optionsError]);
 
   function handleModeChange(mode: MaterialAudienceMode) {
     onChange(mode, mode === 'Restricted' ? audiences : []);
@@ -93,6 +96,16 @@ export function AudiencePicker({ audienceMode, audiences, onChange, disabled }: 
         <div className="rounded-lg border border-border bg-surface/60 p-3 space-y-4">
           {loadingOptions && (
             <p className="text-sm text-muted">Loading options…</p>
+          )}
+
+          {optionsError && (
+            <InlineAlert
+              variant="error"
+              title="Plans and cohorts could not be loaded"
+              action={<Button variant="secondary" size="sm" onClick={() => setOptionsError(false)}>Retry</Button>}
+            >
+              The selected audience is unchanged.
+            </InlineAlert>
           )}
 
           {options && options.plans.length > 0 && (

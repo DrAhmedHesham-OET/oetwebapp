@@ -193,7 +193,7 @@ function PendingFulfilmentAlert({
           <div className="flex items-start gap-3">
             <BellRing className="mt-0.5 h-5 w-5 shrink-0 text-[var(--admin-warning)]" aria-hidden="true" />
             <div>
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--admin-warning)]">
+              <p className="text-2xs font-semibold uppercase tracking-wide text-admin-fg-strong">
                 Action required · Billing
               </p>
               <p className="text-base font-semibold text-admin-fg-strong">
@@ -284,7 +284,7 @@ function DashboardContent({
       <KpiTile
         key="orders"
         label="Orders to fulfil"
-        value={alertStatus === 'ready' ? fulfilmentCount.toLocaleString() : '—'}
+        value={alertStatus === 'ready' ? fulfilmentCount.toLocaleString() : alertStatus === 'error' ? 'Unavailable' : 'Loading'}
         tone={alertStatus !== 'ready' ? 'default' : fulfilmentCount > 0 ? 'warning' : 'success'}
         icon={<Receipt className="h-4 w-4" />}
         href={fulfilmentRoute ?? FULFILMENT_ROUTE}

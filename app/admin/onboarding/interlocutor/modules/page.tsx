@@ -187,7 +187,7 @@ export default function AdminInterlocutorModulesPage() {
 
   async function handlePublish(row: InterlocutorTrainingModule) {
     if (row.requiredForCalibration && !confirm(
-      `Publish "${row.title}"?\n\nThis module is marked required for calibration — publishing it immediately blocks live-room eligibility for every tutor who has not completed it.`,
+      `Publish "${row.title}"?\n\nThis module is marked required for calibration, so publishing it immediately blocks live-room eligibility for every tutor who has not completed it.`,
     )) return;
     setBusyId(row.id);
     try {

@@ -44,7 +44,7 @@ export function NotInstrumentedPanel({
       <CardHeader className="items-start gap-3">
         <div className="min-w-0">
           <CardTitle className="flex items-center gap-2 text-sm">
-            <Ban className="h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300" aria-hidden="true" />
+            <Ban className="h-4 w-4 shrink-0 text-warning-strong" aria-hidden="true" />
             {title}
             <span className="rounded-full bg-[var(--admin-bg-subtle)] px-2 py-0.5 text-xs font-medium tabular-nums text-admin-fg-muted">
               {signals.length}

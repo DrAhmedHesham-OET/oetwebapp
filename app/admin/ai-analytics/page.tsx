@@ -177,12 +177,16 @@ function AdminAiAnalyticsInner() {
           <CardTitle>By provider</CardTitle>
         </CardHeader>
         <CardContent>
-          <DataTable
-            data={summary?.byProvider ?? []}
-            columns={providerColumns}
-            keyExtractor={(r) => r.provider}
-            emptyMessage="No usage."
-          />
+          {loading ? (
+            <p className="text-sm text-admin-fg-muted">Loading…</p>
+          ) : (
+            <DataTable
+              data={summary?.byProvider ?? []}
+              columns={providerColumns}
+              keyExtractor={(r) => r.provider}
+              emptyMessage="No usage."
+            />
+          )}
         </CardContent>
       </Card>
 
@@ -191,12 +195,16 @@ function AdminAiAnalyticsInner() {
           <CardTitle>Top users by spend</CardTitle>
         </CardHeader>
         <CardContent>
-          <DataTable
-            data={summary?.topUsers ?? []}
-            columns={topUserColumns}
-            keyExtractor={(r) => r.userId}
-            emptyMessage="No users."
-          />
+          {loading ? (
+            <p className="text-sm text-admin-fg-muted">Loading…</p>
+          ) : (
+            <DataTable
+              data={summary?.topUsers ?? []}
+              columns={topUserColumns}
+              keyExtractor={(r) => r.userId}
+              emptyMessage="No users."
+            />
+          )}
         </CardContent>
       </Card>
     </div>

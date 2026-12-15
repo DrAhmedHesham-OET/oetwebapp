@@ -180,7 +180,7 @@ export default function WritingEditPanel({ analysis, content, canEdit, onOpenVer
                     <span className="text-xs text-admin-fg-muted">{s.paragraphRole}</span>
                   </span>
                   {s.currentText ? <p className="line-through decoration-red-500/60">{s.currentText}</p> : null}
-                  {s.proposedText ? <p className="text-green-800 dark:text-green-300">{s.proposedText}</p> : null}
+                  {s.proposedText ? <p className="text-success-strong">{s.proposedText}</p> : null}
                 </li>
               ))}
             </ul>

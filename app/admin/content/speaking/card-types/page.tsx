@@ -235,7 +235,7 @@ export default function AdminSpeakingCardTypesPage() {
   return (
     <AdminCatalogLayout
       title="Speaking card types"
-      description="Hidden communication-function taxonomy used by human and AI marking. Students never see card types. Rename, reorder, activate or delete them here — changes are never overwritten by seeding."
+      description="Hidden communication-function taxonomy used by human and AI marking. Students never see card types. Rename, reorder, activate or delete them here. Changes are never overwritten by seeding."
       eyebrow="Admin"
       hideViewModeToggle
       itemsClassName="flex flex-col gap-6"

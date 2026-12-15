@@ -85,13 +85,13 @@ const STATUS_BADGE: Record<string, string> = {
 };
 
 const SUBTEST_COLOR: Record<string, string> = {
-  reading: 'bg-blue-100 text-blue-800 dark:bg-blue-500/15 dark:text-blue-300',
-  listening: 'bg-purple-100 text-purple-800 dark:bg-purple-500/15 dark:text-purple-300',
-  writing: 'bg-green-100 text-green-800 dark:bg-green-500/15 dark:text-green-300',
-  speaking: 'bg-orange-100 text-orange-800 dark:bg-orange-500/15 dark:text-orange-300',
-  vocabulary: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-500/15 dark:text-yellow-300',
-  pronunciation: 'bg-pink-100 text-pink-800 dark:bg-pink-500/15 dark:text-pink-300',
-  mock: 'bg-red-100 text-red-800 dark:bg-red-500/15 dark:text-red-300',
+  reading: 'bg-skill-reading/10 text-admin-fg-strong',
+  listening: 'bg-skill-listening/10 text-admin-fg-strong',
+  writing: 'bg-skill-writing/10 text-admin-fg-strong',
+  speaking: 'bg-skill-speaking/10 text-admin-fg-strong',
+  vocabulary: 'bg-[var(--admin-warning-tint)] text-[var(--admin-warning-active)]',
+  pronunciation: 'bg-[var(--admin-info-tint)] text-[var(--admin-info-active)]',
+  mock: 'bg-[var(--admin-danger-tint)] text-[var(--admin-danger-active)]',
 };
 
 export default function AdminLearnerStudyPlanPage() {
@@ -296,23 +296,23 @@ export default function AdminLearnerStudyPlanPage() {
             <span className="text-xs text-admin-fg-muted">{notice.trim().length}/600 · the send is audited (length only)</span>
           </div>
           {noticeResult && (
-            <p role="status" className={`text-sm ${noticeResult.ok ? 'text-admin-success' : 'text-admin-danger'}`}>{noticeResult.text}</p>
+            <p role="status" className={`text-sm ${noticeResult.ok ? 'text-[var(--admin-success-active)]' : 'text-[var(--admin-danger-active)]'}`}>{noticeResult.text}</p>
           )}
         </CardContent>
       </Card>
       {regenError && (
         <Card surface="tinted-danger">
-          <CardContent className="p-3 text-sm text-admin-danger">{regenError}</CardContent>
+          <CardContent className="p-3 text-sm text-[var(--admin-danger-active)]">{regenError}</CardContent>
         </Card>
       )}
       {saveError && (
         <Card surface="tinted-danger">
-          <CardContent className="p-3 text-sm text-admin-danger" role="alert">{saveError}</CardContent>
+          <CardContent className="p-3 text-sm text-[var(--admin-danger-active)]" role="alert">{saveError}</CardContent>
         </Card>
       )}
       {regenSuccess && (
         <Card surface="tinted-success">
-          <CardContent className="p-3 text-sm text-admin-success flex items-center gap-2">
+          <CardContent className="p-3 text-sm text-[var(--admin-success-active)] flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4" />
             Regeneration queued.
           </CardContent>
@@ -324,7 +324,7 @@ export default function AdminLearnerStudyPlanPage() {
       )}
 
       {error && !loading && (
-        <div className="text-center py-12 text-admin-danger">{error}</div>
+        <div className="text-center py-12 text-[var(--admin-danger-active)]">{error}</div>
       )}
 
       {!loading && !error && !plan && (
@@ -362,7 +362,7 @@ export default function AdminLearnerStudyPlanPage() {
                 icon={<CheckCircle2 className="w-4 h-4" />}
                 label="Completed"
                 value={stats.completed}
-                color="text-admin-success"
+                color="text-[var(--admin-success-active)]"
               />
               <StatChip
                 icon={<Clock className="w-4 h-4" />}
@@ -374,7 +374,7 @@ export default function AdminLearnerStudyPlanPage() {
                 icon={<AlertTriangle className="w-4 h-4" />}
                 label="Overdue"
                 value={stats.overdue}
-                color="text-admin-danger"
+                color="text-[var(--admin-danger-active)]"
               />
             </div>
           )}
@@ -465,10 +465,10 @@ export default function AdminLearnerStudyPlanPage() {
                           <span className="ml-1 text-xs text-muted-foreground">(learner-chosen)</span>
                         )}
                         {item.linkDead && (
-                          <span className="ml-1 text-xs text-admin-danger">(dead link)</span>
+                          <span className="ml-1 text-xs text-[var(--admin-danger-active)]">(dead link)</span>
                         )}
                         {item.locked && (
-                          <span className="ml-1 text-xs text-admin-danger">(locked by access)</span>
+                          <span className="ml-1 text-xs text-[var(--admin-danger-active)]">(locked by access)</span>
                         )}
                       </td>
                       <td className="px-4 py-3 text-muted-foreground text-xs">{item.dueDate}</td>

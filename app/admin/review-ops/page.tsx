@@ -1,8 +1,7 @@
 'use client';
 
 import { Suspense, useEffect, useState, type ReactNode } from 'react';
-import { MotionConfig, motion, useReducedMotionConfig } from 'motion/react';
-import type { Transition } from 'motion/react';
+import { MotionConfig } from 'motion/react';
 import { AlertTriangle, CheckCircle2, Clock, FileAudio, FileText, Inbox, UserRoundCheck } from 'lucide-react';
 import { AdminRouteWorkspace } from '@/components/domain/admin-route-surface';
 import { AsyncStateWrapper } from '@/components/state/async-state-wrapper';
@@ -37,7 +36,6 @@ export default function ReviewOpsPage() {
 
 function ReviewOpsPageInner() {
   const { isAuthenticated, role } = useAdminAuth();
-  const prefersReducedMotion = useReducedMotionConfig();
   const [pageStatus, setPageStatus] = useState<PageStatus>('loading');
   const [retryNonce, setRetryNonce] = useState(0);
   const [filters, setFilters] = useState<Record<string, string[]>>({ status: [], priority: [] });
@@ -54,9 +52,6 @@ function ReviewOpsPageInner() {
 
   const selectedStatus = filters.status?.[0];
   const selectedPriority = filters.priority?.[0];
-  const cardTransition: Transition = prefersReducedMotion
-    ? { duration: 0.01 }
-    : { type: 'spring', stiffness: 420, damping: 38 };
 
   useEffect(() => {
     let cancelled = false;
@@ -577,23 +572,17 @@ function ReviewOpsPageInner() {
           <CardContent>
             <div className="space-y-3">
               <div className="flex h-3 overflow-hidden rounded-full bg-admin-bg-subtle">
-                <motion.div
+                <div
                   className="bg-admin-border"
-                  initial={{ width: 0 }}
-                  animate={{ width: `${(summary.statusDistribution.pending / totalReviews) * 100}%` }}
-                  transition={cardTransition}
+                  style={{ width: `${(summary.statusDistribution.pending / totalReviews) * 100}%` }}
                 />
-                <motion.div
+                <div
                   className="bg-[var(--admin-warning)]"
-                  initial={{ width: 0 }}
-                  animate={{ width: `${(summary.statusDistribution.inProgress / totalReviews) * 100}%` }}
-                  transition={cardTransition}
+                  style={{ width: `${(summary.statusDistribution.inProgress / totalReviews) * 100}%` }}
                 />
-                <motion.div
+                <div
                   className="bg-[var(--admin-success)]"
-                  initial={{ width: 0 }}
-                  animate={{ width: `${(summary.statusDistribution.completed / totalReviews) * 100}%` }}
-                  transition={cardTransition}
+                  style={{ width: `${(summary.statusDistribution.completed / totalReviews) * 100}%` }}
                 />
               </div>
               <div className="flex flex-wrap gap-4 text-sm text-admin-fg-muted">

@@ -70,7 +70,7 @@ export default function NewSpeakingCardPage() {
             ))}
           </select>
           <p className="mt-1 text-xs text-muted-foreground">
-            Set once, up front — every learner-facing filter keys off it.
+            Set once, up front: every learner-facing filter keys off it.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3 py-2">

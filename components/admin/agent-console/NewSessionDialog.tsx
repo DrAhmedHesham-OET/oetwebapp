@@ -92,7 +92,7 @@ export function NewSessionDialog({ open, engines, onClose, onCreate, onCreated }
           disabled={busy}
         />
         {error ? (
-          <p className="text-xs text-red-700 dark:text-red-300" role="alert">
+          <p className="text-xs text-danger-strong" role="alert">
             {error}
           </p>
         ) : null}

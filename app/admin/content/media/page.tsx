@@ -185,8 +185,8 @@ export default function AdminMediaPage() {
               </Button>
             </div>
           ) : (
-            <Button variant="outline" size="sm" onClick={(e) => { e.stopPropagation(); setDeleteConfirmId(r.id); }}>
-              <Trash2 className="w-3 h-3" />
+            <Button variant="outline" size="sm" aria-label={`Delete ${r.originalFilename}`} onClick={(e) => { e.stopPropagation(); setDeleteConfirmId(r.id); }}>
+              <Trash2 className="w-3 h-3" aria-hidden="true" />
             </Button>
           )}
         </div>

@@ -3,7 +3,17 @@
 import { useMemo, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import type { MaterialFolderDto } from '@/lib/materials-api';
-import { skinForName } from '@/lib/user-access-sections';
+import { skinForName, type SectionKey } from '@/lib/user-access-sections';
+
+/** Flat section icon tiles on the skill and admin tokens (shared with the video picker). */
+export const SECTION_TILE: Record<SectionKey, string> = {
+  listening: 'bg-skill-listening/10 text-skill-listening',
+  reading: 'bg-skill-reading/10 text-skill-reading',
+  writing: 'bg-skill-writing/10 text-skill-writing',
+  speaking: 'bg-skill-speaking/10 text-skill-speaking',
+  'general-english': 'bg-[var(--admin-secondary-tint)] text-[var(--admin-secondary-active)]',
+  other: 'bg-[var(--admin-primary-tint)] text-[var(--admin-primary)]',
+};
 
 interface FolderScopePickerProps {
   folderTree: MaterialFolderDto[];
@@ -25,11 +35,13 @@ function TriStateCheckbox({
   selected,
   onToggle,
   disabled,
+  label,
 }: {
   total: number;
   selected: number;
   onToggle: () => void;
   disabled?: boolean;
+  label: string;
 }) {
   const allSelected = total > 0 && selected === total;
   const partial = selected > 0 && selected < total;
@@ -37,6 +49,7 @@ function TriStateCheckbox({
     <input
       type="checkbox"
       checked={allSelected}
+      aria-label={label}
       ref={(el) => {
         if (el) el.indeterminate = partial;
       }}
@@ -115,41 +128,38 @@ export function FolderScopePicker({ folderTree, selectedIds, onChange, disabled 
         const children = section.folders ?? [];
         return (
           <div key={section.id} className="overflow-hidden rounded-xl border border-border bg-background">
-            <div
-              className={`flex items-center gap-2 px-2 py-2 ${skin.glow}`}
-              role="button"
-              tabIndex={0}
-              onClick={() => toggleCollapse(section.id)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  toggleCollapse(section.id);
-                }
-              }}
-            >
+            <div className={`flex items-center gap-2 px-2 py-2 ${skin.glow}`}>
               <span className={`h-6 w-1.5 shrink-0 rounded-full ${skin.bar}`} aria-hidden />
               <TriStateCheckbox
                 total={ids.length}
                 selected={selectedCount}
                 onToggle={() => setMany(ids, selectedCount !== ids.length)}
                 disabled={disabled}
+                label={`Select all of ${section.name}`}
               />
-              <span
-                className={`flex h-6 w-6 items-center justify-center rounded-md bg-gradient-to-br ${skin.tile}`}
-                aria-hidden
+              <button
+                type="button"
+                onClick={() => toggleCollapse(section.id)}
+                aria-expanded={children.length > 0 ? !isCollapsed : undefined}
+                className="flex min-w-0 flex-1 items-center gap-2 text-left"
               >
-                <Icon className="h-3.5 w-3.5" />
-              </span>
-              <span className="truncate text-sm font-semibold text-navy">{section.name}</span>
-              <span className="ml-auto shrink-0 text-xs text-muted">
-                {selectedCount}/{ids.length}
-              </span>
-              {children.length > 0 ? (
-                <ChevronDown
-                  className={`h-4 w-4 shrink-0 text-muted transition-transform ${isCollapsed ? '-rotate-90' : ''}`}
+                <span
+                  className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md ${SECTION_TILE[skin.key]}`}
                   aria-hidden
-                />
-              ) : null}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                </span>
+                <span className="truncate text-sm font-semibold text-navy">{section.name}</span>
+                <span className="ml-auto shrink-0 text-xs text-muted">
+                  {selectedCount}/{ids.length}
+                </span>
+                {children.length > 0 ? (
+                  <ChevronDown
+                    className={`h-4 w-4 shrink-0 text-muted transition-transform ${isCollapsed ? '-rotate-90' : ''}`}
+                    aria-hidden
+                  />
+                ) : null}
+              </button>
             </div>
 
             {!isCollapsed && children.length > 0 ? (

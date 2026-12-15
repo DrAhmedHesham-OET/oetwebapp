@@ -64,7 +64,7 @@ export default function AdminConformancePage() {
       <PageHeader
         eyebrow="Quality"
         title="Rulebook Conformance"
-        description="How every rule in the four OET exam rulebooks is enforced. Read-only — the same classifier the rulebook-conformance CI gate uses."
+        description="How every rule in the four OET exam rulebooks is enforced. Read-only: the same classifier the rulebook-conformance CI gate uses."
       />
 
       <div
@@ -89,7 +89,7 @@ export default function AdminConformancePage() {
           ) : (
             <>
               <span className="font-semibold">{totals.unenforced} critical/major rule(s) are NOT enforced.</span>{' '}
-              These are surfaced as warnings — they do not block publishing.
+              These are surfaced as warnings. They do not block publishing.
             </>
           )}
         </p>

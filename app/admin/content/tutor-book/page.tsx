@@ -6,6 +6,9 @@ import { ArrowLeft, BookOpen, Headphones, Laptop, Megaphone, Plus, Trash2 } from
 import { AdminSettingsLayout, SettingsSection } from '@/components/admin/layout/admin-settings-layout';
 import { InlineAlert } from '@/components/ui/alert';
 import { Button } from '@/components/admin/ui/button';
+import { Input } from '@/components/admin/ui/input';
+import { NativeSelect } from '@/components/admin/ui/native-select';
+import { Textarea } from '@/components/admin/ui/textarea';
 import { Skeleton } from '@/components/admin/ui/skeleton';
 import { NoBillingPermission } from '@/components/admin/billing/no-billing-permission';
 import {
@@ -258,15 +261,15 @@ export default function AdminTutorBookPage() {
         description={<>Recall amendments, errata, new card additions. Audience = <code>all</code>, <code>medicine</code>, <code>nursing</code>, <code>pharmacy</code>.</>}
       >
         <div className="grid gap-4 md:grid-cols-2">
-          <input className="w-full rounded-admin border border-admin-border bg-admin-bg-surface px-3 py-2 text-sm text-admin-fg-default" placeholder="Title" value={updateDraft.title} onChange={(e) => setUpdateDraft({ ...updateDraft, title: e.target.value })} />
-          <select className="w-full rounded-admin border border-admin-border bg-admin-bg-surface px-3 py-2 text-sm text-admin-fg-default" value={updateDraft.audience} onChange={(e) => setUpdateDraft({ ...updateDraft, audience: e.target.value })}>
+          <Input label="Title" value={updateDraft.title} onChange={(e) => setUpdateDraft({ ...updateDraft, title: e.target.value })} />
+          <NativeSelect label="Audience" value={updateDraft.audience} onChange={(e) => setUpdateDraft({ ...updateDraft, audience: e.target.value })}>
             <option value="all">All disciplines</option>
             <option value="medicine">Medicine</option>
             <option value="nursing">Nursing</option>
             <option value="pharmacy">Pharmacy</option>
-          </select>
+          </NativeSelect>
         </div>
-        <textarea className="mt-3 w-full rounded-admin border border-admin-border bg-admin-bg-surface px-3 py-2 text-sm font-mono text-admin-fg-default" rows={5} placeholder="Body (Markdown)" value={updateDraft.bodyMarkdown} onChange={(e) => setUpdateDraft({ ...updateDraft, bodyMarkdown: e.target.value })} />
+        <Textarea wrapperClassName="mt-3" className="font-mono" label="Body (Markdown)" rows={5} value={updateDraft.bodyMarkdown} onChange={(e) => setUpdateDraft({ ...updateDraft, bodyMarkdown: e.target.value })} />
         <label className="mt-3 flex items-center gap-2 text-sm text-admin-fg-default">
           <input type="checkbox" checked={updateDraft.isPublished} onChange={(e) => setUpdateDraft({ ...updateDraft, isPublished: e.target.checked })} /> Published
         </label>
@@ -297,8 +300,8 @@ export default function AdminTutorBookPage() {
                   </div>
                   <div className="flex flex-none gap-2">
                     <Button size="sm" variant="outline" onClick={() => handleEditUpdate(row)}>Edit</Button>
-                    <Button size="sm" variant="outline" onClick={() => handleDeleteUpdate(row.id)}>
-                      <Trash2 className="h-3 w-3" />
+                    <Button size="sm" variant="outline" aria-label={`Delete update ${row.title}`} onClick={() => handleDeleteUpdate(row.id)}>
+                      <Trash2 className="h-3 w-3" aria-hidden="true" />
                     </Button>
                   </div>
                 </li>
@@ -313,11 +316,11 @@ export default function AdminTutorBookPage() {
         description={<>Per-chapter MP3 + optional transcript URLs. Surfaced inside the reader&apos;s Audio Scripts tab.</>}
       >
         <div className="grid gap-3 md:grid-cols-2">
-          <input className="w-full rounded-admin border border-admin-border bg-admin-bg-surface px-3 py-2 text-sm text-admin-fg-default" placeholder="Chapter (e.g. Listening 1)" value={scriptDraft.chapter} onChange={(e) => setScriptDraft({ ...scriptDraft, chapter: e.target.value })} />
-          <input className="w-full rounded-admin border border-admin-border bg-admin-bg-surface px-3 py-2 text-sm text-admin-fg-default" placeholder="Title" value={scriptDraft.title} onChange={(e) => setScriptDraft({ ...scriptDraft, title: e.target.value })} />
-          <input className="w-full rounded-admin border border-admin-border bg-admin-bg-surface px-3 py-2 text-sm text-admin-fg-default" placeholder="Audio URL" value={scriptDraft.audioUrl} onChange={(e) => setScriptDraft({ ...scriptDraft, audioUrl: e.target.value })} />
-          <input className="w-full rounded-admin border border-admin-border bg-admin-bg-surface px-3 py-2 text-sm text-admin-fg-default" placeholder="Transcript URL (optional)" value={scriptDraft.transcriptUrl} onChange={(e) => setScriptDraft({ ...scriptDraft, transcriptUrl: e.target.value })} />
-          <input type="number" min={0} className="w-full rounded-admin border border-admin-border bg-admin-bg-surface px-3 py-2 text-sm text-admin-fg-default" placeholder="Display order" value={scriptDraft.displayOrder} onChange={(e) => setScriptDraft({ ...scriptDraft, displayOrder: Number(e.target.value) || 0 })} />
+          <Input label="Chapter" placeholder="e.g. Listening 1" value={scriptDraft.chapter} onChange={(e) => setScriptDraft({ ...scriptDraft, chapter: e.target.value })} />
+          <Input label="Title" value={scriptDraft.title} onChange={(e) => setScriptDraft({ ...scriptDraft, title: e.target.value })} />
+          <Input label="Audio URL" value={scriptDraft.audioUrl} onChange={(e) => setScriptDraft({ ...scriptDraft, audioUrl: e.target.value })} />
+          <Input label="Transcript URL (optional)" value={scriptDraft.transcriptUrl} onChange={(e) => setScriptDraft({ ...scriptDraft, transcriptUrl: e.target.value })} />
+          <Input label="Display order" type="number" min={0} value={scriptDraft.displayOrder} onChange={(e) => setScriptDraft({ ...scriptDraft, displayOrder: Number(e.target.value) || 0 })} />
         </div>
         <label className="mt-3 flex items-center gap-2 text-sm text-admin-fg-default">
           <input type="checkbox" checked={scriptDraft.isPublished} onChange={(e) => setScriptDraft({ ...scriptDraft, isPublished: e.target.checked })} /> Published
@@ -349,8 +352,8 @@ export default function AdminTutorBookPage() {
                   </div>
                   <div className="flex flex-none gap-2">
                     <Button size="sm" variant="outline" onClick={() => handleEditScript(row)}>Edit</Button>
-                    <Button size="sm" variant="outline" onClick={() => handleDeleteScript(row.id)}>
-                      <Trash2 className="h-3 w-3" />
+                    <Button size="sm" variant="outline" aria-label={`Delete audio script ${row.chapter}: ${row.title}`} onClick={() => handleDeleteScript(row.id)}>
+                      <Trash2 className="h-3 w-3" aria-hidden="true" />
                     </Button>
                   </div>
                 </li>

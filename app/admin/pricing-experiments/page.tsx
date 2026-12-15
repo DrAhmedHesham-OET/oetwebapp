@@ -288,7 +288,7 @@ export default function AdminPricingExperimentsPage() {
     <Card>
       <CardContent>
         {error && (
-          <div className="mb-3 rounded-admin border border-[var(--admin-danger-tint-strong)] bg-[var(--admin-danger-tint)] px-3 py-2 text-sm text-[var(--admin-danger)]">
+          <div className="mb-3 rounded-admin border border-[var(--admin-danger-tint-strong)] bg-[var(--admin-danger-tint)] px-3 py-2 text-sm text-[var(--admin-danger-active)]">
             {error}
           </div>
         )}
@@ -296,8 +296,8 @@ export default function AdminPricingExperimentsPage() {
           <div
             className={`mb-3 rounded-admin border px-3 py-2 text-sm ${
               toast.variant === 'success'
-                ? 'border-[var(--admin-success-tint-strong)] bg-[var(--admin-success-tint)] text-[var(--admin-success)]'
-                : 'border-[var(--admin-danger-tint-strong)] bg-[var(--admin-danger-tint)] text-[var(--admin-danger)]'
+                ? 'border-[var(--admin-success-tint-strong)] bg-[var(--admin-success-tint)] text-[var(--admin-success-active)]'
+                : 'border-[var(--admin-danger-tint-strong)] bg-[var(--admin-danger-tint)] text-[var(--admin-danger-active)]'
             }`}
           >
             {toast.message}
@@ -542,9 +542,9 @@ export default function AdminPricingExperimentsPage() {
                                   <span
                                     className={
                                       s.difference > 0
-                                        ? 'text-[var(--admin-success)]'
+                                        ? 'text-[var(--admin-success-active)]'
                                         : s.difference < 0
-                                          ? 'text-[var(--admin-danger)]'
+                                          ? 'text-[var(--admin-danger-active)]'
                                           : ''
                                     }
                                   >

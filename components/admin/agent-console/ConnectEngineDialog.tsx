@@ -184,7 +184,7 @@ export function ConnectEngineDialog({ flow: initialFlow, onClose, onFinished }: 
               </Button>
             </div>
             {countdown !== null ? (
-              <p className={countdown < 60 ? 'text-xs text-red-700 dark:text-red-300' : 'text-xs text-admin-fg-muted'}>
+              <p className={countdown < 60 ? 'text-xs text-danger-strong' : 'text-xs text-admin-fg-muted'}>
                 Expires in {Math.floor(countdown / 60)}:{String(countdown % 60).padStart(2, '0')}
               </p>
             ) : null}
@@ -214,18 +214,18 @@ export function ConnectEngineDialog({ flow: initialFlow, onClose, onFinished }: 
         ) : null}
 
         {flow.state === 'completed' ? (
-          <p className="flex items-center gap-2 text-emerald-700 dark:text-emerald-300" role="status">
+          <p className="flex items-center gap-2 text-success-strong" role="status">
             <CheckCircle2 className="h-4 w-4" aria-hidden="true" /> Connected.
           </p>
         ) : null}
         {flow.state === 'failed' || flow.state === 'expired' || flow.state === 'cancelled' ? (
-          <p className="text-red-700 dark:text-red-300" role="alert">
+          <p className="text-danger-strong" role="alert">
             Sign-in {flow.state}.{flow.detail ? ` ${flow.detail}` : ''}
           </p>
         ) : null}
         {!finished && flow.detail ? <p className="text-xs text-admin-fg-muted">{flow.detail}</p> : null}
         {error ? (
-          <p className="text-xs text-red-700 dark:text-red-300" role="alert">
+          <p className="text-xs text-danger-strong" role="alert">
             {error}
           </p>
         ) : null}

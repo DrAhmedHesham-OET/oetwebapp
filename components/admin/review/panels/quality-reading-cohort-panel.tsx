@@ -118,7 +118,7 @@ export default function AdminReadingCohortPage() {
               ))}
             </select>
             {papersError ? (
-              <p className="text-xs text-[var(--admin-danger)]">Failed to load papers.</p>
+              <p className="text-xs text-danger-strong">Failed to load papers.</p>
             ) : null}
           </div>
 
@@ -138,7 +138,7 @@ export default function AdminReadingCohortPage() {
         </div>
 
         {error ? (
-          <p role="alert" className="text-sm text-[var(--admin-danger)]">
+          <p role="alert" className="text-sm text-danger-strong">
             {error}
           </p>
         ) : null}

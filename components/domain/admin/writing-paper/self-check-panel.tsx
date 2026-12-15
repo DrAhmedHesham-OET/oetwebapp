@@ -38,7 +38,7 @@ export function PaperSelfCheckPanel() {
       }
     >
       <div className="space-y-3">
-        {error ? <p role="alert" className="text-sm text-admin-danger">{error}</p> : null}
+        {error ? <p role="alert" className="text-sm text-danger-strong">{error}</p> : null}
         {result ? (
           <>
             <p role="status" aria-live="polite" className="flex flex-wrap items-center gap-2 text-sm text-admin-fg-strong">

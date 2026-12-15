@@ -78,8 +78,8 @@ const NativeSelect = React.forwardRef<HTMLSelectElement, NativeSelectProps>(
           )) : children}
         </select>
         {error ? (
-          <p id={errorId} className="flex items-start gap-1.5 text-xs font-[var(--admin-font-body)] text-[var(--admin-danger)]" role="alert">
-            <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <p id={errorId} className="flex items-start gap-1.5 text-xs font-[var(--admin-font-body)] text-[var(--admin-fg-strong)]" role="alert">
+            <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--admin-danger)]" aria-hidden="true" />
             <span>{error}</span>
           </p>
         ) : hint ? (

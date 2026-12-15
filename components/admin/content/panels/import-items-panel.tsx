@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AdminTableLayout } from '@/components/admin/layout/admin-table-layout';
 import { AsyncStateWrapper } from '@/components/state/async-state-wrapper';
 import { DataTable, type Column } from '@/components/ui/data-table';
@@ -34,6 +34,7 @@ export default function AdminContentImportPage() {
   const [importing, setImporting] = useState(false);
   const [importResult, setImportResult] = useState<ImportResult | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -104,12 +105,10 @@ export default function AdminContentImportPage() {
         ]}
         actions={
           <div className="flex items-center gap-2">
-            <label className="cursor-pointer">
-              <input type="file" accept=".json" className="hidden" onChange={handleFileImport} disabled={importing} />
-              <Button variant="primary" size="sm" disabled={importing} loading={importing} startIcon={!importing ? <Upload className="w-4 h-4" /> : undefined}>
-                {importing ? 'Importing…' : 'Import JSON'}
-              </Button>
-            </label>
+            <input ref={fileInputRef} type="file" accept=".json" className="sr-only" tabIndex={-1} aria-hidden="true" onChange={handleFileImport} disabled={importing} />
+            <Button variant="primary" size="sm" disabled={importing} loading={importing} onClick={() => fileInputRef.current?.click()} startIcon={!importing ? <Upload className="w-4 h-4" /> : undefined}>
+              {importing ? 'Importing…' : 'Import JSON'}
+            </Button>
             <Button variant="outline" size="sm" onClick={() => setReloadNonce(n => n + 1)} startIcon={<RefreshCw className="w-4 h-4" />}>
               Refresh
             </Button>
@@ -139,12 +138,12 @@ export default function AdminContentImportPage() {
             <span className="text-xs text-admin-fg-muted">{total} item{total !== 1 ? 's' : ''}</span>
           </div>
 
-          <AsyncStateWrapper status={pageStatus} errorMessage="Failed to load inventory.">
+          <AsyncStateWrapper status={pageStatus} errorMessage="Failed to load inventory." onRetry={() => setReloadNonce(n => n + 1)}>
             {pageStatus === 'empty' ? (
               <EmptyState icon={<Package className="w-8 h-8 text-admin-fg-muted" />} title="No content items yet" description="Import content using the button above." />
             ) : (
               <>
-                <DataTable columns={columns} data={items} keyExtractor={(r) => r.id} onRowClick={(r) => window.open(`/admin/content?id=${r.id}`, '_self')} />
+                <DataTable columns={columns} data={items} keyExtractor={(r) => r.id} onRowClick={(r) => window.open(`/admin/content/${r.id}`, '_self')} />
               </>
             )}
           </AsyncStateWrapper>

@@ -242,12 +242,12 @@ export function SessionWorkspace({ sessionId }: SessionWorkspaceProps) {
         </div>
 
         {session.streamError && session.connectionState !== 'connected' ? (
-          <p className="text-xs text-amber-700 dark:text-amber-300" role="status">
+          <p className="text-xs text-warning-strong" role="status">
             {session.streamError}
           </p>
         ) : null}
         {actionError ? (
-          <p className="text-xs text-red-700 dark:text-red-300" role="alert">
+          <p className="text-xs text-danger-strong" role="alert">
             {actionError}
           </p>
         ) : null}

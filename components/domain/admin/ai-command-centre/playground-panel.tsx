@@ -178,7 +178,7 @@ function ModelPicker({ catalogue, value, onChange, label }: { catalogue: PgCatal
             </option>
           ))}
         </select>
-        <span className="mt-1 block text-[11px] font-normal">
+        <span className="mt-1 block text-2xs font-normal">
           {selected ? (
             selected.probed ? (
               <Badge variant="success">live-probed</Badge>

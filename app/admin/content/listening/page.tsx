@@ -266,7 +266,7 @@ export default function AdminListeningPapersPage() {
                 title={`${r}: ${ok ? 'present' : 'missing'}`}
                 className={
                   'inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-3xs font-semibold ' +
-                  (ok ? 'bg-[var(--admin-success-tint)] text-[var(--admin-success)]' : 'bg-[var(--admin-danger-tint)] text-[var(--admin-danger)]')
+                  (ok ? 'bg-[var(--admin-success-tint)] text-success-strong' : 'bg-[var(--admin-danger-tint)] text-danger-strong')
                 }
               >
                 {ok ? <CheckCircle2 className="h-3 w-3" /> : <XCircle className="h-3 w-3" />}
@@ -384,7 +384,7 @@ export default function AdminListeningPapersPage() {
             <KpiTile label="Published" value={stats.published} tone="success" />
             <KpiTile label="Drafts" value={stats.draft} tone="default" />
             <KpiTile label="In review" value={stats.review} tone="warning" />
-            <KpiTile label="Missing assets" value={stats.missing} tone="danger" />
+            <KpiTile label="Missing assets" value={stats.missing} tone={stats.missing > 0 ? 'danger' : 'default'} />
           </div>
 
           <Card>
@@ -443,7 +443,7 @@ export default function AdminListeningPapersPage() {
         </div>
       }
     >
-      <AsyncStateWrapper status={status}>
+      <AsyncStateWrapper status={status} errorMessage="Could not load the Listening papers." onRetry={() => void load()}>
         <AdminManagedTable
           columns={columns}
           data={pagedRows}

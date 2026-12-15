@@ -135,7 +135,7 @@ export function StructurePaperPreview({ paperId }: { paperId: string }) {
                                   >
                                     <span className="font-bold">{opt.key}.</span>
                                     <span>{opt.label}</span>
-                                    {isCorrect && <span className="ml-auto text-xs font-bold text-admin-success">&#x2713; Correct</span>}
+                                    {isCorrect && <span className="ml-auto text-xs font-bold text-success-strong">&#x2713; Correct</span>}
                                   </div>
                                 );
                               })}
@@ -152,7 +152,7 @@ export function StructurePaperPreview({ paperId }: { paperId: string }) {
                                 className="w-full rounded-admin border border-admin-border bg-admin-bg-subtle px-3 py-2 text-sm text-admin-fg-muted cursor-not-allowed"
                               />
                               {correctKeys.length > 0 && (
-                                <p className="text-sm font-semibold text-admin-success">&#x2713; Correct: {correctKeys.join(' / ')}</p>
+                                <p className="text-sm font-semibold text-success-strong">&#x2713; Correct: {correctKeys.join(' / ')}</p>
                               )}
                             </div>
                           )}
@@ -172,7 +172,7 @@ export function StructurePaperPreview({ paperId }: { paperId: string }) {
                                     }`}
                                   >
                                     <span className="font-bold">{opt.key}.</span> {opt.label}
-                                    {isCorrect && <span className="ml-2 text-xs font-bold text-admin-success">&#x2713;</span>}
+                                    {isCorrect && <span className="ml-2 text-xs font-bold text-success-strong">&#x2713;</span>}
                                   </button>
                                 );
                               })}

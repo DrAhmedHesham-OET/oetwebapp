@@ -137,8 +137,8 @@ export default function AdminMarketplaceReviewPage() {
               variant="onboarding"
               size="md"
               illustration={<CheckCircle2 />}
-              title="All caught up!"
-              description="No pending submissions to review."
+              title="No submissions to review"
+              description="Pending submissions appear here."
             />
           </div>
         ) : (
@@ -169,6 +169,8 @@ export default function AdminMarketplaceReviewPage() {
                       className="rounded-admin-lg border border-admin-border bg-admin-bg-surface overflow-hidden"
                     >
                       <button
+                        type="button"
+                        aria-expanded={isExpanded}
                         onClick={() => {
                           setExpandedId(isExpanded ? null : item.id);
                           setReviewNotes('');

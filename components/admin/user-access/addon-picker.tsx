@@ -54,8 +54,8 @@ export function AddonPicker({ addons, subscriptions, selected, onChange, disable
   }
 
   function subscriptionLabel(id?: string) {
-    if (!id) return 'Standalone — no course package required';
-    return subscriptions.find((sub) => sub.id === id)?.planName ?? 'Standalone — no course package required';
+    if (!id) return 'Standalone (no course package required)';
+    return subscriptions.find((sub) => sub.id === id)?.planName ?? 'Standalone (no course package required)';
   }
 
   return (

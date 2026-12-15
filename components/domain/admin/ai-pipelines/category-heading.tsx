@@ -21,13 +21,13 @@ export function CategoryHeading({
   tone?: 'api' | 'subscription';
   children?: ReactNode;
 }) {
-  const accent = tone === 'api' ? 'var(--admin-primary)' : 'var(--admin-info, #0e7490)';
+  const accent = tone === 'api' ? 'var(--admin-primary)' : 'var(--admin-info)';
   return (
     <section aria-label={title} className="rounded-card border border-admin-border bg-admin-bg-surface p-4 shadow-admin-sm">
       <div className="flex items-start gap-3">
         <span
           aria-hidden="true"
-          className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white"
+          className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${tone === 'api' ? 'text-admin-primary-fg' : 'text-admin-info-fg'}`}
           style={{ backgroundColor: accent }}
         >
           {index}

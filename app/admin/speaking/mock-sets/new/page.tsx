@@ -73,7 +73,7 @@ export default function NewSpeakingMockSetPage() {
         <div className="space-y-4 py-1">
           {error ? <InlineAlert variant="error">{error}</InlineAlert> : null}
 
-          <Input label="Title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Nursing Mock Set 3 — Discharge planning" maxLength={200} required />
+          <Input label="Title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Nursing Mock Set 3: Discharge planning" maxLength={200} required />
           <Select label="Profession" value={professionId} onChange={(e) => setProfessionId(e.target.value)} options={MOCK_SET_PROFESSION_OPTIONS} />
 
           <div className="grid gap-4 md:grid-cols-2">

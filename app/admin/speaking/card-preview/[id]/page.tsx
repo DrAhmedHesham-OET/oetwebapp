@@ -203,7 +203,7 @@ function InterlocutorScriptView({ script }: { script: InterlocutorScriptDetail |
         <CardContent className="p-6">
           <header className="mb-2 flex items-center gap-2">
             <ShieldAlert className="h-4 w-4 text-admin-warning" />
-            <p className="text-xs font-bold uppercase tracking-[0.16em] text-admin-warning">
+            <p className="text-xs font-bold uppercase tracking-[0.16em] text-warning-strong">
               Interlocutor script
             </p>
           </header>
@@ -219,7 +219,7 @@ function InterlocutorScriptView({ script }: { script: InterlocutorScriptDetail |
       <CardContent className="p-6">
         <header className="mb-4 flex items-center gap-2">
           <ShieldAlert className="h-4 w-4 text-admin-warning" />
-          <p className="text-xs font-bold uppercase tracking-[0.16em] text-admin-warning">
+          <p className="text-xs font-bold uppercase tracking-[0.16em] text-warning-strong">
             Interlocutor script (hidden)
           </p>
         </header>

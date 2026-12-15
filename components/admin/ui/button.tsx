@@ -16,6 +16,10 @@ import { cn } from '@/lib/utils';
  *
  * Tokens referenced come from `app/admin/_design/admin-tokens.css`.
  */
+// Small sizes keep their visual size but get a 44px hit area on touch screens.
+const COARSE_HIT_AREA =
+  'relative pointer-coarse:after:absolute pointer-coarse:after:left-1/2 pointer-coarse:after:top-1/2 pointer-coarse:after:h-[max(100%,44px)] pointer-coarse:after:w-[max(100%,44px)] pointer-coarse:after:-translate-x-1/2 pointer-coarse:after:-translate-y-1/2';
+
 export const buttonVariants = cva(
   // Base — applied to every variant.
   [
@@ -88,10 +92,10 @@ export const buttonVariants = cva(
         ],
       },
       size: {
-        sm: 'h-8 px-3 text-xs min-w-[2.5rem]',
+        sm: ['h-8 px-3 text-xs min-w-[2.5rem]', COARSE_HIT_AREA],
         md: 'h-10 px-4 text-sm min-w-[5rem]',
         lg: 'h-11 px-6 text-base min-w-[6rem]',
-        icon: 'h-10 w-10 p-0 min-w-0',
+        icon: ['h-10 w-10 p-0 min-w-0', COARSE_HIT_AREA],
       },
       fullWidth: {
         true: 'w-full',

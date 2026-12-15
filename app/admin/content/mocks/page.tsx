@@ -316,7 +316,7 @@ export default function AdminMockBundlesPage() {
     {
       key: 'subtest',
       header: 'Subtest',
-      render: (row) => (row.subtestCode ? <Badge variant="default">{row.subtestCode}</Badge> : <span className="text-admin-fg-muted">—</span>),
+      render: (row) => (row.subtestCode ? <Badge variant="default">{row.subtestCode}</Badge> : <span className="text-admin-fg-muted">None</span>),
       hideOnMobile: true,
     },
     {
@@ -333,7 +333,7 @@ export default function AdminMockBundlesPage() {
       header: 'Quality',
       render: (row) => (row.qualityStatus
         ? <Badge variant={row.qualityStatus === 'approved' ? 'success' : row.qualityStatus === 'draft' ? 'muted' : 'warning'}>{row.qualityStatus}</Badge>
-        : <span className="text-admin-fg-muted">—</span>),
+        : <span className="text-admin-fg-muted">Not set</span>),
       hideOnMobile: true,
     },
     {
@@ -779,7 +779,7 @@ function LeakReportsLink() {
     >
       <ShieldAlert className="mr-2 h-4 w-4" /> Leak reports
       {openCount !== null && openCount > 0 ? (
-        <span className="ml-2 rounded-full bg-[var(--admin-danger-tint)] px-2 py-0.5 text-xs font-bold tabular-nums text-admin-danger">
+        <span className="ml-2 rounded-full bg-[var(--admin-danger-tint)] px-2 py-0.5 text-xs font-bold tabular-nums text-danger-strong">
           {openCount}
         </span>
       ) : null}

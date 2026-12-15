@@ -5,6 +5,10 @@ import { GraduationCap, Plus, RefreshCcw, Trash2 } from 'lucide-react';
 import { Badge } from '@/components/admin/ui/badge';
 import { Button } from '@/components/admin/ui/button';
 import { Card, CardContent } from '@/components/admin/ui/card';
+import { Input } from '@/components/admin/ui/input';
+import { NativeSelect } from '@/components/admin/ui/native-select';
+import { Textarea } from '@/components/admin/ui/textarea';
+import { Drawer } from '@/components/ui/modal';
 import { PageHeader } from '@/components/admin/ui/page-header';
 import { apiClient } from '@/lib/api';
 import { AdminPermission, hasPermission } from '@/lib/admin-permissions';
@@ -151,7 +155,7 @@ export default function AdminWritingLessonsPage() {
         }
       />
 
-      {error ? <p role="alert" className="rounded-admin border border-admin-danger/30 bg-admin-danger/10 p-3 text-sm text-red-700 dark:text-red-300">{error}</p> : null}
+      {error ? <p role="alert" className="rounded-admin border border-admin-danger/30 bg-admin-danger/10 p-3 text-sm text-danger-strong">{error}</p> : null}
 
       <Card>
         <CardContent>
@@ -194,34 +198,30 @@ export default function AdminWritingLessonsPage() {
         </CardContent>
       </Card>
 
-      {editing ? (
-        <aside role="dialog" aria-modal="true" aria-label="Lesson editor" className="fixed inset-0 z-50 flex items-stretch justify-end bg-black/40">
-          <div className="flex h-full w-full max-w-3xl flex-col gap-3 overflow-y-auto bg-surface p-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl">
-            <header className="flex items-center justify-between gap-2">
-              <h2 className="text-lg font-bold text-navy">{editing.id ? 'Edit lesson' : 'New lesson'}</h2>
-              <Button variant="ghost" onClick={() => setEditing(null)}>Close</Button>
-            </header>
+      <Drawer closeOnBackdrop={false} open={editing !== null} onClose={() => setEditing(null)} title={editing?.id ? 'Edit lesson' : 'New lesson'} className="max-w-3xl">
+        {editing ? (
+          <div className="flex flex-col gap-3">
 
             <div className="grid gap-2 md:grid-cols-3">
-              <label className="flex flex-col gap-1 text-xs font-bold uppercase tracking-wider text-muted">Sub-skill<select value={editing.subSkill} onChange={(event) => setEditing({ ...editing, subSkill: event.target.value })} className="min-h-9 rounded border border-border bg-background px-2 text-sm">{['W1', 'W2', 'W3', 'W4', 'W5', 'W6', 'W7', 'W8'].map((skill) => <option key={skill} value={skill}>{skill}</option>)}</select></label>
-              <label className="flex flex-col gap-1 text-xs font-bold uppercase tracking-wider text-muted">Order<input type="number" min={0} value={editing.orderInCourse} onChange={(event) => setEditing({ ...editing, orderInCourse: Number(event.target.value) })} className="min-h-9 rounded border border-border bg-background px-2 text-sm" /></label>
-              <label className="flex flex-col gap-1 text-xs font-bold uppercase tracking-wider text-muted">Minutes<input type="number" min={1} max={60} value={editing.estimatedMinutes} onChange={(event) => setEditing({ ...editing, estimatedMinutes: Number(event.target.value) })} className="min-h-9 rounded border border-border bg-background px-2 text-sm" /></label>
+              <NativeSelect label="Sub-skill" value={editing.subSkill} onChange={(event) => setEditing({ ...editing, subSkill: event.target.value })}>{['W1', 'W2', 'W3', 'W4', 'W5', 'W6', 'W7', 'W8'].map((skill) => <option key={skill} value={skill}>{skill}</option>)}</NativeSelect>
+              <Input label="Order" type="number" min={0} value={editing.orderInCourse} onChange={(event) => setEditing({ ...editing, orderInCourse: Number(event.target.value) })} />
+              <Input label="Minutes" type="number" min={1} max={60} value={editing.estimatedMinutes} onChange={(event) => setEditing({ ...editing, estimatedMinutes: Number(event.target.value) })} />
             </div>
 
-            <label className="flex flex-col gap-1 text-xs font-bold uppercase tracking-wider text-muted">Title<input value={editing.title} onChange={(event) => setEditing({ ...editing, title: event.target.value })} className="min-h-9 rounded border border-border bg-background px-2 text-sm" /></label>
-            <label className="flex flex-col gap-1 text-xs font-bold uppercase tracking-wider text-muted">Video URL<input value={editing.videoUrl} onChange={(event) => setEditing({ ...editing, videoUrl: event.target.value })} className="min-h-9 rounded border border-border bg-background px-2 text-sm" /></label>
-            <label className="flex flex-col gap-1 text-xs font-bold uppercase tracking-wider text-muted">Body markdown<textarea rows={12} value={editing.bodyMarkdown} onChange={(event) => setEditing({ ...editing, bodyMarkdown: event.target.value })} className="rounded border border-border bg-background p-2 text-sm font-mono" /></label>
-            <label className="flex flex-col gap-1 text-xs font-bold uppercase tracking-wider text-muted">Quiz questions JSON<textarea rows={10} value={editing.quizQuestionsJson} onChange={(event) => setEditing({ ...editing, quizQuestionsJson: event.target.value })} className="rounded border border-border bg-background p-2 text-sm font-mono" /></label>
-            <label className="flex flex-col gap-1 text-xs font-bold uppercase tracking-wider text-muted">Status<select value={editing.status} onChange={(event) => setEditing({ ...editing, status: event.target.value as LessonStatus })} className="min-h-9 rounded border border-border bg-background px-2 text-sm"><option value="draft">Draft</option>{canPublishContent || editing.status === 'published' ? <option value="published" disabled={!canPublishContent}>Published</option> : null}<option value="archived">Archived</option></select></label>
-            {publishLocked ? <p className="rounded-admin border border-admin-warning/40 bg-admin-warning/10 p-2 text-xs text-amber-900 dark:text-amber-200">Content publish permission is required to modify a published lesson.</p> : null}
+            <Input label="Title" value={editing.title} onChange={(event) => setEditing({ ...editing, title: event.target.value })} />
+            <Input label="Video URL" value={editing.videoUrl} onChange={(event) => setEditing({ ...editing, videoUrl: event.target.value })} />
+            <Textarea label="Body markdown" rows={12} value={editing.bodyMarkdown} onChange={(event) => setEditing({ ...editing, bodyMarkdown: event.target.value })} className="font-mono" />
+            <Textarea label="Quiz questions JSON" rows={10} value={editing.quizQuestionsJson} onChange={(event) => setEditing({ ...editing, quizQuestionsJson: event.target.value })} className="font-mono" />
+            <NativeSelect label="Status" value={editing.status} onChange={(event) => setEditing({ ...editing, status: event.target.value as LessonStatus })}><option value="draft">Draft</option>{canPublishContent || editing.status === 'published' ? <option value="published" disabled={!canPublishContent}>Published</option> : null}<option value="archived">Archived</option></NativeSelect>
+            {publishLocked ? <p className="rounded-admin border border-admin-warning/40 bg-admin-warning/10 p-2 text-xs text-admin-fg-strong">Content publish permission is required to modify a published lesson.</p> : null}
 
-            <footer className="mt-auto flex items-center justify-end gap-2">
+            <footer className="mt-2 flex items-center justify-end gap-2">
               <Button variant="outline" onClick={() => setEditing(null)}>Cancel</Button>
               <Button onClick={() => void save()} loading={busy === 'save'} disabled={publishLocked || !canWriteContent}>Save</Button>
             </footer>
           </div>
-        </aside>
-      ) : null}
+        ) : null}
+      </Drawer>
     </div>
   );
 }

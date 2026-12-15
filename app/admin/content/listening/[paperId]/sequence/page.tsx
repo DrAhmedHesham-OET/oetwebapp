@@ -51,7 +51,7 @@ const TYPE_OPTIONS: { value: ListeningSequenceItemType; label: string }[] = [
 ];
 
 const PART_OPTIONS: { value: string; label: string }[] = [
-  { value: '', label: '—' },
+  { value: '', label: 'No part' },
   { value: 'A1', label: 'A1' },
   { value: 'A2', label: 'A2' },
   { value: 'B', label: 'B' },
@@ -234,7 +234,7 @@ export default function AdminListeningSequencePage() {
       eyebrow="Authoring"
       icon={<ListOrdered className="h-5 w-5" />}
       title="Listening: sequence"
-      description={`Paper ${paperId ?? ''}. Optional explicit exam-sequence. When unset, the runtime derives the canonical timing from policy — editing here makes the order and per-phase durations explicit.`}
+      description={`Paper ${paperId ?? ''}. Optional explicit exam-sequence. When unset, the runtime derives the canonical timing from policy. Editing here makes the order and per-phase durations explicit.`}
       breadcrumbs={breadcrumbs}
       actions={
         <div className="flex flex-wrap items-center gap-2">
@@ -297,7 +297,7 @@ export default function AdminListeningSequencePage() {
 
               {!isAuthored && (
                 <p className="mt-3 text-xs text-admin-fg-muted">
-                  This paper has no authored sequence yet — the phases below are the canonical sequence derived from policy. Saving makes them explicit.
+                  This paper has no authored sequence yet. The phases below are the canonical sequence derived from policy. Saving makes them explicit.
                 </p>
               )}
             </CardContent>

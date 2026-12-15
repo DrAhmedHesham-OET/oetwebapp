@@ -270,7 +270,7 @@ export default function StudyPlanTemplateEditorPage() {
   if (!template) {
     return (
       <AdminSettingsLayout title="Study plan template" breadcrumbs={[{ label: 'Admin', href: '/admin' }, { label: 'Study plan templates', href: '/admin/study-plan-templates' }, { label: 'Editor' }]}>
-        {error ? <div className="text-admin-danger">{error}</div> : 'Loading...'}
+        {error ? <div className="text-[var(--admin-danger-active)]">{error}</div> : 'Loading...'}
       </AdminSettingsLayout>
     );
   }
@@ -298,19 +298,19 @@ export default function StudyPlanTemplateEditorPage() {
           </Button>
           <Button variant="outline" size="sm" onClick={onDuplicate}>Duplicate</Button>
           <Button variant="destructive" size="sm" onClick={onSoftDelete}>Soft-delete</Button>
-          <Button variant="destructive" size="sm" className="border-2 border-red-700" onClick={onForceDelete}>Force delete</Button>
+          <Button variant="destructive" size="sm" className="border-2 border-[var(--admin-danger-active)]" onClick={onForceDelete}>Force delete</Button>
           <Button onClick={saveAll} disabled={saving} loading={saving}>Save</Button>
         </div>
       )}
     >
       {toast && (
         <Card surface="tinted-success">
-          <CardContent className="p-3 text-sm text-admin-success">{toast}</CardContent>
+          <CardContent className="p-3 text-sm text-[var(--admin-success-active)]">{toast}</CardContent>
         </Card>
       )}
       {error && (
         <Card surface="tinted-danger">
-          <CardContent className="p-3 text-sm text-admin-danger">{error}</CardContent>
+          <CardContent className="p-3 text-sm text-[var(--admin-danger-active)]">{error}</CardContent>
         </Card>
       )}
 
@@ -470,7 +470,7 @@ export default function StudyPlanTemplateEditorPage() {
                   <Button variant="secondary" size="sm" onClick={() => addDay(weekIdx)}>
                     + Day
                   </Button>
-                  <Button variant="ghost" size="sm" className="text-admin-danger" onClick={() => removeWeek(weekIdx)}>
+                  <Button variant="ghost" size="sm" className="text-[var(--admin-danger-active)]" onClick={() => removeWeek(weekIdx)}>
                     Delete week
                   </Button>
                 </div>
@@ -494,7 +494,7 @@ export default function StudyPlanTemplateEditorPage() {
                         <Button variant="secondary" size="sm" onClick={() => addSlot(weekIdx, dayIdx)}>
                           + Slot
                         </Button>
-                        <Button variant="ghost" size="sm" className="text-admin-danger" onClick={() => removeDay(weekIdx, dayIdx)}>
+                        <Button variant="ghost" size="sm" className="text-[var(--admin-danger-active)]" onClick={() => removeDay(weekIdx, dayIdx)}>
                           Remove day
                         </Button>
                       </div>
@@ -583,7 +583,7 @@ export default function StudyPlanTemplateEditorPage() {
                             <button
                               onClick={() => removeSlot(weekIdx, dayIdx, slotIdx)}
                               type="button"
-                              className="rounded px-2 py-1 text-xs text-admin-danger hover:bg-admin-danger/10"
+                              className="rounded px-2 py-1 text-xs text-[var(--admin-danger-active)] hover:bg-admin-danger/10"
                               title="Remove slot"
                               aria-label="Remove slot"
                             >
@@ -687,7 +687,7 @@ export default function StudyPlanTemplateEditorPage() {
                     }))
                   }
                   type="button"
-                  className="rounded px-2 py-1 text-sm text-admin-danger hover:bg-admin-danger/10"
+                  className="rounded px-2 py-1 text-sm text-[var(--admin-danger-active)] hover:bg-admin-danger/10"
                   aria-label="Remove checkpoint"
                 >
                   ✕
@@ -704,15 +704,15 @@ export default function StudyPlanTemplateEditorPage() {
           {validation === null ? (
             <p className="text-muted-foreground">Click &quot;Validate&quot; above to check the template structure.</p>
           ) : validation.isValid ? (
-            <div role="status" className="rounded-admin border border-admin-success/30 bg-admin-success/10 p-4 text-emerald-800 dark:text-emerald-200">
+            <div role="status" className="rounded-admin border border-admin-success/30 bg-admin-success/10 p-4 text-[var(--admin-success-active)]">
               ✓ Template structure is valid.
             </div>
           ) : (
             <div className="rounded-admin border border-admin-danger/30 bg-admin-danger/10 p-4">
-              <div className="font-medium text-red-800 dark:text-red-200 mb-2">
+              <div className="font-medium text-[var(--admin-danger-active)] mb-2">
                 {validation.errors.length} issue(s):
               </div>
-              <ul className="list-disc pl-5 text-sm text-red-700 dark:text-red-300 space-y-1">
+              <ul className="list-disc pl-5 text-sm text-[var(--admin-danger-active)] space-y-1">
                 {validation.errors.map((err, i) => (
                   <li key={i}>{err}</li>
                 ))}

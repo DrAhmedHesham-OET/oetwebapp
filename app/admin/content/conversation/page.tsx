@@ -117,8 +117,9 @@ export default function AdminConversationTemplatesPage() {
         wrapperClassName="min-w-[180px]"
       />
       <div className="flex flex-col gap-1.5">
-        <label className="text-sm font-medium text-[var(--admin-fg-strong)]">Status</label>
+        <label htmlFor="conversation-status-filter" className="text-sm font-medium text-[var(--admin-fg-strong)]">Status</label>
         <select
+          id="conversation-status-filter"
           value={status}
           onChange={(e) => { setStatus(e.target.value); setPage(1); }}
           className="h-10 rounded-[var(--admin-radius-lg)] border border-[var(--admin-border-default)] bg-[var(--admin-bg-surface)] px-3 text-sm text-[var(--admin-fg-default)]"
@@ -222,7 +223,7 @@ export default function AdminConversationTemplatesPage() {
                     </Button>
                   )}
                   {row.status === 'archived' && (
-                    <Button variant="secondary" size="sm" className="text-admin-danger" onClick={() => handleForceDelete(row.id)}>
+                    <Button variant="secondary" size="sm" className="text-danger-strong" onClick={() => handleForceDelete(row.id)}>
                       Force delete
                     </Button>
                   )}

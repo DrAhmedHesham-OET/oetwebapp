@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useId, useState } from 'react';
 import { Save, User } from 'lucide-react';
 import { AdminSettingsLayout } from '@/components/admin/layout/admin-settings-layout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/admin/ui/card';
@@ -93,11 +93,13 @@ function NumericField({
   min?: number;
   description?: string;
 }) {
+  const inputId = useId();
   return (
     <div className="space-y-1">
-      <Label className="text-sm font-medium text-admin-fg-strong">{label}</Label>
+      <Label htmlFor={inputId} className="text-sm font-medium text-admin-fg-strong">{label}</Label>
       {description && <p className="text-xs text-admin-fg-muted">{description}</p>}
       <Input
+        id={inputId}
         type="number"
         min={min ?? 0}
         value={value}
@@ -118,11 +120,12 @@ function TextField({
   onChange: (v: string) => void;
   description?: string;
 }) {
+  const inputId = useId();
   return (
     <div className="space-y-1">
-      <Label className="text-sm font-medium text-admin-fg-strong">{label}</Label>
+      <Label htmlFor={inputId} className="text-sm font-medium text-admin-fg-strong">{label}</Label>
       {description && <p className="text-xs text-admin-fg-muted">{description}</p>}
-      <Input type="text" value={value} onChange={(e) => onChange(e.target.value)} />
+      <Input id={inputId} type="text" value={value} onChange={(e) => onChange(e.target.value)} />
     </div>
   );
 }
@@ -389,8 +392,8 @@ export default function ListeningPolicyPage() {
             </p>
             <div className="flex gap-2 items-end">
               <div className="flex-1 space-y-1">
-                <Label className="text-sm font-medium text-admin-fg-strong">User ID</Label>
-                <Input value={userIdInput} onChange={(e) => setUserIdInput(e.target.value)} placeholder="Enter user ID" />
+                <Label htmlFor="listening-policy-user-id" className="text-sm font-medium text-admin-fg-strong">User ID</Label>
+                <Input id="listening-policy-user-id" value={userIdInput} onChange={(e) => setUserIdInput(e.target.value)} placeholder="Enter user ID" />
               </div>
               <Button variant="outline" onClick={() => void lookupUser()} disabled={overrideLoading || !userIdInput.trim()}>
                 <User className="w-4 h-4 mr-1.5" />
@@ -417,8 +420,9 @@ export default function ListeningPolicyPage() {
                     description="Admin note for audit trail"
                   />
                   <div className="space-y-1">
-                    <Label className="text-sm font-medium text-admin-fg-strong">Expires at</Label>
+                    <Label htmlFor="listening-policy-expires-at" className="text-sm font-medium text-admin-fg-strong">Expires at</Label>
                     <Input
+                      id="listening-policy-expires-at"
                       type="datetime-local"
                       value={overrideForm.expiresAt}
                       onChange={(e) => setOverrideForm((f) => ({ ...f, expiresAt: e.target.value }))}

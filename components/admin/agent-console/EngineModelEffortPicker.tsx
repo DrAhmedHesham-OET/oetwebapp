@@ -200,7 +200,7 @@ export function EngineModelEffortPicker({
         ) : null}
       </div>
       {switching ? (
-        <p className="flex items-start gap-1.5 text-xs text-amber-700 dark:text-amber-300" role="status" data-testid="picker-switch-warning">
+        <p className="flex items-start gap-1.5 text-xs text-warning-strong" role="status" data-testid="picker-switch-warning">
           <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           Switching model or effort mid-session drops the prompt cache: the next turn re-reads the whole context and uses more quota.
         </p>

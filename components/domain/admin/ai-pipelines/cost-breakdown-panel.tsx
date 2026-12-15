@@ -44,10 +44,10 @@ const WINDOWS: Array<{ id: OverviewWindow; label: string }> = [
   { id: 'all', label: 'All time' },
 ];
 
-export const SUBSCRIPTION_LABEL = 'Subscription — $0 incremental API cost';
+export const SUBSCRIPTION_LABEL = 'Subscription ($0 incremental API cost)';
 
 function usd(n: number | null | undefined): string {
-  if (n === null || n === undefined) return '—';
+  if (n === null || n === undefined) return 'Not available';
   const abs = Math.abs(n);
   const digits = abs >= 100 ? 0 : abs >= 1 ? 2 : 4;
   return `$${n.toFixed(digits)}`;
@@ -179,12 +179,12 @@ function ComponentTable({ component, emptyText }: { component: CostComponent; em
 }
 
 function partSummary(part: CostRunPart): string {
-  if (part.legs.length === 0) return '—';
+  if (part.legs.length === 0) return 'None';
   return part.legs
     .map((l) => {
       const route = l.kind === 'subscription' ? 'Subscription $0' : usd(l.costUsd);
       const failed = l.failed > 0 ? `, ${l.failed} failed` : '';
-      return `${l.providerName} · ${l.model} ×${l.calls}${failed} — ${route}`;
+      return `${l.providerName} · ${l.model} ×${l.calls}${failed} (${route})`;
     })
     .join('\n');
 }
@@ -306,7 +306,7 @@ function RateEditor({ rate, onSaved }: { rate: LiveVoiceRateView; onSaved: () =>
         {rate.ownerSet ? (
           <Badge variant="success">Set by you{rate.updatedBy ? ` (${rate.updatedBy})` : ''}</Badge>
         ) : (
-          <Badge variant="warning">Assumed starting estimate — replace with your own figure</Badge>
+          <Badge variant="warning">Assumed starting estimate: replace with your own figure</Badge>
         )}
       </div>
       <div className="flex flex-wrap items-end gap-3">
@@ -428,7 +428,7 @@ export function CostBreakdownPanel() {
   return (
     <SettingsSection
       id="cost-breakdown"
-      title="Cost by stage — Writing and Speaking"
+      title="Cost by stage: Writing and Speaking"
       description="Writing and Speaking cost split by stage. All figures are internal estimates, not provider invoices."
       actions={
         <Tabs
@@ -441,7 +441,7 @@ export function CostBreakdownPanel() {
     >
       {error ? (
         <Card surface="tinted-danger">
-          <CardContent className="flex items-start gap-2 p-4 text-sm text-admin-danger" role="alert">
+          <CardContent className="flex items-start gap-2 p-4 text-sm text-danger-strong" role="alert">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
             <span>{error}</span>
           </CardContent>
@@ -464,7 +464,7 @@ export function CostBreakdownPanel() {
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <caption className="mb-2 text-start text-2xs uppercase tracking-wider text-admin-fg-muted">
-                Headline figures — Today, 7 days, 30 days, all time
+                Headline figures: today, 7 days, 30 days, all time
               </caption>
               <thead>
                 <tr className="text-2xs uppercase tracking-wider text-admin-fg-muted">

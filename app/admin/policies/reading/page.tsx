@@ -17,7 +17,7 @@ import { getReadingPolicy, updateReadingPolicy, type ReadingPolicyDto } from '@/
 
 const BREADCRUMBS = [
   { label: 'Admin', href: '/admin' },
-  { label: 'Policies', href: '/admin/policies' },
+  { label: 'Policies' },
   { label: 'Reading' },
 ];
 

@@ -118,7 +118,7 @@ export default function ContentEffectivenessPage() {
                           </div>
                         </div>
                       </div>
-                      <div className="mt-3 grid grid-cols-4 gap-2 text-center">
+                      <div className="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
                         <div>
                           <p className="text-sm font-bold tabular-nums text-admin-fg-strong">{item.totalAttempts}</p>
                           <p className="text-3xs text-admin-fg-muted">Attempts</p>

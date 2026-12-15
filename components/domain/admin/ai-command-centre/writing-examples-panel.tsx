@@ -91,7 +91,7 @@ export default function WritingExamplesPanel({ readiness, canEdit, isSuper }: Pr
                 <tr key={x.id}>
                   <td className={tdClass}>
                     <Badge variant={STATUS_TONE[x.status] ?? 'default'}>{x.status}</Badge>
-                    <span className="mt-1 block font-mono text-[10px] text-admin-fg-muted">{x.id.slice(0, 8)}</span>
+                    <span className="mt-1 block font-mono text-3xs text-admin-fg-muted">{x.id.slice(0, 8)}</span>
                   </td>
                   <td className={tdClass}>
                     {x.profession} / {x.letterType}

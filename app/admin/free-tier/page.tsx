@@ -1,9 +1,8 @@
 'use client';
 
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import {
-  AlertTriangle,
   CheckCircle2,
   Layers,
   Percent,
@@ -25,6 +24,8 @@ import { InfoTip } from '@/components/admin/ui/info-tip';
 import { Input } from '@/components/admin/ui/input';
 import { KpiTile } from '@/components/admin/ui/kpi-tile';
 import { Skeleton } from '@/components/admin/ui/skeleton';
+import { InlineAlert } from '@/components/ui/alert';
+import { toast } from '@/components/ui/toaster';
 import { cn } from '@/lib/utils';
 import { analytics } from '@/lib/analytics';
 import { apiClient } from '@/lib/api';
@@ -64,17 +65,8 @@ interface FreeTierContentResponse {
 /* ── api helper ───────────────────────────────── */
 const apiRequest = apiClient.request;
 
-/* ── Free-tier presets (local config layered on existing flags) ── */
-const FREE_TIER_DEFAULTS: Record<string, { freeLimit: number; label: string }> = {
-  'ai-scoring':           { freeLimit: 3,   label: 'AI Scoring uses/month' },
-  'ai-writing-coach':     { freeLimit: 5,   label: 'Writing Coach checks/month' },
-  'mock-exam-timer':      { freeLimit: 1,   label: 'Mock exams/month' },
-  'gamification':         { freeLimit: 0,   label: 'Gamification (blocked)' },
-  'spaced-repetition':    { freeLimit: 10,  label: 'Spaced Rep reviews/day' },
-  'peer-review':          { freeLimit: 2,   label: 'Peer reviews/month' },
-  'ask-an-expert':        { freeLimit: 1,   label: 'Ask a Tutor Qs/month' },
-  'community-access':     { freeLimit: -1,  label: 'Community access (unlimited)' },
-};
+// Rollout changes save this long after the last slider move (mouse, touch or arrow keys).
+const ROLLOUT_SAVE_DELAY_MS = 500;
 
 function normalizeFlagType(value: string | null | undefined): string {
   return value?.trim().toLowerCase() || 'release';
@@ -91,42 +83,58 @@ function FreeTierStrategyPageInner() {
   /* state */
   const [flags, setFlags] = useState<FeatureFlag[]>([]);
   const [loading, setLoading] = useState(true);
+  const [flagsError, setFlagsError] = useState(false);
   const [search, setSearch] = useState('');
   const [filterType, setFilterType] = useState<string | null>(null);
   const [toggling, setToggling] = useState<string | null>(null);
   const [freeContent, setFreeContent] = useState<FreeTierContentResponse | null>(null);
   const [freeContentLoading, setFreeContentLoading] = useState(true);
+  const [freeContentError, setFreeContentError] = useState(false);
   const [freeContentSaving, setFreeContentSaving] = useState(false);
 
-  /* tier limits (local editable state) */
-  const [tierLimits, setTierLimits] = useState<Record<string, { freeLimit: number; premiumLimit: number }>>({});
+  // Last rollout value the server accepted per flag, so a failed save can roll the slider back.
+  const savedRollout = useRef<Record<string, number>>({});
+  const rolloutTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  // Latest slider move per flag: a failed save rolls back only if no newer move exists,
+  // and a move still waiting when the page closes is saved instead of dropped.
+  const rolloutSeq = useRef<Record<string, number>>({});
+  const pendingRollout = useRef<Record<string, () => void>>({});
 
   /* load flags */
-  useEffect(() => {
-    analytics.track('admin_free_tier_viewed');
+  const loadFlags = useCallback(() => {
+    setLoading(true);
+    setFlagsError(false);
     apiRequest<FeatureFlag[]>('/v1/admin/flags')
       .then(data => {
         setFlags(data);
-        // init tier limits from defaults + flags
-        const limits: Record<string, { freeLimit: number; premiumLimit: number }> = {};
-        data.forEach(f => {
-          const preset = FREE_TIER_DEFAULTS[f.key];
-          limits[f.id] = {
-            freeLimit: preset?.freeLimit ?? (f.enabled ? -1 : 0),
-            premiumLimit: -1, // unlimited for premium by default
-          };
-        });
-        setTierLimits(limits);
+        savedRollout.current = Object.fromEntries(data.map(f => [f.id, f.rolloutPercentage]));
       })
-      .catch(() => {})
+      .catch(() => setFlagsError(true))
       .finally(() => setLoading(false));
   }, []);
 
-  useEffect(() => {
+  const loadFreeContent = useCallback(() => {
+    setFreeContentLoading(true);
+    setFreeContentError(false);
     apiRequest<FreeTierContentResponse>('/v1/admin/free-tier/content')
       .then(setFreeContent)
-      .catch(() => setFreeContent(null))
+      .catch(() => setFreeContentError(true))
       .finally(() => setFreeContentLoading(false));
+  }, []);
+
+  useEffect(() => {
+    analytics.track('admin_free_tier_viewed');
+    loadFlags();
+    loadFreeContent();
+  }, [loadFlags, loadFreeContent]);
+
+  useEffect(() => {
+    const timers = rolloutTimers.current;
+    const pending = pendingRollout.current;
+    return () => {
+      Object.values(timers).forEach(clearTimeout);
+      Object.values(pending).forEach(save => save());
+    };
   }, []);
 
   /* toggle flag on/off */
@@ -137,19 +145,41 @@ function FreeTierStrategyPageInner() {
       await apiRequest(`/v1/admin/flags/${flag.id}/${endpoint}`, { method: 'POST' });
       setFlags(prev => prev.map(f => f.id === flag.id ? { ...f, enabled: !f.enabled } : f));
       analytics.track('admin_flag_toggled', { flagId: flag.id, enabled: !flag.enabled });
-    } catch { /* */ }
+    } catch {
+      toast.error(`Could not ${flag.enabled ? 'disable' : 'enable'} "${flag.name}". Nothing was changed.`);
+    }
     setToggling(null);
   };
 
   /* update rollout % */
-  const updateRollout = async (flagId: string, pct: number) => {
+  const updateRollout = async (flagId: string, flagName: string, pct: number, seq: number) => {
     try {
       await apiRequest(`/v1/admin/flags/${flagId}`, {
         method: 'PUT',
         body: JSON.stringify({ rolloutPercentage: pct }),
       });
-      setFlags(prev => prev.map(f => f.id === flagId ? { ...f, rolloutPercentage: pct } : f));
-    } catch { /* */ }
+      savedRollout.current[flagId] = pct;
+    } catch {
+      if (rolloutSeq.current[flagId] !== seq) return;
+      const previous = savedRollout.current[flagId];
+      if (previous !== undefined) {
+        setFlags(prev => prev.map(f => f.id === flagId ? { ...f, rolloutPercentage: previous } : f));
+      }
+      toast.error(`Could not save the rollout for "${flagName}". It is back to the last saved value.`);
+    }
+  };
+
+  const changeRollout = (flag: FeatureFlag, pct: number) => {
+    setFlags(prev => prev.map(f => f.id === flag.id ? { ...f, rolloutPercentage: pct } : f));
+    clearTimeout(rolloutTimers.current[flag.id]);
+    const seq = (rolloutSeq.current[flag.id] ?? 0) + 1;
+    rolloutSeq.current[flag.id] = seq;
+    const save = () => {
+      delete pendingRollout.current[flag.id];
+      void updateRollout(flag.id, flag.name, pct, seq);
+    };
+    pendingRollout.current[flag.id] = save;
+    rolloutTimers.current[flag.id] = setTimeout(save, ROLLOUT_SAVE_DELAY_MS);
   };
 
   const updateFeaturedSelection = (
@@ -184,7 +214,7 @@ function FreeTierStrategyPageInner() {
       });
       setFreeContent(saved);
     } catch {
-      // The shared admin API surface owns controlled error presentation.
+      toast.error('Could not save the featured content. Your selections are kept here, so you can try again.');
     } finally {
       setFreeContentSaving(false);
     }
@@ -199,7 +229,6 @@ function FreeTierStrategyPageInner() {
 
   /* counts */
   const enabledCount = flags.filter(f => f.enabled).length;
-  const freeTierBlockedCount = Object.values(tierLimits).filter(t => t.freeLimit === 0).length;
 
   const breadcrumbs = [
     { label: 'Admin', href: '/admin' },
@@ -216,7 +245,7 @@ function FreeTierStrategyPageInner() {
         breadcrumbs={breadcrumbs}
         banner={
           <KpiStrip>
-            {[0, 1, 2].map((i) => (
+            {[0, 1].map((i) => (
               <Skeleton key={i} className="h-24" variant="bare" />
             ))}
           </KpiStrip>
@@ -231,7 +260,7 @@ function FreeTierStrategyPageInner() {
     );
   }
 
-  // Tabs: Featured (free Writing/Speaking picks) and Flags (rollout + tier limits). All state,
+  // Tabs: Featured (free Writing/Speaking picks) and Flags (on/off and rollout). All state,
   // loading and handlers stay in this one component; the panels below only group the JSX.
   const featuredPanel = (
     <Card>
@@ -244,6 +273,14 @@ function FreeTierStrategyPageInner() {
         </div>
         {freeContentLoading ? (
           <Skeleton className="h-32" variant="bare" />
+        ) : freeContentError ? (
+          <InlineAlert
+            variant="error"
+            title="Featured activities could not be loaded"
+            action={<Button variant="secondary" size="sm" onClick={loadFreeContent}>Retry</Button>}
+          >
+            The saved selections were not changed.
+          </InlineAlert>
         ) : !freeContent || freeContent.professions.length === 0 ? (
           <p className="text-sm text-admin-fg-muted">No professions or published activities available.</p>
         ) : (
@@ -298,9 +335,19 @@ function FreeTierStrategyPageInner() {
     <div className="space-y-4">
       <Card surface="tinted-warning">
         <CardContent className="p-4 pt-4 text-sm text-admin-fg-default">
-          Tier limits are read-only until a save endpoint exists. Toggles and rollout apply immediately.
+          Toggles and rollout changes apply immediately.
         </CardContent>
       </Card>
+
+      {flagsError ? (
+        <InlineAlert
+          variant="error"
+          title="Feature flags could not be loaded"
+          action={<Button variant="secondary" size="sm" onClick={loadFlags}>Retry</Button>}
+        >
+          No flag was changed.
+        </InlineAlert>
+      ) : null}
 
       {/* search + filters */}
       <div className="flex flex-col gap-3 sm:flex-row">
@@ -343,13 +390,11 @@ function FreeTierStrategyPageInner() {
       </div>
 
       {/* flags list */}
-      {filtered.length === 0 ? (
+      {flagsError ? null : filtered.length === 0 ? (
         <EmptyState illustration={<Tag />} title="No flags match" size="sm" />
       ) : (
         <div className="space-y-3">
           {filtered.map((flag) => {
-            const limits = tierLimits[flag.id] || { freeLimit: -1, premiumLimit: -1 };
-            const preset = FREE_TIER_DEFAULTS[flag.key];
             const flagType = normalizeFlagType(flag.flagType);
             return (
               <Card key={flag.id}>
@@ -368,11 +413,6 @@ function FreeTierStrategyPageInner() {
                         >
                           {flagType}
                         </Badge>
-                        {preset && (
-                          <Badge variant="info" intensity="tinted" size="sm">
-                            Tier-configured
-                          </Badge>
-                        )}
                       </div>
                       <p className="truncate text-xs text-admin-fg-muted">
                         {flag.description || flag.key}
@@ -383,7 +423,7 @@ function FreeTierStrategyPageInner() {
                       onClick={() => toggleFlag(flag)}
                       disabled={toggling === flag.id}
                       className={cn(
-                        'shrink-0 rounded-admin-sm focus-visible:outline-none focus-visible:ring-2',
+                        'touch-expand shrink-0 rounded-admin-sm focus-visible:outline-none focus-visible:ring-2',
                         'focus-visible:ring-[var(--admin-primary)] focus-visible:ring-offset-2',
                         'focus-visible:ring-offset-[var(--admin-bg-surface)]',
                       )}
@@ -397,92 +437,28 @@ function FreeTierStrategyPageInner() {
                     </button>
                   </div>
 
-                  {/* tier config row */}
-                  <div className="grid grid-cols-1 gap-3 border-t border-admin-border pt-3 sm:grid-cols-3">
-                    {/* rollout */}
-                    <div className="flex items-center gap-2">
-                      <Percent
-                        className="h-3.5 w-3.5 shrink-0 text-admin-fg-muted"
-                        aria-hidden="true"
+                  {/* rollout */}
+                  <div className="flex items-center gap-2 border-t border-admin-border pt-3 sm:max-w-sm">
+                    <Percent
+                      className="h-3.5 w-3.5 shrink-0 text-admin-fg-muted"
+                      aria-hidden="true"
+                    />
+                    <div className="flex-1">
+                      <p className="mb-1 text-3xs uppercase tracking-wider text-admin-fg-muted">
+                        Rollout %
+                      </p>
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        value={flag.rolloutPercentage}
+                        onChange={(e) => changeRollout(flag, Number(e.target.value))}
+                        className="h-1.5 w-full accent-[var(--admin-primary)]"
+                        aria-label={`Rollout percentage for ${flag.name}`}
                       />
-                      <div className="flex-1">
-                        <p className="mb-1 text-3xs uppercase tracking-wider text-admin-fg-muted">
-                          Rollout %
-                        </p>
-                        <input
-                          type="range"
-                          min={0}
-                          max={100}
-                          value={flag.rolloutPercentage}
-                          onChange={(e) => {
-                            const v = Number(e.target.value);
-                            setFlags((prev) =>
-                              prev.map((f) =>
-                                f.id === flag.id ? { ...f, rolloutPercentage: v } : f,
-                              ),
-                            );
-                          }}
-                          onMouseUp={() => updateRollout(flag.id, flag.rolloutPercentage)}
-                          onTouchEnd={() => updateRollout(flag.id, flag.rolloutPercentage)}
-                          className="h-1.5 w-full accent-[var(--admin-primary)]"
-                          aria-label={`Rollout percentage for ${flag.name}`}
-                        />
-                        <span className="text-3xs text-admin-fg-muted">
-                          {flag.rolloutPercentage}%
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* free tier limit */}
-                    <div>
-                      <p className="mb-1 text-3xs uppercase tracking-wider text-admin-fg-muted">
-                        Free Tier Limit
-                      </p>
-                      <select
-                        value={limits.freeLimit}
-                        disabled
-                        onChange={() => undefined}
-                        aria-label={`Free tier limit for ${flag.name}`}
-                        className={cn(
-                          'w-full rounded-admin-sm border border-admin-border bg-admin-bg-subtle',
-                          'px-2 py-1.5 text-xs text-admin-fg-default',
-                          'disabled:cursor-not-allowed disabled:opacity-60',
-                        )}
-                      >
-                        <option value={-1}>Unlimited</option>
-                        <option value={0}>Blocked</option>
-                        <option value={1}>1/month</option>
-                        <option value={3}>3/month</option>
-                        <option value={5}>5/month</option>
-                        <option value={10}>10/month</option>
-                        <option value={25}>25/month</option>
-                        <option value={50}>50/month</option>
-                      </select>
-                    </div>
-
-                    {/* premium tier limit */}
-                    <div>
-                      <p className="mb-1 text-3xs uppercase tracking-wider text-admin-fg-muted">
-                        Premium Limit
-                      </p>
-                      <select
-                        value={limits.premiumLimit}
-                        disabled
-                        onChange={() => undefined}
-                        aria-label={`Premium limit for ${flag.name}`}
-                        className={cn(
-                          'w-full rounded-admin-sm border border-admin-border bg-admin-bg-subtle',
-                          'px-2 py-1.5 text-xs text-admin-fg-default',
-                          'disabled:cursor-not-allowed disabled:opacity-60',
-                        )}
-                      >
-                        <option value={-1}>Unlimited</option>
-                        <option value={10}>10/month</option>
-                        <option value={25}>25/month</option>
-                        <option value={50}>50/month</option>
-                        <option value={100}>100/month</option>
-                        <option value={500}>500/month</option>
-                      </select>
+                      <span className="text-3xs text-admin-fg-muted">
+                        {flag.rolloutPercentage}%
+                      </span>
                     </div>
                   </div>
                 </CardContent>
@@ -508,21 +484,15 @@ function FreeTierStrategyPageInner() {
         <KpiStrip>
           <KpiTile
             label="Total Flags"
-            value={flags.length}
+            value={flagsError ? 'Unavailable' : flags.length}
             icon={<Layers className="h-4 w-4" />}
             tone="primary"
           />
           <KpiTile
             label="Active"
-            value={enabledCount}
+            value={flagsError ? 'Unavailable' : enabledCount}
             icon={<CheckCircle2 className="h-4 w-4" />}
             tone="success"
-          />
-          <KpiTile
-            label="Blocked for Free Tier"
-            value={freeTierBlockedCount}
-            icon={<AlertTriangle className="h-4 w-4" />}
-            tone="warning"
           />
         </KpiStrip>
       }

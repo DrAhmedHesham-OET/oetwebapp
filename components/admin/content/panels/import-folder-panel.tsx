@@ -126,8 +126,9 @@ export default function AdminRealContentFolderImportPage() {
         <div className="space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-end gap-3">
             <div className="flex-1">
-              <label className="block text-sm font-medium mb-1 text-admin-fg-default">ZIP file (max 1 GB)</label>
+              <label htmlFor="import-folder-zip" className="block text-sm font-medium mb-1 text-admin-fg-default">ZIP file (max 1 GB)</label>
               <input
+                id="import-folder-zip"
                 ref={fileRef}
                 type="file"
                 accept=".zip,application/zip,application/x-zip-compressed"

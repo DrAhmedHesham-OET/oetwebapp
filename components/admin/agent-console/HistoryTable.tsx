@@ -30,14 +30,14 @@ import { SESSION_STATUS_BADGE } from './SessionsList';
 export const HISTORY_SEARCH_DEBOUNCE_MS = 300;
 
 function formatWhen(value: string | null | undefined): string {
-  if (!value) return '—';
+  if (!value) return 'Not recorded';
   const parsed = Date.parse(value);
-  return Number.isFinite(parsed) ? new Date(parsed).toLocaleString() : '—';
+  return Number.isFinite(parsed) ? new Date(parsed).toLocaleString() : 'Not recorded';
 }
 
 /** Session cost in USD (subscription engines may not report one). */
 export function formatSessionCost(costUsd: number | null | undefined): string {
-  if (typeof costUsd !== 'number' || !Number.isFinite(costUsd)) return '—';
+  if (typeof costUsd !== 'number' || !Number.isFinite(costUsd)) return 'Not recorded';
   if (costUsd > 0 && costUsd < 0.01) return '<$0.01';
   return `$${costUsd.toFixed(2)}`;
 }
@@ -52,7 +52,7 @@ export function formatStartedBy(
   createdBy: string | null | undefined,
   emails?: ReadonlyMap<string, string>,
 ): { label: string; title: string | undefined } {
-  if (typeof createdBy !== 'string' || !createdBy.trim()) return { label: '—', title: 'Not recorded (older session)' };
+  if (typeof createdBy !== 'string' || !createdBy.trim()) return { label: 'Not recorded', title: 'Not recorded (older session)' };
   const id = createdBy.trim();
   const email = emails?.get(id.toLowerCase());
   if (email) return { label: email, title: `Admin account id ${id}` };
@@ -124,7 +124,7 @@ export function HistoryTable({
     <div className="space-y-3">
       <div className="overflow-x-auto rounded-lg border border-admin-border" data-testid="history-table">
         {error ? (
-          <p className="px-3 py-2 text-xs text-red-700 dark:text-red-300" role="alert">
+          <p className="px-3 py-2 text-xs text-danger-strong" role="alert">
             {error}
           </p>
         ) : null}

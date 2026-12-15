@@ -217,14 +217,14 @@ function folderVisibilityHint(
     cur = cur.parentFolderId ? byId.get(cur.parentFolderId) : undefined;
   }
   if (folder.status !== 'Published') {
-    return { ok: false, label: 'Draft', reason: 'Not published — click Publish to make it live.' };
+    return { ok: false, label: 'Draft', reason: 'Not published. Click Publish to make it live.' };
   }
   if (anyDraftInChain) {
-    return { ok: false, label: 'Parent draft', reason: 'A parent folder is still Draft — publish the whole chain.' };
+    return { ok: false, label: 'Parent draft', reason: 'A parent folder is still Draft. Publish the whole chain.' };
   }
   // 2) Must contain at least one Published file somewhere in its subtree.
   if (!folderHasPublishedContent(folder)) {
-    return { ok: false, label: 'Empty', reason: 'No published file inside — add a file and publish it.' };
+    return { ok: false, label: 'Empty', reason: 'No published file inside. Add a file and publish it.' };
   }
   // 3) Audience. We only have this folder's own audience here; sub-folders set to
   //    Inherit correctly inherit a concrete ancestor audience, so only flag the
@@ -338,7 +338,7 @@ function AdminMaterialsPageInner() {
       { value: '', label: 'Root (no folder)' },
       ...flatFolders.map((f) => ({
         value: f.id,
-        label: `${'— '.repeat(f.depth)}${f.name}`,
+        label: `${'\u00a0\u00a0\u00a0'.repeat(f.depth)}${f.name}`,
       })),
     ],
     [flatFolders],
@@ -445,7 +445,7 @@ function AdminMaterialsPageInner() {
         variant: 'success',
         message: ancestors.length
           ? `"${folder.name}" is now live (also published parent folder${ancestors.length > 1 ? 's' : ''}: ${ancestors.join(', ')}).`
-          : `"${folder.name}" is now live — candidates with matching access will see it.`,
+          : `"${folder.name}" is now live. Candidates with matching access will see it.`,
       });
       await loadTree();
     } catch (e) {
@@ -459,7 +459,7 @@ function AdminMaterialsPageInner() {
     setBusyId(folder.id);
     try {
       await adminUpdateMaterialFolder(folder.id, { status: 'Draft' });
-      setToast({ variant: 'success', message: `"${folder.name}" unpublished — hidden from candidates.` });
+      setToast({ variant: 'success', message: `"${folder.name}" unpublished and hidden from candidates.` });
       await loadTree();
     } catch (e) {
       setToast({ variant: 'error', message: (e as Error).message });
@@ -832,7 +832,7 @@ function AdminMaterialsPageInner() {
       </Modal>
 
       {/* Audience modal */}
-      <Modal open={audienceModalOpen} onClose={() => setAudienceModalOpen(false)} title={`Audience — ${audienceTargetFolder?.name ?? ''}`}>
+      <Modal open={audienceModalOpen} onClose={() => setAudienceModalOpen(false)} title={`Audience: ${audienceTargetFolder?.name ?? ''}`}>
         <div className="p-4 space-y-4">
           <p className="text-xs text-admin-fg-muted">
             Control which learners can see this folder and its contents.
@@ -860,12 +860,12 @@ function AdminMaterialsPageInner() {
               label="Title"
               value={fileForm.title}
               onChange={(e) => setFileForm((f) => ({ ...f, title: e.target.value }))}
-              placeholder="e.g. Listening Practice — Case 3"
+              placeholder="e.g. Listening Practice, Case 3"
               maxLength={200}
             />
           ) : (
             <p className="text-xs text-admin-fg-muted">
-              Adding <span className="font-medium text-admin-fg-default">{uploadFiles.length} files</span> — each will be
+              Adding <span className="font-medium text-admin-fg-default">{uploadFiles.length} files</span>. Each will be
               added as its own entry, titled from its filename.
             </p>
           )}
@@ -887,14 +887,14 @@ function AdminMaterialsPageInner() {
             </p>
           </div>
           <Select
-            label="Subtest (auto-set from folder — change if needed)"
+            label="Subtest (auto-set from folder; change if needed)"
             value={fileForm.subtestCode}
             onChange={(e) => setFileForm((f) => ({ ...f, subtestCode: e.target.value }))}
             options={SUBTEST_OPTIONS.filter((o) => o.value !== '')}
           />
           <div>
             <label className="block text-xs font-semibold text-admin-fg-muted mb-1.5">
-              {editingFile ? 'Replace file (leave blank to keep current)' : 'File(s) — select multiple to add them all at once'}
+              {editingFile ? 'Replace file (leave blank to keep current)' : 'File(s): select multiple to add them all at once'}
             </label>
             <input
               ref={fileInputRef}
@@ -1089,16 +1089,17 @@ function AdminMaterialsPageInner() {
                             Unpublish
                           </Button>
                         )}
-                        <Button size="sm" variant="ghost" onClick={() => openEditFile(file)}>
-                          <Pencil className="w-3.5 h-3.5" />
+                        <Button size="sm" variant="ghost" onClick={() => openEditFile(file)} aria-label={`Edit file ${file.title}`}>
+                          <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
                         </Button>
                         <Button
                           size="sm"
                           variant="destructive"
                           disabled={busyId === file.id}
                           onClick={() => void deleteFile(file)}
+                          aria-label={`Delete file ${file.title}`}
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                         </Button>
                       </div>
                     </div>
@@ -1181,88 +1182,75 @@ function FolderTreeNode({
         <button
           type="button"
           onClick={() => setExpanded((v) => !v)}
-          className="shrink-0 text-admin-fg-muted"
+          className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-admin-fg-muted"
           disabled={!hasChildren}
-          aria-label={expanded ? 'Collapse' : 'Expand'}
+          aria-label={expanded ? `Collapse ${folder.name}` : `Expand ${folder.name}`}
         >
           {hasChildren
-            ? (expanded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />)
+            ? (expanded ? <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" /> : <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />)
             : <span className="w-3.5 inline-block" />}
         </button>
 
-        {/* Visibility status dot — green = candidates will see it; amber = hidden, with the reason. */}
-        <span
-          title={visibility.ok ? 'Live — visible to matching candidates' : `Hidden: ${visibility.reason}`}
-          className={[
-            'shrink-0 w-2 h-2 rounded-full',
-            visibility.ok ? 'bg-admin-success' : 'bg-admin-warning',
-          ].join(' ')}
-        />
-
         <button type="button" onClick={onSelect} className="flex-1 truncate text-left">
-          <FolderOpen className="inline w-3.5 h-3.5 mr-1.5 shrink-0" />
+          <FolderOpen className="inline w-3.5 h-3.5 mr-1.5 shrink-0" aria-hidden="true" />
           {folder.name}
         </button>
 
-        {/* Hidden-reason chip — tells the admin exactly why candidates can't see this folder. */}
-        {!visibility.ok && (
-          <span
-            title={visibility.reason}
-            className="shrink-0 rounded-full bg-[var(--admin-warning-tint)] text-admin-fg-strong px-1.5 py-0.5 text-3xs font-medium"
-          >
-            {visibility.label}
-          </span>
+        {/* Visibility: Live, or the reason candidates cannot see this folder. */}
+        {visibility.ok ? (
+          <Badge variant="success" size="sm" className="shrink-0" title="Live: visible to matching candidates">Live</Badge>
+        ) : (
+          <Badge variant="warning" size="sm" className="shrink-0" title={`Hidden: ${visibility.reason}`}>{visibility.label}</Badge>
         )}
 
-        {/* Audience badge — shown when hovering */}
-        <span className="shrink-0 text-3xs text-admin-fg-muted hidden group-hover:inline group-focus-within:inline">
-          {folder.audienceMode === 'Everyone' ? '🌐' : folder.audienceMode === 'Restricted' ? '🔒' : '↑'}
-        </span>
+        <Badge variant="outline" size="sm" className="shrink-0">
+          {folder.audienceMode === 'Everyone' ? 'All learners' : folder.audienceMode === 'Restricted' ? 'Restricted' : 'Inherited'}
+        </Badge>
 
-        {/* Actions (shown on hover) */}
-        <div className="hidden group-hover:flex group-focus-within:flex items-center gap-0.5 shrink-0">
+        {/* Actions: always shown on small screens, on hover or focus from md up. */}
+        <div className="flex md:hidden md:group-hover:flex md:group-focus-within:flex items-center gap-0.5 shrink-0">
           {/* Publish / Unpublish toggle — most important action */}
           {isPublished ? (
             <button
               type="button"
               title="Unpublish (hide from candidates)"
-              aria-label="Unpublish (hide from candidates)"
+              aria-label={`Unpublish ${folder.name} (hide from candidates)`}
               onClick={onUnpublish}
               disabled={isBusy}
-              className="rounded p-0.5 hover:bg-[var(--admin-warning-tint)] text-admin-success hover:text-admin-warning disabled:opacity-50"
+              className="inline-flex h-6 w-6 items-center justify-center rounded hover:bg-[var(--admin-warning-tint)] text-success-strong hover:text-warning-strong disabled:opacity-50"
             >
-              <EyeOff className="w-3 h-3" />
+              <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />
             </button>
           ) : (
             <button
               type="button"
               title="Publish (make visible to candidates)"
-              aria-label="Publish (make visible to candidates)"
+              aria-label={`Publish ${folder.name} (make visible to candidates)`}
               onClick={onPublish}
               disabled={isBusy}
-              className="rounded p-0.5 hover:bg-[var(--admin-success-tint)] text-admin-fg-muted hover:text-admin-success disabled:opacity-50"
+              className="inline-flex h-6 w-6 items-center justify-center rounded hover:bg-[var(--admin-success-tint)] text-admin-fg-muted hover:text-success-strong disabled:opacity-50"
             >
-              <Eye className="w-3 h-3" />
+              <Eye className="w-3.5 h-3.5" aria-hidden="true" />
             </button>
           )}
-          <button type="button" title="Set audience" aria-label="Set audience" onClick={onAudience} className="rounded p-0.5 hover:bg-primary/10 text-admin-fg-muted hover:text-primary">
-            <Users className="w-3 h-3" />
+          <button type="button" title="Set audience" aria-label={`Set audience for ${folder.name}`} onClick={onAudience} className="inline-flex h-6 w-6 items-center justify-center rounded hover:bg-primary/10 text-admin-fg-muted hover:text-primary">
+            <Users className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
-          <button type="button" title="Add subfolder" aria-label="Add subfolder" onClick={onCreateChild} className="rounded p-0.5 hover:bg-primary/10 text-admin-fg-muted hover:text-primary">
-            <FolderPlus className="w-3 h-3" />
+          <button type="button" title="Add subfolder" aria-label={`Add subfolder to ${folder.name}`} onClick={onCreateChild} className="inline-flex h-6 w-6 items-center justify-center rounded hover:bg-primary/10 text-admin-fg-muted hover:text-primary">
+            <FolderPlus className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
-          <button type="button" title="Edit" aria-label="Edit" onClick={onEdit} className="rounded p-0.5 hover:bg-primary/10 text-admin-fg-muted hover:text-primary">
-            <Pencil className="w-3 h-3" />
+          <button type="button" title="Edit" aria-label={`Edit folder ${folder.name}`} onClick={onEdit} className="inline-flex h-6 w-6 items-center justify-center rounded hover:bg-primary/10 text-admin-fg-muted hover:text-primary">
+            <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
           <button
             type="button"
             title="Delete"
-            aria-label="Delete"
+            aria-label={`Delete folder ${folder.name}`}
             onClick={onDelete}
             disabled={isBusy}
-            className="rounded p-0.5 hover:bg-[var(--admin-danger-tint)] text-admin-fg-muted hover:text-admin-danger disabled:opacity-50"
+            className="inline-flex h-6 w-6 items-center justify-center rounded hover:bg-[var(--admin-danger-tint)] text-admin-fg-muted hover:text-danger-strong disabled:opacity-50"
           >
-            <Trash2 className="w-3 h-3" />
+            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
         </div>
       </div>
@@ -1278,16 +1266,16 @@ function FolderTreeNode({
 function MaterialKindIcon({ kind }: { kind: MaterialFileDto['kind'] }) {
   switch (kind) {
     case 'audio':
-      return <Music className="w-5 h-5 text-blue-500" />;
+      return <Music className="w-5 h-5 text-admin-fg-muted" aria-hidden="true" />;
     case 'video':
-      return <Video className="w-5 h-5 text-fuchsia-500" />;
+      return <Video className="w-5 h-5 text-admin-fg-muted" aria-hidden="true" />;
     case 'image':
-      return <ImageIcon className="w-5 h-5 text-emerald-500" />;
+      return <ImageIcon className="w-5 h-5 text-admin-fg-muted" aria-hidden="true" />;
     case 'document':
-      return <FileIcon className="w-5 h-5 text-amber-500" />;
+      return <FileIcon className="w-5 h-5 text-admin-fg-muted" aria-hidden="true" />;
     case 'pdf':
     default:
-      return <FileText className="w-5 h-5 text-red-400" />;
+      return <FileText className="w-5 h-5 text-admin-fg-muted" aria-hidden="true" />;
   }
 }
 

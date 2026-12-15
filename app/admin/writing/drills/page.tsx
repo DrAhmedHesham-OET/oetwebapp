@@ -5,6 +5,10 @@ import { ClipboardList, Plus, RefreshCcw, Trash2 } from 'lucide-react';
 import { Badge } from '@/components/admin/ui/badge';
 import { Button } from '@/components/admin/ui/button';
 import { Card, CardContent } from '@/components/admin/ui/card';
+import { Input } from '@/components/admin/ui/input';
+import { NativeSelect } from '@/components/admin/ui/native-select';
+import { Textarea } from '@/components/admin/ui/textarea';
+import { Drawer } from '@/components/ui/modal';
 import { PageHeader } from '@/components/admin/ui/page-header';
 import { apiClient } from '@/lib/api';
 import { AdminPermission, hasPermission } from '@/lib/admin-permissions';
@@ -163,7 +167,7 @@ export default function AdminWritingDrillsPage() {
         }
       />
 
-      {error ? <p role="alert" className="rounded-admin border border-admin-danger/30 bg-admin-danger/10 p-3 text-sm text-red-700 dark:text-red-300">{error}</p> : null}
+      {error ? <p role="alert" className="rounded-admin border border-admin-danger/30 bg-admin-danger/10 p-3 text-sm text-danger-strong">{error}</p> : null}
 
       <Card>
         <CardContent>
@@ -202,41 +206,36 @@ export default function AdminWritingDrillsPage() {
         </CardContent>
       </Card>
 
-      {editing ? (
-        <aside role="dialog" aria-modal="true" aria-label="Drill editor" className="fixed inset-0 z-50 flex items-stretch justify-end bg-black/40">
-          <div className="flex h-full w-full max-w-2xl flex-col gap-3 overflow-y-auto bg-surface p-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl">
-            <header className="flex items-center justify-between gap-2">
-              <h2 className="text-lg font-bold text-navy">{editing.id ? 'Edit drill' : 'New drill'}</h2>
-              <Button variant="ghost" onClick={() => setEditing(null)}>Close</Button>
-            </header>
-
+      <Drawer closeOnBackdrop={false} open={editing !== null} onClose={() => setEditing(null)} title={editing?.id ? 'Edit drill' : 'New drill'} className="max-w-2xl">
+        {editing ? (
+          <div className="flex flex-col gap-3">
             <div className="grid gap-2 md:grid-cols-2">
-              <label className="flex flex-col gap-1 text-xs font-bold uppercase tracking-wider text-muted">Drill type<input value={editing.drillType} onChange={(event) => setEditing({ ...editing, drillType: event.target.value })} className="min-h-9 rounded border border-border bg-background px-2 text-sm" /></label>
-              <label className="flex flex-col gap-1 text-xs font-bold uppercase tracking-wider text-muted">Input variant<select value={editing.inputVariant} onChange={(event) => setEditing({ ...editing, inputVariant: event.target.value })} className="min-h-9 rounded border border-border bg-background px-2 text-sm"><option value="mcq">MCQ</option><option value="fill">Fill</option><option value="open">Open</option><option value="drag-drop">Drag/drop</option></select></label>
-              <label className="flex flex-col gap-1 text-xs font-bold uppercase tracking-wider text-muted">Target skill<select value={editing.targetSubSkill} onChange={(event) => setEditing({ ...editing, targetSubSkill: event.target.value })} className="min-h-9 rounded border border-border bg-background px-2 text-sm">{['W1', 'W2', 'W3', 'W4', 'W5', 'W6', 'W7', 'W8'].map((skill) => <option key={skill} value={skill}>{skill}</option>)}</select></label>
-              <label className="flex flex-col gap-1 text-xs font-bold uppercase tracking-wider text-muted">Canon rule<input value={editing.targetCanonRuleId} onChange={(event) => setEditing({ ...editing, targetCanonRuleId: event.target.value })} placeholder="SC-012" className="min-h-9 rounded border border-border bg-background px-2 text-sm" /></label>
-              <label className="flex flex-col gap-1 text-xs font-bold uppercase tracking-wider text-muted">Grading method<select value={editing.gradingMethod} onChange={(event) => setEditing({ ...editing, gradingMethod: event.target.value })} className="min-h-9 rounded border border-border bg-background px-2 text-sm"><option value="exact">Exact</option><option value="regex">Regex</option><option value="llm">LLM</option><option value="multiple-choice">Multiple choice</option></select></label>
+              <Input label="Drill type" value={editing.drillType} onChange={(event) => setEditing({ ...editing, drillType: event.target.value })} />
+              <NativeSelect label="Input variant" value={editing.inputVariant} onChange={(event) => setEditing({ ...editing, inputVariant: event.target.value })}><option value="mcq">MCQ</option><option value="fill">Fill</option><option value="open">Open</option><option value="drag-drop">Drag/drop</option></NativeSelect>
+              <NativeSelect label="Target skill" value={editing.targetSubSkill} onChange={(event) => setEditing({ ...editing, targetSubSkill: event.target.value })}>{['W1', 'W2', 'W3', 'W4', 'W5', 'W6', 'W7', 'W8'].map((skill) => <option key={skill} value={skill}>{skill}</option>)}</NativeSelect>
+              <Input label="Canon rule" value={editing.targetCanonRuleId} onChange={(event) => setEditing({ ...editing, targetCanonRuleId: event.target.value })} placeholder="SC-012" />
+              <NativeSelect label="Grading method" value={editing.gradingMethod} onChange={(event) => setEditing({ ...editing, gradingMethod: event.target.value })}><option value="exact">Exact</option><option value="regex">Regex</option><option value="llm">LLM</option><option value="multiple-choice">Multiple choice</option></NativeSelect>
             </div>
 
             <div className="grid gap-2 md:grid-cols-2">
-              <label className="flex flex-col gap-1 text-xs font-bold uppercase tracking-wider text-muted">Professions<input value={editing.appliesToProfessions} onChange={(event) => setEditing({ ...editing, appliesToProfessions: event.target.value })} className="min-h-9 rounded border border-border bg-background px-2 text-sm" /></label>
-              <label className="flex flex-col gap-1 text-xs font-bold uppercase tracking-wider text-muted">Letter types<input value={editing.appliesToLetterTypes} onChange={(event) => setEditing({ ...editing, appliesToLetterTypes: event.target.value })} className="min-h-9 rounded border border-border bg-background px-2 text-sm" /></label>
+              <Input label="Professions" value={editing.appliesToProfessions} onChange={(event) => setEditing({ ...editing, appliesToProfessions: event.target.value })} />
+              <Input label="Letter types" value={editing.appliesToLetterTypes} onChange={(event) => setEditing({ ...editing, appliesToLetterTypes: event.target.value })} />
             </div>
 
-            <label className="flex flex-col gap-1 text-xs font-bold uppercase tracking-wider text-muted">Prompt<textarea rows={7} value={editing.promptMarkdown} onChange={(event) => setEditing({ ...editing, promptMarkdown: event.target.value })} className="rounded border border-border bg-background p-2 text-sm" /></label>
-            <label className="flex flex-col gap-1 text-xs font-bold uppercase tracking-wider text-muted">Expected answer<input value={editing.expectedAnswer} onChange={(event) => setEditing({ ...editing, expectedAnswer: event.target.value })} className="min-h-9 rounded border border-border bg-background px-2 text-sm" /></label>
-            <label className="flex flex-col gap-1 text-xs font-bold uppercase tracking-wider text-muted">Alternatives (one per line)<textarea rows={4} value={editing.alternatives} onChange={(event) => setEditing({ ...editing, alternatives: event.target.value })} className="rounded border border-border bg-background p-2 text-sm" /></label>
-            <label className="flex flex-col gap-1 text-xs font-bold uppercase tracking-wider text-muted">Options (one per line)<textarea rows={4} value={editing.options} onChange={(event) => setEditing({ ...editing, options: event.target.value })} className="rounded border border-border bg-background p-2 text-sm" /></label>
-            <label className="flex flex-col gap-1 text-xs font-bold uppercase tracking-wider text-muted">Status<select value={editing.status} onChange={(event) => setEditing({ ...editing, status: event.target.value as DrillStatus })} className="min-h-9 rounded border border-border bg-background px-2 text-sm"><option value="draft">Draft</option>{canPublishContent || editing.status === 'published' ? <option value="published" disabled={!canPublishContent}>Published</option> : null}<option value="archived">Archived</option></select></label>
-            {publishLocked ? <p className="rounded-admin border border-admin-warning/40 bg-admin-warning/10 p-2 text-xs text-amber-900 dark:text-amber-200">Content publish permission is required to modify a published drill.</p> : null}
+            <Textarea label="Prompt" rows={7} value={editing.promptMarkdown} onChange={(event) => setEditing({ ...editing, promptMarkdown: event.target.value })} />
+            <Input label="Expected answer" value={editing.expectedAnswer} onChange={(event) => setEditing({ ...editing, expectedAnswer: event.target.value })} />
+            <Textarea label="Alternatives (one per line)" rows={4} value={editing.alternatives} onChange={(event) => setEditing({ ...editing, alternatives: event.target.value })} />
+            <Textarea label="Options (one per line)" rows={4} value={editing.options} onChange={(event) => setEditing({ ...editing, options: event.target.value })} />
+            <NativeSelect label="Status" value={editing.status} onChange={(event) => setEditing({ ...editing, status: event.target.value as DrillStatus })}><option value="draft">Draft</option>{canPublishContent || editing.status === 'published' ? <option value="published" disabled={!canPublishContent}>Published</option> : null}<option value="archived">Archived</option></NativeSelect>
+            {publishLocked ? <p className="rounded-admin border border-admin-warning/40 bg-admin-warning/10 p-2 text-xs text-admin-fg-strong">Content publish permission is required to modify a published drill.</p> : null}
 
-            <footer className="mt-auto flex items-center justify-end gap-2">
+            <footer className="mt-2 flex items-center justify-end gap-2">
               <Button variant="outline" onClick={() => setEditing(null)}>Cancel</Button>
               <Button onClick={() => void save()} loading={busy === 'save'} disabled={publishLocked || !canWriteContent}>Save</Button>
             </footer>
           </div>
-        </aside>
-      ) : null}
+        ) : null}
+      </Drawer>
     </div>
   );
 }

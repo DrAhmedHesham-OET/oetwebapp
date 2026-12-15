@@ -25,12 +25,12 @@ function fmtUsd(n: number): string {
   return `$${n.toFixed(4)}`;
 }
 function fmtPct(n: number | null): string {
-  return n == null ? '—' : `${n.toFixed(1)}%`;
+  return n == null ? 'Not recorded' : `${n.toFixed(1)}%`;
 }
 function fmtWhen(iso: string | null): string {
-  if (!iso) return '—';
+  if (!iso) return 'No date';
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? '—' : d.toUTCString();
+  return Number.isNaN(d.getTime()) ? 'No date' : d.toUTCString();
 }
 
 // Owner hard rule MAX-ALWAYS-ON (2 Oct 2026): there is no provider mode,
@@ -106,7 +106,7 @@ export default function WritingAiProviderPage() {
               />
               <KpiTile
                 label="Allowance remaining"
-                value={util == null ? '—' : fmtPct(Math.max(0, 100 - util))}
+                value={util == null ? 'Not available' : fmtPct(Math.max(0, 100 - util))}
                 tone={warnTone}
                 icon={<ShieldCheck className="w-4 h-4" />}
                 hint={quota?.resetsAt ? `resets ${fmtWhen(quota.resetsAt)}` : undefined}
@@ -150,7 +150,7 @@ export default function WritingAiProviderPage() {
               {status.queue && (
                 <KpiTile
                   label="Oldest due letter"
-                  value={status.queue.dueNow > 0 ? fmtAge(status.queue.oldestDueAgeSeconds) : '—'}
+                  value={status.queue.dueNow > 0 ? fmtAge(status.queue.oldestDueAgeSeconds) : 'None due'}
                   icon={<RefreshCw className="w-4 h-4" />}
                   hint="since due; excludes the 15-minute hold"
                 />

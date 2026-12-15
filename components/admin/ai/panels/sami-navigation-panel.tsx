@@ -276,13 +276,13 @@ function fmtInt(value: number): string {
 }
 
 function fmtTimestamp(value: string | null | undefined): string {
-  if (!value) return '—';
+  if (!value) return 'Not recorded';
   const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? '—' : parsed.toLocaleString();
+  return Number.isNaN(parsed.getTime()) ? 'Not recorded' : parsed.toLocaleString();
 }
 
 function fmtShare(part: number, whole: number): string {
-  return whole > 0 ? `${Math.round((part / whole) * 1000) / 10}%` : '—';
+  return whole > 0 ? `${Math.round((part / whole) * 1000) / 10}%` : 'No data';
 }
 
 function capitalise(value: string): string {
@@ -350,7 +350,7 @@ function EmbeddingStoreSummary({ counts }: { counts: EmbeddingStoreCounts }) {
   return (
     <>
       {fmtInt(counts.semantic)} of {fmtInt(counts.total)} verified,{' '}
-      <span className={counts.pending > 0 ? 'text-amber-700 dark:text-amber-300' : undefined}>
+      <span className={counts.pending > 0 ? 'text-warning-strong' : undefined}>
         {fmtInt(counts.pending)} awaiting re-embedding
       </span>
     </>
@@ -654,7 +654,7 @@ function OverviewPanel({
       header: 'Average score',
       render: (row) => (
         <span className="tabular-nums text-admin-fg-muted">
-          {row.averageScore > 0 ? row.averageScore.toFixed(2) : '—'}
+          {row.averageScore > 0 ? row.averageScore.toFixed(2) : 'Not scored'}
         </span>
       ),
     },
@@ -819,7 +819,7 @@ function OverviewPanel({
               </span>
             </div>
             {registry.bank.problems.length > 0 ? (
-              <ul className="list-disc space-y-1 ps-5 text-xs text-red-700 dark:text-red-300">
+              <ul className="list-disc space-y-1 ps-5 text-xs text-danger-strong">
                 {registry.bank.problems.map((problem) => (
                   <li key={problem} className="break-words">{problem}</li>
                 ))}
@@ -844,7 +844,7 @@ function OverviewPanel({
               </span>
             </div>
             <dl className="space-y-1 text-xs">
-              <DetailRow label="Build">{manifest.buildId ?? '—'}</DetailRow>
+              <DetailRow label="Build">{manifest.buildId ?? 'Not recorded'}</DetailRow>
               <DetailRow label="Fetched">{fmtTimestamp(manifest.fetchedAt)}</DetailRow>
             </dl>
             {!manifest.available && (
@@ -914,11 +914,11 @@ function ResourcesPanel({
       render: (row) => (
         <div className="min-w-0">
           <p className="max-w-[18rem] truncate font-mono text-xs text-admin-fg-strong" title={row.effectivePath}>
-            {row.effectivePath || '—'}
+            {row.effectivePath || 'None'}
           </p>
           {row.routeOverride && (
             <p className="mt-0.5 text-xs text-admin-fg-muted">
-              Override · default <span className="font-mono">{row.defaultPath || '—'}</span>
+              Override · default <span className="font-mono">{row.defaultPath || 'None'}</span>
             </p>
           )}
           {row.supersededBy && (
@@ -941,7 +941,7 @@ function ResourcesPanel({
         <p className="text-xs tabular-nums text-admin-fg-muted">
           <span className="text-admin-fg-strong">{fmtInt(row.answered)}</span> answered ·{' '}
           {fmtInt(row.locked)} locked ·{' '}
-          <span className={row.unverified > 0 ? 'text-red-700 dark:text-red-300' : undefined}>
+          <span className={row.unverified > 0 ? 'text-danger-strong' : undefined}>
             {fmtInt(row.unverified)} unverified
           </span>
         </p>
@@ -1098,8 +1098,8 @@ function EditRouteModal({
       <div className="space-y-4">
         <dl className="space-y-1 text-xs">
           <DetailRow label="Resource"><span className="font-mono">{resource.id}</span></DetailRow>
-          <DetailRow label="Registry default"><span className="font-mono">{resource.defaultPath || '—'}</span></DetailRow>
-          <DetailRow label="Effective now"><span className="font-mono">{resource.effectivePath || '—'}</span></DetailRow>
+          <DetailRow label="Registry default"><span className="font-mono">{resource.defaultPath || 'None'}</span></DetailRow>
+          <DetailRow label="Effective now"><span className="font-mono">{resource.effectivePath || 'None'}</span></DetailRow>
           <DetailRow label="Route status"><RouteStatusBadge status={resource.routeStatus} /></DetailRow>
         </dl>
 
@@ -1127,7 +1127,7 @@ function EditRouteModal({
         />
 
         {error && (
-          <p role="alert" className="text-xs text-red-700 dark:text-red-300">{error}</p>
+          <p role="alert" className="text-xs text-danger-strong">{error}</p>
         )}
 
         {needsConfirm && (
@@ -1194,13 +1194,13 @@ function RevertRouteModal({
           Remove the override for <span className="font-semibold">{resource.title}</span>?
         </p>
         <dl className="space-y-1 text-xs">
-          <DetailRow label="Override now"><span className="font-mono">{resource.routeOverride ?? '—'}</span></DetailRow>
-          <DetailRow label="Goes back to"><span className="font-mono">{resource.defaultPath || '—'}</span></DetailRow>
+          <DetailRow label="Override now"><span className="font-mono">{resource.routeOverride ?? 'None'}</span></DetailRow>
+          <DetailRow label="Goes back to"><span className="font-mono">{resource.defaultPath || 'None'}</span></DetailRow>
         </dl>
         <p className="text-xs text-admin-fg-muted">
           Every answer linking this resource uses the registry default from the next turn.
         </p>
-        {error && <p role="alert" className="text-xs text-red-700 dark:text-red-300">{error}</p>}
+        {error && <p role="alert" className="text-xs text-danger-strong">{error}</p>}
         <div className="flex justify-end gap-2">
           <Button variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
           <Button variant="destructive" size="sm" loading={busy} onClick={() => void confirm()}>
@@ -1271,7 +1271,7 @@ function IntentsPanel({
             <span className="font-mono text-xs text-admin-fg-strong">{row.intentId}</span>
             {row.p0 && <Badge variant="danger" intensity="tinted" size="sm">P0</Badge>}
           </div>
-          <p className="font-mono text-xs text-admin-fg-muted">{row.answerKey || '—'}</p>
+          <p className="font-mono text-xs text-admin-fg-muted">{row.answerKey || 'None'}</p>
         </div>
       ),
     },
@@ -1295,7 +1295,7 @@ function IntentsPanel({
     {
       key: 'resource',
       header: 'Resource',
-      render: (row) => <span className="font-mono text-xs text-admin-fg-muted">{row.resourceId ?? '—'}</span>,
+      render: (row) => <span className="font-mono text-xs text-admin-fg-muted">{row.resourceId ?? 'None'}</span>,
     },
     {
       key: 'variants',
@@ -1386,9 +1386,9 @@ function IntentDetailModal({
           <DetailRow label="Kind">{capitalise(intent.kind)}</DetailRow>
           <DetailRow label="P0">{intent.p0 ? 'Yes' : 'No'}</DetailRow>
           <DetailRow label="Answered by">{intent.deterministic ? 'The registry (deterministic)' : 'The model, with hints'}</DetailRow>
-          <DetailRow label="Answer key"><span className="font-mono">{intent.answerKey || '—'}</span></DetailRow>
-          <DetailRow label="Owner">{intent.owner || '—'}</DetailRow>
-          <DetailRow label="Source of truth">{intent.sourceOfTruth || '—'}</DetailRow>
+          <DetailRow label="Answer key"><span className="font-mono">{intent.answerKey || 'None'}</span></DetailRow>
+          <DetailRow label="Owner">{intent.owner || 'Not set'}</DetailRow>
+          <DetailRow label="Source of truth">{intent.sourceOfTruth || 'Not set'}</DetailRow>
           <DetailRow label="Events">{fmtInt(intent.events)}</DetailRow>
           <DetailRow label="Last seen">{fmtTimestamp(intent.lastSeenAt)}</DetailRow>
         </dl>
@@ -1401,7 +1401,7 @@ function IntentDetailModal({
               {resource ? (
                 <>
                   <span className="text-admin-fg-muted">{resource.title}</span>
-                  <span className="font-mono text-admin-fg-muted">{resource.effectivePath || '—'}</span>
+                  <span className="font-mono text-admin-fg-muted">{resource.effectivePath || 'None'}</span>
                   <RouteStatusBadge status={resource.routeStatus} />
                 </>
               ) : (
@@ -1415,7 +1415,7 @@ function IntentDetailModal({
 
         <section>
           <h3 className="text-xs font-semibold uppercase tracking-wide text-admin-fg-muted">Required behaviour</h3>
-          <p className="mt-1 whitespace-pre-wrap text-xs text-admin-fg-strong">{intent.requiredBehaviour || '—'}</p>
+          <p className="mt-1 whitespace-pre-wrap text-xs text-admin-fg-strong">{intent.requiredBehaviour || 'Not set'}</p>
         </section>
 
         {intent.fallback && (
@@ -1514,7 +1514,7 @@ function UnresolvedPanel({
               <span className="font-medium text-admin-fg-strong">Nearest when asked:</span>{' '}
               {row.nearestIntentId ? (
                 <span className="font-mono">{row.nearestIntentId} · score {row.nearestScore.toFixed(2)}</span>
-              ) : '—'}
+              ) : 'None'}
             </p>
           </RowMore>
         </div>
@@ -1737,7 +1737,7 @@ function MapWordingModal({
           hint="Kept in the audit log."
         />
 
-        {error && <p role="alert" className="text-xs text-red-700 dark:text-red-300">{error}</p>}
+        {error && <p role="alert" className="text-xs text-danger-strong">{error}</p>}
 
         <div className="flex justify-end gap-2">
           <Button variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
@@ -1816,7 +1816,7 @@ function ReportsPanel() {
             </p>
             <p>
               <span className="font-medium text-admin-fg-strong">Outcome:</span>{' '}
-              {row.outcome ? capitalise(row.outcome) : '—'}
+              {row.outcome ? capitalise(row.outcome) : 'Not recorded'}
               {row.reason && <span className="font-mono"> · {row.reason}</span>}
             </p>
           </RowMore>
@@ -1828,9 +1828,9 @@ function ReportsPanel() {
       header: 'Intent',
       render: (row) => (
         <div className="min-w-0 text-xs">
-          <p className="font-mono text-admin-fg-strong">{row.intentId ?? '—'}</p>
-          <p className="font-mono text-admin-fg-muted"><span className="font-sans">Resource </span>{row.resourceId ?? '—'}</p>
-          <p className="font-mono text-admin-fg-muted"><span className="font-sans">Route </span>{row.route ?? '—'}</p>
+          <p className="font-mono text-admin-fg-strong">{row.intentId ?? 'None'}</p>
+          <p className="font-mono text-admin-fg-muted"><span className="font-sans">Resource </span>{row.resourceId ?? 'None'}</p>
+          <p className="font-mono text-admin-fg-muted"><span className="font-sans">Route </span>{row.route ?? 'None'}</p>
         </div>
       ),
     },
@@ -1839,7 +1839,7 @@ function ReportsPanel() {
       header: 'Learner report',
       render: (row) => (
         <span className="block max-w-[14rem] truncate font-mono text-xs text-admin-fg-muted" title={row.comment ?? undefined}>
-          {row.comment ?? '—'}
+          {row.comment ?? 'None'}
         </span>
       ),
     },
@@ -1922,7 +1922,7 @@ function ReportsPanel() {
         </KpiStrip>
       )}
 
-      {actionError && <p role="alert" className="text-xs text-red-700 dark:text-red-300">{actionError}</p>}
+      {actionError && <p role="alert" className="text-xs text-danger-strong">{actionError}</p>}
 
       <AsyncStateWrapper
         status={status}
@@ -1948,7 +1948,7 @@ function ReportsPanel() {
 type ThresholdRow = (typeof THRESHOLD_ROWS)[number];
 
 function fmtThreshold(value: number | undefined, integer?: boolean): string {
-  if (typeof value !== 'number' || Number.isNaN(value)) return '—';
+  if (typeof value !== 'number' || Number.isNaN(value)) return 'Not available';
   return integer ? fmtInt(value) : value.toFixed(2);
 }
 
@@ -1975,7 +1975,7 @@ function learnedIntentLabel(item: LearnedWording): string {
 }
 
 function fmtYesNo(value: boolean | null | undefined): string {
-  return typeof value === 'boolean' ? (value ? 'Yes' : 'No') : '—';
+  return typeof value === 'boolean' ? (value ? 'Yes' : 'No') : 'Not available';
 }
 
 /** What a screen reader hears when a check lands: the deciding stage and the intent, if any. */
@@ -2067,7 +2067,7 @@ function TryQuestionCard() {
         </form>
 
         {error && (
-          <p id={errorId} role="alert" className="break-words text-xs text-red-700 dark:text-red-300">{error}</p>
+          <p id={errorId} role="alert" className="break-words text-xs text-danger-strong">{error}</p>
         )}
 
         <p aria-live="polite" className="sr-only">
@@ -2116,8 +2116,8 @@ function ProbeResultView({ result, busy }: { result: NavigationProbeResult; busy
       ) : (
         <span className="text-xs text-admin-fg-muted">None remembered</span>
       ),
-      score: remembered ? fmtThreshold(remembered.score) : '—',
-      margin: '—',
+      score: remembered ? fmtThreshold(remembered.score) : 'Not available',
+      margin: 'Not available',
       detail: remembered
         ? `${fmtInt(remembered.hits)} ${remembered.hits === 1 ? 'hit' : 'hits'}`
         : 'No learner wording is stored for this text',
@@ -2130,8 +2130,8 @@ function ProbeResultView({ result, busy }: { result: NavigationProbeResult; busy
           {embedding.available ? 'Available' : 'Unavailable'}
         </Badge>
       ),
-      score: embedding.available ? fmtThreshold(embedding.score) : '—',
-      margin: embedding.available ? fmtThreshold(embedding.margin) : '—',
+      score: embedding.available ? fmtThreshold(embedding.score) : 'Not available',
+      margin: embedding.available ? fmtThreshold(embedding.margin) : 'Not available',
       detail: embedding.reason ?? (embedding.available ? 'Scored this wording' : 'Did not run'),
     },
   ];
@@ -2242,10 +2242,10 @@ function ProbeResultView({ result, busy }: { result: NavigationProbeResult; busy
                 {typeof result.intentNumber === 'number' ? `#${result.intentNumber} · ` : ''}
                 <span className="font-mono">{result.intent_id}</span>
               </DetailRow>
-              <DetailRow label="Question">{result.question ?? '—'}</DetailRow>
-              <DetailRow label="Kind">{result.kind ? capitalise(result.kind) : '—'}</DetailRow>
+              <DetailRow label="Question">{result.question ?? 'Not recorded'}</DetailRow>
+              <DetailRow label="Kind">{result.kind ? capitalise(result.kind) : 'Not recorded'}</DetailRow>
               <DetailRow label="No model needed">{fmtYesNo(result.deterministic)}</DetailRow>
-              <DetailRow label="Answer key"><span className="font-mono">{result.answer_key || '—'}</span></DetailRow>
+              <DetailRow label="Answer key"><span className="font-mono">{result.answer_key || 'None'}</span></DetailRow>
             </dl>
           ) : (
             <p className="mt-2 text-xs text-admin-fg-muted">No intent settled this wording.</p>
@@ -2259,11 +2259,11 @@ function ProbeResultView({ result, busy }: { result: NavigationProbeResult; busy
               <DetailRow label="Title">{resource.title}</DetailRow>
               <DetailRow label="Id"><span className="font-mono">{resource.id}</span></DetailRow>
               <DetailRow label="Effective route">
-                <span className="font-mono">{resource.effectivePath || '—'}</span>
+                <span className="font-mono">{resource.effectivePath || 'None'}</span>
               </DetailRow>
               {resource.routeOverride && (
                 <DetailRow label="Registry default">
-                  <span className="font-mono">{resource.defaultPath || '—'}</span>
+                  <span className="font-mono">{resource.defaultPath || 'None'}</span>
                 </DetailRow>
               )}
               <DetailRow label="Route status"><RouteStatusBadge status={resource.routeStatus} /></DetailRow>
@@ -2575,7 +2575,7 @@ function MatchingIndexPanel() {
                       role="alert"
                       className="flex items-start gap-2 rounded-admin border border-admin-border bg-admin-bg-subtle px-3 py-2 text-xs text-admin-fg-strong"
                     >
-                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300" aria-hidden="true" />
+                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning-strong" aria-hidden="true" />
                       <p>
                         No embedding provider: the similarity stage is inactive. Fixed vocabulary and the Sami model
                         fallback still run.
@@ -2599,14 +2599,14 @@ function MatchingIndexPanel() {
 
                   <dl className="space-y-1 text-xs">
                     <DetailRow label="Embedding model">
-                      <span className="font-mono">{semantic.modelId ?? '—'}</span>
+                      <span className="font-mono">{semantic.modelId ?? 'Not set'}</span>
                     </DetailRow>
                     <DetailRow label="Loaded">{fmtTimestamp(semantic.loadedAt)}</DetailRow>
                     {vectors && (
                       <DetailRow label="Knowledge index vectors">
                         {fmtInt(vectors.semantic)} of {fmtInt(vectors.chunks)} semantic
                         <span className="block text-admin-fg-muted">
-                          <span className={vectors.unverified > 0 ? 'text-amber-700 dark:text-amber-300' : undefined}>
+                          <span className={vectors.unverified > 0 ? 'text-warning-strong' : undefined}>
                             {fmtInt(vectors.unverified)} unverified
                           </span>
                           {' · '}
@@ -2649,7 +2649,7 @@ function MatchingIndexPanel() {
                   )}
 
                   {semantic.lastError ? (
-                    <p className="break-words text-xs text-red-700 dark:text-red-300">
+                    <p className="break-words text-xs text-danger-strong">
                       Last error: {semantic.lastError}
                     </p>
                   ) : (
@@ -2728,7 +2728,7 @@ function MatchingIndexPanel() {
                     </p>
                   )}
                   {actionError && (
-                    <p role="alert" className="break-words text-xs text-red-700 dark:text-red-300">{actionError}</p>
+                    <p role="alert" className="break-words text-xs text-danger-strong">{actionError}</p>
                   )}
                 </CardContent>
               </Card>
@@ -2884,7 +2884,7 @@ function RebuildAllModal({
           Every wording goes to the embedding provider again: it takes a while, uses provider calls and runs in the
           background. Use it after the embedding model changes; Build missing is enough for new wordings.
         </p>
-        {error && <p role="alert" className="break-words text-xs text-red-700 dark:text-red-300">{error}</p>}
+        {error && <p role="alert" className="break-words text-xs text-danger-strong">{error}</p>}
         <div className="flex justify-end gap-2">
           <Button variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
           <Button size="sm" loading={busy} onClick={() => void confirm()}>
@@ -3075,7 +3075,7 @@ function LearnedWordingsSection({ onChanged }: { onChanged: (message: string) =>
         </div>
 
         {actionError && (
-          <p role="alert" className="break-words text-xs text-red-700 dark:text-red-300">{actionError}</p>
+          <p role="alert" className="break-words text-xs text-danger-strong">{actionError}</p>
         )}
 
         <AsyncStateWrapper
@@ -3172,7 +3172,7 @@ function RejectWordingModal({
         <p className="text-xs text-admin-fg-muted">
           Sami stops resolving this wording to that intent. It stays on file under Rejected.
         </p>
-        {error && <p role="alert" className="break-words text-xs text-red-700 dark:text-red-300">{error}</p>}
+        {error && <p role="alert" className="break-words text-xs text-danger-strong">{error}</p>}
         <div className="flex justify-end gap-2">
           <Button variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
           <Button variant="destructive" size="sm" loading={busy} onClick={() => void confirm()}>
@@ -3225,7 +3225,7 @@ function SelfCheckPanel() {
               against which build each route was confirmed.
             </InfoTip>
           </div>
-          {error && <p role="alert" className="text-xs text-red-700 dark:text-red-300">{error}</p>}
+          {error && <p role="alert" className="text-xs text-danger-strong">{error}</p>}
         </CardContent>
       </Card>
 
@@ -3263,12 +3263,12 @@ function SelfCheckPanel() {
                   {section.checks.map((check) => (
                     <li key={check.id} className="flex items-start gap-2 px-4 py-2 text-xs">
                       {check.ok ? (
-                        <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-700 dark:text-emerald-300" aria-label="Passed" />
+                        <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-success-strong" aria-label="Passed" />
                       ) : (
-                        <XCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-red-700 dark:text-red-300" aria-label="Failed" />
+                        <XCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-danger-strong" aria-label="Failed" />
                       )}
                       <div className="min-w-0">
-                        <p className={check.ok ? 'text-admin-fg-strong' : 'font-medium text-red-700 dark:text-red-300'}>
+                        <p className={check.ok ? 'text-admin-fg-strong' : 'font-medium text-danger-strong'}>
                           {check.label}
                         </p>
                         {check.detail && (

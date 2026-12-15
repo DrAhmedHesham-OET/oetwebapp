@@ -17,6 +17,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/admin/ui/
 import { Badge } from '@/components/admin/ui/badge';
 import { Skeleton } from '@/components/admin/ui/skeleton';
 import { EmptyState } from '@/components/admin/ui/empty-state';
+import { Textarea } from '@/components/admin/ui/textarea';
 
 import { InlineAlert, Toast } from '@/components/ui/alert';
 import { type Column } from '@/components/ui/data-table';
@@ -46,7 +47,7 @@ const STATUS_VARIANT: Record<string, 'default' | 'success' | 'warning' | 'info'>
 const BREADCRUMBS = [
   { label: 'Admin', href: '/admin' },
   { label: 'Content', href: '/admin/content' },
-  { label: 'Speaking', href: '/admin/content/speaking' },
+  { label: 'Speaking', href: '/admin/speaking' },
   { label: 'Drill bank' },
 ];
 
@@ -314,12 +315,13 @@ export default function AdminSpeakingDrillsPage() {
         <CardContent>
           <form className="grid gap-3 sm:grid-cols-2" onSubmit={submitDraft}>
             <Input
-              placeholder="Title"
+              label="Title"
               value={draft.title}
               onChange={(e) => setDraft({ ...draft, title: e.target.value })}
               required
             />
             <Select
+              label="Drill kind"
               value={draft.drillKind}
               onChange={(e) =>
                 setDraft({ ...draft, drillKind: e.target.value as SpeakingDrillKind })
@@ -327,14 +329,14 @@ export default function AdminSpeakingDrillsPage() {
               options={SPEAKING_DRILL_KINDS.map((k) => ({ value: k, label: k }))}
             />
             <Input
-              placeholder="Profession id (optional)"
+              label="Profession ID (optional)"
               value={draft.professionId ?? ''}
               onChange={(e) =>
                 setDraft({ ...draft, professionId: e.target.value || null })
               }
             />
             <Input
-              placeholder="Target criteria (comma-separated)"
+              label="Target criteria (comma-separated)"
               value={draft.targetCriteria.join(', ')}
               onChange={(e) =>
                 setDraft({
@@ -343,10 +345,10 @@ export default function AdminSpeakingDrillsPage() {
                 })
               }
             />
-            <textarea
-              className="rounded-admin border border-admin-border bg-admin-bg-surface p-2 text-sm sm:col-span-2"
+            <Textarea
+              wrapperClassName="sm:col-span-2"
               rows={3}
-              placeholder="Instruction text shown to the learner"
+              label="Instruction text shown to the learner"
               value={draft.instructionText}
               onChange={(e) => setDraft({ ...draft, instructionText: e.target.value })}
               required

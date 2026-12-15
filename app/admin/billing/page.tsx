@@ -1395,7 +1395,7 @@ function BillingPageInner() {
                           ? 'rounded-admin border border-[var(--admin-danger-tint-strong)] bg-[var(--admin-danger-tint)] px-4 py-3'
                           : 'rounded-admin border border-[var(--admin-warning-tint-strong)] bg-[var(--admin-warning-tint)] px-4 py-3'}
                       >
-                        <p className={item.tone === 'danger' ? 'text-2xl font-bold tabular-nums text-admin-danger' : 'text-2xl font-bold tabular-nums text-[var(--admin-warning-hover)]'}>
+                        <p className={item.tone === 'danger' ? 'text-2xl font-bold tabular-nums text-[var(--admin-danger-active)]' : 'text-2xl font-bold tabular-nums text-[var(--admin-warning-active)]'}>
                           {item.value}
                         </p>
                         <p className="mt-1 text-xs font-semibold text-admin-fg-strong">
@@ -1410,7 +1410,7 @@ function BillingPageInner() {
                       <div key={check.key} className="rounded-lg border border-border bg-surface px-4 py-3 shadow-sm">
                         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                           <div className="flex items-center gap-2">
-                            <AlertTriangle className={check.severity === 'danger' ? 'h-4 w-4 text-admin-danger' : 'h-4 w-4 text-admin-warning'} aria-hidden="true" />
+                            <AlertTriangle className={check.severity === 'danger' ? 'h-4 w-4 text-[var(--admin-danger-active)]' : 'h-4 w-4 text-[var(--admin-warning-active)]'} aria-hidden="true" />
                             <p className="text-sm font-semibold text-admin-fg-strong">{check.label}</p>
                           </div>
                           <Badge variant={check.severity === 'danger' ? 'danger' : 'warning'}>{check.count}</Badge>
@@ -1589,9 +1589,9 @@ function BillingPageInner() {
                     <div className="flex items-center gap-2">
                       {item.icon}
                       <p className={item.tone === 'danger'
-                        ? 'text-2xl font-bold tabular-nums text-admin-danger'
+                        ? 'text-2xl font-bold tabular-nums text-[var(--admin-danger-active)]'
                         : item.tone === 'warning'
-                          ? 'text-2xl font-bold tabular-nums text-[var(--admin-warning-hover)]'
+                          ? 'text-2xl font-bold tabular-nums text-[var(--admin-warning-active)]'
                           : 'text-2xl font-bold tabular-nums text-admin-fg-strong'}
                       >
                         {item.value.toLocaleString()}
@@ -1907,7 +1907,7 @@ function BillingPageInner() {
 
             <Textarea
               label={subscriptionAction.kind === 'entitlements'
-                ? 'Reason (optional — recorded in audit log)'
+                ? 'Reason (optional, recorded in audit log)'
                 : 'Reason (recorded in audit log)'}
               value={subscriptionActionForm.reason}
               onChange={(event) => setSubscriptionActionForm((current) => ({ ...current, reason: event.target.value }))}

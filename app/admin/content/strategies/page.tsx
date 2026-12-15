@@ -150,7 +150,7 @@ export default function AdminStrategiesPage() {
             <Button variant="outline" size="sm" onClick={() => void archiveGuide(guide.id)}>Archive</Button>
           ) : null}
           {guide.status === 'archived' ? (
-            <Button variant="outline" size="sm" className="text-admin-danger border-admin-danger hover:bg-[var(--admin-danger-tint)] hover:text-admin-danger" onClick={() => void forceDeleteGuide(guide.id)}>Force delete</Button>
+            <Button variant="outline" size="sm" className="text-danger-strong border-admin-danger hover:bg-[var(--admin-danger-tint)] hover:text-danger-strong" onClick={() => void forceDeleteGuide(guide.id)}>Force delete</Button>
           ) : null}
         </div>
       ),
@@ -182,7 +182,7 @@ export default function AdminStrategiesPage() {
             <KpiStrip>
               <KpiTile label="Guides" value={metrics.total} icon={<BookOpenText className="h-5 w-5" />} />
               <KpiTile label="Published" value={metrics.published} tone="success" icon={<ShieldCheck className="h-5 w-5" />} />
-              <KpiTile label="Drafts" value={metrics.drafts} tone="warning" icon={<FilePlus2 className="h-5 w-5" />} />
+              <KpiTile label="Drafts" value={metrics.drafts} icon={<FilePlus2 className="h-5 w-5" />} />
               <KpiTile label="Archived" value={metrics.archived} tone={metrics.archived > 0 ? 'danger' : 'default'} />
             </KpiStrip>
 

@@ -146,7 +146,7 @@ function Highlighted({
         key={`m${i}`}
         className={
           r.crossed
-            ? 'rounded bg-[var(--admin-danger-tint)] px-0.5 text-admin-danger line-through'
+            ? 'rounded bg-[var(--admin-danger-tint)] px-0.5 text-danger-strong line-through'
             : 'rounded bg-[var(--admin-warning-tint)] px-0.5 text-admin-fg-strong underline decoration-[var(--admin-warning)] decoration-2'
         }
       >
@@ -197,7 +197,7 @@ function PageImage({ attemptId, page }: { attemptId: string; page: WritingPaperA
       </div>
     );
   }
-  if (failed) return <div className={frame}><p className="text-center text-xs text-admin-danger" role="alert">The page image could not be loaded.</p></div>;
+  if (failed) return <div className={frame}><p className="text-center text-xs text-danger-strong" role="alert">The page image could not be loaded.</p></div>;
   if (!url) return <div className={frame}><Skeleton className="h-40 w-full" /></div>;
   if (page.contentType === 'application/pdf') {
     return (
@@ -403,7 +403,7 @@ export function AttemptDetailDialog({
         </DialogHeader>
 
         {loadError ? (
-          <div role="alert" className="space-y-2 text-sm text-admin-danger">
+          <div role="alert" className="space-y-2 text-sm text-danger-strong">
             <p>{loadError}</p>
             <Button variant="outline" size="sm" onClick={() => void load()}>Try again</Button>
           </div>
@@ -546,7 +546,7 @@ export function AttemptDetailDialog({
                       {p.removed ? <Badge variant="muted" size="sm">Removed</Badge> : null}
                     </div>
                     {p.qualityMessage ? <p className="mt-1 text-xs text-admin-fg-muted">{p.qualityMessage}</p> : null}
-                    {p.ocrError ? <p className="mt-1 text-xs text-admin-danger">OCR error: {p.ocrError}</p> : null}
+                    {p.ocrError ? <p className="mt-1 text-xs text-danger-strong">OCR error: {p.ocrError}</p> : null}
                     <div className="mt-3 grid gap-3 lg:grid-cols-2">
                       <PageImage key={p.id} attemptId={attemptId} page={p} />
                       <div className="space-y-3">
@@ -564,7 +564,7 @@ export function AttemptDetailDialog({
               })}
               <p className="text-xs text-admin-fg-muted">
                 <mark className="rounded bg-[var(--admin-warning-tint)] px-0.5">Highlighted</mark> text is a flagged span;{' '}
-                <mark className="rounded bg-[var(--admin-danger-tint)] px-0.5 text-admin-danger line-through">struck through</mark> text is
+                <mark className="rounded bg-[var(--admin-danger-tint)] px-0.5 text-danger-strong line-through">struck through</mark> text is
                 crossed out on the paper. Only the first occurrence of each span is marked; all are listed above.
               </p>
             </section>
@@ -638,8 +638,8 @@ export function AttemptDetailDialog({
                 Actions that do not apply to the current status are disabled; the server makes the final decision.
                 Correct and regrade works on a letter that has already gone to assessment, with the text changed or left as read, and records that you checked it. Read again and regrade reads the pages again with no person involved. Nothing waits for either.
               </p>
-              <div aria-live="polite" role="status" className="text-sm text-admin-success empty:hidden">{message}</div>
-              {actionError ? <p role="alert" className="text-sm text-admin-danger">{actionError}</p> : null}
+              <div aria-live="polite" role="status" className="text-sm text-success-strong empty:hidden">{message}</div>
+              {actionError ? <p role="alert" className="text-sm text-danger-strong">{actionError}</p> : null}
             </section>
           </div>
         )}

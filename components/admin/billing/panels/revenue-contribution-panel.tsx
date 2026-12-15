@@ -69,7 +69,7 @@ export default function AdminContributionPage() {
 
   /** USD figures: null means "could not be computed", which never renders as 0. */
   const usd = (value: number | null, currency = 'USD') =>
-    value === null ? <span className="text-admin-fg-muted">— not computable</span> : formatMoney(value, { currency });
+    value === null ? <span className="text-admin-fg-muted">Not computable</span> : formatMoney(value, { currency });
 
   const untracked = (label: string, reason: string) => (
     <Card>
@@ -114,7 +114,7 @@ export default function AdminContributionPage() {
       header: 'Gross (USD)',
       cell: ({ row }) =>
         row.original.grossUsd === null ? (
-          <span className="text-admin-fg-muted">—</span>
+          <span className="text-admin-fg-muted">Not computable</span>
         ) : (
           formatMoney(row.original.grossUsd, { currency: 'USD' })
         ),
@@ -124,7 +124,7 @@ export default function AdminContributionPage() {
       header: 'Refunds (USD)',
       cell: ({ row }) =>
         row.original.refundsUsd === null ? (
-          <span className="text-admin-fg-muted">—</span>
+          <span className="text-admin-fg-muted">Not computable</span>
         ) : (
           formatMoney(row.original.refundsUsd, { currency: 'USD' })
         ),
@@ -141,7 +141,7 @@ export default function AdminContributionPage() {
       <PageHeader
         eyebrow="Billing"
         title="Contribution"
-        description="Revenue versus AI cost on one cash-basis window. Cost legs the schema cannot compute are reported as missing — never as zero."
+        description="Revenue versus AI cost on one cash-basis window. Cost legs the schema cannot compute are reported as missing, never as zero."
         icon={<Calculator aria-hidden className="h-5 w-5" />}
         breadcrumbs={[
           { label: 'Admin', href: '/admin' },
@@ -175,7 +175,7 @@ export default function AdminContributionPage() {
 
       {data && data.blockers.length > 0 ? (
         <InlineAlert variant="error" title="FX rates unresolved">
-          {data.blockers.join(', ')} — the USD rollup is withheld rather than guessed. Refresh rates on the FX Rates page, then reload.
+          {data.blockers.join(', ')}: the USD rollup is withheld rather than guessed. Refresh rates on the FX Rates page, then reload.
         </InlineAlert>
       ) : null}
 
@@ -225,7 +225,7 @@ export default function AdminContributionPage() {
 
           <InlineAlert variant="warning" title="Contribution overstates margin">
             Payment fees, support cost and refund fees have no backing table, so they are excluded rather than
-            estimated — the real contribution is lower by their amount. Treat this figure as an upper bound, not
+            estimated, so the real contribution is lower by their amount. Treat this figure as an upper bound, not
             a final margin.
           </InlineAlert>
 

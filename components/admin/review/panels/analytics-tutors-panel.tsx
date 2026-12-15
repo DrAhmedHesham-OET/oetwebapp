@@ -129,7 +129,7 @@ export default function ExpertEfficiencyPage() {
                               </div>
                               <Badge variant={variant} intensity="tinted">{label} Efficiency</Badge>
                             </div>
-                            <div className="grid grid-cols-5 gap-3 text-center text-sm">
+                            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-center text-sm">
                               <div><p className="font-bold tabular-nums text-admin-fg-strong">{e.assignmentsReceived}</p><p className="text-3xs text-admin-fg-muted">Assigned</p></div>
                               <div><p className="font-bold tabular-nums text-admin-fg-strong">{e.reviewsCompleted}</p><p className="text-3xs text-admin-fg-muted">Completed</p></div>
                               <div><p className="font-bold tabular-nums text-admin-fg-strong">{e.averageReviewTimeMinutes ?? '--'}m</p><p className="text-3xs text-admin-fg-muted">Avg Time</p></div>

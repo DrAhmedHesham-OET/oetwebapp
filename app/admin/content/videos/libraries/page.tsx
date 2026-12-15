@@ -59,10 +59,10 @@ const TABS: Array<{ id: Tab; label: string }> = [
 ];
 
 const SOURCE_OPTIONS = [
-  { value: 'FULL_MEDICINE', label: 'Medicine — Full Course' },
-  { value: 'FULL_NURSING', label: 'Nursing — Full Course' },
-  { value: 'FULL_NURSING_G9', label: 'Nursing — G9 batch' },
-  { value: 'FULL_PHARMACY', label: 'Pharmacy — Full Course' },
+  { value: 'FULL_MEDICINE', label: 'Medicine: Full Course' },
+  { value: 'FULL_NURSING', label: 'Nursing: Full Course' },
+  { value: 'FULL_NURSING_G9', label: 'Nursing: G9 batch' },
+  { value: 'FULL_PHARMACY', label: 'Pharmacy: Full Course' },
   { value: 'CRASH', label: 'Crash / Fast-Track' },
 ];
 
@@ -177,12 +177,11 @@ export default function AdminVideoLibrariesPage() {
               </CardContent>
             </Card>
 
-            <div role="tablist" className="flex flex-wrap gap-2">
+            <div role="group" aria-label="Library tools" className="flex flex-wrap gap-2">
               {TABS.map((t) => (
                 <Button
                   key={t.id}
-                  role="tab"
-                  aria-selected={tab === t.id}
+                  aria-pressed={tab === t.id}
                   size="sm"
                   variant={tab === t.id ? 'primary' : 'outline'}
                   onClick={() => setTab(t.id)}
@@ -415,7 +414,7 @@ function CopyResultView({ result }: { result: LibraryCopyResult }) {
   return (
     <div className="space-y-3 rounded-admin border border-admin-border bg-admin-bg-subtle p-3">
       <p className="text-sm font-semibold text-admin-fg-strong">
-        {result.dryRun ? 'Preview — nothing has been written' : 'Applied'}
+        {result.dryRun ? 'Preview: nothing has been written' : 'Applied'}
       </p>
       <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Stat label="Videos to add" value={result.videosAdded} />

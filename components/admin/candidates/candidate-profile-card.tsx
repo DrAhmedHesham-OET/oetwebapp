@@ -2,7 +2,10 @@
 
 import { useEffect, useState } from 'react';
 import { Badge } from '@/components/admin/ui/badge';
+import { Button } from '@/components/admin/ui/button';
+import { InlineAlert } from '@/components/ui/alert';
 import { fetchCandidateDetail, type CandidateDetail } from '@/lib/api/admin-candidates';
+import { isApiError } from '@/lib/api/client';
 
 /**
  * The candidate's whole picture on the user page: contact, exam, membership, credits, activity and consent, read from the same join as
@@ -10,6 +13,8 @@ import { fetchCandidateDetail, type CandidateDetail } from '@/lib/api/admin-cand
  */
 export function CandidateProfileCard({ userId }: { userId: string }) {
   const [detail, setDetail] = useState<CandidateDetail | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -17,13 +22,39 @@ export function CandidateProfileCard({ userId }: { userId: string }) {
       .then((value) => {
         if (!cancelled) setDetail(value);
       })
-      .catch(() => {
-        if (!cancelled) setDetail(null);
+      .catch((error) => {
+        if (cancelled) return;
+        setDetail(null);
+        // 404 means this account is not a learner, so the card stays hidden. Anything else is a real failure.
+        setFailed(!(isApiError(error) && error.status === 404));
       });
     return () => {
       cancelled = true;
     };
-  }, [userId]);
+  }, [userId, attempt]);
+
+  if (failed) {
+    return (
+      <InlineAlert
+        variant="error"
+        title="Candidate summary could not be loaded"
+        action={
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setFailed(false);
+              setAttempt((n) => n + 1);
+            }}
+          >
+            Retry
+          </Button>
+        }
+      >
+        The rest of this page is unaffected.
+      </InlineAlert>
+    );
+  }
 
   if (!detail) return null;
 

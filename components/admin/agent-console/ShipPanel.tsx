@@ -100,7 +100,7 @@ export function ShipPanel({ ship, log, branch, onShip, onRefresh, disabled = fal
           />
           {disabled && disabledReason ? <p className="text-xs text-admin-fg-muted">{disabledReason}</p> : null}
           {error ? (
-            <p className="text-xs text-red-700 dark:text-red-300" role="alert">
+            <p className="text-xs text-danger-strong" role="alert">
               {error}
             </p>
           ) : null}
@@ -139,7 +139,7 @@ export function ShipPanel({ ship, log, branch, onShip, onRefresh, disabled = fal
               return (
                 <li key={phase} className={cn('flex items-center gap-1.5', current ? 'font-semibold text-admin-fg-strong' : 'text-admin-fg-muted')}>
                   {done ? (
-                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
+                    <CheckCircle2 className="h-3.5 w-3.5 text-admin-success" aria-hidden="true" />
                   ) : current ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
                   ) : (
@@ -151,7 +151,7 @@ export function ShipPanel({ ship, log, branch, onShip, onRefresh, disabled = fal
             })}
           </ol>
           {failed ? (
-            <p className="flex items-start gap-1.5 text-xs text-red-700 dark:text-red-300" role="alert">
+            <p className="flex items-start gap-1.5 text-xs text-danger-strong" role="alert">
               <XCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <VisibleText text={ship.error ?? 'Ship failed.'} level="prose" />
             </p>
@@ -170,8 +170,8 @@ export function ShipPanel({ ship, log, branch, onShip, onRefresh, disabled = fal
                 key={entry.seq}
                 className={cn(
                   'block',
-                  entry.level === 'error' && 'text-red-700 dark:text-red-300',
-                  entry.level === 'warn' && 'text-amber-700 dark:text-amber-300',
+                  entry.level === 'error' && 'text-danger-strong',
+                  entry.level === 'warn' && 'text-warning-strong',
                 )}
               >
                 {entry.ts ? `${new Date(entry.ts).toLocaleTimeString()} ` : ''}[{entry.phase}] <VisibleText text={entry.message} level="prose" />

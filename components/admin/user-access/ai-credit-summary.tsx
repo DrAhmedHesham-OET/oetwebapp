@@ -133,9 +133,9 @@ export function AiCreditSummary({
                     <th scope="row" className="px-3 py-2 text-left font-medium text-admin-fg-strong">{bucket.label}</th>
                     {bucket.unlimited ? (
                       <>
-                        <td className="px-3 py-2 text-admin-fg-muted">—</td>
-                        <td className="px-3 py-2 text-admin-fg-muted">—</td>
-                        <td className="px-3 py-2 font-semibold text-emerald-700 dark:text-emerald-300">Unlimited</td>
+                        <td className="px-3 py-2 text-admin-fg-muted">Not applicable</td>
+                        <td className="px-3 py-2 text-admin-fg-muted">Not applicable</td>
+                        <td className="px-3 py-2 font-semibold text-[var(--admin-success-active)]">Unlimited</td>
                       </>
                     ) : (
                       <>
@@ -160,7 +160,7 @@ export function AiCreditSummary({
                           ) : null}
                           {(bucket.expired ?? 0) > 0 ? (
                             <span
-                              className="block text-2xs font-normal text-amber-700 dark:text-amber-300"
+                              className="block text-2xs font-normal text-[var(--admin-warning-active)]"
                               data-testid={`admin-bucket-${bucket.key}-expired`}
                             >
                               {bucket.expired} expired unused
@@ -170,9 +170,9 @@ export function AiCreditSummary({
                       </>
                     )}
                     <td className="max-w-[16rem] truncate px-3 py-2 text-admin-fg-muted" title={bucket.sourcePackages ?? undefined}>
-                      {bucket.sourcePackages ?? '—'}
+                      {bucket.sourcePackages ?? 'Not recorded'}
                     </td>
-                    <td className="whitespace-nowrap px-3 py-2 text-admin-fg-muted">{validityLabel(bucket) ?? '—'}</td>
+                    <td className="whitespace-nowrap px-3 py-2 text-admin-fg-muted">{validityLabel(bucket) ?? 'No expiry'}</td>
                   </tr>
                   {bucket.grants.length > 0 ? (
                     <tr key={`${bucket.key}-grants`} data-testid={`admin-bucket-${bucket.key}-grants`}>
@@ -211,7 +211,7 @@ export function AiCreditSummary({
                                     {shortSource(grant.sourceReferenceId)}
                                   </span>
                                 ) : null}
-                                <span className="text-admin-fg-muted">{grantValidityLabel(grant) ?? '—'}</span>
+                                <span className="text-admin-fg-muted">{grantValidityLabel(grant) ?? 'No expiry'}</span>
                                 <span className="text-admin-fg-muted">
                                   granted {new Date(grant.grantedAt).toLocaleDateString()}
                                 </span>

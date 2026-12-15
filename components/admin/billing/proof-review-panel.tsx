@@ -147,7 +147,7 @@ export function ProofReviewPanel({ row, onClose, onApprove, onReject, onWaive, o
           </div>
 
           <div className="space-y-5">
-            <Section title={`Order — ${itemCount} ${itemCount === 1 ? 'item' : 'items'}`}>
+            <Section title={`Order: ${itemCount} ${itemCount === 1 ? 'item' : 'items'}`}>
               <ProofOrderItems row={row} />
               {row.shareMessage ? (
                 <div className="mt-3 space-y-2">
@@ -207,7 +207,7 @@ export function ProofReviewPanel({ row, onClose, onApprove, onReject, onWaive, o
                   {row.proofWaivedAt ? (
                     <Field
                       label="Proof requirement waived"
-                      value={<span className="break-words">{new Date(row.proofWaivedAt).toLocaleString()} — {row.proofWaiverReason || 'no reason recorded'}</span>}
+                      value={<span className="break-words">{new Date(row.proofWaivedAt).toLocaleString()}: {row.proofWaiverReason || 'no reason recorded'}</span>}
                       wide
                     />
                   ) : null}
@@ -289,7 +289,7 @@ export function ProofReviewPanel({ row, onClose, onApprove, onReject, onWaive, o
                 disabled={acting}
                 onClick={() => void run(() => onReopen(row))}
               >
-                Reopen — back to pending
+                Reopen (back to pending)
               </Button>
             ) : null}
             {/* Kept on phones too: the dialog's own X scrolls away with the content, so the sticky footer must always offer a way out. */}
@@ -372,7 +372,7 @@ function ProofPreview({ row }: { row: ManualPaymentDto }) {
   if (row.kind === 'gateway_receipt') {
     return (
       <div className="rounded-lg border border-admin-border bg-admin-bg-subtle p-4 text-sm">
-        <p className="font-medium text-admin-fg-strong">System receipt — no file</p>
+        <p className="font-medium text-admin-fg-strong">System receipt (no file)</p>
         <p className="mt-1 text-admin-fg-muted">
           The payment gateway confirmed this payment. Its evidence is the gateway reference:{' '}
           <span className="break-all font-mono text-xs">{row.reference || 'no reference'}</span>
@@ -387,7 +387,7 @@ function ProofPreview({ row }: { row: ManualPaymentDto }) {
         <FileX2 className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
         <p>
           {row.proofWaivedAt
-            ? 'The upload requirement was waived by an admin — there is no file for this payment.'
+            ? 'The upload requirement was waived by an admin, so there is no file for this payment.'
             : 'No proof file is attached to this record.'}
         </p>
       </div>

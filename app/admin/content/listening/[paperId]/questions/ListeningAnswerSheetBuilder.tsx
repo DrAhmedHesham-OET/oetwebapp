@@ -283,7 +283,7 @@ export function ListeningAnswerSheetBuilder({
     <Card surface="tinted-primary">
       <CardHeader>
         <div className="min-w-0">
-          <CardTitle className="text-sm">Answer sheet — Part {partCode} {activeSection}</CardTitle>
+          <CardTitle className="text-sm">Answer sheet: Part {partCode} {activeSection}</CardTitle>
           <CardDescription>
             Type each question&apos;s exact source stem and three options, then mark the correct one. All four source fields are required and render inline on the learner card.
           </CardDescription>
@@ -357,7 +357,7 @@ export function ListeningAnswerSheetBuilder({
                     value={row.stem}
                     onChange={(e) => patchRow(index, { stem: e.target.value })}
                     rows={2}
-                    placeholder="Question text — shown as the heading on the learner card"
+                    placeholder="Question text (shown as the heading on the learner card)"
                   />
                   <div className="grid gap-2">
                     {MCQ_LETTERS.map((letter, i) => (
@@ -377,7 +377,7 @@ export function ListeningAnswerSheetBuilder({
                     value={row.rationale}
                     onChange={(e) => patchRow(index, { rationale: e.target.value })}
                     rows={2}
-                    placeholder="Why this answer is correct — shown to the learner on the results page (optional)"
+                    placeholder="Why this answer is correct (shown to the learner on the results page, optional)"
                   />
                 </div>
               );

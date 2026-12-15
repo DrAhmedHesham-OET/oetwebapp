@@ -82,11 +82,11 @@ const ROLE_OPTIONS: { value: PaperAssetRole; label: string; accept: string }[] =
  */
 const LISTENING_PART_OPTIONS: { value: string; label: string }[] = [
   { value: '', label: 'No part / unassigned' },
-  { value: 'A1', label: 'Part A — Extract 1 (A1)' },
-  { value: 'A2', label: 'Part A — Extract 2 (A2)' },
-  { value: 'B', label: 'Part B — question booklet (Q25–30)' },
-  { value: 'C1', label: 'Part C — C1 (Q31–36)' },
-  { value: 'C2', label: 'Part C — C2 (Q37–42)' },
+  { value: 'A1', label: 'Part A: Extract 1 (A1)' },
+  { value: 'A2', label: 'Part A: Extract 2 (A2)' },
+  { value: 'B', label: 'Part B: question booklet (Q25–30)' },
+  { value: 'C1', label: 'Part C: C1 (Q31–36)' },
+  { value: 'C2', label: 'Part C: C2 (Q37–42)' },
 ];
 
 /** Content-type tabs for the Listening Assets card. Each tab is one asset role. */
@@ -284,7 +284,7 @@ export default function ContentPaperEditorPage({ params }: { params: Promise<{ p
         </div>
       }
     >
-      <AsyncStateWrapper status={status}>
+      <AsyncStateWrapper status={status} errorMessage="Could not load this paper." onRetry={() => void load()}>
         {paper && (
           <div className="space-y-6">
             <Card>
@@ -382,8 +382,9 @@ export default function ContentPaperEditorPage({ params }: { params: Promise<{ p
                       />
                       <Input label="Part (optional)" value={uploadPart} onChange={(e) => setUploadPart(e.target.value)} placeholder='A | B+C | Section1' />
                       <div className="md:col-span-2">
-                        <label className="block text-sm font-medium mb-1">File</label>
+                        <label htmlFor="paper-asset-file" className="block text-sm font-medium mb-1">File</label>
                         <input
+                          id="paper-asset-file"
                           ref={fileInputRef}
                           type="file"
                           accept={ROLE_OPTIONS.find((r) => r.value === uploadRole)?.accept ?? ''}
@@ -530,7 +531,7 @@ function ListeningAssetTabs({
 
   return (
     <div className="space-y-4">
-      <div role="tablist" aria-label="Asset content types" className="flex flex-wrap gap-1 border-b border-admin-border">
+      <div role="group" aria-label="Asset content types" className="flex flex-wrap gap-1 border-b border-admin-border">
         {LISTENING_ASSET_TABS.map((tab) => {
           const count = listeningAssetsForTab(assets, tab.id).length;
           const active = tab.id === activeRole;
@@ -538,8 +539,7 @@ function ListeningAssetTabs({
             <button
               key={tab.id}
               type="button"
-              role="tab"
-              aria-selected={active}
+              aria-pressed={active}
               onClick={() => onActiveRoleChange(tab.id)}
               className={`-mb-px inline-flex items-center gap-2 border-b-2 px-3 py-2 text-sm font-medium transition-colors ${
                 active
@@ -574,8 +574,9 @@ function ListeningAssetTabs({
           ) : null}
 
           <div className={isQuestionPaper ? 'md:col-span-2' : 'md:col-span-3'}>
-            <label className="block text-sm font-medium mb-1">File</label>
+            <label htmlFor="listening-asset-file" className="block text-sm font-medium mb-1">File</label>
             <input
+              id="listening-asset-file"
               ref={fileInputRef}
               type="file"
               accept={accept}

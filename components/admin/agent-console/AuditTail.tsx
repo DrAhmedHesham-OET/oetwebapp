@@ -69,7 +69,7 @@ export function AuditTail({ take = 100 }: { take?: number }) {
       </CardHeader>
       <CardContent>
         {error ? (
-          <p className="mb-2 text-xs text-red-700 dark:text-red-300" role="alert">
+          <p className="mb-2 text-xs text-danger-strong" role="alert">
             {error}
           </p>
         ) : null}
@@ -100,9 +100,9 @@ export function AuditTail({ take = 100 }: { take?: number }) {
                           </Badge>
                         ) : null}
                       </td>
-                      <td className="whitespace-nowrap px-3 py-1.5">{row.actorName || row.actorId || '—'}</td>
+                      <td className="whitespace-nowrap px-3 py-1.5">{row.actorName || row.actorId || 'Unknown'}</td>
                       <td className="max-w-[32rem] px-3 py-1.5 font-mono text-admin-fg-muted">
-                        {details ? <VisibleText text={details.slice(0, MAX_DETAILS_CHARS)} level="prose" /> : '—'}
+                        {details ? <VisibleText text={details.slice(0, MAX_DETAILS_CHARS)} level="prose" /> : 'None'}
                       </td>
                     </tr>
                   );

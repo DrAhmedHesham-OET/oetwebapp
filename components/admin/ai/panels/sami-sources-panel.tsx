@@ -72,7 +72,7 @@ function matchesFilter(row: CompanionSourceAsset, filter: SourceFilter): boolean
 }
 
 function fmtDate(value: string | null): string {
-  return value ? new Date(value).toLocaleString() : '—';
+  return value ? new Date(value).toLocaleString() : 'Not recorded';
 }
 
 /** Open-ended windows read as "until superseded or retired" — that is what they mean. */
@@ -211,7 +211,7 @@ export default function CompanionSourcesPage() {
         <div className="text-xs text-admin-fg-muted">
           <p>{windowLabel(row.effectiveFrom, row.effectiveTo)}</p>
           <p>
-            Approved {row.approvedAt ? fmtDate(row.approvedAt) : '—'}
+            Approved: {row.approvedAt ? fmtDate(row.approvedAt) : 'not recorded'}
             {row.approvedByUserId ? ` · ${row.approvedByUserId}` : ''}
           </p>
         </div>
@@ -303,7 +303,7 @@ export default function CompanionSourcesPage() {
         row.supersededBy ? (
           <span className="font-mono text-xs text-admin-fg-muted">{row.supersededBy}</span>
         ) : (
-          <span className="text-xs text-admin-fg-muted">—</span>
+          <span className="text-xs text-admin-fg-muted">None</span>
         ),
     },
     {
@@ -389,7 +389,7 @@ export default function CompanionSourcesPage() {
           keyExtractor={(row) => `${row.sourceKey}@${row.version}`}
           emptyMessage={
             rows.length === 0
-              ? 'No knowledge sources are registered yet — run the corpus reindex first.'
+              ? 'No knowledge sources are registered yet. Run the corpus reindex first.'
               : 'No source matches this filter.'
           }
           aria-label="Companion knowledge sources"
@@ -406,7 +406,7 @@ export default function CompanionSourcesPage() {
           <div className="flex flex-wrap items-start justify-between gap-2">
             <h2 className="text-sm font-bold text-admin-fg-strong">
               <CalendarRange className="mr-2 inline-block h-4 w-4 text-admin-fg-muted" />
-              Override history — <span className="font-mono">{historyKey}</span>
+              Override history: <span className="font-mono">{historyKey}</span>
             </h2>
             <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={closeHistory}>
               <X className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
@@ -419,7 +419,7 @@ export default function CompanionSourcesPage() {
           ) : null}
 
           {historyStatus === 'error' ? (
-            <p className="mt-3 text-sm text-red-700 dark:text-red-300" role="alert">
+            <p className="mt-3 text-sm text-danger-strong" role="alert">
               {historyError}
             </p>
           ) : null}

@@ -211,15 +211,15 @@ export function PaperSettingsPanel() {
     >
       {loadError ? (
         <Card surface="tinted-danger">
-          <CardContent className="p-4 text-sm text-admin-danger" role="alert">{loadError}</CardContent>
+          <CardContent className="p-4 text-sm text-danger-strong" role="alert">{loadError}</CardContent>
         </Card>
       ) : !settings || !draft ? (
         <Skeleton className="h-64 w-full" />
       ) : (
         <div className="space-y-5">
-          <div aria-live="polite" role="status" className="text-sm text-admin-success empty:hidden">{message}</div>
+          <div aria-live="polite" role="status" className="text-sm text-success-strong empty:hidden">{message}</div>
           {saveError ? (
-            <p role="alert" className="text-sm text-admin-danger">{saveError}</p>
+            <p role="alert" className="text-sm text-danger-strong">{saveError}</p>
           ) : null}
 
           <div className="divide-y divide-admin-border">

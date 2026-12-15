@@ -56,9 +56,9 @@ export default function ReadingValidatePublishPage() {
       }
     }
     if (structureResult.status === 'rejected') {
-      setToast({ message: 'Could not load the paper structure — please retry in a moment.', variant: 'error' });
+      setToast({ message: 'Could not load the paper structure. Please retry in a moment.', variant: 'error' });
     } else if (validationResult.status === 'rejected') {
-      setToast({ message: 'Validation check is temporarily unavailable — counts are shown from your saved data and you can still publish.', variant: 'error' });
+      setToast({ message: 'Validation check is temporarily unavailable. Counts are shown from your saved data and you can still publish.', variant: 'error' });
     }
     setLoading(false);
   };
@@ -191,7 +191,6 @@ export default function ReadingValidatePublishPage() {
             <KpiTile
               label="Points"
               value={totalPoints}
-              tone="info"
               size="sm"
             />
           </KpiStrip>
@@ -217,7 +216,7 @@ export default function ReadingValidatePublishPage() {
                   {report === null ? (
                     <div className="flex items-center gap-3">
                       <AlertTriangle className="h-8 w-8 text-[var(--admin-warning)]" />
-                      <Badge variant="warning" size="lg">Validation unavailable — advisory only</Badge>
+                      <Badge variant="warning" size="lg">Validation unavailable (advisory only)</Badge>
                     </div>
                   ) : report.isPublishReady ? (
                     <div className="flex items-center gap-3">
@@ -229,12 +228,12 @@ export default function ReadingValidatePublishPage() {
                       <AlertTriangle className="h-8 w-8 text-[var(--admin-warning)]" />
                       <Badge variant="warning" size="lg">
                         {report.issues.length} advisory issue
-                        {report.issues.length !== 1 ? 's' : ''} — review recommended
+                        {report.issues.length !== 1 ? 's' : ''}: review recommended
                       </Badge>
                     </div>
                   )}
                   <p className="mt-2 text-xs text-admin-fg-muted">
-                    Validation is an advisory checklist for authors — it never blocks publishing.
+                    Validation is an advisory checklist for authors. It never blocks publishing.
                   </p>
                 </CardContent>
               </Card>
@@ -339,7 +338,7 @@ export default function ReadingValidatePublishPage() {
                           </Button>
                         )}
                         {publishState === 'error' && (
-                          <span className="text-sm text-[var(--admin-danger)]">
+                          <span className="text-sm text-danger-strong">
                             Publish failed. Click Publish to retry.
                           </span>
                         )}

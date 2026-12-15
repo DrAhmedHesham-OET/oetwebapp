@@ -76,7 +76,7 @@ function Signals({ signals, warnings }: { signals: string[]; warnings: string[] 
         </div>
       ) : null}
       {signals.length > 0 ? (
-        <div role="alert" className="rounded-admin-lg border border-amber-400 bg-amber-50 p-2 text-xs text-amber-950 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100">
+        <div role="alert" className="rounded-admin-lg border border-[var(--admin-warning)] bg-admin-warning-tint p-2 text-xs text-admin-fg-strong">
           <p className="font-medium">
             {signals.length} instruction-like or hidden-character signal(s). The text is kept exactly as supplied and is treated as data. Read each one against the text before approving.
           </p>
@@ -900,7 +900,7 @@ function RulesSection({ settings }: { settings: KbSettings | null }) {
           <div className="grid gap-4 md:grid-cols-2">
             <div className="space-y-2 rounded-admin-lg border border-admin-border p-3">
               <p className="font-medium">New classification (draft)</p>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <label className="text-xs font-medium text-admin-fg-muted">
                   Rule id
                   <input className={`${fieldClass} mt-1`} value={draft.ruleId} maxLength={40} onChange={(e) => setDraft({ ...draft, ruleId: e.target.value })} />
@@ -967,7 +967,7 @@ function RulesSection({ settings }: { settings: KbSettings | null }) {
                 Reads the platform rulebook for a skill and profession, read-only, and proposes a class from each rule&apos;s authority tag: OET_OFFICIAL becomes OFFICIAL_CRITERION,
                 DR_HESHAM_DIRECT becomes HOUSE_STYLE, everything else UNVERIFIED. Every suggestion is a draft and is never activated automatically.
               </p>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <label className="text-xs font-medium text-admin-fg-muted">
                   Skill
                   <select className={`${fieldClass} mt-1`} value={suggest.skill} onChange={(e) => setSuggest({ ...suggest, skill: e.target.value })}>

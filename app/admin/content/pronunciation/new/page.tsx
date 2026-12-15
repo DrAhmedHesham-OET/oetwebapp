@@ -112,7 +112,7 @@ function PronunciationDrillForm({
         </CardHeader>
         <CardContent className="space-y-3">
           <label className="block">
-            <span className="text-sm text-admin-fg-strong">Label <span className="text-[var(--admin-danger)]">*</span></span>
+            <span className="text-sm text-admin-fg-strong">Label <span className="text-danger-strong">*</span></span>
             <input
               type="text"
               value={form.word}
@@ -123,7 +123,7 @@ function PronunciationDrillForm({
             />
           </label>
           <label className="block">
-            <span className="text-sm text-admin-fg-strong">Target phoneme (IPA) <span className="text-[var(--admin-danger)]">*</span></span>
+            <span className="text-sm text-admin-fg-strong">Target phoneme (IPA) <span className="text-danger-strong">*</span></span>
             <input
               type="text"
               value={form.phoneticTranscription}

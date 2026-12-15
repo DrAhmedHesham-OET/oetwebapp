@@ -563,7 +563,7 @@ function VoiceDesignPageInner() {
                             <span className="text-xs text-admin-fg-muted">Generating…</span>
                           </div>
                         ) : sample.error ? (
-                          <span className="text-xs text-red-600 dark:text-red-400">{sample.error}</span>
+                          <span className="text-xs text-danger-strong">{sample.error}</span>
                         ) : sample.audioUrl ? (
                           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                             {/* Native player: replay, pause, seek, volume, download — keyboard + screen-reader accessible. */}
@@ -587,9 +587,9 @@ function VoiceDesignPageInner() {
                                   aria-checked={sample.rating === star}
                                   aria-label={`${star} star${star > 1 ? 's' : ''}`}
                                   onClick={() => handleRateSample(sample.id, star)}
-                                  className="p-0.5"
+                                  className="inline-flex min-h-11 min-w-11 items-center justify-center"
                                 >
-                                  <Star className={`h-4 w-4 ${star <= sample.rating ? 'fill-amber-400 text-amber-400' : 'text-admin-fg-muted/30'}`} />
+                                  <Star aria-hidden="true" className={`h-4 w-4 ${star <= sample.rating ? 'fill-[var(--admin-warning)] text-[var(--admin-warning)]' : 'text-admin-fg-muted'}`} />
                                 </button>
                               ))}
                             </div>
@@ -833,7 +833,7 @@ function VoiceDesignPageInner() {
                 </div>
 
                 {!settingsReady && (
-                  <p className="text-xs text-amber-700 dark:text-amber-400">Add the key on AI Providers, then save a valid voice, base URL and model first.</p>
+                  <p className="text-xs text-warning-strong">Add the key on AI Providers, then save a valid voice, base URL and model first.</p>
                 )}
               </div>
             </motion.div>
@@ -963,7 +963,7 @@ function VoiceDesignPageInner() {
           </div>
 
           <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-3">
-            <p className="text-xs text-amber-700 dark:text-amber-400">
+            <p className="text-xs text-warning-strong">
               This will regenerate audio for {dryRunResult?.count.toLocaleString() ?? 0} items. Existing audio will be overwritten. This action cannot be undone.
             </p>
           </div>
@@ -998,13 +998,14 @@ function SectionToggle({ label, open, onToggle }: { label: string; open: boolean
   return (
     <button
       type="button"
+      aria-expanded={open}
       onClick={onToggle}
       className="flex w-full items-center gap-2 px-4 py-2.5 text-left"
     >
       {open ? (
-        <ChevronDown className="h-4 w-4 text-admin-fg-muted" />
+        <ChevronDown className="h-4 w-4 text-admin-fg-muted" aria-hidden="true" />
       ) : (
-        <ChevronRight className="h-4 w-4 text-admin-fg-muted" />
+        <ChevronRight className="h-4 w-4 text-admin-fg-muted" aria-hidden="true" />
       )}
       <span className="text-xs font-bold uppercase tracking-wider text-admin-fg-muted">{label}</span>
     </button>
@@ -1013,7 +1014,6 @@ function SectionToggle({ label, open, onToggle }: { label: string; open: boolean
 
 function BatchCard({ batch, onCancel, onRetry }: { batch: AudioBatch; onCancel?: (id: string) => void; onRetry?: (id: string) => void }) {
   const progress = batch.totalItems > 0 ? Math.round((batch.completedItems / batch.totalItems) * 100) : 0;
-  const [showErrors, setShowErrors] = useState(false);
 
   const statusBadgeVariant = {
     running: 'info' as const,
@@ -1047,9 +1047,16 @@ function BatchCard({ batch, onCancel, onRetry }: { batch: AudioBatch; onCancel?:
       </div>
 
       <div className="space-y-1">
-        <div className="h-2 w-full overflow-hidden rounded-full bg-admin-bg-surface">
+        <div
+          className="h-2 w-full overflow-hidden rounded-full bg-admin-bg-surface"
+          role="progressbar"
+          aria-label={`Batch ${batch.batchId.slice(0, 8)} progress`}
+          aria-valuenow={progress}
+          aria-valuemin={0}
+          aria-valuemax={100}
+        >
           <div
-            className="h-full rounded-full bg-[var(--admin-primary)] transition-[width,background-color] duration-300"
+            className="h-full rounded-full bg-[var(--admin-primary)]"
             style={{ width: `${progress}%` }}
           />
         </div>
@@ -1064,21 +1071,9 @@ function BatchCard({ batch, onCancel, onRetry }: { batch: AudioBatch; onCancel?:
         <span>Provider: {batch.providerName}</span>
         <span>Started: {new Date(batch.startedAt).toLocaleTimeString()}</span>
         {batch.failedItems > 0 && (
-          <button
-            type="button"
-            onClick={() => setShowErrors((v) => !v)}
-            className="text-red-600 dark:text-red-400 hover:underline"
-          >
-            {batch.failedItems} failed
-          </button>
+          <span className="font-medium text-danger-strong">{batch.failedItems} failed</span>
         )}
       </div>
-
-      {showErrors && batch.failedItems > 0 && (
-        <div className="rounded-lg border border-red-500/20 bg-red-500/5 p-2 text-xs text-red-600 dark:text-red-400">
-          {batch.failedItems} items failed during generation. Check server logs for details.
-        </div>
-      )}
     </div>
   );
 }

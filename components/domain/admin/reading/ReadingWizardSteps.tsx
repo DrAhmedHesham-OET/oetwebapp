@@ -34,19 +34,20 @@ export function ReadingWizardSteps({ paperId, currentStep, completedSteps = [] }
             {idx > 0 && (
               <div className={cn(
                 'w-6 h-px mx-1',
-                isPast || isCompleted ? 'bg-emerald-500' : 'bg-border',
+                isPast || isCompleted ? 'bg-success' : 'bg-border',
               )} />
             )}
             <Link
               href={step.href(paperId)}
+              aria-current={isCurrent ? 'step' : undefined}
               className={cn(
                 'flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-colors whitespace-nowrap',
                 isCurrent && 'bg-primary/10 text-primary border border-primary/30',
-                !isCurrent && isCompleted && 'text-emerald-400 hover:bg-emerald-500/10',
+                !isCurrent && isCompleted && 'text-success-strong hover:bg-success/10',
                 !isCurrent && !isCompleted && 'text-muted-foreground hover-primary',
               )}
             >
-              {isCompleted ? <Check className="h-4 w-4 text-emerald-500" /> : step.icon}
+              {isCompleted ? <Check className="h-4 w-4 text-success" aria-hidden="true" /> : step.icon}
               {step.label}
             </Link>
           </div>

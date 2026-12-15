@@ -98,7 +98,7 @@ export function parseJsonObject(raw: string, hint: string): { value: Record<stri
   try {
     parsed = JSON.parse(trimmed);
   } catch (error) {
-    return { value: {}, error: error instanceof Error ? `Invalid JSON — ${error.message}` : 'Invalid JSON.' };
+    return { value: {}, error: error instanceof Error ? `Invalid JSON: ${error.message}` : 'Invalid JSON.' };
   }
   if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
     return { value: {}, error: `Must be a JSON object, ${hint}.` };

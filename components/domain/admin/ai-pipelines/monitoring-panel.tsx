@@ -247,7 +247,7 @@ function SamiSection({ s }: { s: SamiMonitorReport }) {
           {s.allowances.map((a) => (
             <li key={a.modelKey} className="text-admin-fg-default">
               <span className="font-medium text-admin-fg-strong">{a.label}</span>: ${a.used5hUsd.toFixed(2)} of ${a.limit5hUsd.toFixed(0)} (5h),{' '}
-              ${a.used7dUsd.toFixed(2)} of ${a.limit7dUsd.toFixed(0)} (7d), ${a.used30dUsd.toFixed(2)} of ${a.limit30dUsd.toFixed(0)} (30d) —{' '}
+              ${a.used7dUsd.toFixed(2)} of ${a.limit7dUsd.toFixed(0)} (7d), ${a.used30dUsd.toFixed(2)} of ${a.limit30dUsd.toFixed(0)} (30d):{' '}
               <span className="font-semibold">{(a.ratio * 100).toFixed(1)}%</span> of the tightest limit
             </li>
           ))}
@@ -303,7 +303,7 @@ export function AiMonitoringPanel() {
       <TabPanel id="monitor-usage" activeTab={view} className="space-y-6">
         {error ? (
           <Card surface="tinted-danger">
-            <CardContent className="p-4 text-sm text-admin-danger" role="alert">{error}</CardContent>
+            <CardContent className="p-4 text-sm text-danger-strong" role="alert">{error}</CardContent>
           </Card>
         ) : null}
         {!data && loading ? (

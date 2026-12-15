@@ -310,7 +310,7 @@ export default function AdminWritingAnalyticsOverviewPage() {
                 <div className="flex items-start gap-2">
                   <AlertTriangle className="mt-0.5 h-4 w-4 text-admin-danger" />
                   <div>
-                    <p className="text-sm font-semibold text-admin-danger">Analytics unavailable</p>
+                    <p className="text-sm font-semibold text-danger-strong">Analytics unavailable</p>
                     <p className="mt-1 text-xs text-admin-fg-muted">{error ?? 'Please try again.'}</p>
                   </div>
                 </div>

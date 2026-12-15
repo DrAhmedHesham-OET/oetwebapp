@@ -182,11 +182,11 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
         {error ? (
           <p
             id={errorId}
-            className="flex items-start gap-1.5 text-xs text-[var(--admin-danger)] font-[var(--admin-font-body)]"
+            className="flex items-start gap-1.5 text-xs text-[var(--admin-fg-strong)] font-[var(--admin-font-body)]"
             role="alert"
           >
             <AlertCircle
-              className="mt-0.5 h-3.5 w-3.5 shrink-0"
+              className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--admin-danger)]"
               aria-hidden="true"
             />
             <span>{error}</span>

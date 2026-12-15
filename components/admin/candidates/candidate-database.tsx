@@ -123,14 +123,20 @@ export function CandidateDatabase() {
   const [appleMessage, setAppleMessage] = useState<string | null>(null);
   const [newViewName, setNewViewName] = useState('');
 
+  const [setupError, setSetupError] = useState(false);
+
   const loadViews = useCallback(() => {
-    void fetchCandidateViews().then(setViews).catch(() => undefined);
+    void fetchCandidateViews().then(setViews).catch(() => setSetupError(true));
+  }, []);
+
+  const loadOptions = useCallback(() => {
+    void fetchCandidateOptions().then(setOptions).catch(() => setSetupError(true));
   }, []);
 
   useEffect(() => {
-    void fetchCandidateOptions().then(setOptions).catch(() => undefined);
+    loadOptions();
     loadViews();
-  }, [loadViews]);
+  }, [loadOptions, loadViews]);
 
   // Near-live counters. A failed read shows Unavailable, never a false zero.
   useEffect(() => {
@@ -285,6 +291,28 @@ export function CandidateDatabase() {
           <Button onClick={() => setWizardOpen(true)} startIcon={<Download className="h-4 w-4" />}>Export Candidates</Button>
         ) : null}
       </div>
+
+      {setupError ? (
+        <InlineAlert
+          variant="error"
+          title="Filter options and saved views could not be loaded"
+          action={
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setSetupError(false);
+                loadOptions();
+                loadViews();
+              }}
+            >
+              Retry
+            </Button>
+          }
+        >
+          Filters, export and saved views may be missing until this loads.
+        </InlineAlert>
+      ) : null}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <KpiTile label="Online Now - Web App" value={presenceValue(live?.live?.onlineNow)} icon={<Wifi className="h-4 w-4" />} />

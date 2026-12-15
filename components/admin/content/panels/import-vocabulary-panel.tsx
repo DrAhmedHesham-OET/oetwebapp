@@ -457,15 +457,16 @@ export default function AdminVocabularyImportPage() {
           <div className="space-y-4">
             {/* Mandatory recall-set picker — every imported term inherits this label. */}
             <div className="rounded-xl border border-primary/30 bg-primary/5 p-4">
-              <div className="flex items-center gap-2 text-sm font-semibold text-primary mb-2">
-                <Tag className="h-4 w-4" /> Practice-collection label (required)
-              </div>
+              <label htmlFor="import-vocabulary-recall-set" className="flex items-center gap-2 text-sm font-semibold text-primary mb-2">
+                <Tag className="h-4 w-4" aria-hidden="true" /> Practice-collection label (required)
+              </label>
               <p className="text-xs text-muted mb-3">
                 Pick the practice-collection (recall set) every term in this CSV belongs to.
                 The upload is rejected if this is empty. Add or edit labels in{' '}
                 <Link href="/admin/content/vocabulary/recall-set-tags" className="text-primary underline">Recall set tags</Link>.
               </p>
               <select
+                id="import-vocabulary-recall-set"
                 value={recallSetCode}
                 onChange={(e) => setRecallSetCode(e.target.value)}
                 disabled={!!preview || dryRunning || importing}
@@ -609,7 +610,7 @@ export default function AdminVocabularyImportPage() {
                           <div className="text-3xs text-admin-fg-muted uppercase tracking-wide">Total</div>
                         </div>
                         <div className="rounded-lg bg-surface p-2">
-                          <div className="text-lg font-bold tabular-nums text-admin-success">{audioReadyCount}</div>
+                          <div className="text-lg font-bold tabular-nums text-success-strong">{audioReadyCount}</div>
                           <div className="text-3xs text-admin-fg-muted uppercase tracking-wide">Done</div>
                         </div>
                         <div className="rounded-lg bg-surface p-2">
@@ -745,7 +746,7 @@ export default function AdminVocabularyImportPage() {
                 </div>
                 {preview.alreadyInSetRows > 0 && (
                   <p className="text-xs text-muted">
-                    {preview.alreadyInSetRows} word(s) are already in the “{recallSetCode}” set — they’ll be left unchanged.
+                    {preview.alreadyInSetRows} word(s) are already in the “{recallSetCode}” set and will be left unchanged.
                   </p>
                 )}
 

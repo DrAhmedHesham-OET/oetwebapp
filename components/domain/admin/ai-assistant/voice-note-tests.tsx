@@ -174,7 +174,7 @@ export function VoiceNoteTests({
             </Button>
           </div>
           {slot.error && (
-            <p role="alert" className="text-xs text-[var(--admin-danger)]">
+            <p role="alert" className="text-xs text-danger-strong">
               {slot.error}
             </p>
           )}

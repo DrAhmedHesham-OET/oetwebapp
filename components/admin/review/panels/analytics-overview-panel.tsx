@@ -185,7 +185,7 @@ export default function BusinessIntelligencePage() {
             {unavailableSections.length > 0 ? (
               <Card surface="tinted-warning" role="status" aria-live="polite">
                 <CardContent className="px-4 py-3 text-sm pt-3">
-                  <p className="font-semibold text-[var(--admin-warning)]">Some panels are unavailable</p>
+                  <p className="font-semibold text-warning-strong">Some panels are unavailable</p>
                   <p className="mt-1 text-admin-fg-default">
                     {unavailableSections.join(', ')} {unavailableSections.length === 1 ? 'is' : 'are'} offline. The rest is live.
                   </p>

@@ -39,7 +39,9 @@ const Checkbox = React.forwardRef<
       aria-describedby={descriptionId}
       className={cn(
         // size & shape
-        'peer h-4 w-4 shrink-0 rounded-[4px]',
+        'peer relative h-4 w-4 shrink-0 rounded-[4px]',
+        // 44px hit area on touch screens; the visual size stays the same
+        'pointer-coarse:after:absolute pointer-coarse:after:left-1/2 pointer-coarse:after:top-1/2 pointer-coarse:after:size-11 pointer-coarse:after:-translate-x-1/2 pointer-coarse:after:-translate-y-1/2',
         // colors — default
         'bg-[var(--admin-bg-surface)] border border-[var(--admin-border)]',
         // checked / indeterminate

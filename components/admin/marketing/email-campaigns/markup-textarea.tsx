@@ -76,7 +76,7 @@ export function MarkupTextarea({
         value={value}
         disabled={disabled}
         onChange={(event) => onChange(event.target.value)}
-        className="font-mono text-[13px]"
+        className="font-mono text-sm"
         placeholder={'Write your message here.\n\nA blank line starts a new paragraph.'}
         hint={`${MARKUP_HELP} ${value.length.toLocaleString('en-GB')} of ${maxLength.toLocaleString('en-GB')} characters.`}
       />

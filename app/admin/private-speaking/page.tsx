@@ -12,8 +12,19 @@ import { HubTabs, type HubTab } from '@/components/admin/hub-tabs';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/admin/ui/card';
 import { Skeleton } from '@/components/admin/ui/skeleton';
 import { KpiTile } from '@/components/admin/ui/kpi-tile';
-import { Button } from '@/components/admin/ui/button';
+import { Button, buttonVariants } from '@/components/admin/ui/button';
 import { Badge } from '@/components/admin/ui/badge';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/admin/ui/dialog';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/admin/ui/alert-dialog';
 import {
   fetchAdminPrivateSpeakingConfig,
   updateAdminPrivateSpeakingConfig,
@@ -142,6 +153,7 @@ function AdminPrivateSpeakingPageInner() {
   type BookingModalKind = 'refund' | 'reschedule' | 'edit' | null;
   const [bookingModal, setBookingModal] = useState<BookingModalKind>(null);
   const [activeBooking, setActiveBooking] = useState<AdminBooking | null>(null);
+  const [noShowBooking, setNoShowBooking] = useState<AdminBooking | null>(null);
   const [refundForm, setRefundForm] = useState<{ amount: string; reason: string }>({ amount: '', reason: '' });
   const [rescheduleForm, setRescheduleForm] = useState<{ newStart: string; reason: string }>({ newStart: '', reason: '' });
   const [editForm, setEditForm] = useState<{ sessionStart: string; durationMinutes: string; professionTrack: string; tutorNotes: string }>({ sessionStart: '', durationMinutes: '', professionTrack: '', tutorNotes: '' });
@@ -368,7 +380,7 @@ function AdminPrivateSpeakingPageInner() {
   }
 
   async function handleMarkNoShow(b: AdminBooking) {
-    if (!window.confirm('Mark this booking as a no-show? No refund will be issued and a penalty may apply.')) return;
+    setNoShowBooking(null);
     setError(null);
     try {
       await adminMarkPrivateSpeakingNoShow(b.id);
@@ -528,18 +540,30 @@ function AdminPrivateSpeakingPageInner() {
           <CardHeader><CardTitle>New tutor</CardTitle></CardHeader>
           <CardContent>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <input type="text" placeholder="Expert User ID" value={newTutor.expertUserId}
-              onChange={e => setNewTutor(p => ({ ...p, expertUserId: e.target.value }))}
-              className="px-3 py-2 border border-admin-border rounded-admin-md text-sm bg-admin-bg-surface text-admin-fg-strong" />
-            <input type="text" placeholder="Display Name" value={newTutor.displayName}
-              onChange={e => setNewTutor(p => ({ ...p, displayName: e.target.value }))}
-              className="px-3 py-2 border border-admin-border rounded-admin-md text-sm bg-admin-bg-surface text-admin-fg-strong" />
-            <input type="text" placeholder="Timezone (e.g. Australia/Sydney)" value={newTutor.timezone}
-              onChange={e => setNewTutor(p => ({ ...p, timezone: e.target.value }))}
-              className="px-3 py-2 border border-admin-border rounded-admin-md text-sm bg-admin-bg-surface text-admin-fg-strong" />
-            <input type="text" placeholder="Bio (optional)" value={newTutor.bio}
-              onChange={e => setNewTutor(p => ({ ...p, bio: e.target.value }))}
-              className="px-3 py-2 border border-admin-border rounded-admin-md text-sm bg-admin-bg-surface text-admin-fg-strong" />
+            <div>
+              <label htmlFor="ps-new-tutor-user-id" className="text-xs text-admin-fg-muted mb-1 block">Expert user ID</label>
+              <input id="ps-new-tutor-user-id" type="text" value={newTutor.expertUserId}
+                onChange={e => setNewTutor(p => ({ ...p, expertUserId: e.target.value }))}
+                className="w-full px-3 py-2 border border-admin-border rounded-admin-md text-sm bg-admin-bg-surface text-admin-fg-strong" />
+            </div>
+            <div>
+              <label htmlFor="ps-new-tutor-name" className="text-xs text-admin-fg-muted mb-1 block">Display name</label>
+              <input id="ps-new-tutor-name" type="text" value={newTutor.displayName}
+                onChange={e => setNewTutor(p => ({ ...p, displayName: e.target.value }))}
+                className="w-full px-3 py-2 border border-admin-border rounded-admin-md text-sm bg-admin-bg-surface text-admin-fg-strong" />
+            </div>
+            <div>
+              <label htmlFor="ps-new-tutor-timezone" className="text-xs text-admin-fg-muted mb-1 block">Timezone</label>
+              <input id="ps-new-tutor-timezone" type="text" placeholder="e.g. Australia/Sydney" value={newTutor.timezone}
+                onChange={e => setNewTutor(p => ({ ...p, timezone: e.target.value }))}
+                className="w-full px-3 py-2 border border-admin-border rounded-admin-md text-sm bg-admin-bg-surface text-admin-fg-strong" />
+            </div>
+            <div>
+              <label htmlFor="ps-new-tutor-bio" className="text-xs text-admin-fg-muted mb-1 block">Bio (optional)</label>
+              <input id="ps-new-tutor-bio" type="text" value={newTutor.bio}
+                onChange={e => setNewTutor(p => ({ ...p, bio: e.target.value }))}
+                className="w-full px-3 py-2 border border-admin-border rounded-admin-md text-sm bg-admin-bg-surface text-admin-fg-strong" />
+            </div>
           </div>
           <div className="flex gap-2 mt-3">
             <Button variant="primary" onClick={handleCreateTutor} loading={saving} disabled={!newTutor.expertUserId || !newTutor.displayName}>
@@ -708,7 +732,7 @@ function AdminPrivateSpeakingPageInner() {
                         <>
                           <Button size="sm" variant="outline" onClick={async () => { await completeAdminPrivateSpeakingBooking(b.id); loadBookings(); }}>Complete</Button>
                           <Button size="sm" variant="destructive" onClick={async () => { await cancelAdminPrivateSpeakingBooking(b.id, 'Admin cancelled'); loadBookings(); }}>Cancel</Button>
-                          <Button size="sm" variant="ghost" onClick={() => handleMarkNoShow(b)}>
+                          <Button size="sm" variant="ghost" onClick={() => setNoShowBooking(b)}>
                             <UserX className="w-3 h-3 mr-1" /> No-show
                           </Button>
                         </>
@@ -831,28 +855,17 @@ function AdminPrivateSpeakingPageInner() {
       <HubTabs tabs={tabs} param="tab" />
 
       {/* ── Booking action modals ─────────────────── */}
-      {bookingModal && activeBooking && (
-        <div
-          className="overlay-safe-area fixed inset-0 z-50 flex items-center justify-center bg-navy/50 backdrop-blur-sm"
-          role="dialog"
-          aria-modal="true"
-          onClick={closeBookingModal}
-        >
-          <div
-            className="max-h-[calc(100dvh-2rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-full max-w-lg overflow-y-auto rounded-admin-lg border border-admin-border bg-admin-bg-surface shadow-lg p-6"
-            onClick={e => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-semibold text-admin-fg-strong">
+      <Dialog open={Boolean(bookingModal && activeBooking)} onOpenChange={open => { if (!open) closeBookingModal(); }}>
+        {bookingModal && activeBooking ? (
+          <DialogContent size="md" className="gap-0">
+            <DialogHeader className="mb-4 pr-8">
+              <DialogTitle>
                 {bookingModal === 'refund' && 'Override refund'}
                 {bookingModal === 'reschedule' && 'Manual reschedule'}
                 {bookingModal === 'edit' && 'Edit booking'}
-              </h3>
-              <button onClick={closeBookingModal} className="text-admin-fg-muted hover:text-admin-fg-strong" aria-label="Close">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <p className="text-xs text-admin-fg-muted mb-4 font-mono">Booking {activeBooking.id.slice(0, 12)}…</p>
+              </DialogTitle>
+            </DialogHeader>
+            <DialogDescription className="mb-4 font-mono text-xs">Booking {activeBooking.id.slice(0, 12)}…</DialogDescription>
 
             {bookingModal === 'refund' && (
               <div className="space-y-3">
@@ -928,9 +941,27 @@ function AdminPrivateSpeakingPageInner() {
                 </div>
               </div>
             )}
-          </div>
-        </div>
-      )}
+          </DialogContent>
+        ) : null}
+      </Dialog>
+
+      <AlertDialog open={noShowBooking !== null} onOpenChange={open => { if (!open) setNoShowBooking(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Mark this booking as a no-show?</AlertDialogTitle>
+            <AlertDialogDescription>No refund will be issued and a penalty may apply.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className={buttonVariants({ variant: 'destructive' })}
+              onClick={() => { if (noShowBooking) void handleMarkNoShow(noShowBooking); }}
+            >
+              Mark no-show
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       </AdminPageShell>
     </AdminRouteWorkspace>
   );

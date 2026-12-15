@@ -644,7 +644,7 @@ export default function UsersPage() {
                     ))}
                 </div>
               ) : (
-                <p className="text-xs font-medium text-amber-600 dark:text-amber-400">Tick at least one specialty above</p>
+                <p className="text-xs font-medium text-[var(--admin-warning-active)]">Tick at least one specialty above</p>
               )}
             </div>
           ) : inviteForm.role === 'learner' ? (

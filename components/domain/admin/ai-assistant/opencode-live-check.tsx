@@ -146,7 +146,7 @@ export function OpenCodeLiveCheck({ onFinished }: { onFinished?: () => void }) {
               {run.source ? ` (model list: ${run.source})` : ''}
             </span>
           )}
-          {error && <span className="text-xs text-[var(--admin-danger)]">{error}</span>}
+          {error && <span className="text-xs text-danger-strong">{error}</span>}
         </div>
         <p className="text-xs text-admin-fg-muted">
           The Standard Muse Spark 1.3 is not on this key&apos;s Go listing; the Contributor tier

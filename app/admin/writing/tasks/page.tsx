@@ -159,7 +159,7 @@ export default function WritingTasksPage() {
           message:
             err instanceof Error
               ? `Publish failed: ${err.message}`
-              : 'Publish failed — open the task to see issues',
+              : 'Publish failed. Open the task to see the issues.',
           variant: 'error',
         });
       } finally {
@@ -334,7 +334,7 @@ export default function WritingTasksPage() {
               <span
                 className={
                   task.stimulusPdfDownloadPath
-                    ? 'text-[var(--admin-success)]'
+                    ? 'text-success-strong'
                     : 'text-[var(--admin-fg-muted)]'
                 }
               >
@@ -529,7 +529,7 @@ export default function WritingTasksPage() {
       >
         {error ? (
           <div className="space-y-3">
-            <p className="text-sm text-admin-danger">{error}</p>
+            <p className="text-sm text-danger-strong">{error}</p>
             <Button variant="secondary" size="sm" onClick={() => void load()}>
               Retry
             </Button>
@@ -600,9 +600,9 @@ function StatusBadge({ status }: { status: WritingTaskDto['status'] }) {
 }
 
 function formatDate(iso: string): string {
-  if (!iso) return '—';
+  if (!iso) return 'No date';
   const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '—';
+  if (Number.isNaN(d.getTime())) return 'No date';
   return d.toLocaleDateString(undefined, {
     year: 'numeric',
     month: 'short',

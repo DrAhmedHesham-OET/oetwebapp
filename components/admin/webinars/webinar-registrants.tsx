@@ -34,6 +34,7 @@ type Pending = { kind: 'cancel' | 'erase'; registrant: WebinarRegistrant } | nul
 function Segments({ rows }: { rows: WebinarSegment[] }) {
   if (rows.length === 0) return <p className="text-xs text-admin-fg-muted">No Zoom evidence for this person.</p>;
   return (
+    <div className="overflow-x-auto">
     <table className="w-full text-xs">
       <thead className="text-left text-admin-fg-muted"><tr><th className="p-1">Joined (UK)</th><th className="p-1">Left (UK)</th><th className="p-1">Time</th><th className="p-1">Matched by</th><th className="p-1">Zoom name</th></tr></thead>
       <tbody>
@@ -45,6 +46,7 @@ function Segments({ rows }: { rows: WebinarSegment[] }) {
         ))}
       </tbody>
     </table>
+    </div>
   );
 }
 
@@ -243,7 +245,7 @@ export function WebinarRegistrants({ webinarId, slug, canAct, onChanged }: { web
       id: 'status', header: 'Registration / Zoom', accessorFn: (row) => row.status,
       cell: ({ row }) => {
         const s = labelOf(REGISTRATION_STATUS_LABEL, row.original.status);
-        return <span className="flex flex-col gap-0.5"><Badge variant={s.tone} size="sm">{s.label}</Badge><span className="max-w-[10rem] truncate text-[11px] text-admin-fg-muted">{row.original.zoomRegistrantId ?? ''}</span></span>;
+        return <span className="flex flex-col gap-0.5"><Badge variant={s.tone} size="sm">{s.label}</Badge><span className="max-w-[10rem] truncate text-2xs text-admin-fg-muted">{row.original.zoomRegistrantId ?? ''}</span></span>;
       },
     },
     {
@@ -254,7 +256,7 @@ export function WebinarRegistrants({ webinarId, slug, canAct, onChanged }: { web
       id: 'attendance', header: 'Attendance', accessorFn: (row) => row.attendanceStatus,
       cell: ({ row }) => {
         const a = labelOf(ATTENDANCE_LABEL, row.original.attendanceStatus);
-        return <span className="flex flex-col gap-0.5"><Badge variant={a.tone} size="sm">{a.label}</Badge>{row.original.attendanceSource === 'manual_correction' ? <span className="text-[11px] text-admin-fg-muted">manual</span> : null}</span>;
+        return <span className="flex flex-col gap-0.5"><Badge variant={a.tone} size="sm">{a.label}</Badge>{row.original.attendanceSource === 'manual_correction' ? <span className="text-2xs text-admin-fg-muted">manual</span> : null}</span>;
       },
     },
     { id: 'duration', header: 'Time in Zoom', accessorFn: (row) => row.totalDurationSeconds ?? -1, cell: ({ row }) => <span className="text-xs tabular-nums">{formatDuration(row.original.totalDurationSeconds)}</span> },
@@ -304,6 +306,7 @@ export function WebinarRegistrants({ webinarId, slug, canAct, onChanged }: { web
         </Button>
         {unmatched ? (
           unmatched.length === 0 ? <p className="text-xs text-admin-fg-muted">None in the last report.</p> : (
+            <div className="overflow-x-auto">
             <table className="w-full text-xs">
               <thead className="text-left text-admin-fg-muted"><tr><th className="p-1">Zoom name</th><th className="p-1">Email</th><th className="p-1">Joined (UK)</th><th className="p-1">Time</th><th className="p-1">Note</th></tr></thead>
               <tbody>
@@ -315,6 +318,7 @@ export function WebinarRegistrants({ webinarId, slug, canAct, onChanged }: { web
                 ))}
               </tbody>
             </table>
+            </div>
           )
         ) : null}
         <p className="text-xs text-admin-fg-muted">A display name alone is never used to mark someone as attended. If you can identify a person, use Correct attendance with a reason.</p>

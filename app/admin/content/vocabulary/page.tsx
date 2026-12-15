@@ -10,6 +10,7 @@ import { Card, CardContent } from '@/components/admin/ui/card';
 import { Badge } from '@/components/admin/ui/badge';
 import { RecallTierBadge } from '@/components/ui/badge';
 import { Input } from '@/components/admin/ui/input';
+import { NativeSelect } from '@/components/admin/ui/native-select';
 import { EmptyState } from '@/components/admin/ui/empty-state';
 import { Skeleton } from '@/components/admin/ui/skeleton';
 import { AsyncStateWrapper } from '@/components/state/async-state-wrapper';
@@ -66,6 +67,8 @@ export default function AdminVocabularyPage() {
   const router = useRouter();
   const { options: professionOptions } = useProfessions();
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [filterLoadError, setFilterLoadError] = useState(false);
   const [rows, setRows] = useState<VocabRow[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -146,17 +149,22 @@ export default function AdminVocabularyPage() {
     };
   }, [pollAudioProgress]);
 
-  useEffect(() => {
+  const loadFilterLists = useCallback(() => {
+    setFilterLoadError(false);
     fetchAdminVocabularyCategories()
       .then(d => {
         const c = (d as { categories?: Array<{ category: string; total: number }> }).categories ?? [];
         setCategories(c);
       })
-      .catch(() => {});
+      .catch(() => setFilterLoadError(true));
     fetchAdminVocabularyRecallSets()
       .then(d => setRecallSets(d.sets ?? []))
-      .catch(() => {});
+      .catch(() => setFilterLoadError(true));
   }, []);
+
+  useEffect(() => {
+    loadFilterLists();
+  }, [loadFilterLists]);
 
   useEffect(() => {
     let cancelled = false;
@@ -179,8 +187,9 @@ export default function AdminVocabularyPage() {
         setTotal(data.total ?? 0);
         setFreePreviewTotal(data.freePreviewTotal ?? 0);
         setSelectedKeys(new Set());
+        setLoadError(false);
       } catch {
-        if (!cancelled) setToast({ variant: 'error', message: 'Failed to load vocabulary items.' });
+        if (!cancelled) setLoadError(true);
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -391,7 +400,7 @@ export default function AdminVocabularyPage() {
       if (preview.enqueued === 0) {
         setToast({
           variant: 'success',
-          message: `All ${preview.skipped} selected ${preview.skipped === 1 ? 'term already has' : 'terms already have'} audio — nothing to generate.`,
+          message: `All ${preview.skipped} selected ${preview.skipped === 1 ? 'term already has' : 'terms already have'} audio, so there is nothing to generate.`,
         });
         return;
       }
@@ -488,10 +497,10 @@ export default function AdminVocabularyPage() {
           aria-label={row.isFreePreview
             ? `Remove ${row.term} from free preview`
             : `Add ${row.term} to free preview`}
-          title={row.isFreePreview ? 'In free preview — click to lock' : 'Locked — click to add to free preview'}
+          title={row.isFreePreview ? 'In free preview. Click to lock.' : 'Locked. Click to add to free preview.'}
           className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
             row.isFreePreview
-              ? 'border-[var(--admin-success)] bg-[color-mix(in_srgb,var(--admin-success)_12%,transparent)] text-[var(--admin-success)]'
+              ? 'border-[var(--admin-success)] bg-[color-mix(in_srgb,var(--admin-success)_12%,transparent)] text-success-strong'
               : 'border-admin-border bg-admin-bg-surface text-admin-fg-muted hover:border-admin-border-strong hover:text-admin-fg-strong'
           }`}
         >
@@ -531,19 +540,20 @@ export default function AdminVocabularyPage() {
     [rows, selectedKeys],
   );
 
-  const pageStatus = loading ? 'loading' : rows.length === 0 ? 'empty' : 'success';
+  const pageStatus = loading ? 'loading' : loadError ? 'error' : rows.length === 0 ? 'empty' : 'success';
 
   const filters = (
     <div className="grid gap-3 sm:grid-cols-5 w-full">
       <Input
+        label="Search"
         placeholder="Search term or definition…"
         value={search}
         onChange={(e) => { setSearch(e.target.value); setPage(1); }}
       />
-      <select
+      <NativeSelect
+        label="Category"
         value={category}
         onChange={(e) => { setCategory(e.target.value); setPage(1); }}
-        className="h-10 rounded-[var(--admin-radius-lg)] border border-[var(--admin-border-default)] bg-[var(--admin-bg-surface)] px-3 text-sm text-[var(--admin-fg-default)]"
       >
         <option value="">All categories ({total})</option>
         {categories.map(c => (
@@ -551,37 +561,42 @@ export default function AdminVocabularyPage() {
             {c.category.replace(/_/g, ' ')} ({c.total})
           </option>
         ))}
-      </select>
-      <select
+      </NativeSelect>
+      <NativeSelect
+        label="Profession"
         value={profession}
         onChange={(e) => { setProfession(e.target.value); setPage(1); }}
-        className="h-10 rounded-[var(--admin-radius-lg)] border border-[var(--admin-border-default)] bg-[var(--admin-bg-surface)] px-3 text-sm text-[var(--admin-fg-default)]"
       >
         <option value="">All professions</option>
         {professionOptions.map((p) => (
           <option key={p.value} value={p.value}>{p.label}</option>
         ))}
-      </select>
-      <select
+      </NativeSelect>
+      <NativeSelect
+        label="Status"
         value={status}
         onChange={(e) => { setStatus(e.target.value); setPage(1); }}
-        className="h-10 rounded-[var(--admin-radius-lg)] border border-[var(--admin-border-default)] bg-[var(--admin-bg-surface)] px-3 text-sm text-[var(--admin-fg-default)]"
       >
         <option value="">All statuses</option>
         <option value="active">Active</option>
         <option value="draft">Draft</option>
         <option value="archived">Archived</option>
-      </select>
-      <select
-        aria-label="Filter by word list"
+      </NativeSelect>
+      <NativeSelect
+        label="Word list"
         value={wordList}
         onChange={(e) => { setWordList(e.target.value); setPage(1); }}
-        className="h-10 rounded-[var(--admin-radius-lg)] border border-[var(--admin-border-default)] bg-[var(--admin-bg-surface)] px-3 text-sm text-[var(--admin-fg-default)]"
       >
         <option value="">All word lists</option>
         <option value="compound-words">{wordListLabel('compound-words')}</option>
         <option value="hyphenated-words">{wordListLabel('hyphenated-words')}</option>
-      </select>
+      </NativeSelect>
+      {filterLoadError ? (
+        <p className="flex flex-wrap items-center gap-2 text-xs text-danger-strong sm:col-span-5">
+          Could not load the category and recall-set filter lists.
+          <Button variant="secondary" size="sm" onClick={loadFilterLists}>Retry</Button>
+        </p>
+      ) : null}
     </div>
   );
 
@@ -725,12 +740,12 @@ export default function AdminVocabularyPage() {
                   />
                 </div>
                 {audioError && (
-                  <p className="text-xs text-[var(--admin-danger)]">
-                    Could not refresh progress — the numbers above may be stale. Click &quot;Retry&quot; to fetch the live status.
+                  <p className="text-xs text-danger-strong">
+                    Could not refresh progress, so the numbers above may be stale. Click &quot;Retry&quot; to fetch the live status.
                   </p>
                 )}
                 {!audioError && audioProgress.pending > 0 && audioStalled && (
-                  <p className="text-xs text-[var(--admin-danger)]">
+                  <p className="text-xs text-danger-strong">
                     Generation stalled. {audioProgress.pending} terms still need audio. Click &quot;Resume generation&quot; to continue.
                   </p>
                 )}
@@ -796,7 +811,24 @@ export default function AdminVocabularyPage() {
 
         <Card>
           <CardContent className="p-0 pt-0">
-            <AsyncStateWrapper status={pageStatus}>
+            <AsyncStateWrapper
+              status={pageStatus}
+              errorMessage="Could not load the vocabulary terms."
+              onRetry={() => setRefreshKey(k => k + 1)}
+              loadingContent={(
+                <div className="space-y-3 p-4">
+                  {Array.from({ length: 5 }).map((_, i) => (<Skeleton key={i} className="h-12 rounded-admin-lg" />))}
+                </div>
+              )}
+              emptyContent={(
+                <EmptyState
+                  illustration={<BookOpen />}
+                  title="No vocabulary terms yet"
+                  description="Start by adding a term, importing a CSV, or generating AI drafts for admin review."
+                  primaryAction={{ label: 'New term', onClick: () => router.push('/admin/content/vocabulary/new') }}
+                />
+              )}
+            >
               <DataTable
                 columns={columns}
                 data={rows}
@@ -908,20 +940,6 @@ export default function AdminVocabularyPage() {
                 />
               </div>
             </AsyncStateWrapper>
-
-            {pageStatus === 'empty' && (
-              <EmptyState
-                illustration={<BookOpen />}
-                title="No vocabulary terms yet"
-                description="Start by adding a term, importing a CSV, or generating AI drafts for admin review."
-                primaryAction={{ label: 'New term', onClick: () => router.push('/admin/content/vocabulary/new') }}
-              />
-            )}
-            {pageStatus === 'loading' && (
-              <div className="space-y-3 p-4">
-                {Array.from({ length: 5 }).map((_, i) => (<Skeleton key={i} className="h-12 rounded-admin-lg" />))}
-              </div>
-            )}
           </CardContent>
         </Card>
       </AdminCatalogLayout>

@@ -425,12 +425,12 @@ export default function WritingAssetDetail({ versionId, versions, canEdit, isSup
                                 }`}
                                 title={`${s.id}, ${s.paragraphRole}, cites ${(s.sourceRefs ?? []).join(', ') || 'no lines'}`}
                               >
-                                <span className="mr-1 font-mono text-[10px] text-admin-fg-muted">{s.id}</span>
+                                <span className="mr-1 font-mono text-3xs text-admin-fg-muted">{s.id}</span>
                                 {s.text}
                               </button>
                             );
                           })}
-                          <span className="ml-1 text-[10px] uppercase tracking-wide text-admin-fg-muted">{sentences[run[0]].paragraphRole}</span>
+                          <span className="ml-1 text-3xs uppercase tracking-wide text-admin-fg-muted">{sentences[run[0]].paragraphRole}</span>
                         </p>
                       ))}
                       {content.modelAnswer?.closing ? <p>{content.modelAnswer.closing}</p> : null}

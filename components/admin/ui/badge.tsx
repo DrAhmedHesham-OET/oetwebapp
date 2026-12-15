@@ -49,27 +49,27 @@ const badgeVariants = cva(
       {
         variant: 'secondary',
         intensity: 'tinted',
-        class: 'bg-[var(--admin-secondary-tint)] text-[var(--admin-secondary)]',
+        class: 'bg-[var(--admin-secondary-tint)] text-[var(--admin-secondary-active)]',
       },
       {
         variant: 'success',
         intensity: 'tinted',
-        class: 'bg-[var(--admin-success-tint)] text-[var(--admin-success)]',
+        class: 'bg-[var(--admin-success-tint)] text-[var(--admin-success-active)]',
       },
       {
         variant: 'warning',
         intensity: 'tinted',
-        class: 'bg-[var(--admin-warning-tint)] text-[var(--admin-warning)]',
+        class: 'bg-[var(--admin-warning-tint)] text-[var(--admin-warning-active)]',
       },
       {
         variant: 'danger',
         intensity: 'tinted',
-        class: 'bg-[var(--admin-danger-tint)] text-[var(--admin-danger)]',
+        class: 'bg-[var(--admin-danger-tint)] text-[var(--admin-danger-active)]',
       },
       {
         variant: 'info',
         intensity: 'tinted',
-        class: 'bg-[var(--admin-info-tint)] text-[var(--admin-info)]',
+        class: 'bg-[var(--admin-info-tint)] text-[var(--admin-info-active)]',
       },
       // ── Solid ──
       {
@@ -90,7 +90,7 @@ const badgeVariants = cva(
       {
         variant: 'success',
         intensity: 'solid',
-        class: 'bg-[var(--admin-success)] text-[var(--admin-success-fg)]',
+        class: 'bg-[var(--admin-success-active)] text-[var(--admin-success-fg)]',
       },
       {
         variant: 'warning',
@@ -100,7 +100,7 @@ const badgeVariants = cva(
       {
         variant: 'danger',
         intensity: 'solid',
-        class: 'bg-[var(--admin-danger)] text-[var(--admin-danger-fg)]',
+        class: 'bg-[var(--admin-danger-active)] text-[var(--admin-danger-fg)]',
       },
       {
         variant: 'info',

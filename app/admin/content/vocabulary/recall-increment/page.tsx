@@ -214,7 +214,7 @@ export default function AdminRecallIncrementPage() {
               <Card>
                 <CardContent className="p-4 pt-4 text-sm">
                   <ul className="list-disc pl-5">
-                    {report.problems.map((p) => <li key={p} className="text-admin-danger">{p}</li>)}
+                    {report.problems.map((p) => <li key={p} className="text-danger-strong">{p}</li>)}
                     {report.warnings.map((w) => <li key={w} className="text-admin-fg-muted">{w}</li>)}
                   </ul>
                 </CardContent>
@@ -255,7 +255,7 @@ export default function AdminRecallIncrementPage() {
                             <tr key={l.line} className="border-b border-admin-border align-top">
                               <td className="py-1 pr-3">
                                 <strong className="text-admin-fg-strong">{l.word}</strong>
-                                {l.problem ? <div className="text-admin-danger">{l.problem}</div> : null}
+                                {l.problem ? <div className="text-danger-strong">{l.problem}</div> : null}
                               </td>
                               <td className="py-1 pr-3">{l.count}</td>
                               <td className="py-1 pr-3">

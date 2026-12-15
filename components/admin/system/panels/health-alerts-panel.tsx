@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { AlertCircle, AlertTriangle, Bell, ChevronRight, Info, RefreshCw } from 'lucide-react';
 import { useAdminAuth } from '@/lib/hooks/use-admin-auth';
 import { AdminTableLayout } from '@/components/admin/layout/admin-table-layout';
@@ -44,7 +44,6 @@ function severityIcon(s: AdminAlert['severity']) {
 
 export default function AdminAlertsPage() {
   useAdminAuth();
-  const router = useRouter();
   const [data, setData] = useState<AlertSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -134,10 +133,9 @@ export default function AdminAlertsPage() {
             {data.alerts.map((alert, i) => {
               const sev = SEVERITY_BADGE[alert.severity];
               return (
-                <button
+                <Link
                   key={`${alert.alertType}-${i}`}
-                  type="button"
-                  onClick={() => router.push(alert.actionRoute)}
+                  href={alert.actionRoute}
                   className="flex w-full items-start gap-3 rounded-admin-lg border border-admin-border bg-admin-bg-surface p-4 text-left transition-[border-color,background-color] duration-[var(--admin-dur-base)] ease-[var(--admin-ease-out)] hover:border-admin-border-strong hover:bg-[var(--admin-state-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--admin-primary)]"
                 >
                     <div className="mt-0.5 shrink-0">{severityIcon(alert.severity)}</div>
@@ -152,7 +150,7 @@ export default function AdminAlertsPage() {
                       </p>
                     </div>
                     <ChevronRight className="mt-1 h-4 w-4 shrink-0 text-admin-fg-muted" aria-hidden="true" />
-                </button>
+                </Link>
               );
             })}
           </CardContent>

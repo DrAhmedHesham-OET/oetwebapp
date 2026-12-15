@@ -113,13 +113,13 @@ function AgentConsoleSettingsPageInner() {
                 <CardContent className="space-y-3 text-xs">
                   <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
                     <dt className="text-admin-fg-muted">Account</dt>
-                    <dd className="truncate">{auth?.account?.email ?? '—'}</dd>
+                    <dd className="truncate">{auth?.account?.email ?? 'Not available'}</dd>
                     <dt className="text-admin-fg-muted">Plan</dt>
-                    <dd>{auth?.account?.plan ?? '—'}</dd>
+                    <dd>{auth?.account?.plan ?? 'Not available'}</dd>
                     <dt className="text-admin-fg-muted">Workspace</dt>
-                    <dd className="truncate">{auth?.account?.workspace ?? '—'}</dd>
+                    <dd className="truncate">{auth?.account?.workspace ?? 'Not available'}</dd>
                     <dt className="text-admin-fg-muted">Version</dt>
-                    <dd className="font-mono">{engineStatus?.version ?? '—'}</dd>
+                    <dd className="font-mono">{engineStatus?.version ?? 'Not available'}</dd>
                     <dt className="text-admin-fg-muted">Models</dt>
                     <dd>{engineStatus?.models?.length ?? 0}</dd>
                   </dl>
@@ -175,7 +175,7 @@ function AgentConsoleSettingsPageInner() {
     >
       <div className="space-y-6">
         {error ? (
-          <p className="text-xs text-red-700 dark:text-red-300" role="alert">
+          <p className="text-xs text-danger-strong" role="alert">
             {error}
           </p>
         ) : null}

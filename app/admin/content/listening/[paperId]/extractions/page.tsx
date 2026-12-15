@@ -130,7 +130,7 @@ export default function AdminListeningExtractionsPage() {
       setToast({
         variant: 'success',
         message: ready
-          ? 'Approved and imported — structure is publish-ready.'
+          ? 'Approved and imported. The structure is ready to publish.'
           : 'Approved and imported. Review the validation report before publishing.',
       });
       setSelected(null);
@@ -216,7 +216,7 @@ export default function AdminListeningExtractionsPage() {
                   <Wand2 className="h-4 w-4 mr-1.5" />
                   Run AI extraction
                 </Button>
-                <p className="text-xs text-admin-fg-muted">OCR (Mistral) + structuring (Claude). Produces a reviewable draft — nothing is published automatically.</p>
+                <p className="text-xs text-admin-fg-muted">OCR (Mistral) + structuring (Claude). Produces a reviewable draft. Nothing is published automatically.</p>
               </div>
             </CardContent>
           </Card>
@@ -237,7 +237,7 @@ export default function AdminListeningExtractionsPage() {
                       <div className="min-w-0">
                         <p className="text-sm font-semibold text-admin-fg-strong">{d.summary}</p>
                         {d.isStub && d.stubReason && (
-                          <p className="mt-1 text-xs text-[var(--admin-danger)]">⚠ {d.stubReason}</p>
+                          <p className="mt-1 text-xs text-danger-strong">⚠ {d.stubReason}</p>
                         )}
                       </div>
                       <Button
@@ -281,7 +281,7 @@ export default function AdminListeningExtractionsPage() {
                       return (
                         <div key={extract.partCode} className="space-y-3">
                           <p className="text-xs font-black uppercase tracking-widest text-admin-fg-muted">
-                            Part {extract.partCode} — proposed notes ({extract.gapCount} gaps)
+                            Part {extract.partCode}: proposed notes ({extract.gapCount} gaps)
                           </p>
                           <PartANotesDocument
                             partLabel={`Part ${extract.partCode}`}
@@ -297,9 +297,9 @@ export default function AdminListeningExtractionsPage() {
                               {extract.answers.map((a) => (
                                 <li key={a.number} className="flex flex-wrap items-baseline gap-2">
                                   <span className="font-semibold text-admin-fg-strong">({a.number})</span>
-                                  <span className="text-admin-fg-strong">{a.correctAnswer || <em className="text-[var(--admin-danger)]">missing</em>}</span>
+                                  <span className="text-admin-fg-strong">{a.correctAnswer || <em className="text-danger-strong">missing</em>}</span>
                                   {a.acceptedAnswers.length > 0 && (
-                                    <span className="text-xs text-admin-fg-muted">— also: {a.acceptedAnswers.join(', ')}</span>
+                                    <span className="text-xs text-admin-fg-muted">(also: {a.acceptedAnswers.join(', ')})</span>
                                   )}
                                 </li>
                               ))}

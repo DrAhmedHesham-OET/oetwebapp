@@ -69,7 +69,7 @@ export function CreditEntitlementsPanel({
           </div>
           <p className="text-sm text-admin-fg-default">
             {probeResult
-              ? `${probeLabel((probeResult.status ?? '').toLowerCase())}${probeResult.detail ? ` — ${probeResult.detail}` : ''} (checked ${new Date(probeResult.checkedAt).toLocaleString()}${probeResult.httpStatus ? `, HTTP ${probeResult.httpStatus}` : ''})`
+              ? `${probeLabel((probeResult.status ?? '').toLowerCase())}${probeResult.detail ? `: ${probeResult.detail}` : ''} (checked ${new Date(probeResult.checkedAt).toLocaleString()}${probeResult.httpStatus ? `, HTTP ${probeResult.httpStatus}` : ''})`
               : 'Not probed yet.'}
           </p>
           <p className="text-2xs text-admin-fg-muted">
@@ -96,7 +96,7 @@ function BucketCard({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="font-semibold text-admin-fg-strong">{bucket.label}</p>
           <Badge variant={tone === 'api' ? 'info' : 'muted'}>
-            {tone === 'api' ? 'Drives the paid-API guard' : 'Kept separate — never summed with API credits'}
+            {tone === 'api' ? 'Drives the paid-API guard' : 'Kept separate, never summed with API credits'}
           </Badge>
         </div>
         <dl className="grid gap-2 text-sm sm:grid-cols-2">
@@ -115,18 +115,18 @@ function BucketCard({
             }
           />
           <Metric label="Active grants" value={bucket.activeGrants.toLocaleString()} />
-          <Metric label="Provider-verified" value={bucket.providerVerified ? 'Yes' : 'No — computed internally'} />
+          <Metric label="Provider-verified" value={bucket.providerVerified ? 'Yes' : 'No, computed internally'} />
         </dl>
         {tone === 'api' && bucket.allocatedUsd <= 0 && (
-          <p className="text-2xs text-admin-danger">
+          <p className="text-2xs text-danger-strong">
             No API credit is recorded, so the paid API cannot be verified as funded. Until a grant is entered the
             guard demotes it behind Claude Max.
           </p>
         )}
         {bucket.nextRenewalOrExpiryAt && new Date(bucket.nextRenewalOrExpiryAt) <= new Date() && (
-          <p className="text-2xs text-admin-danger">
+          <p className="text-2xs text-danger-strong">
             The expected renewal/expiry date has passed. Confirm the new allocation in Anthropic Console and record
-            it — the balance is unconfirmed until then.
+            it. The balance is unconfirmed until then.
           </p>
         )}
       </CardContent>
@@ -154,7 +154,7 @@ function probeLabel(status: string): string {
     case 'keymissing':
       return 'No key configured';
     case 'ratelimited':
-      return 'Throttled — state unknown';
+      return 'Throttled: state unknown';
     case 'unreachable':
       return 'Could not reach Anthropic';
     default:

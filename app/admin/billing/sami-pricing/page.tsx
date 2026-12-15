@@ -135,7 +135,7 @@ export default function SamiPricingPage() {
       header: 'Increase',
       render: (row) => (
         <span className="text-sm">
-          {row.increase > 0 ? `+${money(row.increase, row.currency)}` : row.ruleIncrease > 0 ? `(rule +${money(row.ruleIncrease, row.currency)})` : '—'}
+          {row.increase > 0 ? `+${money(row.increase, row.currency)}` : row.ruleIncrease > 0 ? `(rule +${money(row.ruleIncrease, row.currency)})` : 'None'}
         </span>
       ),
     },

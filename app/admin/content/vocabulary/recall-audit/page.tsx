@@ -315,7 +315,7 @@ function ReportView({ report }: { report: RecallAuditReport }) {
           ))}
         </ul>
         {v.failures.length > 0 ? (
-          <ul className="mt-2 text-sm text-admin-danger list-disc pl-5">
+          <ul className="mt-2 text-sm text-danger-strong list-disc pl-5">
             {v.failures.map((f) => <li key={f}>{f}</li>)}
           </ul>
         ) : null}

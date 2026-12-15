@@ -46,7 +46,7 @@ export function SamiKnowledgeReindex() {
           <RefreshCw className="h-4 w-4" aria-hidden="true" />
           {busy ? 'Rebuilding...' : 'Rebuild knowledge'}
         </Button>
-        {error ? <p role="alert" className="text-admin-danger">Rebuild failed: {error}</p> : null}
+        {error ? <p role="alert" className="text-danger-strong">Rebuild failed: {error}</p> : null}
         {result ? (
           <div className="space-y-1 text-admin-fg-muted">
             <p>

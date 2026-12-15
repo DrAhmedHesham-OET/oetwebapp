@@ -7,6 +7,7 @@ import { Button } from '@/components/admin/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/admin/ui/card';
 import { Badge } from '@/components/admin/ui/badge';
 import { Textarea } from '@/components/ui/form-controls';
+import { Input } from '@/components/admin/ui/input';
 import { Toast } from '@/components/ui/alert';
 import { Skeleton } from '@/components/admin/ui/skeleton';
 import {
@@ -491,7 +492,7 @@ export default function AdminScoringSystemPage() {
               className="mt-1 font-mono text-xs"
             />
             {scoreTableError ? (
-              <p className="mt-1 text-xs text-[var(--admin-danger)]">{scoreTableError}</p>
+              <p className="mt-1 text-xs text-danger-strong">{scoreTableError}</p>
             ) : (
               <p className="mt-1 text-xs text-admin-fg-muted">Do not enter guessed values. Populate this from the owner-approved conversion table.</p>
             )}
@@ -555,19 +556,18 @@ export default function AdminScoringSystemPage() {
           <div className="space-y-3">
             <h2 className="text-sm font-semibold">Marking policy version</h2>
             <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-              <input
-                className="rounded-md border border-admin-border bg-admin-bg-surface px-3 py-2 text-sm"
+              <Input
+                label="Version key"
                 value={markingPolicyVersion}
                 onChange={(event) => setMarkingPolicyVersion(event.target.value)}
                 placeholder="owner-approved-marking-v1"
-                aria-label="Marking policy version"
               />
               <Textarea
+                label="Marking policy JSON"
                 value={markingPolicyJson}
                 onChange={(event) => setMarkingPolicyJson(event.target.value)}
                 rows={7}
                 className="font-mono text-xs"
-                aria-label="Marking policy JSON"
                 placeholder={'Paste the complete owner-approved policy JSON, including all required fields.'}
               />
             </div>
@@ -609,11 +609,11 @@ export default function AdminScoringSystemPage() {
           <div className="space-y-3 border-t border-admin-border pt-5">
             <h2 className="text-sm font-semibold">Approved rationale evidence</h2>
             <div className="grid gap-3 md:grid-cols-2">
-              <input className="rounded-md border border-admin-border bg-admin-bg-surface px-3 py-2 text-sm" value={rationaleQuestionId} onChange={(event) => setRationaleQuestionId(event.target.value)} placeholder="Question revision ID" aria-label="Rationale question revision ID" />
-              <input className="rounded-md border border-admin-border bg-admin-bg-surface px-3 py-2 text-sm" value={rationaleEvidenceCount} onChange={(event) => setRationaleEvidenceCount(event.target.value)} inputMode="numeric" placeholder="Evidence count" aria-label="Rationale evidence count" />
+              <Input label="Question revision ID" value={rationaleQuestionId} onChange={(event) => setRationaleQuestionId(event.target.value)} />
+              <Input label="Evidence count" value={rationaleEvidenceCount} onChange={(event) => setRationaleEvidenceCount(event.target.value)} inputMode="numeric" />
             </div>
-            <input className="w-full rounded-md border border-admin-border bg-admin-bg-surface px-3 py-2 text-sm" value={rationaleSource} onChange={(event) => setRationaleSource(event.target.value)} placeholder="Source sentence or transcript evidence" aria-label="Rationale source sentence" />
-            <Textarea value={rationaleText} onChange={(event) => setRationaleText(event.target.value)} rows={4} placeholder="Why the approved answer is correct" aria-label="Rationale text" />
+            <Input label="Source sentence or transcript evidence" value={rationaleSource} onChange={(event) => setRationaleSource(event.target.value)} />
+            <Textarea label="Why the approved answer is correct" value={rationaleText} onChange={(event) => setRationaleText(event.target.value)} rows={4} />
             <Button onClick={() => void saveRationale()} disabled={rationaleSaving} loading={rationaleSaving}>Create rationale draft</Button>
             <div className="overflow-x-auto rounded-md border border-admin-border">
               <table className="min-w-full text-left text-sm">
@@ -643,13 +643,13 @@ export default function AdminScoringSystemPage() {
             <h2 className="text-sm font-semibold">Controlled re-mark job</h2>
             <p className="text-xs text-admin-fg-muted">Create, separately approve, and then execute a deterministic re-mark. Both answer-key snapshots are retained for audit.</p>
             <div className="grid gap-3 md:grid-cols-2">
-              <input className="rounded-md border border-admin-border bg-admin-bg-surface px-3 py-2 text-sm" value={remarkAttemptId} onChange={(event) => setRemarkAttemptId(event.target.value)} placeholder="Submitted attempt ID" aria-label="Re-mark attempt ID" />
-              <input className="rounded-md border border-admin-border bg-admin-bg-surface px-3 py-2 text-sm" value={remarkQuestionId} onChange={(event) => setRemarkQuestionId(event.target.value)} placeholder="Question revision ID" aria-label="Re-mark question revision ID" />
+              <Input label="Submitted attempt ID" value={remarkAttemptId} onChange={(event) => setRemarkAttemptId(event.target.value)} />
+              <Input label="Question revision ID" value={remarkQuestionId} onChange={(event) => setRemarkQuestionId(event.target.value)} />
             </div>
-            <input className="w-full rounded-md border border-admin-border bg-admin-bg-surface px-3 py-2 text-sm" value={remarkReason} onChange={(event) => setRemarkReason(event.target.value)} placeholder="Reason for controlled re-mark" aria-label="Re-mark reason" />
+            <Input label="Reason for controlled re-mark" value={remarkReason} onChange={(event) => setRemarkReason(event.target.value)} />
             <div className="grid gap-3 lg:grid-cols-2">
-              <Textarea value={remarkOriginalKey} onChange={(event) => setRemarkOriginalKey(event.target.value)} rows={6} className="font-mono text-xs" aria-label="Original answer key snapshot JSON" placeholder="Original answer key snapshot JSON" />
-              <Textarea value={remarkNewKey} onChange={(event) => setRemarkNewKey(event.target.value)} rows={6} className="font-mono text-xs" aria-label="New answer key snapshot JSON" placeholder="New answer key snapshot JSON" />
+              <Textarea label="Original answer key snapshot JSON" value={remarkOriginalKey} onChange={(event) => setRemarkOriginalKey(event.target.value)} rows={6} className="font-mono text-xs" />
+              <Textarea label="New answer key snapshot JSON" value={remarkNewKey} onChange={(event) => setRemarkNewKey(event.target.value)} rows={6} className="font-mono text-xs" />
             </div>
             <Button onClick={() => void saveReMarkJob()} disabled={remarkSaving} loading={remarkSaving}>Create re-mark job</Button>
             <div className="overflow-x-auto rounded-md border border-admin-border">
@@ -703,7 +703,7 @@ export default function AdminScoringSystemPage() {
                 aria-label="Scoring policy JSON"
               />
               {jsonError ? (
-                <p className="text-xs text-[var(--admin-danger)] mt-1">{jsonError}</p>
+                <p className="text-xs text-danger-strong mt-1">{jsonError}</p>
               ) : (
                 <p className="text-xs text-admin-fg-muted mt-1">Used by the dashboard to render per-country passing thresholds.</p>
               )}

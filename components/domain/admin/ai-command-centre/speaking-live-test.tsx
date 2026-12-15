@@ -524,6 +524,7 @@ export default function SpeakingLiveTest({ versionId, versionStatus, ownerReview
         {items.length > 0 ? (
           <div>
             <p className="mb-1 font-medium">Earlier live tests of this version</p>
+            <div className="overflow-x-auto">
             <table className={tableClass}>
               <thead>
                 <tr>
@@ -572,6 +573,7 @@ export default function SpeakingLiveTest({ versionId, versionStatus, ownerReview
                 ))}
               </tbody>
             </table>
+            </div>
           </div>
         ) : null}
       </CardContent>

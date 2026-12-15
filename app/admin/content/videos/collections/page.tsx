@@ -91,14 +91,14 @@ function errorMessage(err: unknown, fallback: string): string {
 }
 
 function formatDuration(totalSeconds: number): string {
-  if (!totalSeconds || totalSeconds <= 0) return '—';
+  if (!totalSeconds || totalSeconds <= 0) return 'Unknown';
   const m = Math.floor(totalSeconds / 60);
   const s = Math.floor(totalSeconds % 60);
   return `${m}:${s.toString().padStart(2, '0')}`;
 }
 
 function formatBytes(bytes: number): string {
-  if (!bytes || bytes <= 0) return '—';
+  if (!bytes || bytes <= 0) return 'Unknown';
   const units = ['B', 'KB', 'MB', 'GB', 'TB'];
   let value = bytes;
   let i = 0;
@@ -362,13 +362,13 @@ export default function AdminVideoCollectionsPage() {
           variant: 'success',
           message: detail.status === 'Published'
             ? 'Imported and published to Basic English Course.'
-            : 'Imported as a Basic English Course draft — finish encoding, then publish.',
+            : 'Imported as a Basic English Course draft. Finish encoding, then publish.',
         });
         await loadVideos(selected.collectionId);
         setImportingId(null);
         return;
       }
-      setToast({ variant: 'success', message: 'Imported — opening the wizard…' });
+      setToast({ variant: 'success', message: 'Imported. Opening the wizard…' });
       router.push(`/admin/content/videos/${detail.videoId}/details`);
     } catch (err) {
       setToast({ variant: 'error', message: errorMessage(err, 'Import failed.') });
@@ -492,7 +492,7 @@ export default function AdminVideoCollectionsPage() {
       <AdminOperationsLayout
         eyebrow="Content"
         title="Advanced Video Storage"
-        description="Browse and manage the live Bunny Stream library: collections, the videos inside them, and import into the learner catalog — without leaving the app."
+        description="Browse and manage the live Bunny Stream library: collections, the videos inside them, and import into the learner catalog without leaving the app."
         actions={<Button variant="outline" onClick={() => setViewMode('course')}>Course Videos</Button>}
         breadcrumbs={[
           { label: 'Admin', href: '/admin' },
@@ -755,7 +755,7 @@ export default function AdminVideoCollectionsPage() {
             <span className="font-semibold text-admin-fg-strong">
               {(newParent ? `${newParent}${PATH_SEP}` : '') + (newName.trim() || '…')}
             </span>
-            . Pick a parent to nest it — e.g. Parent “Medicine / Arabic”, name “Listening”.
+            . Pick a parent to nest it, for example Parent “Medicine / Arabic”, name “Listening”.
           </p>
           <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-4">
             <Button type="button" variant="ghost" onClick={() => setCreateOpen(false)}>
@@ -773,7 +773,7 @@ export default function AdminVideoCollectionsPage() {
         {renaming ? (
           <form className="space-y-4" onSubmit={handleRename}>
             <p className="rounded-admin border border-[var(--admin-warning-tint-strong)] bg-[var(--admin-warning-tint)] px-3 py-2 text-xs text-admin-fg-strong">
-              This only renames the internal Bunny storage folder — it is <strong>not</strong> what
+              This only renames the internal Bunny storage folder. It is <strong>not</strong> what
               candidates see. To change the folder name shown on the candidate video library, edit it on
               the{' '}
               <Link href="/admin/content/videos/categories" className="font-semibold underline">

@@ -288,7 +288,7 @@ export function PackageList({
               syncDraft(planCode, startsAt, val, makePrimary, overrideProfession);
             }}
             hint={`Defaults to ${accessDurationDays} days after the start date${
-              isExpiryOverridden ? ' — overridden' : ''
+              isExpiryOverridden ? ' (overridden)' : ''
             }.`}
             disabled={disabled || !startsAt}
           />
@@ -436,14 +436,14 @@ export function PackageList({
                     {effectiveEndLabel ? ` · Expires ${effectiveEndLabel}` : ' · No expiry'}
                   </p>
                   {cappedByMaster && effectiveEndLabel ? (
-                    <p className="text-xs text-amber-700 dark:text-amber-300">
-                      Master access expiry caps this package — real access ends {effectiveEndLabel}, before the saved end date
+                    <p className="text-xs text-[var(--admin-warning-active)]">
+                      Master access expiry caps this package: real access ends {effectiveEndLabel}, before the saved end date
                       {expiresLabel ? ` (${expiresLabel})` : ''}.
                     </p>
                   ) : null}
                   {awaitingFulfilment ? (
-                    <p className="text-xs text-amber-700 dark:text-amber-300">
-                      Manually delivered — stays inactive until it is marked fulfilled.
+                    <p className="text-xs text-[var(--admin-warning-active)]">
+                      Manually delivered. It stays inactive until it is marked fulfilled.
                     </p>
                   ) : null}
                 </div>

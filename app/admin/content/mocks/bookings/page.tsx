@@ -369,7 +369,7 @@ export default function AdminMockBookingsCalendarPage() {
                                   onClick={() => openBookingModal(booking)}
                                   className={`group flex flex-col rounded-lg border px-2 py-1 text-left text-2xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--admin-border-focus)] ${
                                     tutorMissing
-                                      ? 'border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20'
+                                      ? 'border-[var(--admin-warning)] bg-[var(--admin-warning-tint)] hover:bg-[var(--admin-warning-tint-strong)]'
                                       : 'border-admin-border bg-admin-bg-subtle hover:bg-admin-bg-elevated/60'
                                   }`}
                                   aria-label={`Open booking ${booking.bookingId || booking.id}`}

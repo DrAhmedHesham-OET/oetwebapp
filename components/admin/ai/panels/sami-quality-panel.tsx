@@ -208,15 +208,15 @@ function fmtPct(value: number): string {
 }
 
 function fmtTimestamp(value: string | null | undefined): string {
-  if (!value) return '—';
+  if (!value) return 'Not recorded';
   const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? '—' : parsed.toLocaleString();
+  return Number.isNaN(parsed.getTime()) ? 'Not recorded' : parsed.toLocaleString();
 }
 
 function fmtAge(value: string | null | undefined): string {
-  if (!value) return '—';
+  if (!value) return 'Not recorded';
   const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return '—';
+  if (Number.isNaN(parsed.getTime())) return 'Not recorded';
   const days = (Date.now() - parsed.getTime()) / 86_400_000;
   if (days < 1) return `${Math.max(1, Math.round(days * 24))}h`;
   return `${Math.round(days)}d`;
@@ -352,7 +352,7 @@ export default function CompanionQualityPage() {
       header: 'Top errors',
       render: (row) =>
         row.topErrors.length === 0 ? (
-          <span className="text-admin-fg-muted">—</span>
+          <span className="text-admin-fg-muted">None</span>
         ) : (
           <span className="text-xs text-admin-fg-muted">
             {row.topErrors.map((e) => `${e.code} (${e.count})`).join(', ')}
@@ -580,7 +580,7 @@ export default function CompanionQualityPage() {
                 <CardContent className="p-4 sm:p-5">
                   <p className="text-sm font-semibold text-admin-fg-strong">
                     <Ban
-                      className="mr-2 inline-block h-4 w-4 text-amber-700 dark:text-amber-300"
+                      className="mr-2 inline-block h-4 w-4 text-warning-strong"
                       aria-hidden="true"
                     />
                     No usage for these feature codes in this window
@@ -800,7 +800,7 @@ export default function CompanionQualityPage() {
               <CardContent className="space-y-3 pt-4">
                 <div className="flex flex-wrap gap-2">
                   {turnQuality.feedback.byVerdict.length === 0 && (
-                    <p className="text-xs text-admin-fg-muted">No learner verdicts in this window — unknown, not zero.</p>
+                    <p className="text-xs text-admin-fg-muted">No learner verdicts in this window: unknown, not zero.</p>
                   )}
                   {turnQuality.feedback.byVerdict.map((v) => (
                     <KpiTile

@@ -140,7 +140,7 @@ export function PolicyPanel({
                     {own ? 'Edit' : 'Set a separate allowance'}
                   </button>
                   {own ? (
-                    <button type="button" className="text-admin-danger underline" onClick={() => onRemoveCohort(cohort)}>
+                    <button type="button" className="text-[var(--admin-danger-active)] underline" onClick={() => onRemoveCohort(cohort)}>
                       Remove (use the default)
                     </button>
                   ) : null}
@@ -668,7 +668,7 @@ export function AuditPanel({ audit }: { audit: FreePracticeAuditEntry[] }) {
                 <span className="font-medium">{entry.action.replace(/^FreePractice/, '')}</span>
                 <span className="text-admin-fg-muted"> · {entry.actor} · {formatBoth(entry.at)}</span>
               </p>
-              {entry.details ? <p className="mt-0.5 break-words font-mono text-[11px] text-admin-fg-muted">{entry.details}</p> : null}
+              {entry.details ? <p className="mt-0.5 break-words font-mono text-2xs text-admin-fg-muted">{entry.details}</p> : null}
             </li>
           ))}
         </ul>
@@ -713,12 +713,13 @@ export function LedgerPanel({ campaignId }: { campaignId: string }) {
         <div className="space-y-3">
           <p className="text-sm text-admin-fg-default">
             {report.windowsChecked} open window(s) checked,{' '}
-            <span className={report.windowsMismatched === 0 ? 'font-semibold' : 'font-semibold text-admin-danger'}>
+            <span className={report.windowsMismatched === 0 ? 'font-semibold' : 'font-semibold text-[var(--admin-danger-active)]'}>
               {report.windowsMismatched} mismatched
             </span>
             .
           </p>
-          <table className="w-full max-w-xl text-left text-sm">
+          <div className="max-w-xl overflow-x-auto">
+          <table className="w-full text-left text-sm">
             <thead>
               <tr className="border-b border-admin-border text-xs uppercase tracking-wide text-admin-fg-muted">
                 <th className={TH}>Skill</th>
@@ -738,8 +739,9 @@ export function LedgerPanel({ campaignId }: { campaignId: string }) {
               ))}
             </tbody>
           </table>
+          </div>
           {report.mismatches.map((m) => (
-            <p key={m.windowId} className="text-xs text-admin-danger">
+            <p key={m.windowId} className="text-xs text-[var(--admin-danger-active)]">
               Window {m.windowId}: holds {m.windowUnits}, ledger {m.ledgerUnits} (policy v{m.policyVersion}).
             </p>
           ))}
@@ -896,7 +898,7 @@ export function SelfCheckPanel() {
         <div className="space-y-3">
           <p className="text-sm text-admin-fg-default">
             <span className="font-semibold">{check.passed} passed</span>
-            {check.failed > 0 ? <span className="font-semibold text-admin-danger">, {check.failed} failed</span> : null}
+            {check.failed > 0 ? <span className="font-semibold text-[var(--admin-danger-active)]">, {check.failed} failed</span> : null}
             <span className="text-admin-fg-muted"> at {formatUtc(check.generatedAt)}</span>
           </p>
           <ul className="divide-y divide-admin-border/60 text-sm">

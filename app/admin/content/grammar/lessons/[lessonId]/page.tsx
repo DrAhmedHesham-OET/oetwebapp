@@ -228,11 +228,11 @@ export default function EditGrammarLessonPage() {
               {publishGate === null
                 ? 'checking…'
                 : publishGate.canPublish
-                  ? <span className="font-semibold text-[var(--admin-success)]">Pass</span>
-                  : <span className="font-semibold text-[var(--admin-danger)]">Fail ({publishGate.errors.length} issue{publishGate.errors.length === 1 ? '' : 's'})</span>}
+                  ? <span className="font-semibold text-success-strong">Pass</span>
+                  : <span className="font-semibold text-danger-strong">Fail ({publishGate.errors.length} issue{publishGate.errors.length === 1 ? '' : 's'})</span>}
             </p>
             {publishGate && !publishGate.canPublish ? (
-              <ul className="list-disc pl-5 text-sm text-[var(--admin-danger)]">
+              <ul className="list-disc pl-5 text-sm text-danger-strong">
                 {publishGate.errors.map((e, i) => <li key={i}>{e}</li>)}
               </ul>
             ) : null}

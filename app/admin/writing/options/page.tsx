@@ -198,7 +198,7 @@ export default function WritingOptionsPage() {
         >
           <Card surface="tinted-danger">
             <CardContent className="p-4">
-              <div className="flex items-start gap-2 text-sm text-admin-danger">
+              <div className="flex items-start gap-2 text-sm text-danger-strong">
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>{error}</span>
               </div>
@@ -217,7 +217,7 @@ export default function WritingOptionsPage() {
         >
           <Card surface="tinted-success">
             <CardContent className="p-4">
-              <div className="flex items-center gap-2 text-sm text-admin-success">
+              <div className="flex items-center gap-2 text-sm text-success-strong">
                 <CheckCircle2 className="h-4 w-4" />
                 <span>Writing options saved.</span>
               </div>

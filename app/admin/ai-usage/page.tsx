@@ -520,7 +520,7 @@ function PlansPanel({ onToast }: { onToast: (t: ToastState) => void }) {
 // usage is counted only, and an existing plan's stored values are sent back unchanged on save.
 function PlanEditor({ value, onChange }: { value: AiQuotaPlan; onChange: (p: AiQuotaPlan) => void }) {
   return (
-    <div className="grid grid-cols-2 gap-4">
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
       <Input label="Code" value={value.code} onChange={(e) => onChange({ ...value, code: e.target.value })} />
       <Input label="Name" value={value.name} onChange={(e) => onChange({ ...value, name: e.target.value })} />
       <Select label="Period" value={value.period}

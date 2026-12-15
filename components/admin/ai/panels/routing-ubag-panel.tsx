@@ -118,7 +118,7 @@ const GROUPS: BoardGroup[] = [
       { code: 'admin.writing_draft', label: 'Writing material drafting', model: CHATGPT },
       { code: 'admin.listening.skill_tag', label: 'Listening skill tagging', model: CHATGPT },
       { code: 'admin.listening.transcript_segment', label: 'Transcript segmentation', model: CHATGPT },
-      { code: 'writing.model_answer_pregenerate', label: 'Writing model-answer pregeneration', model: CHATGPT, note: 'Admin-triggered, one-time per task — not itself a score.' },
+      { code: 'writing.model_answer_pregenerate', label: 'Writing model-answer pregeneration', model: CHATGPT, note: 'Admin-triggered, one-time per task, not itself a score.' },
       { code: 'card.draft.v1', label: 'Role-play card drafting', model: CHATGPT },
     ],
   },
@@ -421,7 +421,7 @@ export default function UbagBoardPage() {
             }
             return next;
           });
-          setToast({ variant: 'success', message: `${group.title}: UBAG ON — ${group.features.length} features → ${modelLabel(model)}.` });
+          setToast({ variant: 'success', message: `${group.title}: UBAG ON, ${group.features.length} features → ${modelLabel(model)}.` });
         } else {
           // OFF mirrors the per-row OFF exactly: only routed features are
           // un-routed, one delete per routed feature under this heading.
@@ -432,7 +432,7 @@ export default function UbagBoardPage() {
           setToast({
             variant: 'success',
             message: routed.length > 0
-              ? `${group.title}: UBAG OFF — ${routed.length} features back to defaults.`
+              ? `${group.title}: UBAG OFF, ${routed.length} features back to defaults.`
               : `${group.title} already on defaults.`,
           });
         }
@@ -559,7 +559,7 @@ export default function UbagBoardPage() {
     setBusy('provider');
     try {
       await updateAiProvider(ubag.id, { ...ubag, isActive: !ubag.isActive });
-      setToast({ variant: 'success', message: ubag.isActive ? 'UBAG provider deactivated — all traffic on defaults.' : 'UBAG provider activated.' });
+      setToast({ variant: 'success', message: ubag.isActive ? 'UBAG provider deactivated. All traffic is on defaults.' : 'UBAG provider activated.' });
       await load();
     } catch (e) {
       fail('Toggle UBAG provider', e);
@@ -815,8 +815,8 @@ export default function UbagBoardPage() {
                           <span className="font-mono text-xs text-muted-foreground">{modelTestResult.latencyMs} ms</span>
                         </div>
                         {modelTestResult.status === 'rate_limited' && (
-                          <p className="text-xs text-amber-800 dark:text-amber-200 break-words">
-                            Provider busy or browser job still running — auth + connectivity passed. Retry the test or check the UBAG dashboard job queue.
+                          <p className="text-xs text-warning-strong break-words">
+                            Provider busy or browser job still running. Auth and connectivity passed. Retry the test or check the UBAG dashboard job queue.
                           </p>
                         )}
                         {modelTestResult.errorMessage && (

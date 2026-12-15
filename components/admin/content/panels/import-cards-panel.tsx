@@ -39,7 +39,6 @@ import {
 const BREADCRUMBS = [
   { label: 'Admin', href: '/admin' },
   { label: 'Content', href: '/admin/content' },
-  { label: 'Speaking', href: '/admin/content/speaking' },
   { label: 'Speaking', href: '/admin/speaking' },
   { label: 'Import PDF' },
 ];
@@ -141,7 +140,7 @@ function ImportResultCard({
                       {check.detected ? 'detected' : check.required ? 'missing' : 'optional'}
                     </Badge>
                     <span className="font-medium text-admin-fg-default">{check.field}</span>
-                    {check.note ? <span className="text-admin-fg-muted">— {check.note}</span> : null}
+                    {check.note ? <span className="text-admin-fg-muted">({check.note})</span> : null}
                   </li>
                 ))}
               </ul>
@@ -158,8 +157,8 @@ function ImportResultCard({
               <div className="space-y-2">
                 <p className="text-sm text-admin-fg-muted">
                   {entry.response.likelyScanned
-                    ? 'No draft was created — the PDF is a scanned image with no extractable text. Enter the card manually using the source preview above as your reference. The manual step (not OCR) is what guarantees 100% fidelity.'
-                    : 'No draft was created. The source asset was saved — enter the card manually using the source preview above.'}
+                    ? 'No draft was created. The PDF is a scanned image with no extractable text. Enter the card manually using the source preview above as your reference. The manual step (not OCR) is what guarantees 100% fidelity.'
+                    : 'No draft was created. The source asset was saved. Enter the card manually using the source preview above.'}
                 </p>
                 <Button onClick={() => onEnterManually(entry.response!.sourceMediaId ?? null)}>
                   Enter card manually
@@ -259,12 +258,13 @@ export default function AdminSpeakingRolePlayCardImportPage() {
               ) : null}
             </div>
             <Select
+              label="Profession"
               value={professionId}
               onChange={(e) => setProfessionId(e.target.value)}
               options={[{ value: '', label: 'Select profession…' }, ...PROFESSION_OPTIONS]}
             />
             <Input
-              placeholder="Topic / scenario seed (optional)"
+              label="Topic or scenario seed (optional)"
               value={topic}
               onChange={(e) => setTopic(e.target.value)}
             />

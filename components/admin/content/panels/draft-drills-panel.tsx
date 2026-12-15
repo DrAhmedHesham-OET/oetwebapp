@@ -43,7 +43,7 @@ interface DraftSeed {
 const BREADCRUMBS = [
   { label: 'Admin', href: '/admin' },
   { label: 'Content', href: '/admin/content' },
-  { label: 'Speaking', href: '/admin/content/speaking' },
+  { label: 'Speaking', href: '/admin/speaking' },
   { label: 'Drill bank', href: '/admin/content/speaking/drills' },
   { label: 'AI-assisted draft' },
 ];
@@ -98,17 +98,20 @@ export default function AdminSpeakingDrillAiDraftPage() {
         <CardContent>
           <div className="grid gap-3 sm:grid-cols-3">
             <Select
+              label="Drill kind"
               value={seed.drillKind}
               onChange={(e) => setSeed({ ...seed, drillKind: e.target.value as SpeakingDrillKind })}
               options={SPEAKING_DRILL_KINDS.map((k) => ({ value: k, label: k }))}
             />
             <Input
-              placeholder="Profession id (e.g. nursing)"
+              label="Profession ID"
+              placeholder="e.g. nursing"
               value={seed.professionId}
               onChange={(e) => setSeed({ ...seed, professionId: e.target.value })}
             />
             <Input
-              placeholder="Weak criterion (e.g. fluency)"
+              label="Weak criterion"
+              placeholder="e.g. fluency"
               value={seed.weakCriterion}
               onChange={(e) => setSeed({ ...seed, weakCriterion: e.target.value })}
             />

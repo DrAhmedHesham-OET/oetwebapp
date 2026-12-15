@@ -75,8 +75,8 @@ function toContentPaper(row: AdminPaperWire): ContentPaper {
   return {
     id: row.id,
     title: row.title,
-    subSkill: row.subtestCode ?? '—',
-    profession: row.appliesToAllProfessions ? 'All' : (row.professionId ?? '—'),
+    subSkill: row.subtestCode ?? 'Not set',
+    profession: row.appliesToAllProfessions ? 'All' : (row.professionId ?? 'Not set'),
     status: normalizePaperStatus(row.status),
     updatedAt: row.updatedAt ?? '',
     tags: (row.tagsCsv ?? '')
@@ -435,6 +435,7 @@ export default function AdminBulkOperationsPage() {
               <div className="relative w-full min-w-[240px] sm:w-80">
                 <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-admin-fg-muted" />
                 <Input
+                  aria-label="Search papers"
                   placeholder="Search by title, skill, or profession…"
                   value={filter}
                   onChange={(e) => setFilter(e.target.value)}
@@ -531,6 +532,7 @@ export default function AdminBulkOperationsPage() {
               {selectedKeys.size === 1 ? '' : 's'}.
             </p>
             <Input
+              label="Tags"
               placeholder="e.g. nursing, cardiology, part-a"
               value={tagInput}
               onChange={(e) => setTagInput(e.target.value)}
@@ -562,12 +564,12 @@ export default function AdminBulkOperationsPage() {
             </p>
             <div className="flex flex-col items-center gap-3 rounded-admin-lg border-2 border-dashed border-admin-border bg-admin-bg-subtle p-8">
               <FileUp className="h-8 w-8 text-admin-fg-muted" />
-              <label className="cursor-pointer text-sm font-medium text-[var(--admin-primary)] hover:underline">
+              <label className="cursor-pointer rounded text-sm font-medium text-[var(--admin-primary)] hover:underline focus-within:ring-2 focus-within:ring-[var(--admin-primary)] focus-within:ring-offset-2">
                 Choose ZIP file
                 <input
                   type="file"
                   accept=".zip"
-                  className="hidden"
+                  className="sr-only"
                   onChange={(e) => setUploadFile(e.target.files?.[0] ?? null)}
                 />
               </label>

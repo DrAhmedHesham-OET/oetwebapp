@@ -8,6 +8,17 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, RotateCcw, Save, Undo2, X } from 'lucide-react';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from '@/components/admin/ui/alert-dialog';
 import { Button } from '@/components/admin/ui/button';
 import { Card, CardContent } from '@/components/admin/ui/card';
 import { InfoTip } from '@/components/admin/ui/info-tip';
@@ -277,10 +288,7 @@ export function PackagePlacementEditor({ canWrite = true }: { canWrite?: boolean
   };
 
   const handleRestore = () => {
-    const confirmed = window.confirm(
-      'Restore the factory placement of every package? Each package returns to the section it was built for and any order or extra section you saved is removed. This is saved immediately and changes only where packages are listed, never a price, access or checkout.',
-    );
-    if (confirmed) void persist({});
+    void persist({});
   };
 
   if (loading) {
@@ -322,9 +330,26 @@ export function PackagePlacementEditor({ canWrite = true }: { canWrite?: boolean
           </InfoTip>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="ghost" size="sm" onClick={handleRestore} disabled={!editable} startIcon={<RotateCcw className="h-4 w-4" />}>
-            Restore factory placement
-          </Button>
+          <AlertDialog>
+            <AlertDialogTrigger asChild>
+              <Button variant="ghost" size="sm" disabled={!editable} startIcon={<RotateCcw className="h-4 w-4" />}>
+                Restore factory placement
+              </Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Restore the factory placement of every package?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  Each package returns to the section it was built for and any order or extra section you saved is removed. This is
+                  saved immediately and changes only where packages are listed, never a price, access or checkout.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogAction onClick={handleRestore}>Restore placement</AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
           <Button variant="ghost" size="sm" onClick={() => setBoard(snap.base)} disabled={!editable || !dirty} startIcon={<Undo2 className="h-4 w-4" />}>
             Discard changes
           </Button>

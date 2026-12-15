@@ -48,7 +48,6 @@ interface DraftSeed {
 const BREADCRUMBS = [
   { label: 'Admin', href: '/admin' },
   { label: 'Content', href: '/admin/content' },
-  { label: 'Speaking', href: '/admin/content/speaking' },
   { label: 'Speaking', href: '/admin/speaking' },
   { label: 'AI-assisted draft' },
 ];
@@ -118,21 +117,23 @@ export default function AdminSpeakingRolePlayAiDraftPage() {
         <CardContent>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <Select
+              label="Profession"
               value={seed.professionId}
               onChange={(e) => setSeed({ ...seed, professionId: e.target.value })}
               options={PROFESSION_OPTIONS.map((p) => ({ value: p.value, label: p.label }))}
             />
             <Input
-              placeholder="Clinical topic"
+              label="Clinical topic"
               value={seed.clinicalTopic}
               onChange={(e) => setSeed({ ...seed, clinicalTopic: e.target.value })}
             />
             <Input
-              placeholder="Patient emotion"
+              label="Patient emotion"
               value={seed.patientEmotion}
               onChange={(e) => setSeed({ ...seed, patientEmotion: e.target.value })}
             />
             <Select
+              label="Difficulty"
               value={seed.difficulty}
               onChange={(e) =>
                 setSeed({
@@ -147,22 +148,22 @@ export default function AdminSpeakingRolePlayAiDraftPage() {
               ]}
             />
             <Input
-              placeholder="Setting (optional)"
+              label="Setting (optional)"
               value={seed.setting}
               onChange={(e) => setSeed({ ...seed, setting: e.target.value })}
             />
             <Input
-              placeholder="Candidate role (optional)"
+              label="Candidate role (optional)"
               value={seed.candidateRole}
               onChange={(e) => setSeed({ ...seed, candidateRole: e.target.value })}
             />
             <Input
-              placeholder="Interlocutor role (optional)"
+              label="Interlocutor role (optional)"
               value={seed.interlocutorRole}
               onChange={(e) => setSeed({ ...seed, interlocutorRole: e.target.value })}
             />
             <Input
-              placeholder="Communication goal (optional)"
+              label="Communication goal (optional)"
               value={seed.communicationGoal}
               onChange={(e) => setSeed({ ...seed, communicationGoal: e.target.value })}
             />

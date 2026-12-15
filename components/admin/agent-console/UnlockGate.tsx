@@ -120,7 +120,7 @@ export function UnlockGate({ onUnlock, clearedReason, blockedUntil }: UnlockGate
               disabled={submitting}
             />
             {error ? (
-              <p className="text-xs text-red-700 dark:text-red-300" role="alert">
+              <p className="text-xs text-danger-strong" role="alert">
                 {error}
               </p>
             ) : null}

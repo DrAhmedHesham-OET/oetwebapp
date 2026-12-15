@@ -80,9 +80,9 @@ function fmtInt(value: number): string {
 }
 
 function fmtTimestamp(value: string | null | undefined): string {
-  if (!value) return '—';
+  if (!value) return 'Not recorded';
   const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? '—' : parsed.toLocaleString();
+  return Number.isNaN(parsed.getTime()) ? 'Not recorded' : parsed.toLocaleString();
 }
 
 function scopeLabel(row: { professionId: string | null; subtestCode: string | null }): string {
@@ -169,7 +169,7 @@ export default function CompanionContentGapsPage() {
       render: (row) => (
         <div className="flex items-center gap-2">
           {row.noRetrievableSource && (
-            <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-700 dark:text-amber-300" aria-hidden="true" />
+            <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-warning-strong" aria-hidden="true" />
           )}
           <div>
             <span className="block text-sm text-admin-fg-strong">{scopeLabel(row)}</span>

@@ -118,8 +118,8 @@ const StreamItem = memo(function StreamItem({
                   key={index}
                   className={cn(
                     'block',
-                    line.startsWith('+') && !line.startsWith('+++') && 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
-                    line.startsWith('-') && !line.startsWith('---') && 'bg-red-500/10 text-red-700 dark:text-red-300',
+                    line.startsWith('+') && !line.startsWith('+++') && 'bg-emerald-500/10 text-success-strong',
+                    line.startsWith('-') && !line.startsWith('---') && 'bg-red-500/10 text-danger-strong',
                     line.startsWith('@@') && 'text-sky-700 dark:text-sky-300',
                   )}
                 >
@@ -144,10 +144,10 @@ const StreamItem = memo(function StreamItem({
     }
     case 'snapshot':
       return (
-        <p className={cn('flex items-center gap-2 text-xs', item.ok ? 'text-admin-fg-muted' : 'text-red-700 dark:text-red-300')}>
+        <p className={cn('flex items-center gap-2 text-xs', item.ok ? 'text-admin-fg-muted' : 'text-danger-strong')}>
           <Camera className="h-3.5 w-3.5" aria-hidden="true" />
           {item.ok ? 'Pre-snapshot saved' : 'Pre-snapshot failed'}: <span className="font-mono">{item.label}</span>
-          {item.error ? <span>— <VisibleText text={item.error} level="prose" /></span> : null}
+          {item.error ? <span> (<VisibleText text={item.error} level="prose" />)</span> : null}
         </p>
       );
     case 'taint':

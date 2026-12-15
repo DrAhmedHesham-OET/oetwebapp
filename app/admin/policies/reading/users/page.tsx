@@ -20,7 +20,7 @@ import { ReadingUserOverrideForm } from '@/components/domain/admin/ReadingUserOv
 
 const BREADCRUMBS = [
   { label: 'Admin', href: '/admin' },
-  { label: 'Policies', href: '/admin/policies' },
+  { label: 'Policies' },
   { label: 'Reading', href: '/admin/policies/reading' },
   { label: 'Per-user overrides' },
 ];

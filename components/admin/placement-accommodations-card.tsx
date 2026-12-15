@@ -78,7 +78,7 @@ function parseGrantForm(
 
 /** Local date and time with the zone, so the audit trail is unambiguous. */
 function formatWhen(iso: string | null): string {
-  if (!iso) return '—';
+  if (!iso) return 'Not recorded';
   // The API can emit more than three fractional digits, which Safari rejects.
   const parsed = new Date(iso.replace(/(\.\d{3})\d+/, '$1'));
   if (Number.isNaN(parsed.getTime())) return iso;
@@ -446,7 +446,7 @@ export function PlacementAccommodationsCard() {
                             </td>
                             <td className="py-2 pr-3">
                               <p className="font-medium text-admin-fg-strong">
-                                {grant.approvedByName || grant.approvedByUserId || '—'}
+                                {grant.approvedByName || grant.approvedByUserId || 'Not recorded'}
                               </p>
                               <p className="text-xs text-admin-fg-muted">{formatWhen(grant.approvedAt)}</p>
                               {grant.reference ? (

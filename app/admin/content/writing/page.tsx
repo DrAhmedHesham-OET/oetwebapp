@@ -313,8 +313,8 @@ export default function AdminWritingPapersPage() {
                 className={
                   'inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-3xs font-semibold ' +
                   (ok
-                    ? 'bg-[var(--admin-success-tint)] text-[var(--admin-success)]'
-                    : 'bg-[var(--admin-danger-tint)] text-[var(--admin-danger)]')
+                    ? 'bg-[var(--admin-success-tint)] text-success-strong'
+                    : 'bg-[var(--admin-danger-tint)] text-danger-strong')
                 }
               >
                 {ok ? <CheckCircle2 className="h-3 w-3" /> : <XCircle className="h-3 w-3" />}
@@ -398,8 +398,8 @@ export default function AdminWritingPapersPage() {
         <KpiTile size="sm" label="Total" value={stats.total} />
         <KpiTile size="sm" label="Published" value={stats.published} tone="success" />
         <KpiTile size="sm" label="Drafts" value={stats.draft} />
-        <KpiTile size="sm" label="Missing assets" value={stats.missingAssets} tone="danger" />
-        <KpiTile size="sm" label="Missing type" value={stats.missingLetterType} tone="warning" />
+        <KpiTile size="sm" label="Missing assets" value={stats.missingAssets} tone={stats.missingAssets > 0 ? 'danger' : 'default'} />
+        <KpiTile size="sm" label="Missing type" value={stats.missingLetterType} tone={stats.missingLetterType > 0 ? 'warning' : 'default'} />
       </div>
 
       <Card>
@@ -461,7 +461,7 @@ export default function AdminWritingPapersPage() {
         banner={banner}
         footer={footer}
       >
-        <AsyncStateWrapper status={status}>
+        <AsyncStateWrapper status={status} errorMessage="Could not load the Writing papers." onRetry={() => void load()}>
           <div className="p-4 sm:p-5">
             <div className="mb-3 flex items-center gap-2">
               <PenSquare className="h-4 w-4 text-admin-fg-muted" aria-hidden="true" />

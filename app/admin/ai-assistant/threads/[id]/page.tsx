@@ -105,7 +105,7 @@ function MessageBubble({ message, showTechnical }: { message: ThreadMessage; sho
           <div className="mt-2 space-y-1">
             {message.toolCalls.map((tc) => (
               <div key={tc.id} className="rounded-admin border border-admin-border bg-admin-bg-surface p-2">
-                <p className="text-xs font-bold text-[var(--admin-warning)]">
+                <p className="text-xs font-bold text-warning-strong">
                   <Wrench className="mr-1 inline-block h-3 w-3" />
                   Tool Call: {tc.name}
                 </p>
@@ -117,7 +117,7 @@ function MessageBubble({ message, showTechnical }: { message: ThreadMessage; sho
 
         {showTechnical && message.toolResult && (
           <div className="mt-2 rounded-admin border border-admin-border bg-admin-bg-surface p-2">
-            <p className="text-xs font-bold text-[var(--admin-success)]">
+            <p className="text-xs font-bold text-success-strong">
               <Wrench className="mr-1 inline-block h-3 w-3" />
               Result: {message.toolResult.name}
             </p>

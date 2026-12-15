@@ -213,7 +213,7 @@ export function WebinarAuditLog({ webinarId }: { webinarId: string }) {
               <td className="whitespace-nowrap p-2 text-xs">{formatLondon(row.occurredAt)}</td>
               <td className="p-2 text-xs">{row.actorName}</td>
               <td className="p-2 text-xs font-semibold">{row.action.replace('webinar.', '').replace(/_/g, ' ')}</td>
-              <td className="max-w-[32rem] break-words p-2 font-mono text-[11px] text-admin-fg-muted">{row.details}</td>
+              <td className="max-w-[32rem] break-words p-2 font-mono text-2xs text-admin-fg-muted">{row.details}</td>
             </tr>
           ))}
           {rows && rows.length === 0 ? <tr><td className="p-3 text-admin-fg-muted" colSpan={4}>No changes recorded yet.</td></tr> : null}

@@ -19,8 +19,10 @@ const Switch = React.forwardRef<
     ref={ref}
     className={cn(
       // track size & shape
-      'peer inline-flex h-5 w-9 shrink-0 cursor-pointer items-center',
+      'peer relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center',
       'rounded-full border-2 border-transparent',
+      // 44px hit area on touch screens; the visual size stays the same
+      'pointer-coarse:after:absolute pointer-coarse:after:left-1/2 pointer-coarse:after:top-1/2 pointer-coarse:after:size-11 pointer-coarse:after:-translate-x-1/2 pointer-coarse:after:-translate-y-1/2',
       // colors
       'bg-[var(--admin-bg-subtle)]',
       'data-[state=checked]:bg-[var(--admin-primary)]',

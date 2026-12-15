@@ -172,7 +172,7 @@ export function SamiAccessCard({ userId }: { userId: string }) {
           <dd className="font-medium text-admin-fg-strong">
             {hasOverride
               ? `${data.overrideEnabled ? 'Switched ON' : 'Switched OFF'} by an admin${updated ? ` on ${updated}` : ''}`
-              : 'None — following the package'}
+              : 'None (following the package)'}
           </dd>
           {data.overrideNote ? <dd className="mt-1 text-admin-fg-muted">{data.overrideNote}</dd> : null}
         </div>

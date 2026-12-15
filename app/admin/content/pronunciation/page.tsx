@@ -237,7 +237,7 @@ export default function AdminPronunciationDashboard() {
                       </td>
                       <td className="px-4 py-2">
                         {r.audioModelUrl ? (
-                          <span className="text-xs text-[var(--admin-success)]">ok</span>
+                          <span className="text-xs text-success-strong">ok</span>
                         ) : (
                           <span className="text-xs text-admin-fg-muted">-</span>
                         )}
@@ -263,7 +263,7 @@ export default function AdminPronunciationDashboard() {
                             <Button
                               variant="ghost"
                               size="sm"
-                              className="text-admin-danger"
+                              className="text-danger-strong"
                               onClick={() => handleForceDelete(r.id)}
                               aria-label={`Force delete ${r.label}`}
                             >

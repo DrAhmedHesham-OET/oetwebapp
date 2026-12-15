@@ -207,7 +207,7 @@ export function QuickGrantModal({
   }
 
   return (
-    <Modal open={open} onClose={onClose} title={`Quick Grant — ${userLabel}`} size="md">
+    <Modal open={open} onClose={onClose} title={`Quick Grant: ${userLabel}`} size="md">
       {error ? (
         <InlineAlert key={error} variant="error" dismissible className="mb-4">
           {error}
@@ -285,7 +285,7 @@ export function QuickGrantModal({
               <p className="text-xs font-semibold uppercase tracking-wide text-muted">
                 {courseMode
                   ? 'Choose the course to grant'
-                  : 'This learner has no active package — activate one to unlock any module'}
+                  : 'This learner has no active package. Activate one to unlock any module'}
               </p>
               <AdminPlanPicker
                 label={courseMode ? 'Course' : 'Activate with'}

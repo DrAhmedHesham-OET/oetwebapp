@@ -2,6 +2,17 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Save, RotateCcw, Plus, Trash2 } from 'lucide-react';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from '@/components/admin/ui/alert-dialog';
 import { Button } from '@/components/admin/ui/button';
 import { Card, CardContent } from '@/components/admin/ui/card';
 import { Input } from '@/components/admin/ui/input';
@@ -141,10 +152,6 @@ export function StorefrontEditor({ canWrite = true }: { canWrite?: boolean }) {
   };
 
   const handleReset = () => {
-    const confirmed = window.confirm(
-      'Reset the whole storefront (hero, sections, call-to-action, categories, legend, labels and every per-package presentation) to the defaults? Nothing is saved until you press Save changes.',
-    );
-    if (!confirmed) return;
     setConfig(DEFAULT_CATALOG_STOREFRONT);
     setByCode({});
   };
@@ -183,9 +190,26 @@ export function StorefrontEditor({ canWrite = true }: { canWrite?: boolean }) {
           </InfoTip>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="ghost" size="sm" onClick={handleReset} disabled={!canWrite || saving} startIcon={<RotateCcw className="h-4 w-4" />}>
-            Reset to defaults
-          </Button>
+          <AlertDialog>
+            <AlertDialogTrigger asChild>
+              <Button variant="ghost" size="sm" disabled={!canWrite || saving} startIcon={<RotateCcw className="h-4 w-4" />}>
+                Reset to defaults
+              </Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Reset the whole storefront to the defaults?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  This resets the hero, sections, call-to-action, categories, legend, labels and every per-package presentation.
+                  Nothing is saved until you press Save changes.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogAction onClick={handleReset}>Reset to defaults</AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
           <Button
             size="sm"
             onClick={handleSave}
@@ -236,12 +260,12 @@ export function StorefrontEditor({ canWrite = true }: { canWrite?: boolean }) {
               <Input label="Title" value={config.hero.title} onChange={(e) => updateHero({ title: e.target.value })} />
             </div>
             <Textarea label="Subtitle" value={config.hero.subtitle} onChange={(e) => updateHero({ subtitle: e.target.value })} />
-            <div>
+            <label className="block">
               <span className={fieldLabel}>Accent</span>
               <select className={selectCls} value={config.hero.accent} onChange={(e) => updateHero({ accent: e.target.value as LearnerSurfaceAccent })}>
                 {ACCENT_OPTIONS.map((a) => <option key={a} value={a}>{a}</option>)}
               </select>
-            </div>
+            </label>
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <span className={fieldLabel}>Highlights</span>
@@ -258,7 +282,7 @@ export function StorefrontEditor({ canWrite = true }: { canWrite?: boolean }) {
                 <div key={i} className="grid gap-2 sm:grid-cols-[1fr_1fr_auto_auto] sm:items-end">
                   <Input label="Label" value={h.label} onChange={(e) => updateHero({ highlights: config.hero.highlights.map((x, idx) => (idx === i ? { ...x, label: e.target.value } : x)) })} />
                   <Input label="Value" value={h.value} onChange={(e) => updateHero({ highlights: config.hero.highlights.map((x, idx) => (idx === i ? { ...x, value: e.target.value } : x)) })} />
-                  <select className={selectCls} value={h.iconKey ?? ''} onChange={(e) => updateHero({ highlights: config.hero.highlights.map((x, idx) => (idx === i ? { ...x, iconKey: e.target.value } : x)) })}>
+                  <select aria-label="Highlight icon" className={selectCls} value={h.iconKey ?? ''} onChange={(e) => updateHero({ highlights: config.hero.highlights.map((x, idx) => (idx === i ? { ...x, iconKey: e.target.value } : x)) })}>
                     <option value="">no icon</option>
                     {CATALOG_ICON_KEYS.map((k) => <option key={k} value={k}>{k}</option>)}
                   </select>
@@ -359,7 +383,7 @@ export function StorefrontEditor({ canWrite = true }: { canWrite?: boolean }) {
               <p className="text-sm text-admin-fg-muted">No packages found.</p>
             ) : (
               <>
-                <div>
+                <label className="block">
                   <span className={fieldLabel}>Package</span>
                   <select className={selectCls} value={selectedCode} onChange={(e) => setSelectedCode(e.target.value)}>
                     {planCodes.length > 0 ? (
@@ -373,26 +397,26 @@ export function StorefrontEditor({ canWrite = true }: { canWrite?: boolean }) {
                       </optgroup>
                     ) : null}
                   </select>
-                </div>
+                </label>
                 <div className="grid gap-4 md:grid-cols-2">
                   <Input label="Marketing tagline" value={card.tagline ?? ''} onChange={(e) => updateCard({ tagline: e.target.value })} />
                   <Input label="Badge label (when featured)" value={card.badgeLabel ?? ''} onChange={(e) => updateCard({ badgeLabel: e.target.value })} placeholder="Most popular" />
                   <Input label="Image URL (optional)" value={card.imageUrl ?? ''} onChange={(e) => updateCard({ imageUrl: e.target.value })} />
                   <Input label="Display order override" type="number" value={card.displayOrder != null ? String(card.displayOrder) : ''} onChange={(e) => updateCard({ displayOrder: e.target.value === '' ? null : Number(e.target.value) })} />
-                  <div>
+                  <label className="block">
                     <span className={fieldLabel}>Icon</span>
                     <select className={selectCls} value={card.iconKey ?? ''} onChange={(e) => updateCard({ iconKey: e.target.value })}>
                       <option value="">auto (by category)</option>
                       {CATALOG_ICON_KEYS.map((k) => <option key={k} value={k}>{k}</option>)}
                     </select>
-                  </div>
-                  <div>
+                  </label>
+                  <label className="block">
                     <span className={fieldLabel}>Accent</span>
                     <select className={selectCls} value={card.accent ?? ''} onChange={(e) => updateCard({ accent: (e.target.value || undefined) as LearnerSurfaceAccent | undefined })}>
                       <option value="">inherit</option>
                       {ACCENT_OPTIONS.map((a) => <option key={a} value={a}>{a}</option>)}
                     </select>
-                  </div>
+                  </label>
                 </div>
                 <Textarea label="Feature bullets (one per line)" value={(card.featureBullets ?? []).join('\n')} onChange={(e) => updateCard({ featureBullets: e.target.value.split('\n') })} rows={4} />
                 <Toggle label="Featured (Most popular ribbon)" checked={card.featured ?? false} onChange={(v) => updateCard({ featured: v })} />

@@ -146,7 +146,7 @@ export default function TypeSafeStatusPage() {
         {error ? (
           <Card surface="tinted-danger">
             <CardContent className="p-4">
-              <div role="alert" className="flex items-start gap-2 text-sm text-admin-danger">
+              <div role="alert" className="flex items-start gap-2 text-sm text-danger-strong">
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>{error}</span>
               </div>
@@ -180,7 +180,7 @@ export default function TypeSafeStatusPage() {
       {error && (
         <Card surface="tinted-danger">
           <CardContent className="p-4">
-            <div role="alert" className="flex items-start gap-2 text-sm text-admin-danger">
+            <div role="alert" className="flex items-start gap-2 text-sm text-danger-strong">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{error}</span>
             </div>
@@ -245,7 +245,7 @@ export default function TypeSafeStatusPage() {
         description="In flip order. Counts typesafe-jev calls only."
       >
         {flagsWithoutMaster && (
-          <p role="status" className="mb-3 flex items-start gap-2 text-xs text-admin-warning">
+          <p role="status" className="mb-3 flex items-start gap-2 text-xs text-warning-strong">
             <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>A surface flag is on but the master switch is off, so every flag is a no-op until TYPESAFE__ENABLED is true.</span>
           </p>
@@ -273,7 +273,7 @@ export default function TypeSafeStatusPage() {
                   </td>
                   <td className={td}>{r.enabled === null ? <span className="text-admin-fg-muted">-</span> : <OnOff on={r.enabled} />}</td>
                   <td className={tdNum}>{fmtInt(r.calls)}</td>
-                  <td className={`${tdNum} ${r.failures > 0 ? 'text-admin-danger' : ''}`}>{fmtInt(r.failures)}</td>
+                  <td className={`${tdNum} ${r.failures > 0 ? 'text-danger-strong' : ''}`}>{fmtInt(r.failures)}</td>
                   <td className={tdNum}>{fmtMs(r.avgLatencyMs)}</td>
                   <td className={tdNum}>{fmtUsd(r.costUsd)}</td>
                 </tr>

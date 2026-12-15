@@ -1,14 +1,14 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Save, ShieldCheck } from 'lucide-react';
+import { Check, Save, ShieldCheck } from 'lucide-react';
 import { AdminSettingsLayout } from '@/components/admin/layout/admin-settings-layout';
 import { Badge } from '@/components/admin/ui/badge';
 import { Button } from '@/components/admin/ui/button';
 import { Card, CardContent } from '@/components/admin/ui/card';
 import { EmptyState } from '@/components/admin/ui/empty-state';
 import { AsyncStateWrapper } from '@/components/state/async-state-wrapper';
-import { Input, Select } from '@/components/ui/form-controls';
+import { Select } from '@/components/ui/form-controls';
 import { Toast } from '@/components/ui/alert';
 import { Tabs } from '@/components/ui/tabs';
 import { useAdminAuth } from '@/lib/hooks/use-admin-auth';
@@ -83,8 +83,6 @@ type ToastState = { variant: 'success' | 'error'; message: string } | null;
 const TABS = [
   { id: 'models', label: 'Models' },
   { id: 'tools', label: 'Tools' },
-  { id: 'prompts', label: 'Prompts' },
-  { id: 'rate-limits', label: 'Rate limits' },
 ];
 
 export default function AiAssistantConfigPage() {
@@ -206,7 +204,7 @@ export default function AiAssistantConfigPage() {
   return (
     <AdminSettingsLayout
       title="AI Assistant Configuration"
-      description="Model, tools, prompts and rate limits for each role."
+      description="Model and tools for each role."
       eyebrow="AI Assistant"
       breadcrumbs={breadcrumbs}
       actions={
@@ -249,8 +247,9 @@ export default function AiAssistantConfigPage() {
                       </div>
                       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                         <div>
-                          <label className="mb-1 block text-xs font-medium text-admin-fg-muted">Main model</label>
+                          <label htmlFor={`sami-model-${rc.role}`} className="mb-1 block text-xs font-medium text-admin-fg-muted">Main model</label>
                           <Select
+                            id={`sami-model-${rc.role}`}
                             value={splitEffort(rc.model).base}
                             onChange={(e) => {
                               updateRoleConfig(rc.role, { model: withEffort(config, e.target.value, rc.model) });
@@ -260,8 +259,9 @@ export default function AiAssistantConfigPage() {
                           />
                           {effortOptions(config, rc.model).length > 0 && (
                             <div className="mt-2">
-                              <label className="mb-1 block text-xs font-medium text-admin-fg-muted">Reasoning effort</label>
+                              <label htmlFor={`sami-effort-${rc.role}`} className="mb-1 block text-xs font-medium text-admin-fg-muted">Reasoning effort</label>
                               <Select
+                                id={`sami-effort-${rc.role}`}
                                 value={splitEffort(rc.model).effort}
                                 onChange={(e) => {
                                   const { base } = splitEffort(rc.model);
@@ -274,8 +274,9 @@ export default function AiAssistantConfigPage() {
                           )}
                         </div>
                         <div>
-                          <label className="mb-1 block text-xs font-medium text-admin-fg-muted">Fallback model</label>
+                          <label htmlFor={`sami-fallback-${rc.role}`} className="mb-1 block text-xs font-medium text-admin-fg-muted">Fallback model</label>
                           <Select
+                            id={`sami-fallback-${rc.role}`}
                             value={splitEffort(rc.fallbackModel ?? '').base}
                             onChange={(e) => {
                               updateRoleConfig(rc.role, { fallbackModel: withEffort(config, e.target.value, rc.fallbackModel ?? '') });
@@ -288,8 +289,9 @@ export default function AiAssistantConfigPage() {
                           />
                           {effortOptions(config, rc.fallbackModel ?? '').length > 0 && (
                             <div className="mt-2">
-                              <label className="mb-1 block text-xs font-medium text-admin-fg-muted">Fallback effort</label>
+                              <label htmlFor={`sami-fallback-effort-${rc.role}`} className="mb-1 block text-xs font-medium text-admin-fg-muted">Fallback effort</label>
                               <Select
+                                id={`sami-fallback-effort-${rc.role}`}
                                 value={splitEffort(rc.fallbackModel ?? '').effort}
                                 onChange={(e) => {
                                   const { base } = splitEffort(rc.fallbackModel ?? '');
@@ -324,80 +326,20 @@ export default function AiAssistantConfigPage() {
                           return (
                             <button
                               key={tool}
+                              type="button"
+                              aria-pressed={enabled}
                               onClick={() => toggleTool(rc.role, tool)}
-                              className={`rounded-admin border px-3 py-1.5 text-xs font-medium transition-colors ${
+                              className={`inline-flex items-center gap-1 rounded-admin border px-3 py-1.5 text-xs font-medium transition-colors ${
                                 enabled
-                                  ? 'border-[var(--admin-success)] bg-[var(--admin-success-tint)] text-[var(--admin-success)]'
+                                  ? 'border-[var(--admin-success)] bg-[var(--admin-success-tint)] text-success-strong'
                                   : 'border-admin-border bg-admin-bg-subtle text-admin-fg-muted hover:border-admin-fg-muted'
                               }`}
                             >
+                              {enabled ? <Check className="h-3 w-3" aria-hidden="true" /> : null}
                               {tool}
                             </button>
                           );
                         })}
-                      </div>
-                    </CardContent>
-                  </Card>
-                ))}
-              </div>
-            )}
-
-            {activeTab === 'prompts' && (
-              <div className="space-y-4">
-                {config.roles.map((rc) => (
-                  <Card key={rc.role}>
-                    <CardContent className="p-4">
-                      <div className="mb-3 flex items-center gap-2">
-                        <Badge variant="primary" intensity="tinted">{ROLE_LABELS[rc.role] ?? rc.role}</Badge>
-                        <span className="text-sm font-bold text-admin-fg-strong">Prompt</span>
-                        <Badge variant="warning" intensity="tinted" size="sm">Not implemented, not saved</Badge>
-                      </div>
-                      <textarea
-                        value={rc.systemPrompt}
-                        onChange={(e) => updateRoleConfig(rc.role, { systemPrompt: e.target.value })}
-                        rows={8}
-                        disabled
-                        className="w-full rounded-admin border border-admin-border bg-admin-bg-surface p-3 text-sm text-admin-fg-strong placeholder:text-admin-fg-muted focus:border-[var(--admin-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--admin-primary)] disabled:opacity-60"
-                        placeholder={`System prompt for ${rc.role} role…`}
-                      />
-                      <p className="mt-1 text-xs text-admin-fg-muted">{rc.systemPrompt.length} characters. Editing has no effect.</p>
-                    </CardContent>
-                  </Card>
-                ))}
-              </div>
-            )}
-
-            {activeTab === 'rate-limits' && (
-              <div className="space-y-4">
-                {config.roles.map((rc) => (
-                  <Card key={rc.role}>
-                    <CardContent className="p-4">
-                      <div className="mb-3 flex items-center gap-2">
-                        <Badge variant="primary" intensity="tinted">{ROLE_LABELS[rc.role] ?? rc.role}</Badge>
-                        <span className="text-sm font-bold text-admin-fg-strong">Rate limits</span>
-                        <Badge variant="warning" intensity="tinted" size="sm">Not implemented, not saved</Badge>
-                      </div>
-                      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                        <div>
-                          <label className="mb-1 block text-xs font-medium text-admin-fg-muted">Requests per minute</label>
-                          <Input
-                            type="number"
-                            value={rc.rateLimitPerMinute}
-                            onChange={(e) => updateRoleConfig(rc.role, { rateLimitPerMinute: Number(e.target.value) })}
-                            className="h-8 text-xs"
-                            disabled
-                          />
-                        </div>
-                        <div>
-                          <label className="mb-1 block text-xs font-medium text-admin-fg-muted">Requests per hour</label>
-                          <Input
-                            type="number"
-                            value={rc.rateLimitPerHour}
-                            onChange={(e) => updateRoleConfig(rc.role, { rateLimitPerHour: Number(e.target.value) })}
-                            className="h-8 text-xs"
-                            disabled
-                          />
-                        </div>
                       </div>
                     </CardContent>
                   </Card>

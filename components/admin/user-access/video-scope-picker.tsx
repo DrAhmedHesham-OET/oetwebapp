@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import { ChevronDown, Search } from 'lucide-react';
 import type { AllocatableVideo } from '@/lib/user-access';
+import { SECTION_TILE } from './folder-scope-picker';
 import {
   SECTION_ORDER,
   languageLabel,
@@ -94,11 +95,13 @@ function TriStateCheckbox({
   selected,
   onToggle,
   disabled,
+  label,
 }: {
   total: number;
   selected: number;
   onToggle: () => void;
   disabled?: boolean;
+  label: string;
 }) {
   const allSelected = total > 0 && selected === total;
   const partial = selected > 0 && selected < total;
@@ -106,6 +109,7 @@ function TriStateCheckbox({
     <input
       type="checkbox"
       checked={allSelected}
+      aria-label={label}
       ref={(el) => {
         if (el) el.indeterminate = partial;
       }}
@@ -198,39 +202,36 @@ export function VideoScopePicker({
           return (
             <div key={skin.key} className="overflow-hidden rounded-xl border border-border bg-background">
               {/* Section header */}
-              <div
-                className={`flex items-center gap-2 px-2 py-2 ${skin.glow}`}
-                role="button"
-                tabIndex={0}
-                onClick={() => toggleCollapse(`s:${skin.key}`)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    toggleCollapse(`s:${skin.key}`);
-                  }
-                }}
-              >
+              <div className={`flex items-center gap-2 px-2 py-2 ${skin.glow}`}>
                 <span className={`h-6 w-1.5 shrink-0 rounded-full ${skin.bar}`} aria-hidden />
                 <TriStateCheckbox
                   total={sectionIds.length}
                   selected={sectionSelected}
                   onToggle={() => setMany(sectionIds, sectionSelected !== sectionIds.length)}
                   disabled={disabled}
+                  label={`Select all ${skin.label} videos`}
                 />
-                <span
-                  className={`flex h-6 w-6 items-center justify-center rounded-md bg-gradient-to-br ${skin.tile}`}
-                  aria-hidden
+                <button
+                  type="button"
+                  onClick={() => toggleCollapse(`s:${skin.key}`)}
+                  aria-expanded={!isCollapsed}
+                  className="flex min-w-0 flex-1 items-center gap-2 text-left"
                 >
-                  <Icon className="h-3.5 w-3.5" />
-                </span>
-                <span className="text-sm font-semibold text-navy">{skin.label}</span>
-                <span className="ml-auto text-xs text-muted">
-                  {sectionSelected}/{sectionIds.length}
-                </span>
-                <ChevronDown
-                  className={`h-4 w-4 text-muted transition-transform ${isCollapsed ? '-rotate-90' : ''}`}
-                  aria-hidden
-                />
+                  <span
+                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md ${SECTION_TILE[skin.key]}`}
+                    aria-hidden
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                  </span>
+                  <span className="text-sm font-semibold text-navy">{skin.label}</span>
+                  <span className="ml-auto text-xs text-muted">
+                    {sectionSelected}/{sectionIds.length}
+                  </span>
+                  <ChevronDown
+                    className={`h-4 w-4 text-muted transition-transform ${isCollapsed ? '-rotate-90' : ''}`}
+                    aria-hidden
+                  />
+                </button>
               </div>
 
               {/* Language sub-groups */}
@@ -249,10 +250,12 @@ export function VideoScopePicker({
                             selected={langSelected}
                             onToggle={() => setMany(langIds, langSelected !== langIds.length)}
                             disabled={disabled}
+                            label={`Select all ${skin.label} videos in ${lang.label}`}
                           />
                           <button
                             type="button"
                             onClick={() => toggleCollapse(langKey)}
+                            aria-expanded={!langCollapsed}
                             className="flex flex-1 items-center gap-1.5 text-left"
                           >
                             <ChevronDown
@@ -306,8 +309,8 @@ export function VideoScopePicker({
 
       <p className="text-xs text-muted">
         {selectedIds.length === 0
-          ? (emptyHint ?? 'Nothing selected — the learner gets every video their plan grants (for their profession).')
-          : (selectedHint ?? ((count) => `${count} video${count === 1 ? '' : 's'} explicitly allocated — new videos published after this scope are included automatically.`))(
+          ? (emptyHint ?? 'Nothing selected: the learner gets every video their plan grants (for their profession).')
+          : (selectedHint ?? ((count) => `${count} video${count === 1 ? '' : 's'} explicitly allocated. New videos published after this scope are included automatically.`))(
               selectedIds.length,
             )}
       </p>

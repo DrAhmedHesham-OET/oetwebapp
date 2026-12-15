@@ -466,11 +466,11 @@ export default function VoiceStudioPanel() {
             </div>
             {validation ? (
               validation.valid ? (
-                <p className="text-xs text-green-800 dark:text-green-300">
+                <p className="text-xs text-success-strong">
                   Valid: {validation.name} ({validation.category ?? 'voice'}). It can be used in a preset; it still needs an approved licence record before a scenario that uses it is published.
                 </p>
               ) : (
-                <p role="alert" className="text-xs text-red-700 dark:text-red-300">
+                <p role="alert" className="text-xs text-danger-strong">
                   Rejected: {validation.reason}
                 </p>
               )

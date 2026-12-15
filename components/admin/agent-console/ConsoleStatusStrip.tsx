@@ -25,9 +25,9 @@ const AUTH_BADGE: Record<EngineAuth['state'], { label: string; variant: NonNulla
 };
 
 function formatTime(value: string | null | undefined): string {
-  if (!value) return '—';
+  if (!value) return 'Not recorded';
   const parsed = Date.parse(value);
-  return Number.isFinite(parsed) ? new Date(parsed).toLocaleTimeString() : '—';
+  return Number.isFinite(parsed) ? new Date(parsed).toLocaleTimeString() : 'Not recorded';
 }
 
 /**
@@ -172,7 +172,7 @@ export function ConsoleStatusStrip({
                   {badge ? <Badge variant={badge.variant}>{badge.label}</Badge> : <Badge variant="muted">unknown</Badge>}
                 </div>
                 <p className="truncate text-admin-fg-muted">
-                  {auth?.account?.plan ?? '—'}
+                  {auth?.account?.plan ?? 'Not available'}
                   {auth?.account?.workspace ? ` · ${auth.account.workspace}` : ''}
                   {engineStatus?.version ? ` · v${engineStatus.version}` : ''}
                 </p>
@@ -187,7 +187,7 @@ export function ConsoleStatusStrip({
               <Activity className="h-3.5 w-3.5" aria-hidden="true" /> Turns
             </div>
             <p className="text-lg font-semibold text-admin-fg-strong">
-              {status ? `${status.activeTurns} / ${status.maxConcurrentTurns}` : '—'}
+              {status ? `${status.activeTurns} / ${status.maxConcurrentTurns}` : 'Not available'}
             </p>
             <div className="flex flex-wrap gap-1">
               {status?.killed ? <Badge variant="danger">Killed</Badge> : null}
@@ -204,7 +204,7 @@ export function ConsoleStatusStrip({
             <p className="text-admin-fg-muted">
               Heartbeat until <strong className="text-admin-fg-default">{formatTime(leaseExpiresAt ?? status?.lease?.expiresAt)}</strong>
             </p>
-            {leaseError ? <p className="text-red-700 dark:text-red-300">{leaseError}</p> : null}
+            {leaseError ? <p className="text-danger-strong">{leaseError}</p> : null}
             <div className="flex flex-wrap gap-2 pt-1">
               <Button variant="destructive" size="sm" onClick={() => setConfirm('kill')}>
                 <AlertOctagon className="h-3.5 w-3.5" aria-hidden="true" /> Kill switch
@@ -224,12 +224,12 @@ export function ConsoleStatusStrip({
         </Card>
       </div>
       {statusError ? (
-        <p className="text-xs text-red-700 dark:text-red-300" role="alert">
+        <p className="text-xs text-danger-strong" role="alert">
           Status: {statusError}
         </p>
       ) : null}
       {message ? (
-        <p className={message.tone === 'ok' ? 'text-xs text-emerald-700 dark:text-emerald-300' : 'text-xs text-red-700 dark:text-red-300'} role="status">
+        <p className={message.tone === 'ok' ? 'text-xs text-success-strong' : 'text-xs text-danger-strong'} role="status">
           {message.text}
         </p>
       ) : null}

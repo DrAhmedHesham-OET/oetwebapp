@@ -39,11 +39,11 @@ type SlotCode = 'A1' | 'A2' | 'B' | 'C1' | 'C2';
 type ToastState = { message: string; variant: 'success' | 'error' };
 
 const QUESTION_PAPER_SLOTS: { code: SlotCode; title: string; description: string }[] = [
-  { code: 'A1', title: 'Part A — Extract 1 (A1)', description: 'Consultation 1 question paper' },
-  { code: 'A2', title: 'Part A — Extract 2 (A2)', description: 'Consultation 2 question paper' },
-  { code: 'B', title: 'Part B — question booklet', description: 'One PDF for all six MCQs (Q25–Q30)' },
-  { code: 'C1', title: 'Part C — C1 (Q31–36)', description: 'Presentation 1 question paper' },
-  { code: 'C2', title: 'Part C — C2 (Q37–42)', description: 'Presentation 2 question paper' },
+  { code: 'A1', title: 'Part A: Extract 1 (A1)', description: 'Consultation 1 question paper' },
+  { code: 'A2', title: 'Part A: Extract 2 (A2)', description: 'Consultation 2 question paper' },
+  { code: 'B', title: 'Part B: question booklet', description: 'One PDF for all six MCQs (Q25–Q30)' },
+  { code: 'C1', title: 'Part C: C1 (Q31–36)', description: 'Presentation 1 question paper' },
+  { code: 'C2', title: 'Part C: C2 (Q37–42)', description: 'Presentation 2 question paper' },
 ];
 
 const PDF_ACCEPT =
@@ -180,7 +180,7 @@ export default function ListeningPdfAssetsPage() {
   return (
     <AdminSettingsLayout
       title="Listening PDFs"
-      description="Attach the learner question-paper PDFs per section — Part A as its two consultations (A1, A2), Part B as a single booklet, Part C as its two presentations (C1, C2). Every slot is optional: publish with any empty and the learner sees an empty-state message."
+      description="Attach the learner question-paper PDFs per section: Part A as its two consultations (A1, A2), Part B as a single booklet, Part C as its two presentations (C1, C2). Every slot is optional: publish with any empty and the learner sees an empty-state message."
       eyebrow="Listening authoring"
       breadcrumbs={breadcrumbs}
     >
@@ -206,7 +206,7 @@ export default function ListeningPdfAssetsPage() {
           ) : (
             <div className="space-y-4">
               <p className="text-sm text-admin-fg-muted">
-                {filledSlots} of {QUESTION_PAPER_SLOTS.length} question-paper PDFs uploaded — all optional.
+                {filledSlots} of {QUESTION_PAPER_SLOTS.length} question-paper PDFs uploaded (all optional).
               </p>
 
               <div className="grid gap-4 lg:grid-cols-3">
@@ -339,7 +339,7 @@ function PdfSlotCard({
           <AssetSummary asset={primaryAsset} label="Primary PDF" removing={removingAssetId === primaryAsset.id} onRemove={onRemove} />
         ) : (
           <div className="rounded-admin-lg border border-dashed border-admin-border bg-admin-bg-subtle px-4 py-5 text-sm text-admin-fg-muted">
-            Optional — no PDF uploaded yet.
+            Optional. No PDF uploaded yet.
           </div>
         )}
 
@@ -411,7 +411,7 @@ function AssetSummary({
         onClick={() => void onRemove(asset.id)}
         disabled={removing}
         aria-label={`Remove ${filename}`}
-        className="text-[var(--admin-danger)] hover:bg-[var(--admin-danger-tint)] hover:text-[var(--admin-danger)]"
+        className="text-danger-strong hover:bg-[var(--admin-danger-tint)] hover:text-danger-strong"
       >
         {removing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
       </Button>

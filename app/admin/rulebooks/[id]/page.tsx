@@ -30,6 +30,7 @@ import { Button } from '@/components/admin/ui/button';
 import { Badge } from '@/components/admin/ui/badge';
 import { Input, Textarea, Select } from '@/components/ui/form-controls';
 import { Toast } from '@/components/ui/alert';
+import { Modal } from '@/components/ui/modal';
 import { Skeleton } from '@/components/admin/ui/skeleton';
 
 const SEVERITIES = ['critical', 'major', 'minor', 'info'];
@@ -433,12 +434,12 @@ export default function AdminRulebookDetailPage() {
       <SettingsSection title={`Sections (${data.sections.length})`}>
         <div className="space-y-2 mb-4">
           {data.sections.map((s) => (
-            <div key={s.id} className="flex items-center gap-2 p-2 rounded border">
+            <div key={s.id} className="flex flex-wrap items-center gap-2 p-2 rounded border">
               {editingSection?.id === s.id ? (
                 <>
                   <span className="font-mono text-xs text-admin-fg-muted w-32">{s.code}</span>
-                  <Input value={editingSection.title} onChange={(e) => setEditingSection({ ...editingSection, title: e.target.value })} className="flex-1" />
-                  <Input type="number" value={editingSection.orderIndex} onChange={(e) => setEditingSection({ ...editingSection, orderIndex: Number(e.target.value) })} className="w-20" />
+                  <Input aria-label="Section title" value={editingSection.title} onChange={(e) => setEditingSection({ ...editingSection, title: e.target.value })} className="flex-1" />
+                  <Input type="number" aria-label="Section order" value={editingSection.orderIndex} onChange={(e) => setEditingSection({ ...editingSection, orderIndex: Number(e.target.value) })} className="w-20" />
                   <Button size="sm" onClick={() => handleUpdateSection(editingSection)}>Save</Button>
                   <Button size="sm" variant="ghost" onClick={() => setEditingSection(null)} aria-label="Cancel editing section"><X className="h-4 w-4" /></Button>
                 </>
@@ -454,7 +455,7 @@ export default function AdminRulebookDetailPage() {
             </div>
           ))}
         </div>
-        <div className="flex gap-2 items-end pt-2 border-t">
+        <div className="flex flex-wrap gap-2 items-end pt-2 border-t">
           <Input label="Code" placeholder="e.g. opening" value={newSection.code} onChange={(e) => setNewSection({ ...newSection, code: e.target.value })} className="w-48" />
           <Input label="Title" placeholder="e.g. Opening behaviours" value={newSection.title} onChange={(e) => setNewSection({ ...newSection, title: e.target.value })} className="flex-1" />
           <Button onClick={handleCreateSection}><Plus className="h-4 w-4 mr-1" /> Add Section</Button>
@@ -465,8 +466,9 @@ export default function AdminRulebookDetailPage() {
       <SettingsSection
         title={`Rules (${filteredRules.length}${filterSection ? ` of ${data.rules.length}` : ''})`}
         actions={(
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Select
+              aria-label="Filter rules by section"
               value={filterSection}
               onChange={(e) => setFilterSection(e.target.value)}
               className="w-48"
@@ -506,15 +508,11 @@ export default function AdminRulebookDetailPage() {
       </SettingsSection>
 
       {/* Rule Editor Modal */}
-      {ruleForm && (
-        <div className="fixed inset-0 bg-navy/50 flex items-center justify-center p-4 z-50" onClick={() => setRuleForm(null)}>
-          <Card className="p-6 max-w-3xl w-full max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-bold">{editingRuleId ? 'Edit Rule' : 'New Rule'}</h3>
-              <Button variant="ghost" size="sm" onClick={() => setRuleForm(null)} aria-label="Close rule editor"><X className="h-4 w-4" /></Button>
-            </div>
+      <Modal open={ruleForm !== null} onClose={() => setRuleForm(null)} title={editingRuleId ? 'Edit Rule' : 'New Rule'} size="lg">
+        {ruleForm && (
+          <>
             <div className="space-y-3">
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <Input
                   label="Code"
                   placeholder="e.g. greeting.warm"
@@ -531,7 +529,7 @@ export default function AdminRulebookDetailPage() {
               </div>
               <Input label="Title" value={ruleForm.title} onChange={(e) => setRuleForm({ ...ruleForm, title: e.target.value })} />
               <Textarea label="Body" rows={3} value={ruleForm.body} onChange={(e) => setRuleForm({ ...ruleForm, body: e.target.value })} />
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <Select
                   label="Severity"
                   value={ruleForm.severity}
@@ -556,9 +554,9 @@ export default function AdminRulebookDetailPage() {
               <Button variant="outline" onClick={() => setRuleForm(null)}>Cancel</Button>
               <Button onClick={handleSaveRule}>{editingRuleId ? 'Save Changes' : 'Create Rule'}</Button>
             </div>
-          </Card>
-        </div>
-      )}
+          </>
+        )}
+      </Modal>
 
       {toast && <Toast variant={toast.variant} message={toast.message} onClose={() => setToast(null)} />}
     </AdminSettingsLayout>

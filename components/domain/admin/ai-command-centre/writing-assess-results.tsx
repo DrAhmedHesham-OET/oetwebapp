@@ -539,7 +539,7 @@ function LetterOnlyView({ lo, view }: { lo: WrLetterOnlyResult; view: WrAssessVi
                     </Badge>
                   ) : (
                     <>
-                      <span aria-hidden="true" className={l.ok ? 'text-green-700 dark:text-green-300' : 'text-red-700 dark:text-red-300'}>
+                      <span aria-hidden="true" className={l.ok ? 'text-success-strong' : 'text-danger-strong'}>
                         {l.ok ? '✓' : '✗'}
                       </span>
                       <span className="sr-only">{l.ok ? 'Passed:' : 'Needs attention:'}</span>

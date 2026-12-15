@@ -171,11 +171,11 @@ export function ApprovalCard({ approval, onDecide, resolution, context, classNam
 
         <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
           <dt className="text-admin-fg-muted">cwd</dt>
-          <dd className="min-w-0 font-mono">{approval.cwd ? <VisibleText text={approval.cwd} /> : '—'}</dd>
+          <dd className="min-w-0 font-mono">{approval.cwd ? <VisibleText text={approval.cwd} /> : 'None'}</dd>
           <dt className="text-admin-fg-muted">uid</dt>
           <dd className="font-mono">{describeUid(approval.uid)}</dd>
           <dt className="text-admin-fg-muted">target</dt>
-          <dd className="min-w-0 font-mono">{approval.target ? <VisibleText text={approval.target} /> : '—'}</dd>
+          <dd className="min-w-0 font-mono">{approval.target ? <VisibleText text={approval.target} /> : 'None'}</dd>
         </dl>
 
         {approval.reasons.length > 0 ? (
@@ -227,7 +227,7 @@ export function ApprovalCard({ approval, onDecide, resolution, context, classNam
         ) : null}
 
         {error ? (
-          <p className="text-red-700 dark:text-red-300" role="alert">
+          <p className="text-danger-strong" role="alert">
             {error}
           </p>
         ) : null}

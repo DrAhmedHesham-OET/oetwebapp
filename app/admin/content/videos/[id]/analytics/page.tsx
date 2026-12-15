@@ -34,17 +34,34 @@ function ViewsPerDayBars({ data }: { data: Array<{ date: string; views: number }
     return <p className="text-sm text-admin-fg-muted">No views recorded in this window yet.</p>;
   }
   const max = Math.max(1, ...data.map((d) => d.views));
+  const peak = data.reduce((best, d) => (d.views > best.views ? d : best), data[0]);
   return (
-    <div className="flex h-full min-h-[200px] items-end gap-1" role="img" aria-label="Views per day">
-      {data.map((d) => (
-        <div key={d.date} className="group flex flex-1 flex-col items-center justify-end">
-          <div
-            className="w-full rounded-t bg-[var(--admin-primary)] opacity-80 transition-opacity group-hover:opacity-100"
-            style={{ height: `${Math.max(2, (d.views / max) * 180)}px` }}
-            title={`${d.date}: ${d.views} view${d.views === 1 ? '' : 's'}`}
-          />
-        </div>
-      ))}
+    <div className="flex h-full flex-col gap-2">
+      <div className="flex min-h-[200px] flex-1 items-end gap-1" aria-hidden="true">
+        {data.map((d) => (
+          <div key={d.date} className="group flex flex-1 flex-col items-center justify-end">
+            <div
+              className="w-full rounded-t bg-[var(--admin-primary)] opacity-80 transition-opacity group-hover:opacity-100"
+              style={{ height: `${Math.max(2, (d.views / max) * 180)}px` }}
+              title={`${d.date}: ${d.views} view${d.views === 1 ? '' : 's'}`}
+            />
+          </div>
+        ))}
+      </div>
+      <p className="text-xs text-admin-fg-muted">
+        {data[0].date} to {data[data.length - 1].date}. Peak: {peak.views} view{peak.views === 1 ? '' : 's'} on {peak.date}.
+      </p>
+      <table className="sr-only">
+        <caption>Views per day</caption>
+        <thead>
+          <tr><th scope="col">Date</th><th scope="col">Views</th></tr>
+        </thead>
+        <tbody>
+          {data.map((d) => (
+            <tr key={d.date}><td>{d.date}</td><td>{d.views}</td></tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }
@@ -133,7 +150,7 @@ export default function AdminVideoAnalyticsPage() {
       header: 'Learner',
       render: (row) => (
         <div className="min-w-0">
-          <p className="font-semibold text-admin-fg-strong line-clamp-1">{row.name || '—'}</p>
+          <p className="font-semibold text-admin-fg-strong line-clamp-1">{row.name || 'No name'}</p>
           <p className="mt-0.5 text-xs text-admin-fg-muted line-clamp-1">{row.email}</p>
         </div>
       ),
@@ -179,7 +196,7 @@ export default function AdminVideoAnalyticsPage() {
   return (
     <AdminOperationsLayout
       eyebrow="Content"
-      title={title ? `Analytics — ${title}` : 'Video Analytics'}
+      title={title ? `Analytics: ${title}` : 'Video Analytics'}
       description="Engagement for this video over the last 30 days: plays, unique viewers, retention and per-learner progress."
       breadcrumbs={[
         { label: 'Admin', href: '/admin' },

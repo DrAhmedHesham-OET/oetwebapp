@@ -208,11 +208,12 @@ export function ReadingPaperPreview({ paperId }: { paperId: string }) {
         {previewMode === 'candidate' && candidateError && <InlineAlert variant="error">{candidateError}</InlineAlert>}
         {previewMode === 'marking' && markingError && <InlineAlert variant="warning">{markingError}</InlineAlert>}
 
-        <div className="flex flex-wrap gap-2" role="tablist" aria-label="Reading preview mode">
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Reading preview mode">
           <Button
             type="button"
             variant={previewMode === 'candidate' ? 'primary' : 'outline'}
             size="sm"
+            aria-pressed={previewMode === 'candidate'}
             onClick={() => setPreviewMode('candidate')}
             startIcon={<ShieldCheck className="h-4 w-4" />}
           >
@@ -222,6 +223,7 @@ export function ReadingPaperPreview({ paperId }: { paperId: string }) {
             type="button"
             variant={previewMode === 'marking' ? 'primary' : 'outline'}
             size="sm"
+            aria-pressed={previewMode === 'marking'}
             onClick={() => setPreviewMode('marking')}
             startIcon={<KeyRound className="h-4 w-4" />}
           >
@@ -467,7 +469,7 @@ function ReadingMarkingPreview({ structure }: { structure: ReadingStructureAdmin
                     </ul>
                   ) : null}
                   <div className="mt-3 rounded-admin-md border border-[var(--admin-success)]/30 bg-[var(--admin-success)]/5 p-3 text-sm">
-                    <p className="flex items-center gap-1.5 font-semibold text-[var(--admin-success)]">
+                    <p className="flex items-center gap-1.5 font-semibold text-success-strong">
                       <CheckCircle2 className="h-4 w-4" />
                       Correct answer: {formatAnswer(question.correctAnswerJson)}
                     </p>

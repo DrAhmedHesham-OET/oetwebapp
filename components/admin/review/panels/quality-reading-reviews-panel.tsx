@@ -253,12 +253,12 @@ export default function AdminReadingAssignmentsPage() {
         </div>
 
         {formError ? (
-          <p role="alert" className="text-sm text-[var(--admin-danger)]">
+          <p role="alert" className="text-sm text-danger-strong">
             {formError}
           </p>
         ) : null}
         {formSuccess ? (
-          <p role="status" className="text-sm text-[var(--admin-success)]">
+          <p role="status" className="text-sm text-success-strong">
             {formSuccess}
           </p>
         ) : null}
@@ -308,7 +308,7 @@ export default function AdminReadingAssignmentsPage() {
         </form>
 
         {listError ? (
-          <p role="alert" className="text-sm text-[var(--admin-danger)]">
+          <p role="alert" className="text-sm text-danger-strong">
             {listError}
           </p>
         ) : null}
@@ -357,7 +357,7 @@ export default function AdminReadingAssignmentsPage() {
                             type="button"
                             onClick={() => handleCancel(item.id)}
                             disabled={cancellingId === item.id}
-                            className="inline-flex items-center gap-1.5 rounded-admin-lg border border-admin-border px-3 py-1.5 text-xs font-medium text-[var(--admin-danger)] transition-colors hover:bg-[var(--admin-danger-tint)] disabled:opacity-50"
+                            className="inline-flex items-center gap-1.5 rounded-admin-lg border border-admin-border px-3 py-1.5 text-xs font-medium text-danger-strong transition-colors hover:bg-[var(--admin-danger-tint)] disabled:opacity-50"
                           >
                             {cancellingId === item.id ? (
                               <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />

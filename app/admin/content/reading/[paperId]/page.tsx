@@ -36,6 +36,7 @@ export default function AdminReadingPaperOverviewPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [paper, setPaper] = useState<ContentPaperDto | null>(null);
+  const [paperError, setPaperError] = useState<string | null>(null);
   const [editingMeta, setEditingMeta] = useState(false);
   const [metaForm, setMetaForm] = useState({ title: '', difficulty: '', estimatedDurationMinutes: 60, sourceProvenance: '' });
   const [savingMeta, setSavingMeta] = useState(false);
@@ -74,8 +75,9 @@ export default function AdminReadingPaperOverviewPage() {
     return () => { cancelled = true; };
   }, [paperId]);
 
-  useEffect(() => {
+  const loadPaper = useCallback(() => {
     if (!paperId) return;
+    setPaperError(null);
     getContentPaper(paperId).then((p) => {
       setPaper(p);
       setMetaForm({
@@ -84,15 +86,24 @@ export default function AdminReadingPaperOverviewPage() {
         estimatedDurationMinutes: p.estimatedDurationMinutes ?? 60,
         sourceProvenance: p.sourceProvenance ?? '',
       });
-    }).catch(() => { /* paper may not exist yet */ });
+    }).catch((err) => {
+      setPaperError(err instanceof Error ? err.message : 'Failed to load paper metadata');
+    });
   }, [paperId]);
+
+  useEffect(() => {
+    loadPaper();
+  }, [loadPaper]);
 
   const reloadStructure = useCallback(async () => {
     if (!paperId) return;
     try {
       const structureData = await getReadingStructureAdmin(paperId);
       setStructure(structureData);
-    } catch { /* ignore */ }
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to reload paper structure');
+    }
     try {
       const report = await validateReadingPaper(paperId);
       setValidation(report);
@@ -100,6 +111,7 @@ export default function AdminReadingPaperOverviewPage() {
   }, [paperId]);
 
   async function handleSaveMeta() {
+    if (!paper) return;
     setSavingMeta(true);
     try {
       const updated = await updateContentPaper(paperId, {
@@ -167,6 +179,14 @@ export default function AdminReadingPaperOverviewPage() {
           <ReadingWizardSteps paperId={paperId} currentStep="metadata" />
 
           {error ? <InlineAlert variant="error">{error}</InlineAlert> : null}
+          {paperError ? (
+            <InlineAlert
+              variant="error"
+              action={<Button variant="secondary" size="sm" onClick={loadPaper}>Retry</Button>}
+            >
+              Could not load the paper metadata ({paperError}). Editing is disabled until it loads.
+            </InlineAlert>
+          ) : null}
 
           {loading ? (
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -180,21 +200,18 @@ export default function AdminReadingPaperOverviewPage() {
                 <KpiTile
                   label="Part A"
                   value={partASummary?.questions.length ?? 0}
-                  tone="primary"
                   icon={<FileText className="h-4 w-4" />}
                   size="sm"
                 />
                 <KpiTile
                   label="Part B"
                   value={partBSummary?.questions.length ?? 0}
-                  tone="info"
                   icon={<BookOpen className="h-4 w-4" />}
                   size="sm"
                 />
                 <KpiTile
                   label="Part C"
                   value={partCSummary?.questions.length ?? 0}
-                  tone="warning"
                   icon={<HelpCircle className="h-4 w-4" />}
                   size="sm"
                 />
@@ -240,7 +257,7 @@ export default function AdminReadingPaperOverviewPage() {
                 description="Authoring details. Edit and save to update the underlying content paper."
                 actions={
                   !editingMeta ? (
-                    <Button variant="ghost" size="sm" onClick={() => setEditingMeta(true)} startIcon={<Pencil className="h-3.5 w-3.5" />}>
+                    <Button variant="ghost" size="sm" onClick={() => setEditingMeta(true)} disabled={!paper} startIcon={<Pencil className="h-3.5 w-3.5" />}>
                       Edit
                     </Button>
                   ) : undefined
@@ -299,7 +316,7 @@ export default function AdminReadingPaperOverviewPage() {
                       placeholder="e.g. Original OET material, BMJ 2024..."
                     />
                     <div className="flex gap-2 pt-1">
-                      <Button variant="primary" size="sm" onClick={handleSaveMeta} disabled={savingMeta}>
+                      <Button variant="primary" size="sm" onClick={handleSaveMeta} disabled={savingMeta || !paper}>
                         {savingMeta ? 'Saving…' : 'Save Metadata'}
                       </Button>
                       <Button variant="ghost" size="sm" onClick={() => setEditingMeta(false)}>

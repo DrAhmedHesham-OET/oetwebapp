@@ -92,7 +92,7 @@ export function GithubTokensCard({ github, onSave }: GithubTokensCardProps) {
               Save tokens
             </Button>
             {message ? (
-              <p className={message.tone === 'ok' ? 'text-xs text-emerald-700 dark:text-emerald-300' : 'text-xs text-red-700 dark:text-red-300'} role="status">
+              <p className={message.tone === 'ok' ? 'text-xs text-success-strong' : 'text-xs text-danger-strong'} role="status">
                 {message.text}
               </p>
             ) : null}

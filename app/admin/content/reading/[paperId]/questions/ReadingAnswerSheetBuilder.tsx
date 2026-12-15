@@ -331,11 +331,11 @@ export function ReadingAnswerSheetBuilder({
     <Card surface="tinted-primary">
       <CardHeader>
         <div className="min-w-0">
-          <CardTitle className="text-sm">Answer sheet — Part {partCode}{sectionLabel}</CardTitle>
+          <CardTitle className="text-sm">Answer sheet: Part {partCode}{sectionLabel}</CardTitle>
           <CardDescription>
             {partCode === 'A'
               ? 'The builder detects 1-7 vs 1-8 matching and whether 8-14 / 9-14 is answer or complete-the-sentences. Paste the Part A headings if you are starting a new paper.'
-              : 'Type each question’s stem and options, then mark the correct one — they render inline on the learner card. Leave a field blank to keep the PDF-backed placeholder.'}
+              : 'Type each question’s stem and options, then mark the correct one. They render inline on the learner card. Leave a field blank to keep the PDF-backed placeholder.'}
           </CardDescription>
         </div>
         {shown && !blocked && !needsSection ? (
@@ -428,7 +428,7 @@ export function ReadingAnswerSheetBuilder({
                         value={row.stem}
                         onChange={(e) => patchRow(index, { stem: e.target.value })}
                         rows={2}
-                        placeholder="Question text — shown as the heading on the learner card"
+                        placeholder="Question text (shown as the heading on the learner card)"
                       />
                       <div className="grid gap-2">
                         {row.options.map((opt, i) => (
@@ -450,7 +450,7 @@ export function ReadingAnswerSheetBuilder({
                     value={row.rationale}
                     onChange={(e) => patchRow(index, { rationale: e.target.value })}
                     rows={2}
-                    placeholder="Why this answer is correct — shown to the learner on the results page (optional)"
+                    placeholder="Why this answer is correct (shown to the learner on the results page, optional)"
                   />
                 </div>
               );

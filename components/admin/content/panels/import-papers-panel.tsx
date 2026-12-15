@@ -343,6 +343,7 @@ export default function BulkImportPage() {
               <CardContent>
                 <Input
                   type="text"
+                  aria-label="Source provenance"
                   value={provenance}
                   onChange={(e) => setProvenance(e.target.value)}
                   placeholder={DEFAULT_CONTENT_SOURCE_PROVENANCE}

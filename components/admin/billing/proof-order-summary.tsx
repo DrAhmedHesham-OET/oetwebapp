@@ -21,7 +21,7 @@ export const PROOF_STATUS_DISPLAY: Record<string, { label: string; variant: Badg
   paid: { label: 'Verified', variant: 'success', note: 'gateway paid' },
   // A transient claim state written while the approve/fulfil action runs. Normally it resolves within seconds;
   // if a request crashed mid-flight the row stays here — the note and the Reopen action are the recovery path.
-  processing: { label: 'Processing', variant: 'info', note: 'in progress — stuck? use Reopen' },
+  processing: { label: 'Processing', variant: 'info', note: 'in progress; if stuck, use Reopen' },
   rejected: { label: 'Rejected', variant: 'danger' },
   cancelled: { label: 'Cancelled', variant: 'muted' },
 };

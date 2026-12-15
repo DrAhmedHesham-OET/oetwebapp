@@ -72,7 +72,7 @@ export function HandwritingWordReviewCard({ refreshKey = 0 }: { refreshKey?: num
             </p>
           ) : (
             <div className="space-y-4">
-              <dl className="grid grid-cols-3 gap-3">
+              <dl className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <dt className="text-xs text-admin-fg-muted">Letters waiting</dt>
                   <dd className="text-2xl font-bold tabular-nums text-admin-fg-strong">{fmtCount(summary.pendingLetters)}</dd>

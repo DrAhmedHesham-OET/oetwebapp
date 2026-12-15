@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
-import { RefreshCcw, AlertTriangle, TrendingUp, Gauge } from 'lucide-react';
+import { RefreshCcw, AlertTriangle, Gauge } from 'lucide-react';
 import { fetchAdminReadinessLearner, recomputeAdminReadiness } from '@/lib/api';
 import { InlineAlert } from '@/components/ui/alert';
 import { AdminOperationsLayout, KpiStrip } from '@/components/admin/layout/admin-operations-layout';
@@ -10,14 +10,11 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/admin/ui/
 import { Skeleton } from '@/components/admin/ui/skeleton';
 import { Button } from '@/components/admin/ui/button';
 import { KpiTile } from '@/components/admin/ui/kpi-tile';
-import { ReadinessTrendChart } from '@/components/domain/readiness-trend-chart';
-import type { ReadinessHistoryPoint } from '@/lib/mock-data';
 
 export default function AdminReadinessLearnerDetailPage() {
   const params = useParams<{ userId: string }>();
   const userId = params?.userId ?? '';
   const [data, setData] = useState<Awaited<ReturnType<typeof fetchAdminReadinessLearner>> | null>(null);
-  const [history, setHistory] = useState<ReadinessHistoryPoint[]>([]);
   const [recomputing, setRecomputing] = useState(false);
   const [error, setError] = useState('');
 
@@ -32,7 +29,6 @@ export default function AdminReadinessLearnerDetailPage() {
     try {
       const result = await fetchAdminReadinessLearner(userId);
       setData(result);
-      setHistory(result.history);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not load learner readiness.');
     }
@@ -70,9 +66,7 @@ export default function AdminReadinessLearnerDetailPage() {
   }
 
   const snapshot = data.snapshot as Record<string, unknown>;
-  const overall = Number(snapshot.overallReadiness ?? 0);
   const risk = String(snapshot.overallRisk ?? 'Unknown');
-  const probability = typeof snapshot.targetDateProbability === 'number' ? snapshot.targetDateProbability : null;
   const weakest = typeof snapshot.weakestSubtest === 'string' ? snapshot.weakestSubtest : null;
   const confidence = String(snapshot.confidenceLevel ?? 'Low');
   const dataPoints = Number(snapshot.dataPointCount ?? 0);
@@ -85,7 +79,7 @@ export default function AdminReadinessLearnerDetailPage() {
   return (
     <AdminOperationsLayout
       title={data.displayName ?? data.userId}
-      description={`Target date: ${data.targetExamDate ?? '-'}`}
+      description={`Target date: ${data.targetExamDate ?? 'Not set'}`}
       breadcrumbs={breadcrumbs}
       eyebrow="Readiness"
       icon={<Gauge className="h-5 w-5" />}
@@ -98,9 +92,7 @@ export default function AdminReadinessLearnerDetailPage() {
       )}
       kpis={(
         <KpiStrip>
-          <KpiTile label="Overall" value={`${Math.round(overall)}`} tone="primary" />
           <KpiTile label="Risk" value={risk} tone={riskTone} />
-          <KpiTile label="Target-date probability" value={probability != null ? `${Math.round(probability)}%` : '-'} />
           <KpiTile label="Confidence" value={`${confidence} · ${dataPoints} pts`} />
         </KpiStrip>
       )}
@@ -117,17 +109,6 @@ export default function AdminReadinessLearnerDetailPage() {
             <CardContent>
               <p className="text-sm text-admin-fg-muted">{data.reasoningTrace}</p>
               {weakest && <p className="text-xs text-admin-fg-muted mt-2">Weakest sub-test: <strong>{weakest}</strong></p>}
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-sm flex items-center gap-2">
-                <TrendingUp className="w-4 h-4 text-[var(--admin-primary)]" /> History (12 weeks)
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <ReadinessTrendChart data={history} series="overall" target={70} />
             </CardContent>
           </Card>
         </div>

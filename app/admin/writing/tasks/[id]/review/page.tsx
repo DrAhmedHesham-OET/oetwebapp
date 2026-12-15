@@ -177,7 +177,7 @@ export default function AdminWritingReviewPage() {
               <div className="flex items-start gap-3 rounded-admin border border-admin-success/25 bg-admin-success/10 p-4 text-sm">
                 <CheckCircle2 className="mt-0.5 h-5 w-5 text-admin-success" />
                 <div>
-                  <div className="font-semibold text-admin-success">
+                  <div className="font-semibold text-success-strong">
                     Acknowledged by {paper.integrityAcknowledgedByAdminId}
                   </div>
                   <div className="text-xs text-admin-fg-muted">
@@ -191,7 +191,7 @@ export default function AdminWritingReviewPage() {
               <div className="flex items-start gap-3 rounded-admin border border-admin-warning/25 bg-admin-warning/10 p-4 text-sm">
                 <ShieldAlert className="mt-0.5 h-5 w-5 text-admin-warning" />
                 <div>
-                  <div className="font-semibold text-admin-warning">Integrity acknowledgement missing</div>
+                  <div className="font-semibold text-warning-strong">Integrity acknowledgement missing</div>
                   <div className="text-xs text-admin-fg-muted">
                     This task was created before the integrity gate or via an automated import path. Review the source provenance carefully before approving.
                   </div>

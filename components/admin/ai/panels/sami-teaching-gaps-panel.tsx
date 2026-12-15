@@ -114,9 +114,9 @@ function fmtInt(value: number): string {
 }
 
 function fmtDate(value: string | null | undefined): string {
-  if (!value) return '—';
+  if (!value) return 'Not recorded';
   const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? '—' : parsed.toLocaleDateString();
+  return Number.isNaN(parsed.getTime()) ? 'Not recorded' : parsed.toLocaleDateString();
 }
 
 /**
@@ -425,7 +425,7 @@ export default function CompanionTeachingGapsPage() {
         </div>
 
         {report?.diagnostics.unknownSourceKindFilter && (
-          <p className="mt-3 text-xs text-red-700 dark:text-red-300" role="alert">
+          <p className="mt-3 text-xs text-danger-strong" role="alert">
             <span className="font-mono">{report.diagnostics.unknownSourceKindFilter}</span> is not a source kind this
             platform writes. Known values: {report.diagnostics.knownSourceKinds.join(', ')}.
           </p>

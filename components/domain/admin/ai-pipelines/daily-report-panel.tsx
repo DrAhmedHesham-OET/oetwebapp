@@ -108,7 +108,7 @@ export function DailyReportPanel() {
   if (error) {
     return (
       <Card surface="tinted-danger">
-        <CardContent className="p-4 text-sm text-admin-danger" role="alert">{error}</CardContent>
+        <CardContent className="p-4 text-sm text-danger-strong" role="alert">{error}</CardContent>
       </Card>
     );
   }
@@ -162,13 +162,13 @@ export function DailyReportPanel() {
           <div className="space-y-2">
             <p className="text-2xs uppercase tracking-wider text-admin-fg-muted">Recipients</p>
             <div className="flex flex-wrap gap-2">
-              {recipients.length === 0 && <span className="text-sm text-admin-fg-muted">None — the report will not be sent.</span>}
+              {recipients.length === 0 && <span className="text-sm text-admin-fg-muted">None. The report will not be sent.</span>}
               {recipients.map((r) => (
                 <span key={r} className="flex items-center gap-2 rounded-admin-md border border-admin-border px-2 py-1 text-sm">
                   {r}
                   <button
                     type="button"
-                    className="text-admin-danger"
+                    className="text-danger-strong"
                     aria-label={`Remove ${r}`}
                     onClick={() => setRecipients((prev) => prev.filter((x) => x !== r))}
                   >
@@ -246,7 +246,7 @@ export function DailyReportPanel() {
                       )}
                     </div>
                   </div>
-                  {run.error && <p className="mt-1 text-2xs text-admin-danger">{run.error}</p>}
+                  {run.error && <p className="mt-1 text-2xs text-danger-strong">{run.error}</p>}
                   {run.deliveries.length > 0 && (
                     <ul className="mt-2 space-y-1">
                       {run.deliveries.map((d) => (
@@ -254,7 +254,7 @@ export function DailyReportPanel() {
                           <Badge variant={d.status === 'sent' ? 'success' : 'danger'}>{d.status}</Badge>
                           <span className="text-admin-fg-default">{d.recipient}</span>
                           <span>attempted {new Date(d.attemptedAt).toLocaleString()}</span>
-                          {d.errorMessage && <span className="text-admin-danger">{d.errorMessage}</span>}
+                          {d.errorMessage && <span className="text-danger-strong">{d.errorMessage}</span>}
                           {d.status !== 'sent' && (
                             <Button variant="ghost" size="sm" onClick={() => void resend(d.id)} disabled={busy}>
                               Resend

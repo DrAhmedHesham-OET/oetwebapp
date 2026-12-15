@@ -62,7 +62,7 @@ export function SubscriptionUsagePanel({
               <Metric label="Account rotation" value={rotationSummary(accounts, 'claude-max')} />
               <Metric
                 label="Used as API fallback"
-                value="n/a — Max is a grading step, not a reviewer fallback"
+                value="n/a: Max is a grading step, not a reviewer fallback"
               />
             </dl>
             <p className="text-2xs text-admin-fg-muted">{sourceNote(claudeMax?.source)}</p>
@@ -122,7 +122,7 @@ function ReviewerPerformancePanel({ rows }: { rows: ReviewerPerformance[] | null
       <CardContent className="space-y-3 p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="font-semibold text-admin-fg-strong">Reviewer performance</p>
-          <Badge variant="muted">Internal monitoring — the 15-minute candidate release is unchanged</Badge>
+          <Badge variant="muted">Internal monitoring: the 15-minute candidate release is unchanged</Badge>
         </div>
 
         {!rows || rows.length === 0 ? (
@@ -188,8 +188,8 @@ function SourceBadge({ source }: { source: string }) {
 }
 
 function sourceNote(source: string | undefined): string {
-  if (source === 'reported') return 'Percentage is our own sidecar counter — not a provider-reported figure.';
-  if (source === 'estimated') return 'Percentage is estimated internally from usage rows — not a provider-reported figure.';
+  if (source === 'reported') return 'Percentage is our own sidecar counter, not a provider-reported figure.';
+  if (source === 'estimated') return 'Percentage is estimated internally from usage rows, not a provider-reported figure.';
   return 'No measurable window was available, so the percentage is shown as Unknown rather than invented.';
 }
 

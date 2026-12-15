@@ -5,6 +5,10 @@ import { FileText, Plus, RefreshCcw, Sparkles, Trash2 } from 'lucide-react';
 import { Badge } from '@/components/admin/ui/badge';
 import { Button } from '@/components/admin/ui/button';
 import { Card, CardContent } from '@/components/admin/ui/card';
+import { Input } from '@/components/admin/ui/input';
+import { NativeSelect } from '@/components/admin/ui/native-select';
+import { Textarea } from '@/components/admin/ui/textarea';
+import { Drawer } from '@/components/ui/modal';
 import { PageHeader } from '@/components/admin/ui/page-header';
 import { apiClient } from '@/lib/api';
 import type { WritingScenarioDto } from '@/lib/writing/types';
@@ -143,23 +147,21 @@ export default function AdminWritingScenariosPage() {
         }
       />
 
-      {error ? <p role="alert" className="rounded-admin border border-admin-danger/30 bg-admin-danger/10 p-3 text-sm text-red-700 dark:text-red-300">{error}</p> : null}
+      {error ? <p role="alert" className="rounded-admin border border-admin-danger/30 bg-admin-danger/10 p-3 text-sm text-danger-strong">{error}</p> : null}
 
       <Card>
         <CardContent>
           <h2 className="text-base font-bold text-navy"><Sparkles className="mr-1 inline h-4 w-4 text-admin-primary" aria-hidden="true" /> Generate with AI</h2>
           <p className="mt-1 text-xs text-muted">Provide a short briefing. The model returns a draft scenario you can edit before publishing.</p>
           <div className="mt-3 flex flex-wrap items-end gap-2">
-            <label className="flex flex-1 flex-col gap-1 text-xs font-bold uppercase tracking-wider text-muted">
-              Briefing
-              <input
-                type="text"
-                value={generatorBriefing}
-                onChange={(e) => setGeneratorBriefing(e.target.value)}
-                placeholder="e.g. discharge letter for a 72-year-old with COPD"
-                className="min-h-9 rounded border border-border bg-background px-2 text-sm"
-              />
-            </label>
+            <Input
+              label="Briefing"
+              wrapperClassName="w-auto flex-1"
+              type="text"
+              value={generatorBriefing}
+              onChange={(e) => setGeneratorBriefing(e.target.value)}
+              placeholder="e.g. discharge letter for a 72-year-old with COPD"
+            />
             <Button onClick={() => void generate()} loading={busy === 'gen'} disabled={!generatorBriefing.trim()}>Generate draft</Button>
           </div>
         </CardContent>
@@ -200,76 +202,50 @@ export default function AdminWritingScenariosPage() {
         </CardContent>
       </Card>
 
-      {editing ? (
-        <aside role="dialog" aria-modal="true" aria-label="Scenario editor" className="fixed inset-0 z-50 flex items-stretch justify-end bg-navy/40">
-          <div className="flex h-full w-full max-w-2xl flex-col gap-3 overflow-y-auto bg-surface p-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl">
-            <header className="flex items-center justify-between gap-2">
-              <h2 className="text-lg font-bold text-navy">{editing.id ? 'Edit scenario' : 'New scenario'}</h2>
-              <Button variant="ghost" onClick={() => setEditing(null)}>Close</Button>
-            </header>
-
-            <label className="flex flex-col gap-1 text-xs font-bold uppercase tracking-wider text-muted">
-              Title
-              <input
-                type="text"
-                value={editing.title}
-                onChange={(e) => setEditing({ ...editing, title: e.target.value })}
-                className="min-h-9 rounded border border-border bg-background px-2 text-sm"
-                required
-              />
-            </label>
+      <Drawer closeOnBackdrop={false} open={editing !== null} onClose={() => setEditing(null)} title={editing?.id ? 'Edit scenario' : 'New scenario'} className="max-w-2xl">
+        {editing ? (
+          <div className="flex flex-col gap-3">
+            <Input
+              label="Title"
+              type="text"
+              value={editing.title}
+              onChange={(e) => setEditing({ ...editing, title: e.target.value })}
+              required
+            />
 
             <div className="grid gap-2 md:grid-cols-2">
-              <label className="flex flex-col gap-1 text-xs font-bold uppercase tracking-wider text-muted">
-                Letter type
-                <select value={editing.letterType} onChange={(e) => setEditing({ ...editing, letterType: e.target.value })} className="min-h-9 rounded border border-border bg-background px-2 text-sm">
-                  {['LT-RR', 'LT-UR', 'LT-DG', 'LT-TR', 'LT-NM', 'LT-OT'].map((lt) => <option key={lt} value={lt}>{lt}</option>)}
-                </select>
-              </label>
-              <label className="flex flex-col gap-1 text-xs font-bold uppercase tracking-wider text-muted">
-                Profession
-                <select value={editing.profession} onChange={(e) => setEditing({ ...editing, profession: e.target.value })} className="min-h-9 rounded border border-border bg-background px-2 text-sm">
-                  {['medicine', 'pharmacy', 'nursing', 'other'].map((p) => <option key={p} value={p}>{p}</option>)}
-                </select>
-              </label>
-              <label className="flex flex-col gap-1 text-xs font-bold uppercase tracking-wider text-muted">
-                Sub-discipline
-                <input type="text" value={editing.subDiscipline} onChange={(e) => setEditing({ ...editing, subDiscipline: e.target.value })} className="min-h-9 rounded border border-border bg-background px-2 text-sm" />
-              </label>
+              <NativeSelect label="Letter type" value={editing.letterType} onChange={(e) => setEditing({ ...editing, letterType: e.target.value })}>
+                {['LT-RR', 'LT-UR', 'LT-DG', 'LT-TR', 'LT-NM', 'LT-OT'].map((lt) => <option key={lt} value={lt}>{lt}</option>)}
+              </NativeSelect>
+              <NativeSelect label="Profession" value={editing.profession} onChange={(e) => setEditing({ ...editing, profession: e.target.value })}>
+                {['medicine', 'pharmacy', 'nursing', 'other'].map((p) => <option key={p} value={p}>{p}</option>)}
+              </NativeSelect>
+              <Input label="Sub-discipline" type="text" value={editing.subDiscipline} onChange={(e) => setEditing({ ...editing, subDiscipline: e.target.value })} />
             </div>
 
-            <label className="flex flex-col gap-1 text-xs font-bold uppercase tracking-wider text-muted">
-              Topics (comma-separated)
-              <input type="text" value={editing.topics} onChange={(e) => setEditing({ ...editing, topics: e.target.value })} className="min-h-9 rounded border border-border bg-background px-2 text-sm" />
-            </label>
+            <Input label="Topics (comma-separated)" type="text" value={editing.topics} onChange={(e) => setEditing({ ...editing, topics: e.target.value })} />
 
-            <label className="flex flex-col gap-1 text-xs font-bold uppercase tracking-wider text-muted">
-              Case notes (markdown)
-              <textarea rows={12} value={editing.caseNotesMarkdown} onChange={(e) => setEditing({ ...editing, caseNotesMarkdown: e.target.value })} className="rounded border border-border bg-background p-2 text-sm font-mono" required />
-            </label>
+            <Textarea label="Case notes (markdown)" rows={12} value={editing.caseNotesMarkdown} onChange={(e) => setEditing({ ...editing, caseNotesMarkdown: e.target.value })} className="font-mono" required />
 
             <div className="grid gap-2 md:grid-cols-2">
               <label className="flex items-center gap-2 text-sm">
                 <input type="checkbox" checked={editing.isDiagnostic} onChange={(e) => setEditing({ ...editing, isDiagnostic: e.target.checked })} className="accent-primary" />
                 Diagnostic scenario
               </label>
-              <label className="flex flex-col gap-1 text-xs font-bold uppercase tracking-wider text-muted">
-                Status
-                <select value={editing.status} onChange={(e) => setEditing({ ...editing, status: e.target.value as 'draft' | 'published' | 'archived' })} className="min-h-9 rounded border border-border bg-background px-2 text-sm">
-                  <option value="draft">Draft</option>
-                  <option value="published">Published</option>
-                  <option value="archived">Archived</option>
-                </select>
-              </label>
+              <NativeSelect label="Status" value={editing.status} onChange={(e) => setEditing({ ...editing, status: e.target.value as 'draft' | 'published' | 'archived' })}>
+                <option value="draft">Draft</option>
+                <option value="published">Published</option>
+                <option value="archived">Archived</option>
+              </NativeSelect>
             </div>
 
-            <footer className="mt-auto flex items-center justify-end gap-2">
+            <footer className="mt-2 flex items-center justify-end gap-2">
               <Button variant="outline" onClick={() => setEditing(null)}>Cancel</Button>
               <Button onClick={() => void save()} loading={busy === 'save'}>Save</Button>
             </footer>
           </div>
-        </aside>
-      ) : null}
+        ) : null}
+      </Drawer>
     </div>
   );
 }

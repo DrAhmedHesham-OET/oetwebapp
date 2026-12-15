@@ -95,9 +95,9 @@ const PAGE_SIZE = 50;
 const STATUS_FILTERS = [
   { value: '__all', label: 'All' },
   { value: 'pending', label: 'Pending' },
-  { value: 'needs_review', label: 'Pending — needs review' },
-  { value: 'approved', label: 'Verified — approved' },
-  { value: 'paid', label: 'Verified — paid' },
+  { value: 'needs_review', label: 'Pending: needs review' },
+  { value: 'approved', label: 'Verified: approved' },
+  { value: 'paid', label: 'Verified: paid' },
   { value: 'processing', label: 'Processing' },
   { value: 'rejected', label: 'Rejected' },
   { value: 'cancelled', label: 'Cancelled' },
@@ -339,7 +339,7 @@ export default function AdminPaymentProofsPage() {
     try {
       const updated = await reopenManualPayment(row.id);
       syncReviewRow(updated);
-      toast.success('Reopened — the proof is pending again.');
+      toast.success('Reopened. The proof is pending again.');
       await loadProofs();
       refreshAdminAlerts();
     } catch (err: any) {
@@ -369,8 +369,8 @@ export default function AdminPaymentProofsPage() {
         const result = await markSubscriptionFulfilled(active.row.subscriptionId, submittedNotes || undefined);
         toast.success(
           result.webAccessReleased
-            ? 'Marked fulfilled — configured platform access released.'
-            : 'Marked delivered — no platform access released.',
+            ? 'Marked fulfilled. Configured platform access released.'
+            : 'Marked delivered. No platform access released.',
         );
         await Promise.all([loadProofs(), loadFulfilment()]);
         break;
@@ -504,7 +504,7 @@ export default function AdminPaymentProofsPage() {
       );
     }
     if (row.proofWaivedAt) {
-      return <span className="text-xs text-admin-fg-muted">Waived — no file</span>;
+      return <span className="text-xs text-admin-fg-muted">Waived (no file)</span>;
     }
     return (
       <span className="inline-flex items-center gap-1 text-xs text-admin-fg-muted">
@@ -574,7 +574,7 @@ export default function AdminPaymentProofsPage() {
             className={touch}
             onClick={() => void handleReopen(r)}
             startIcon={<RotateCcw className="h-4 w-4" />}
-            title={r.status === 'processing' ? 'Stuck in processing? Reopen — move back to pending' : 'Reopen — move back to pending'}
+            title={r.status === 'processing' ? 'Stuck in processing? Reopen to move back to pending' : 'Reopen to move back to pending'}
           >
             Reopen
           </Button>
@@ -870,7 +870,7 @@ export default function AdminPaymentProofsPage() {
           <p className="font-medium text-admin-fg-strong">
             {row.original.amount?.toLocaleString?.() ?? row.original.amount} {row.original.currency}
           </p>
-          <p className="text-admin-fg-muted">{row.original.paymentMethod ?? row.original.gateway ?? '—'}</p>
+          <p className="text-admin-fg-muted">{row.original.paymentMethod ?? row.original.gateway ?? 'Not recorded'}</p>
           {row.original.transactionId ? (
             <p className="truncate font-mono text-2xs text-admin-fg-muted" title={row.original.transactionId}>
               {row.original.transactionId}

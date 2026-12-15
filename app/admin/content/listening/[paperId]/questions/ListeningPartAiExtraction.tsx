@@ -148,7 +148,7 @@ export function ListeningPartAiExtraction({ paperId, part, allQuestions, onSaved
         result.isStub ? 'error' : 'success',
         result.isStub
           ? `Imported with issues to review: ${result.stubReason ?? result.summary}`
-          : `AI extraction ready for Part ${part} — review and Save. ${result.summary}`,
+          : `AI extraction ready for Part ${part}. Review and Save. ${result.summary}`,
       );
     } catch (e) {
       onNotify('error', e instanceof Error ? e.message : 'AI extraction failed.');
@@ -230,11 +230,11 @@ export function ListeningPartAiExtraction({ paperId, part, allQuestions, onSaved
         <div className="min-w-0">
           <CardTitle className="flex items-center gap-2 text-sm">
             <Sparkles className="h-4 w-4" />
-            AI extraction (OCR) — Part {part}
+            AI extraction (OCR): Part {part}
           </CardTitle>
           <CardDescription>
             Upload the Part {part} question paper{part === 'C' ? 's (C1 + C2)' : ''} and the answer-key PDF. The AI reads the
-            question text, the three options and the correct answer for every question (Q{lo}–Q{hi}) — proofread, then Save once.
+            question text, the three options and the correct answer for every question (Q{lo}–Q{hi}). Proofread, then Save once.
           </CardDescription>
         </div>
       </CardHeader>
@@ -325,7 +325,7 @@ export function ListeningPartAiExtraction({ paperId, part, allQuestions, onSaved
                     value={row.stem}
                     onChange={(e) => patchRow(index, { stem: e.target.value })}
                     rows={2}
-                    placeholder="Question text — shown as the heading on the learner card"
+                    placeholder="Question text (shown as the heading on the learner card)"
                   />
                   <div className="grid gap-2">
                     {MCQ_LETTERS.map((letter, i) => (
@@ -345,7 +345,7 @@ export function ListeningPartAiExtraction({ paperId, part, allQuestions, onSaved
                     value={row.rationale}
                     onChange={(e) => patchRow(index, { rationale: e.target.value })}
                     rows={2}
-                    placeholder="Why this answer is correct — shown to the learner on the results page (optional)"
+                    placeholder="Why this answer is correct (shown to the learner on the results page, optional)"
                   />
                 </div>
               ))}

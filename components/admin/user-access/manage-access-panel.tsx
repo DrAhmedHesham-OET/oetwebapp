@@ -252,7 +252,7 @@ export function ManageAccessPanel({
 
       {grantWouldBeNoOp ? (
         <InlineAlert variant="warning" title="No active package">
-          This learner has no eligible package. Recalls, Materials, Videos, and Mocks access all require one —
+          This learner has no eligible package. Recalls, Materials, Videos, and Mocks access all require one, so
           the module toggles and content scope below will have no effect until a package is added above (or
           reactivated if suspended/expired).
         </InlineAlert>
@@ -349,8 +349,8 @@ export function ManageAccessPanel({
       <section className="space-y-2">
         <h3 className="text-sm font-semibold text-navy">Master access expiry</h3>
         <p className="text-xs text-muted">
-          Global access cap: once set, the learner loses <strong>all</strong> access after this date —
-          login and token checks enforce it, even when a package card above shows a later end date.
+          Global access cap: once set, the learner loses <strong>all</strong> access after this date.
+          Login and token checks enforce it, even when a package card above shows a later end date.
           Package mutations tighten it but never extend it. Clear it to hand control back to the
           per-package end dates.
         </p>

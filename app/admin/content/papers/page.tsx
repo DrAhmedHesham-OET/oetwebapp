@@ -245,7 +245,7 @@ export default function ContentPapersListPage() {
         </Card>
       }
     >
-      <AsyncStateWrapper status={status}>
+      <AsyncStateWrapper status={status} errorMessage="Could not load the papers." onRetry={() => void load()}>
         <DataTable data={rows} columns={columns} keyExtractor={(p) => p.id} />
         <div className="p-4">
         </div>

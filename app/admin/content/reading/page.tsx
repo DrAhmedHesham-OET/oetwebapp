@@ -273,6 +273,7 @@ export default function AdminReadingPapersPage() {
             <div className="relative sm:col-span-2">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-admin-fg-muted pointer-events-none" />
               <Input
+                aria-label="Search Reading papers"
                 placeholder="Search papers by title…"
                 value={search}
                 onChange={(e) => { setSearch(e.target.value); setPage(1); }}

@@ -205,7 +205,7 @@ function ProfileField({
         {locked ? <LockKeyhole className="h-3 w-3" /> : null}
         {label}
       </p>
-      <p className="mt-1 break-words text-sm font-medium text-admin-fg-strong">{value ?? '—'}</p>
+      <p className="mt-1 break-words text-sm font-medium text-admin-fg-strong">{value ?? 'Not set'}</p>
     </div>
   );
 }
@@ -634,7 +634,7 @@ function UserDetailPageInner() {
     setIsMutating(true);
     try {
       await resetAdminUserDevice(user.id);
-      setToast({ variant: 'success', message: "Trusted device cleared — next sign-in bootstraps a new one." });
+      setToast({ variant: 'success', message: "Trusted device cleared. The next sign-in bootstraps a new one." });
       const devices = await fetchAdminUserDevices(user.id);
       setSecurityDevices(devices);
     } catch (error) {
@@ -691,7 +691,7 @@ function UserDetailPageInner() {
     setIsMutating(true);
     try {
       await clearAdminUserDeviceCooldown(user.id);
-      setToast({ variant: 'success', message: 'Device change cooldown cleared — user can sign in now.' });
+      setToast({ variant: 'success', message: 'Device change cooldown cleared. The user can sign in now.' });
       await reloadUser();
     } catch (error) {
       console.error(error);
@@ -794,7 +794,7 @@ function UserDetailPageInner() {
       const expectedEmail = (user.email ?? '').trim().toLowerCase();
       const typedEmail = deleteConfirmation.trim().toLowerCase();
       if (!expectedEmail || typedEmail !== expectedEmail) {
-        setToast({ variant: 'error', message: 'Confirmation did not match — permanent deletion cancelled.' });
+        setToast({ variant: 'error', message: 'Confirmation did not match. Permanent deletion cancelled.' });
         return;
       }
     }
@@ -1187,7 +1187,7 @@ function UserDetailPageInner() {
                 {user.role !== 'admin' ? (
                   <SettingsSection
                     title="Registration details"
-                    description="Everything captured at signup. Editable via Edit Profile — email is permanent."
+                    description="Everything captured at signup. Editable via Edit Profile. Email is permanent."
                   >
                     <div className="grid gap-3 md:grid-cols-2">
                       <ProfileField label="Email (locked)" value={user.email} locked />
@@ -1330,7 +1330,7 @@ function UserDetailPageInner() {
                         <p className="mt-1 text-xs text-muted">
                           {user.subscription.expiresAt
                             ? 'Real access cutoff. Billing renewal (renewable plans only) is shown on the billing page.'
-                            : 'No explicit end date — mirrors the billing renewal date.'}
+                            : 'No explicit end date. It mirrors the billing renewal date.'}
                         </p>
                       </div>
                     </div>
@@ -1640,7 +1640,7 @@ function UserDetailPageInner() {
                                     size="sm"
                                     onClick={() => handleRevokeDevice(device.id)}
                                     loading={isMutating}
-                                    className="shrink-0 text-xs text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30"
+                                    className="shrink-0 text-xs text-[var(--admin-danger-active)] hover:bg-[var(--admin-danger-tint)]"
                                   >
                                     Revoke
                                   </Button>
@@ -1656,9 +1656,9 @@ function UserDetailPageInner() {
                           <div>
                             <div className="flex items-center gap-2">
                               {user.security.deviceVerificationExempt ? (
-                                <ShieldOff className="h-4 w-4 text-amber-500" />
+                                <ShieldOff className="h-4 w-4 text-[var(--admin-warning)]" />
                               ) : (
-                                <ShieldCheck className="h-4 w-4 text-emerald-500" />
+                                <ShieldCheck className="h-4 w-4 text-[var(--admin-success)]" />
                               )}
                               <p className="text-sm font-semibold text-admin-fg-strong">
                                 &quot;Too Many Device Changes&quot; Security
@@ -1720,7 +1720,7 @@ function UserDetailPageInner() {
 
       <Modal open={isPasswordModalOpen} onClose={closePasswordModal} title="Set Password">
         <div className="space-y-4 py-2">
-          <div className="rounded-[20px] border border-border bg-admin-bg-subtle p-3 text-sm text-muted">
+          <div className="rounded-admin-lg border border-border bg-admin-bg-subtle p-3 text-sm text-muted">
             This sets the login password directly for the linked auth account. No email is sent, and any active sessions are revoked.
           </div>
           <Input
@@ -1769,7 +1769,7 @@ function UserDetailPageInner() {
         title={lifecycleAction === 'delete' ? 'Permanently Delete Account' : 'Restore Account'}
       >
         <div className="space-y-4 py-2">
-          <div className="rounded-[20px] border border-border bg-admin-bg-subtle p-3 text-sm text-muted">
+          <div className="rounded-admin-lg border border-border bg-admin-bg-subtle p-3 text-sm text-muted">
             {lifecycleAction === 'delete'
               ? 'This permanently removes the authentication account, profile, sessions, attempts, results, purchases, and other user-linked data. It cannot be undone. The email can be registered again after deletion.'
               : 'Restoring the account removes the deleted marker and returns it to active operation.'}
@@ -1804,7 +1804,7 @@ function UserDetailPageInner() {
       <Modal open={isProfileModalOpen} onClose={closeProfileModal} title="Edit Profile">
         {profileForm ? (
           <div className="space-y-4 py-2">
-            <div className="flex items-start gap-2 rounded-[20px] border border-border bg-admin-bg-subtle p-3 text-sm text-muted">
+            <div className="flex items-start gap-2 rounded-admin-lg border border-border bg-admin-bg-subtle p-3 text-sm text-muted">
               <LockKeyhole className="mt-0.5 h-4 w-4 shrink-0" />
               <div>
                 <p className="font-semibold text-admin-fg-strong">Email is permanent</p>

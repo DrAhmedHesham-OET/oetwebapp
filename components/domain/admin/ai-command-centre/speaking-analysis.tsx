@@ -17,7 +17,7 @@ const DISCLOSURE_TONE: Record<SpDisclosure, 'success' | 'info' | 'warning' | 'da
  *  platform's role-play card. The interlocutor card is private to admins and tutors: the candidate card is built without any of it. */
 export default function SpeakingAnalysisView({ analysis }: { analysis: SpAnalysis }) {
   if (!analysis.readable || !analysis.cards) {
-    return <p role="alert" className="text-sm text-red-700 dark:text-red-300">{analysis.problem ?? 'The scenario cannot be read.'}</p>;
+    return <p role="alert" className="text-sm text-danger-strong">{analysis.problem ?? 'The scenario cannot be read.'}</p>;
   }
 
   const { candidate, interlocutor, coverage } = analysis.cards;
@@ -108,7 +108,7 @@ export default function SpeakingAnalysisView({ analysis }: { analysis: SpAnalysi
             </tbody>
           </table>
         </div>
-        {coverage.unknownTaskReferences.length > 0 ? <p className="text-xs text-red-700 dark:text-red-300">Unknown task references: {coverage.unknownTaskReferences.join('; ')}</p> : null}
+        {coverage.unknownTaskReferences.length > 0 ? <p className="text-xs text-danger-strong">Unknown task references: {coverage.unknownTaskReferences.join('; ')}</p> : null}
       </section>
 
       <section aria-label="Checks" className="space-y-1">
@@ -124,13 +124,13 @@ export default function SpeakingAnalysisView({ analysis }: { analysis: SpAnalysi
             interlocutor script.
           </p>
           {analysis.platform.warnings.length > 0 ? (
-            <ul className="list-disc pl-5 text-xs text-red-700 dark:text-red-300">
+            <ul className="list-disc pl-5 text-xs text-danger-strong">
               {analysis.platform.warnings.map((w, k) => (
                 <li key={k}>{w}</li>
               ))}
             </ul>
           ) : (
-            <p className="text-xs text-green-800 dark:text-green-300">The scenario fits the platform card fields.</p>
+            <p className="text-xs text-success-strong">The scenario fits the platform card fields.</p>
           )}
           <details className="text-xs">
             <summary className="cursor-pointer text-admin-fg-muted">Hidden information written into the interlocutor script</summary>

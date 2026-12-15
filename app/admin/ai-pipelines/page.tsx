@@ -486,7 +486,7 @@ export default function AiPipelinesPage() {
     try {
       const result = await testAiProvider(p.code);
       if (result.status === 'ok') toast.success(`${p.name}: connection ok (${result.latencyMs}ms).`);
-      else toast.error(`${p.name}: ${result.status}${result.errorMessage ? ` — ${result.errorMessage}` : ''}`);
+      else toast.error(`${p.name}: ${result.status}${result.errorMessage ? `: ${result.errorMessage}` : ''}`);
       await loadProviderRows();
     } catch (err) {
       toast.error(errorText(err));
@@ -513,7 +513,7 @@ export default function AiPipelinesPage() {
         {error ? (
           <Card surface="tinted-danger">
             <CardContent className="p-4">
-              <div role="alert" className="flex items-start gap-2 text-sm text-admin-danger">
+              <div role="alert" className="flex items-start gap-2 text-sm text-danger-strong">
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>{error}</span>
               </div>
@@ -579,7 +579,7 @@ export default function AiPipelinesPage() {
         />
         <KpiTile
           label="Est. cost"
-          value={windowCostUsd === null ? '—' : fmtUsd(windowCostUsd)}
+          value={windowCostUsd === null ? 'Not available' : fmtUsd(windowCostUsd)}
           tone="primary"
           loading={!overview && !overviewError}
           href="#usage-cost"
@@ -590,7 +590,7 @@ export default function AiPipelinesPage() {
       {orderBanners.length > 0 && (
         <Card surface="tinted-danger">
           <CardContent className="space-y-1 p-4 text-sm" role="status">
-            <p className="flex items-center gap-2 font-semibold text-admin-danger">
+            <p className="flex items-center gap-2 font-semibold text-danger-strong">
               <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
               The permanent grading order is not in force
             </p>
@@ -966,7 +966,7 @@ export default function AiPipelinesPage() {
       >
         {overviewError ? (
           <Card surface="tinted-danger">
-            <CardContent className="p-4 text-sm text-admin-danger" role="alert">{overviewError}</CardContent>
+            <CardContent className="p-4 text-sm text-danger-strong" role="alert">{overviewError}</CardContent>
           </Card>
         ) : !overview ? (
           <Skeleton className="h-40 w-full" />
@@ -1009,7 +1009,7 @@ export default function AiPipelinesPage() {
                               {BUCKET_LABELS[s.bucket] ?? s.bucket}: {s.calls.toLocaleString()} · {fmtUsd(s.costUsd)}
                             </Badge>
                           ))}
-                          {p.stages.length === 0 && <span className="text-2xs text-admin-fg-muted">—</span>}
+                          {p.stages.length === 0 && <span className="text-2xs text-admin-fg-muted">No stages</span>}
                         </span>
                       </td>
                     </tr>
@@ -1076,7 +1076,7 @@ export default function AiPipelinesPage() {
                   </div>
                 </dl>
                 <p className="text-2xs text-admin-fg-muted">
-                  &ldquo;{overview.claudeMax.source === 'reported' ? 'Reported by our bridge' : overview.claudeMax.source === 'estimated' ? 'Estimated internally from usage rows' : 'Unknown — bridge unreachable'}&rdquo;.
+                  &ldquo;{overview.claudeMax.source === 'reported' ? 'Reported by our bridge' : overview.claudeMax.source === 'estimated' ? 'Estimated internally from usage rows' : 'Unknown: bridge unreachable'}&rdquo;.
                   The weekly cap is an operator-set safety budget, not an Anthropic number.
                 </p>
               </CardContent>
@@ -1101,7 +1101,7 @@ export default function AiPipelinesPage() {
                   </div>
                   <div>
                     <dt className="text-2xs uppercase tracking-wider text-admin-fg-muted">Week started</dt>
-                    <dd>{overview.codexReviewer.weekStartedAt ? new Date(overview.codexReviewer.weekStartedAt).toLocaleString() : '—'}</dd>
+                    <dd>{overview.codexReviewer.weekStartedAt ? new Date(overview.codexReviewer.weekStartedAt).toLocaleString() : 'Not started'}</dd>
                   </div>
                 </dl>
                 <div className="space-y-2">
@@ -1282,7 +1282,7 @@ export default function AiPipelinesPage() {
                         {fmtUsd(c.grantUsd)}
                         <span className="block text-2xs text-admin-fg-muted">{fmtUsd(c.spentSinceStartUsd)} counted in this grant&apos;s window</span>
                         {c.uncoveredUsd ? (
-                          <span className="block text-2xs text-admin-danger">{fmtUsd(c.uncoveredUsd)} beyond the grant (payable)</span>
+                          <span className="block text-2xs text-danger-strong">{fmtUsd(c.uncoveredUsd)} beyond the grant (payable)</span>
                         ) : null}
                       </td>
                       <td className="px-3 py-2 tabular-nums">
@@ -1389,24 +1389,24 @@ export default function AiPipelinesPage() {
         )}
         {overview?.creditGuard?.active && !guardActsOnAGradingStage ? (
           <p className="mt-3 rounded-md border border-admin-border bg-admin-bg-subtle px-3 py-2 text-sm text-admin-fg-default" role="status">
-            <strong className="font-semibold">Credit guard standing down</strong> — a Claude Max hop already stands ahead
+            <strong className="font-semibold">Credit guard standing down</strong>: a Claude Max hop already stands ahead
             of the {overview.creditGuard.providerCode} step in the saved order, so the API is an ordinary paid fallback
             there and the guard does not reorder it. Balance: {fmtUsd(overview.creditGuard.remainingUsd)} of{' '}
             {fmtUsd(overview.creditGuard.grantUsd)}.
           </p>
         ) : null}
         {overview?.creditGuard?.active && guardActsOnAGradingStage ? (
-          <p className="mt-3 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-admin-fg" role="status">
-            <strong className="font-semibold">Credit guard {guardMode}</strong>{' '}
+          <p className="mt-3 rounded-md border border-[var(--admin-warning-tint-strong)] bg-admin-warning-tint px-3 py-2 text-sm text-admin-fg" role="status">
+            <strong className="font-semibold">Credit guard {guardMode}:</strong>{' '}
             {guardMode === 'unverified' ? (
               <>
-                — no verifiable API-credit grant is recorded, so the {overview.creditGuard.providerCode} grading hop runs
+                No verifiable API-credit grant is recorded, so the {overview.creditGuard.providerCode} grading hop runs
                 after the Claude Max subscription instead of first. An unverifiable balance is never treated as free
                 credit. Enter the confirmed allocation under Credits &amp; entitlements.
               </>
             ) : (
               <>
-                — API credit {fmtUsd(overview.creditGuard.remainingUsd)} remaining of{' '}
+                API credit {fmtUsd(overview.creditGuard.remainingUsd)} remaining of{' '}
                 {fmtUsd(overview.creditGuard.grantUsd)} is at or below the{' '}
                 {guardMode === 'skipped'
                   ? `floor (${fmtUsd(overview.creditGuard.floorUsd)})`
@@ -2078,8 +2078,8 @@ function SubscriptionAccountCard({
 }) {
   const standingBadge = {
     serving: <Badge variant="success">Serving</Badge>,
-    parked: <Badge variant="warning">Parked — over threshold</Badge>,
-    cooldown: <Badge variant="danger">Cooldown — quota error</Badge>,
+    parked: <Badge variant="warning">Parked: over threshold</Badge>,
+    cooldown: <Badge variant="danger">Cooldown: quota error</Badge>,
     drained: <Badge variant="muted">Drained by admin</Badge>,
   }[account.standing];
 
@@ -2113,8 +2113,8 @@ function SubscriptionAccountCard({
               />
               <p className="text-2xs text-admin-fg-muted">
                 {usageWindow.cap === null
-                  ? 'No operator cap for this window, so no estimate is possible — rotation reacts to real quota errors here.'
-                  : `resets ${usageWindow.resetsAt ? new Date(usageWindow.resetsAt).toLocaleString() : '—'}`}
+                  ? 'No operator cap for this window, so no estimate is possible. Rotation reacts to real quota errors here.'
+                  : `resets ${usageWindow.resetsAt ? new Date(usageWindow.resetsAt).toLocaleString() : 'at an unknown time'}`}
               </p>
             </div>
           ))}
@@ -2208,7 +2208,7 @@ function ProviderKeyRow({
             <Badge variant="warning">No key</Badge>
           )}
         </td>
-        <td className="px-3 py-2">{p.defaultModel || '—'}</td>
+        <td className="px-3 py-2">{p.defaultModel || 'Not set'}</td>
         <td className="px-3 py-2">
           {p.lastTestStatus ? (
             <span className="flex flex-col">

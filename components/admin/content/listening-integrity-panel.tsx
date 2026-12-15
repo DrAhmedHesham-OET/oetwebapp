@@ -208,7 +208,7 @@ export function ListeningIntegrityPanel({ canWrite }: { canWrite: boolean }) {
               </p>
             ) : null}
 
-            {error ? <p className="rounded-admin border border-[var(--admin-danger-tint-strong)] bg-[var(--admin-danger-tint)] px-3 py-2 text-[var(--admin-danger)]">{error}</p> : null}
+            {error ? <p className="rounded-admin border border-[var(--admin-danger-tint-strong)] bg-[var(--admin-danger-tint)] px-3 py-2 text-danger-strong">{error}</p> : null}
 
             {tail ? (
               <div className="space-y-2">
@@ -231,7 +231,7 @@ export function ListeningIntegrityPanel({ canWrite }: { canWrite: boolean }) {
                         </p>
                       ) : null}
                       {section.recogniserWordsAfter ? (
-                        <p className="text-[var(--admin-warning)]">
+                        <p className="text-warning-strong">
                           Heard after the script ends ({section.recogniserWordsAfterTranscriptEnd} words): &quot;{section.recogniserWordsAfter}&quot;
                         </p>
                       ) : null}
@@ -251,7 +251,7 @@ export function ListeningIntegrityPanel({ canWrite }: { canWrite: boolean }) {
                   <p className="text-xs">Seen by: {materials.professionsReached.join(', ')}.</p>
                 ) : null}
                 {materials.problems.length > 0 ? (
-                  <ul className="list-disc space-y-1 pl-4 text-[var(--admin-danger)]">
+                  <ul className="list-disc space-y-1 pl-4 text-danger-strong">
                     {materials.problems.map((problem) => (
                       <li key={problem}>{problem}</li>
                     ))}
@@ -312,7 +312,7 @@ export function ListeningIntegrityPanel({ canWrite }: { canWrite: boolean }) {
                     </table>
                   </div>
                 ) : (
-                  <p className="text-[var(--admin-success)]">Every paper passes: script readable and split, prompts and keys consistent.</p>
+                  <p className="text-success-strong">Every paper passes: script readable and split, prompts and keys consistent.</p>
                 )}
               </div>
             ) : null}

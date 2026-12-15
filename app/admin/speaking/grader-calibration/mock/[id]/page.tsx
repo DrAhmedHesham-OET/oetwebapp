@@ -85,7 +85,7 @@ function ClipPlayer({
         {clip.linked === false ? ' · not linked to a transcript turn' : ''}
       </p>
       {failed ? (
-        <p className="text-xs text-admin-danger" role="alert">This clip could not be loaded.</p>
+        <p className="text-xs text-danger-strong" role="alert">This clip could not be loaded.</p>
       ) : url ? (
         <audio controls src={url} className="w-full" aria-label={`Card ${slot} audio clip ${index + 1}`} />
       ) : (
@@ -302,7 +302,7 @@ export default function SpeakingGraderCalibrationMockSamplePage() {
                     key={value}
                     className={`inline-flex h-9 min-w-9 cursor-pointer items-center justify-center rounded-admin-md border px-3 text-sm tabular-nums focus-within:ring-2 focus-within:ring-admin-primary ${
                       scores[criterion.code] === value
-                        ? 'border-admin-primary bg-admin-primary text-white'
+                        ? 'border-admin-primary bg-admin-primary text-admin-primary-fg'
                         : 'border-admin-border bg-admin-bg-surface text-admin-fg-default hover:border-admin-fg-muted'
                     }`}
                   >

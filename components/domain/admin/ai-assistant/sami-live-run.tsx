@@ -525,12 +525,12 @@ export function SamiLiveRun() {
             </Button>
           </div>
           {error && (
-            <p role="alert" className="break-words text-xs text-[var(--admin-danger)]">
+            <p role="alert" className="break-words text-xs text-danger-strong">
               {error}
             </p>
           )}
           {pollError && (
-            <p role="status" className="break-words text-xs text-[var(--admin-warning)]">
+            <p role="status" className="break-words text-xs text-warning-strong">
               {pollError}
               {running ? ' The run is still going; this page keeps trying.' : ''}
             </p>
@@ -586,18 +586,18 @@ export function SamiLiveRun() {
               </p>
             )}
             {status.classifierRateLimited > 0 && (
-              <p role="status" className="text-xs text-[var(--admin-warning)]">
+              <p role="status" className="text-xs text-warning-strong">
                 {status.classifierRateLimited} turn(s) met an exhausted classifier budget (8 per learner per 10 minutes)
                 and ended unmatched. They may differ from production behaviour; this is inferred, not recorded.
               </p>
             )}
             {status.persistFailures > 0 && (
-              <p role="alert" className="text-xs text-[var(--admin-danger)]">
+              <p role="alert" className="text-xs text-danger-strong">
                 {status.persistFailures} result row(s) could not be stored; they are missing from the results below.
               </p>
             )}
             {status.error && (
-              <p role="alert" className="text-xs text-[var(--admin-danger)]">
+              <p role="alert" className="text-xs text-danger-strong">
                 {status.error}
               </p>
             )}

@@ -8,7 +8,7 @@ import { Card, CardContent } from '@/components/admin/ui/card';
 import { Input } from '@/components/admin/ui/input';
 import { InlineAlert } from '@/components/ui/alert';
 import { toast } from '@/components/ui/toaster';
-import { apiClient } from '@/lib/api';
+import { apiClient, isApiError } from '@/lib/api';
 
 const BASE = '/v1/admin/marketing-analytics/connections';
 
@@ -55,6 +55,7 @@ const SECRET_LABELS: Record<string, { label: string; hint: string }> = {
 export default function MarketingConnectionsCard() {
   const [data, setData] = useState<Connections | null>(null);
   const [hidden, setHidden] = useState(false);
+  const [loadError, setLoadError] = useState(false);
   const [values, setValues] = useState<Record<string, string>>({});
   const [secretInputs, setSecretInputs] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<string | null>(null);
@@ -73,8 +74,11 @@ export default function MarketingConnectionsCard() {
         tiktokTestEventCode: result.tiktokTestEventCode,
         testAccounts: result.testAccounts,
       });
-    } catch {
-      setHidden(true);
+      setLoadError(false);
+    } catch (err) {
+      // No permission hides the card; any other failure is shown so it is not mistaken for "nothing to configure".
+      if (isApiError(err) && (err.status === 401 || err.status === 403)) setHidden(true);
+      else setLoadError(true);
     }
   }, []);
 
@@ -93,7 +97,19 @@ export default function MarketingConnectionsCard() {
     }
   }
 
-  if (hidden || !data) return null;
+  if (hidden) return null;
+  if (loadError) {
+    return (
+      <InlineAlert
+        variant="error"
+        title="Connection settings could not be loaded"
+        action={<Button size="sm" variant="secondary" onClick={() => void load()}>Retry</Button>}
+      >
+        Nothing was changed.
+      </InlineAlert>
+    );
+  }
+  if (!data) return null;
 
   const outbox = Object.fromEntries(data.outbox.map((o) => [o.status, o.count]));
 

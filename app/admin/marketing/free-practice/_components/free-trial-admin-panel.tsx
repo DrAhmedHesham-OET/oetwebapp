@@ -263,7 +263,7 @@ function SettingRow({ item, canWrite, onSaved }: { item: TunableItem; canWrite: 
         <p className="text-sm font-medium text-admin-fg-default">{item.label}</p>
         <p className="text-xs text-admin-fg-muted">{item.hint} Default {item.defaultValue || '(blank)'}.{range}</p>
         {item.updatedBy ? <p className="text-xs text-admin-fg-muted">Last changed by {item.updatedBy}{item.updatedAt ? `, ${formatBoth(item.updatedAt)}` : ''}.</p> : null}
-        {error ? <p className="text-xs text-red-700 dark:text-red-300" role="alert">{error}</p> : null}
+        {error ? <p className="text-xs text-[var(--admin-danger-active)]" role="alert">{error}</p> : null}
       </div>
       {item.kind === 'bool' || item.kind === 'choice' ? (
         <NativeSelect

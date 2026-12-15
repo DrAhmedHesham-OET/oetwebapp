@@ -177,7 +177,7 @@ export default function AdminReadingStructureReviewPage() {
                     {validation.issues.slice(0, 12).map((iss, i) => (
                       <li key={i} className="text-xs text-admin-fg-muted">
                         <Badge variant={iss.severity === 'error' ? 'danger' : 'warning'}>{iss.severity}</Badge>{' '}
-                        <span className="font-mono">{iss.code}</span> — {iss.message}
+                        <span className="font-mono">{iss.code}</span>: {iss.message}
                       </li>
                     ))}
                   </ul>

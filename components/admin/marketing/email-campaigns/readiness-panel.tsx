@@ -19,7 +19,7 @@ type Tone = 'ok' | 'warn' | 'bad';
 function CheckRow({ tone, title, children }: { tone: Tone; title: string; children: ReactNode }) {
   const Icon = tone === 'ok' ? CheckCircle2 : tone === 'warn' ? AlertTriangle : XCircle;
   const color =
-    tone === 'ok' ? 'text-[var(--admin-success)]' : tone === 'warn' ? 'text-[var(--admin-warning)]' : 'text-[var(--admin-danger)]';
+    tone === 'ok' ? 'text-[var(--admin-success-active)]' : tone === 'warn' ? 'text-[var(--admin-warning-active)]' : 'text-[var(--admin-danger-active)]';
   return (
     <li className="flex items-start gap-2.5 border-t border-admin-border py-2.5 first:border-t-0">
       <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${color}`} aria-hidden="true" />
@@ -90,7 +90,7 @@ export function ReadinessPanel({
       </CardHeader>
       <CardContent className="space-y-4">
         {error ? (
-          <p role="alert" className="text-sm text-[var(--admin-danger)]">
+          <p role="alert" className="text-sm text-[var(--admin-danger-active)]">
             {error}
           </p>
         ) : null}
@@ -131,7 +131,7 @@ export function ReadinessPanel({
             </CheckRow>
             <CheckRow tone={capacity.ready && capacity.available > 0 ? 'ok' : 'bad'} title={`Provider allowance (${capacity.provider || 'mail provider'})`}>
               {capacity.problem ? (
-                <span className="text-[var(--admin-danger)]">{capacity.problem}</span>
+                <span className="text-[var(--admin-danger-active)]">{capacity.problem}</span>
               ) : (
                 <>
                   <span className="font-semibold text-admin-fg-default">{formatNumber(capacity.available)} emails usable now.</span> You entered{' '}
@@ -177,7 +177,7 @@ export function ReadinessPanel({
             <span className="text-xs text-admin-fg-muted">Reads the sender domain&apos;s public DNS records. Changes nothing.</span>
           </div>
           {dnsError ? (
-            <p role="alert" className="text-sm text-[var(--admin-danger)]">
+            <p role="alert" className="text-sm text-[var(--admin-danger-active)]">
               {dnsError}
             </p>
           ) : null}
@@ -190,7 +190,7 @@ export function ReadinessPanel({
                 {dns.records.map((record) => (
                   <CheckRow key={record.name} tone={record.found ? (record.advice ? 'warn' : 'ok') : 'bad'} title={`${record.name}: ${record.found ? 'found' : 'missing'}`}>
                     <span className="block">{record.check}</span>
-                    {record.value ? <span className="block break-all font-mono text-[11px] text-admin-fg-default">{record.value}</span> : null}
+                    {record.value ? <span className="block break-all font-mono text-2xs text-admin-fg-default">{record.value}</span> : null}
                     {record.advice ? <span className="block">{record.advice}</span> : null}
                   </CheckRow>
                 ))}

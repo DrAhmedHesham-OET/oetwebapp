@@ -193,7 +193,7 @@ export default function AdminCommunityPage() {
             disabled={isMutating}
             title={row.isPinned ? 'Unpin thread' : 'Pin thread'}
           >
-            <Pin className={`h-3.5 w-3.5 ${row.isPinned ? 'text-[var(--admin-warning)]' : ''}`} />
+            <Pin className={`h-3.5 w-3.5 ${row.isPinned ? 'text-[var(--admin-warning-active)]' : ''}`} />
           </Button>
           <Button
             variant="outline"
@@ -202,14 +202,14 @@ export default function AdminCommunityPage() {
             disabled={isMutating}
             title={row.isLocked ? 'Unlock thread' : 'Lock thread'}
           >
-            <Lock className={`h-3.5 w-3.5 ${row.isLocked ? 'text-[var(--admin-danger)]' : ''}`} />
+            <Lock className={`h-3.5 w-3.5 ${row.isLocked ? 'text-[var(--admin-danger-active)]' : ''}`} />
           </Button>
           <Button
             variant="outline"
             size="sm"
             onClick={() => setDeleteTarget(row)}
             disabled={isMutating}
-            className="text-[var(--admin-danger)]"
+            className="text-[var(--admin-danger-active)]"
             title="Delete thread"
           >
             <Trash2 className="h-3.5 w-3.5" />
@@ -291,14 +291,14 @@ export default function AdminCommunityPage() {
                   </div>
                   <div className="flex items-center gap-1.5 pt-1">
                     <Button variant="outline" size="sm" onClick={() => handlePin(row)} disabled={isMutating}>
-                      <Pin className={`h-3.5 w-3.5 mr-1 ${row.isPinned ? 'text-[var(--admin-warning)]' : ''}`} />
+                      <Pin className={`h-3.5 w-3.5 mr-1 ${row.isPinned ? 'text-[var(--admin-warning-active)]' : ''}`} />
                       {row.isPinned ? 'Unpin' : 'Pin'}
                     </Button>
                     <Button variant="outline" size="sm" onClick={() => handleLock(row)} disabled={isMutating}>
-                      <Lock className={`h-3.5 w-3.5 mr-1 ${row.isLocked ? 'text-[var(--admin-danger)]' : ''}`} />
+                      <Lock className={`h-3.5 w-3.5 mr-1 ${row.isLocked ? 'text-[var(--admin-danger-active)]' : ''}`} />
                       {row.isLocked ? 'Unlock' : 'Lock'}
                     </Button>
-                    <Button variant="outline" size="sm" onClick={() => setDeleteTarget(row)} disabled={isMutating} className="text-[var(--admin-danger)]">
+                    <Button variant="outline" size="sm" onClick={() => setDeleteTarget(row)} disabled={isMutating} className="text-[var(--admin-danger-active)]">
                       <Trash2 className="h-3.5 w-3.5 mr-1" /> Delete
                     </Button>
                   </div>

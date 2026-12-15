@@ -259,7 +259,7 @@ export default function ScoreGuaranteeClaimsPage() {
         >
           <SelectTrigger
             id="status-filter"
-            className="w-[200px]"
+            className="w-full sm:w-[200px]"
             aria-label="Filter by status"
           >
             <SelectValue placeholder="All statuses" />

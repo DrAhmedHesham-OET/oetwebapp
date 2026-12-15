@@ -103,7 +103,7 @@ export function SamiFreeTrialRoster() {
         </Button>
       </div>
 
-      {error ? <p className="text-sm text-danger">{error}</p> : null}
+      {error ? <p className="text-sm text-danger-strong">{error}</p> : null}
       {loading && !data ? <p className="text-sm text-admin-fg-muted">Loading the roster…</p> : null}
 
       {data ? (
@@ -138,7 +138,7 @@ export function SamiFreeTrialRoster() {
                     </td>
                     <td className="px-3 py-2 tabular-nums">{row.used} / {row.limit}</td>
                     <td className="px-3 py-2">{row.fullSami ? 'Yes' : 'No'}</td>
-                    <td className="px-3 py-2 text-admin-fg-muted">{row.fullAccessSource ?? '—'}</td>
+                    <td className="px-3 py-2 text-admin-fg-muted">{row.fullAccessSource ?? 'None'}</td>
                   </tr>
                 ))
               )}

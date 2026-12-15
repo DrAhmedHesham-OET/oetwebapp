@@ -340,7 +340,7 @@ export function WordItemCard({ item, page, photo, onRetryPhoto, busy, error, onD
             </div>
           )}
 
-          {error ? <p role="alert" className="text-sm text-admin-danger">{error}</p> : null}
+          {error ? <p role="alert" className="text-sm text-danger-strong">{error}</p> : null}
         </div>
       </div>
     </article>

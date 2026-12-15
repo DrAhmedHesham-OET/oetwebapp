@@ -248,7 +248,7 @@ export default function CompanionAccessPage() {
       header: 'Last change',
       render: (row) => (
         <span className="text-xs text-admin-fg-muted">
-          {row.updatedAt ? new Date(row.updatedAt).toLocaleString() : '—'}
+          {row.updatedAt ? new Date(row.updatedAt).toLocaleString() : 'Not recorded'}
         </span>
       ),
     },
@@ -281,8 +281,7 @@ export default function CompanionAccessPage() {
           {row.source === 'override' && (
             <Button
               variant="ghost"
-              size="sm"
-              className="h-7 w-7 p-0"
+              size="icon"
               disabled={saving}
               onClick={() => resetOverride(row.planCode)}
               aria-label={`Reset ${row.planName} to catalog`}
@@ -374,7 +373,7 @@ export default function CompanionAccessPage() {
           </div>
 
           {userError && (
-            <p className="mt-3 text-xs text-red-700 dark:text-red-300" role="alert">{userError}</p>
+            <p className="mt-3 text-xs text-danger-strong" role="alert">{userError}</p>
           )}
 
           {userRow && (

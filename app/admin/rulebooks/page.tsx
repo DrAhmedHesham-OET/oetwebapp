@@ -128,7 +128,7 @@ export default function AdminRulebooksListPage() {
 
   const filters = (
     <div className="flex flex-wrap items-end gap-3">
-      <div className="flex flex-col gap-1.5 min-w-[160px]">
+      <div className="flex w-full flex-col gap-1.5 sm:w-auto sm:min-w-[160px]">
         <Label htmlFor="filter-kind">Kind</Label>
         <Select value={kind || '__all__'} onValueChange={(v) => setKind(v === '__all__' ? '' : v)}>
           <SelectTrigger id="filter-kind">
@@ -142,7 +142,7 @@ export default function AdminRulebooksListPage() {
           </SelectContent>
         </Select>
       </div>
-      <div className="flex flex-col gap-1.5 min-w-[160px]">
+      <div className="flex w-full flex-col gap-1.5 sm:w-auto sm:min-w-[160px]">
         <Label htmlFor="filter-profession">Profession</Label>
         <Select value={profession || '__all__'} onValueChange={(v) => setProfession(v === '__all__' ? '' : v)}>
           <SelectTrigger id="filter-profession">

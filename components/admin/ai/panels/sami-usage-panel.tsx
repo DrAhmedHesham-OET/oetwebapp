@@ -59,19 +59,26 @@ const USAGE_TABS: Tab[] = [
 
 function BarChart({ data, maxValue }: { data: DailyMessageCount[]; maxValue: number }) {
   return (
-    <div className="flex items-end gap-1" style={{ height: '160px' }}>
+    <div className="flex items-end gap-1" style={{ height: '160px' }} role="group" aria-label="Messages per day">
       {data.map((d) => {
         const height = maxValue > 0 ? (d.count / maxValue) * 100 : 0;
+        const day = new Date(d.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
         return (
-          <div key={d.date} className="group relative flex flex-1 flex-col items-center justify-end">
+          <div
+            key={d.date}
+            tabIndex={0}
+            aria-label={`${d.count} messages on ${day}`}
+            className="group relative flex h-full flex-1 flex-col items-center justify-end rounded-t focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--admin-primary)]"
+          >
             <div
-              className="w-full min-w-[4px] rounded-t bg-[var(--admin-primary)] opacity-70 transition-opacity group-hover:opacity-100"
+              aria-hidden="true"
+              className="w-full min-w-[4px] rounded-t bg-[var(--admin-primary)] opacity-70 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
               style={{ height: `${Math.max(height, 2)}%` }}
             />
-            <div className="absolute -top-8 hidden rounded bg-admin-bg-elevated px-2 py-1 text-xs text-admin-fg-strong shadow-lg group-hover:block">
+            <div aria-hidden="true" className="absolute -top-8 hidden rounded bg-admin-bg-elevated px-2 py-1 text-xs text-admin-fg-strong shadow-lg group-hover:block group-focus-visible:block">
               {d.count} msgs
               <br />
-              {new Date(d.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+              {day}
             </div>
           </div>
         );
@@ -289,7 +296,7 @@ function ProviderModelComparison({
           {status === 'error' && (
             <div
               role="alert"
-              className="flex flex-wrap items-center justify-between gap-3 rounded-admin border border-[var(--admin-danger-tint-strong)] bg-[var(--admin-danger-tint)] px-3 py-2 text-sm text-[var(--admin-danger)]"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-admin border border-[var(--admin-danger-tint-strong)] bg-[var(--admin-danger-tint)] px-3 py-2 text-sm text-danger-strong"
             >
               <span>Provider and model telemetry could not be loaded. No figures are shown.</span>
               <Button variant="secondary" size="sm" onClick={onRetry}>
@@ -313,7 +320,7 @@ function ProviderModelComparison({
               </p>
 
               {data.sampleCapped && (
-                <div className="rounded-admin border border-[var(--admin-warning-tint-strong)] bg-[var(--admin-warning-tint)] px-3 py-2 text-sm text-[var(--admin-warning)]">
+                <div className="rounded-admin border border-[var(--admin-warning-tint-strong)] bg-[var(--admin-warning-tint)] px-3 py-2 text-sm text-warning-strong">
                   Sample capped: only the newest {data.sampleLimit.toLocaleString()} calls are counted, from{' '}
                   {new Date(data.coveredFrom).toLocaleString()}. Older calls in the window are excluded from every figure below.
                 </div>

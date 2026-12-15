@@ -146,7 +146,7 @@ export function ProviderComparisonPanel() {
       </CardHeader>
       <CardContent>
         {optionsError && (
-          <p role="alert" className="text-sm text-[var(--admin-danger)]">
+          <p role="alert" className="text-sm text-danger-strong">
             The comparison options could not be loaded.
           </p>
         )}
@@ -191,13 +191,13 @@ export function ProviderComparisonPanel() {
         )}
 
         {error && (
-          <p role="alert" className="mt-3 text-sm text-[var(--admin-danger)]">
+          <p role="alert" className="mt-3 text-sm text-danger-strong">
             {error}
           </p>
         )}
 
         {run?.status === 'failed' && run.error && (
-          <p role="alert" className="mt-3 text-sm text-[var(--admin-danger)]">
+          <p role="alert" className="mt-3 text-sm text-danger-strong">
             {run.error}
           </p>
         )}

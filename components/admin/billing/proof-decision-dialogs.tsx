@@ -69,7 +69,7 @@ export function ProofApproveDialog({ row, onClose, onApproved }: ApproveDialogPr
     setError(null);
     try {
       const updated = await approveManualPayment(row.id, notes.trim() || undefined, needsConfirmation ? true : undefined);
-      toast.success(`Approved — ${items.length === 1 ? 'the item was' : `all ${items.length} items were`} activated.`);
+      toast.success(`Approved: ${items.length === 1 ? 'the item was' : `all ${items.length} items were`} activated.`);
       // Keep the button disabled until the parent closes the dialog: no second click can re-submit.
       onApproved(updated);
     } catch (err) {
@@ -195,7 +195,7 @@ export function ProofRejectDialog({ row, onClose, onRejected }: RejectDialogProp
     setError(null);
     try {
       const updated = await rejectManualPayment(row.id, trimmed);
-      toast.success('Rejected — the learner can upload a new proof.');
+      toast.success('Rejected. The learner can upload a new proof.');
       onRejected(updated);
     } catch (err) {
       inFlight.current = false;

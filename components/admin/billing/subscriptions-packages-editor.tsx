@@ -525,6 +525,7 @@ export function SubscriptionsPackagesEditor({ canWrite = true }: { canWrite?: bo
   const [selectedCode, setSelectedCode] = useState('');
   const [query, setQuery] = useState('');
   const [archiveOpen, setArchiveOpen] = useState(false);
+  const [resetAllOpen, setResetAllOpen] = useState(false);
   // Local tab of the editor (Copy, Pricing, Headings). The overlay and billing drafts live in this component, not in a tab.
   const [pkgTab, setPkgTab] = useState('pkg-copy');
   const aliveRef = useRef(true);
@@ -782,10 +783,7 @@ export function SubscriptionsPackagesEditor({ canWrite = true }: { canWrite?: bo
   };
 
   const resetAll = () => {
-    const confirmed = window.confirm(
-      'Discard the overrides for ALL packages and section headings? Custom plans also stop being listed for learners. Nothing is saved until you press Save changes.',
-    );
-    if (!confirmed) return;
+    setResetAllOpen(false);
     setByCode({});
     setSections({});
     setPackageNoDrafts({});
@@ -875,7 +873,7 @@ export function SubscriptionsPackagesEditor({ canWrite = true }: { canWrite?: bo
     const number =
       typeof stored?.packageNo === 'number' ? stored.packageNo : candidate.base.packageNo > 0 ? candidate.base.packageNo : null;
     const status = candidate.live && candidate.live.status !== 'active' ? ` [${candidate.live.status}]` : '';
-    return `${number !== null ? `Package ${number} — ` : ''}${name}${status}`;
+    return `${number !== null ? `Package ${number}: ` : ''}${name}${status}`;
   };
 
   const errorCount = Math.max(errorEntries.length, 1);
@@ -923,7 +921,7 @@ export function SubscriptionsPackagesEditor({ canWrite = true }: { canWrite?: bo
             variant="ghost"
             size="sm"
             className={touchBtn}
-            onClick={resetAll}
+            onClick={() => setResetAllOpen(true)}
             disabled={!canWrite || saving}
             startIcon={<RotateCcw className="h-4 w-4" />}
           >
@@ -1337,6 +1335,16 @@ export function SubscriptionsPackagesEditor({ canWrite = true }: { canWrite?: bo
           void doSave();
         }}
         onCancel={() => setArchiveOpen(false)}
+      />
+
+      <BillingConfirmDialog
+        open={resetAllOpen}
+        title="Reset all package text?"
+        description="This discards the overrides for all packages and section headings. Custom plans also stop being listed for learners. Nothing is saved until you press Save changes."
+        variant="warning"
+        confirmLabel="Reset all"
+        onConfirm={resetAll}
+        onCancel={() => setResetAllOpen(false)}
       />
     </div>
   );

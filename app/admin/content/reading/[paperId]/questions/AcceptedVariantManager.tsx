@@ -40,7 +40,7 @@ export function AcceptedVariantManager({ variants, onChange }: AcceptedVariantMa
     <div className="space-y-3">
       <p className="text-sm font-semibold tracking-tight text-navy">Accepted variants</p>
       <p className="text-xs leading-5 text-muted">
-        Alternative answers the grader will accept. Category is an authoring hint only — grading
+        Alternative answers the grader will accept. Category is an authoring hint only: grading
         compares the text value.
       </p>
 

@@ -4,6 +4,17 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, ExternalLink, Megaphone, Plus, RefreshCw, RotateCcw, Save, Trash2 } from 'lucide-react';
 
 import { AdminPageShell } from '@/components/admin/layout/admin-page-shell';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from '@/components/admin/ui/alert-dialog';
 import { Badge } from '@/components/admin/ui/badge';
 import { Button } from '@/components/admin/ui/button';
 import { NativeSelect } from '@/components/admin/ui/native-select';
@@ -494,19 +505,35 @@ export default function AdsLandingAdminPage() {
               <Button startIcon={<Save className="h-4 w-4" aria-hidden="true" />} onClick={() => void save('Featured order saved.')} loading={saving} disabled={!canWrite || visibleCount > MAX_VISIBLE}>
                 Save featured order
               </Button>
-              <Button
-                variant="secondary"
-                startIcon={<RotateCcw className="h-4 w-4" aria-hidden="true" />}
-                disabled={!canWrite || !settings}
-                onClick={() => {
-                  if (!settings) return;
-                  if (!window.confirm('Replace every section and featured list with the built-in defaults? Nothing is saved until you press Save.')) return;
-                  setConfig(clone(settings.defaults));
-                  setNotice('Defaults loaded. Press "Save featured order" to apply them.');
-                }}
-              >
-                Reset to defaults
-              </Button>
+              <AlertDialog>
+                <AlertDialogTrigger asChild>
+                  <Button
+                    variant="secondary"
+                    startIcon={<RotateCcw className="h-4 w-4" aria-hidden="true" />}
+                    disabled={!canWrite || !settings}
+                  >
+                    Reset to defaults
+                  </Button>
+                </AlertDialogTrigger>
+                <AlertDialogContent>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>Replace every section and featured list with the built-in defaults?</AlertDialogTitle>
+                    <AlertDialogDescription>Nothing is saved until you press Save.</AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel>Cancel</AlertDialogCancel>
+                    <AlertDialogAction
+                      onClick={() => {
+                        if (!settings) return;
+                        setConfig(clone(settings.defaults));
+                        setNotice('Defaults loaded. Press "Save featured order" to apply them.');
+                      }}
+                    >
+                      Load defaults
+                    </AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
             </div>
           </section>
         </>

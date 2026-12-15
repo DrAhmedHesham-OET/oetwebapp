@@ -236,7 +236,7 @@ export default function AdminWritingAiDraftPage() {
                 <p className="text-xs text-admin-fg-muted">
                   Content ID:{' '}
                   <Link
-                    href={`/admin/content/writing/${result.contentId}`}
+                    href={`/admin/content/${result.contentId}`}
                     className="inline-flex items-center gap-1 font-mono text-[var(--admin-primary)] hover:underline"
                   >
                     {result.contentId}

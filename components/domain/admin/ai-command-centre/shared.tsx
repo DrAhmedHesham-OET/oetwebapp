@@ -155,9 +155,9 @@ export function usd(value: number | null | undefined): string {
 export function Notice({ tone, children }: { tone: 'error' | 'ok' | 'info'; children: ReactNode }) {
   const color =
     tone === 'error'
-      ? 'border-red-300 bg-red-50 text-red-900 dark:border-red-900 dark:bg-red-950 dark:text-red-100'
+      ? 'border-[var(--admin-danger)] bg-admin-danger-tint text-danger-strong'
       : tone === 'ok'
-        ? 'border-green-300 bg-green-50 text-green-900 dark:border-green-900 dark:bg-green-950 dark:text-green-100'
+        ? 'border-[var(--admin-success)] bg-admin-success-tint text-success-strong'
         : 'border-admin-border bg-admin-bg-surface text-admin-fg-default';
   return (
     <div role={tone === 'error' ? 'alert' : 'status'} className={`rounded-admin-lg border px-3 py-2 text-sm ${color}`}>

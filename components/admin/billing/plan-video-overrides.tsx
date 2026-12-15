@@ -58,7 +58,7 @@ export function PlanVideoOverrides({ value, onChange, disabled }: PlanVideoOverr
 
   return (
     <div className="space-y-3">
-      {loadError ? <p className="text-xs text-amber-600 dark:text-amber-400">{loadError}</p> : null}
+      {loadError ? <p className="text-xs text-[var(--admin-warning-active)]">{loadError}</p> : null}
 
       <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3">
         <p className="mb-2 text-sm font-semibold text-navy">Always include</p>
@@ -87,8 +87,8 @@ export function PlanVideoOverrides({ value, onChange, disabled }: PlanVideoOverr
       </div>
 
       {overlapCount > 0 ? (
-        <p className="text-xs text-amber-600 dark:text-amber-400">
-          {overlapCount} video{overlapCount === 1 ? '' : 's'} on both lists — include always wins, so it stays unlocked.
+        <p className="text-xs text-[var(--admin-warning-active)]">
+          {overlapCount} video{overlapCount === 1 ? '' : 's'} on both lists. Include always wins, so it stays unlocked.
         </p>
       ) : null}
     </div>

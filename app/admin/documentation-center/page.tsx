@@ -142,7 +142,7 @@ export default function DocumentationCenterPage() {
 
   const links: AdminHubLink[] = modules.map((module) => ({
     href: `/admin/documentation-center/${module.code}`,
-    title: `${module.code} — ${module.title}`,
+    title: `${module.code}: ${module.title}`,
     description: module.description,
     icon: <FileCheck2 className="h-5 w-5" />,
     badge: module.status === 'Published' ? `v${module.versionNumber} · Published` : module.status,

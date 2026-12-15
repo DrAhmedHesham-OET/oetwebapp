@@ -259,7 +259,7 @@ export default function SpeakingGraderCalibrationPage() {
       aria-pressed={kind === value}
       data-testid={`kind-switch-${value}`}
       className={`rounded-admin-md px-3 py-1.5 text-sm font-semibold transition-colors ${
-        kind === value ? 'bg-admin-primary text-white' : 'border border-admin-border text-admin-fg-muted hover:text-admin-fg-strong'
+        kind === value ? 'bg-admin-primary text-admin-primary-fg' : 'border border-admin-border text-admin-fg-muted hover:text-admin-fg-strong'
       }`}
     >
       {label}
@@ -457,7 +457,7 @@ export default function SpeakingGraderCalibrationPage() {
         <div className="p-8 text-center text-sm text-admin-fg-muted">
           No eligible Full Mocks yet. Only completed two-card AI Full Mocks recorded after the learner accepted the consent
           wording that covers quality assurance and grader calibration can be added. Your pilot testers just use Speaking
-          normally — no special link or consent is needed.
+          normally. No special link or consent is needed.
         </div>
       ) : (
         <div className="overflow-x-auto">

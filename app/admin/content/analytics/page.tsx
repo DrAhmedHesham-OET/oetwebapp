@@ -10,6 +10,7 @@ import { Skeleton } from '@/components/admin/ui/skeleton';
 import { KpiTile } from '@/components/admin/ui/kpi-tile';
 import { Button } from '@/components/admin/ui/button';
 import { Input } from '@/components/admin/ui/input';
+import { InlineAlert } from '@/components/ui/alert';
 import { AdminPermission, hasPermission } from '@/lib/admin-permissions';
 import { analytics } from '@/lib/analytics';
 import { apiClient } from '@/lib/api';
@@ -31,6 +32,7 @@ export default function ContentAnalyticsPage() {
   const canViewAnalytics = hasPermission(user?.adminPermissions, AdminPermission.ContentRead);
   const [data, setData] = useState<ContentAnalytics | null>(null);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [contentId, setContentId] = useState('');
 
   useEffect(() => {
@@ -41,13 +43,19 @@ export default function ContentAnalyticsPage() {
   const load = async () => {
     if (!contentId || !canViewAnalytics) return;
     setLoading(true);
+    setLoadError(null);
     try { setData(await apiRequest<ContentAnalytics>(`/v1/admin/content-analytics/${contentId}`)); }
-    catch { setData(null); }
+    catch (e) {
+      setData(null);
+      setLoadError(`Could not load analytics for this content ID: ${(e as Error).message}`);
+    }
     finally { setLoading(false); }
   };
 
   if (isLoading) return null;
   if (!isAuthenticated || role !== 'admin') return null;
+
+  const maxMonthlyAttempts = data ? Math.max(0, ...data.monthlyTrend.map(m => m.attempts)) : 0;
 
   const breadcrumbs = [
     { label: 'Admin', href: '/admin' },
@@ -72,9 +80,9 @@ export default function ContentAnalyticsPage() {
       kpis={data ? (
         <KpiStrip>
           <KpiTile label="Total Attempts" value={data.metrics.totalAttempts} />
-          <KpiTile label="Completion Rate" value={`${data.metrics.completionRate}%`} tone="success" />
+          <KpiTile label="Completion Rate" value={`${data.metrics.completionRate}%`} />
           <KpiTile label="Unique Learners" value={data.metrics.uniqueLearners} />
-          <KpiTile label="Avg Time" value={`${data.metrics.averageTimeMinutes}m`} tone="warning" />
+          <KpiTile label="Avg Time" value={`${data.metrics.averageTimeMinutes}m`} />
         </KpiStrip>
       ) : null}
     >
@@ -83,8 +91,7 @@ export default function ContentAnalyticsPage() {
         <CardContent>
           <div className="flex flex-col sm:flex-row gap-3 sm:items-end">
             <div className="flex-1">
-              <label className="text-sm font-medium text-admin-fg-default mb-1 block">Content ID</label>
-              <Input placeholder="Enter content ID..." value={contentId} onChange={e => setContentId(e.target.value)} />
+              <Input label="Content ID" placeholder="Enter content ID..." value={contentId} onChange={e => setContentId(e.target.value)} />
             </div>
             <Button onClick={load} disabled={loading} loading={loading}>
               {loading ? 'Loading...' : 'Analyze'}
@@ -92,6 +99,10 @@ export default function ContentAnalyticsPage() {
           </div>
         </CardContent>
       </Card>
+
+      {loadError && !loading ? (
+        <InlineAlert variant="error" action={<Button size="sm" variant="outline" onClick={load}>Retry</Button>}>{loadError}</InlineAlert>
+      ) : null}
 
       {loading ? (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-24 rounded-admin-lg" />)}</div>
@@ -126,7 +137,7 @@ export default function ContentAnalyticsPage() {
                 <div className="space-y-2">{data.monthlyTrend.map(m => (
                   <div key={m.month} className="flex items-center gap-3">
                     <span className="text-xs font-mono w-20 text-admin-fg-muted">{m.month}</span>
-                    <div className="flex-1 h-4 rounded-full bg-admin-bg-subtle overflow-hidden"><div className="h-full rounded-full bg-[var(--admin-primary)]" style={{ width: `${Math.min(100, m.attempts * 10)}%` }} /></div>
+                    <div className="flex-1 h-4 rounded-full bg-admin-bg-subtle overflow-hidden"><div className="h-full rounded-full bg-[var(--admin-primary)]" style={{ width: `${maxMonthlyAttempts > 0 ? (m.attempts / maxMonthlyAttempts) * 100 : 0}%` }} /></div>
                     <span className="text-xs text-admin-fg-muted w-16 text-right">{m.attempts} / {m.completed}</span>
                   </div>
                 ))}</div>

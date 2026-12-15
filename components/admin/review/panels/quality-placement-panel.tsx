@@ -146,7 +146,7 @@ function InventoryCard({
                           </td>
                         );
                       })}
-                      <td className="px-2 py-2 text-center font-medium text-navy">{inventory.totals[module.key] ?? '—'}</td>
+                      <td className="px-2 py-2 text-center font-medium text-navy">{inventory.totals[module.key] ?? 'Not recorded'}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -464,7 +464,7 @@ export default function AdminPlacementReviewPage() {
       {selected ? (
         <Card>
           <CardHeader>
-            <CardTitle>Session {selected.sessionId} — task {selected.taskId}</CardTitle>
+            <CardTitle>Session {selected.sessionId}, task {selected.taskId}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             {selected.taskType || selected.ratingId || selected.rater ? (

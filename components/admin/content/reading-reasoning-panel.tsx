@@ -197,10 +197,10 @@ export function ReadingReasoningPanel() {
         ) : null}
 
         {error ? (
-          <p className="rounded-admin border border-[var(--admin-danger-tint-strong)] bg-[var(--admin-danger-tint)] px-3 py-2 text-sm text-[var(--admin-danger)]">{error}</p>
+          <p className="rounded-admin border border-[var(--admin-danger-tint-strong)] bg-[var(--admin-danger-tint)] px-3 py-2 text-sm text-danger-strong">{error}</p>
         ) : null}
         {notice ? (
-          <p className="rounded-admin border border-[var(--admin-success-tint-strong)] bg-[var(--admin-success-tint)] px-3 py-2 text-sm text-[var(--admin-success)]">{notice}</p>
+          <p className="rounded-admin border border-[var(--admin-success-tint-strong)] bg-[var(--admin-success-tint)] px-3 py-2 text-sm text-success-strong">{notice}</p>
         ) : null}
 
         {coverage ? (
@@ -291,7 +291,7 @@ export function ReadingReasoningPanel() {
             <div className="space-y-2">
               <h3 className="font-semibold text-admin-fg-strong">Held for review</h3>
               {groups.length === 0 ? (
-                <p className="text-[var(--admin-success)]">Nothing is held: every generated draft passed its checks.</p>
+                <p className="text-success-strong">Nothing is held: every generated draft passed its checks.</p>
               ) : (
                 groups.map(([reason, items]) => (
                   <details key={reason} className="rounded-admin border border-admin-border px-3 py-2">
@@ -333,7 +333,7 @@ export function ReadingReasoningPanel() {
                             </div>
                             {refusal ? (
                               <div className="space-y-2">
-                                <p className="rounded-admin border border-[var(--admin-danger-tint-strong)] bg-[var(--admin-danger-tint)] px-3 py-2 text-[var(--admin-danger)]">
+                                <p className="rounded-admin border border-[var(--admin-danger-tint-strong)] bg-[var(--admin-danger-tint)] px-3 py-2 text-danger-strong">
                                   {refusal}
                                 </p>
                                 <label className="flex items-start gap-2">

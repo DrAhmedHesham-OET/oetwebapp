@@ -141,7 +141,7 @@ export default function AdminDunningPage() {
                   Status
                 </Label>
                 <Select value={status} onValueChange={setStatus}>
-                  <SelectTrigger id="dunning-status" className="w-[180px]">
+                  <SelectTrigger id="dunning-status" className="w-full sm:w-[180px]">
                     <SelectValue placeholder="Status" />
                   </SelectTrigger>
                   <SelectContent>

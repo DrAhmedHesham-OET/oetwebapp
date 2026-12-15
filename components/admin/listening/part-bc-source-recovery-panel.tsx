@@ -148,7 +148,7 @@ export function PartBCSourceRecoveryPanel({
       {unrecoverable.length > 0 ? (
         <div className="space-y-1">
           <p className="text-xs font-semibold text-admin-fg-strong">
-            Type these in by hand — the source text cannot attribute them safely:
+            Type these in by hand. The source text cannot attribute them safely:
           </p>
           <ul className="space-y-1 text-xs text-admin-fg-muted">
             {unrecoverable.map((item) => (

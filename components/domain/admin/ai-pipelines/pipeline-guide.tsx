@@ -89,7 +89,7 @@ function Steps({ items }: { items: ReactNode[] }) {
     <ol className="space-y-2">
       {items.map((item, i) => (
         <li key={i} className="flex gap-3 text-sm text-admin-fg-default">
-          <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--admin-primary)] text-xs font-semibold text-white">{i + 1}</span>
+          <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--admin-primary)] text-xs font-semibold text-admin-primary-fg">{i + 1}</span>
           <span className="min-w-0">{item}</span>
         </li>
       ))}
@@ -128,7 +128,7 @@ function Mark({ n }: { n: number }) {
   return (
     <span
       aria-hidden="true"
-      className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--admin-danger)] text-[11px] font-bold text-white"
+      className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-[var(--admin-danger)] bg-[var(--admin-danger-tint)] text-2xs font-bold text-danger-strong"
     >
       {n}
     </span>
@@ -176,7 +176,7 @@ function ScreenTour() {
           Each row: grip / arrows to reorder, on/off switch, model, attempts, seconds <Mark n={6} />
         </p>
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <span className="rounded-admin-md bg-[var(--admin-primary)] px-3 py-1.5 text-xs font-semibold text-white">Save order</span>
+          <span className="rounded-admin-md bg-[var(--admin-primary)] px-3 py-1.5 text-xs font-semibold text-admin-primary-fg">Save order</span>
           <Mark n={7} />
           <span className="rounded-admin-md border border-admin-border px-3 py-1.5 text-xs">Restore built-in order</span>
           <span className="rounded-admin-md border border-admin-border px-3 py-1.5 text-xs">History</span>
@@ -360,7 +360,7 @@ export function PipelineGuide({ stages, providerNames }: PipelineGuideProps) {
           <Section id="pipelines" title="3. The five pipelines: who is primary, who is backup, how fallback works">
             <div className="space-y-6">
               <div className="space-y-2">
-                <p className="font-semibold text-admin-fg-strong">Pipeline 1 — Writing grading</p>
+                <p className="font-semibold text-admin-fg-strong">Pipeline 1: Writing grading</p>
                 <p className="text-sm text-admin-fg-default">Grades every submitted letter. It cannot be switched off as a whole. The permanent order is the paid Anthropic API first (spending the monthly credit), then the Claude Max subscription pool, then the Google Gemini API as the final fallback. The approved model is Claude Opus 5.5 at HIGH effort on every Claude route (subscription and paid API).</p>
                 <Flow
                   label="Writing grading flow"
@@ -377,7 +377,7 @@ export function PipelineGuide({ stages, providerNames }: PipelineGuideProps) {
               </div>
 
               <div className="space-y-2">
-                <p className="font-semibold text-admin-fg-strong">Pipeline 2 — Writing reviewer</p>
+                <p className="font-semibold text-admin-fg-strong">Pipeline 2: Writing reviewer</p>
                 <p className="text-sm text-admin-fg-default">A second reader of a finished grade. It has its own on/off switch and its own order.</p>
                 <Flow
                   label="Writing reviewer flow"
@@ -395,7 +395,7 @@ export function PipelineGuide({ stages, providerNames }: PipelineGuideProps) {
               </div>
 
               <div className="space-y-2">
-                <p className="font-semibold text-admin-fg-strong">Pipeline 3 — Speaking grading</p>
+                <p className="font-semibold text-admin-fg-strong">Pipeline 3: Speaking grading</p>
                 <p className="text-sm text-admin-fg-default">Grades the saved transcript of a role-play (one card) or a full two-card mock. The permanent order is the paid Anthropic API first, then the Claude Max subscription pool, then Gemini. The approved model is Claude Opus 5.5 at HIGH effort on every Claude route.</p>
                 <Flow
                   label="Speaking grading flow"
@@ -403,7 +403,7 @@ export function PipelineGuide({ stages, providerNames }: PipelineGuideProps) {
                     stage('speaking.grade'),
                     [{ provider: 'anthropic' }, { provider: 'writing-claude-sub' }, { provider: 'writing-claude-sub-2' }, { provider: 'gemini-text' }],
                     { title: 'Transcript saved', tone: 'start' },
-                    { title: 'Provisional band shown', detail: 'Labelled "Provisional — calibration in progress".', tone: 'result' },
+                    { title: 'Provisional band shown', detail: 'Labelled as a provisional score while calibration is in progress.', tone: 'result' },
                     { title: 'Retryable; nothing is lost', tone: 'warn' },
                     providerNames,
                     false,
@@ -412,7 +412,7 @@ export function PipelineGuide({ stages, providerNames }: PipelineGuideProps) {
               </div>
 
               <div className="space-y-2">
-                <p className="font-semibold text-admin-fg-strong">Pipeline 4 — Speaking reviewer</p>
+                <p className="font-semibold text-admin-fg-strong">Pipeline 4: Speaking reviewer</p>
                 <p className="text-sm text-admin-fg-default">Re-reads the transcript and the grade and may move each criterion by at most one band.</p>
                 <Flow
                   label="Speaking reviewer flow"
@@ -429,7 +429,7 @@ export function PipelineGuide({ stages, providerNames }: PipelineGuideProps) {
               </div>
 
               <div className="space-y-2">
-                <p className="font-semibold text-admin-fg-strong">Pipeline 5 — Speaking live voice</p>
+                <p className="font-semibold text-admin-fg-strong">Pipeline 5: Speaking live voice</p>
                 <p className="text-sm text-admin-fg-default">The voice of the patient in the role-play. New sessions use the order below; a session already running is never interrupted by a change.</p>
                 <Flow
                   label="Live voice flow"
@@ -453,7 +453,7 @@ export function PipelineGuide({ stages, providerNames }: PipelineGuideProps) {
           </Section>
 
           {/* B — enable / disable */}
-          <Section id="onoff" title="4. Switching providers on and off — and what each switch really does">
+          <Section id="onoff" title="4. Switching providers on and off, and what each switch really does">
             <div className="grid gap-3 md:grid-cols-2">
               <Callout title="Switch on one step (this pipeline only)">
                 <p>Each row has an on/off switch. It affects only that pipeline. The provider stays available everywhere else. Use this to take one provider out of one stage.</p>
@@ -466,7 +466,7 @@ export function PipelineGuide({ stages, providerNames }: PipelineGuideProps) {
                 <p>The reviewer sections have a top switch. Off means grades are published on the first grader alone. Grading stages cannot be switched off: at least one working step must always stay on.</p>
               </Callout>
               <Callout title="Claude Max has an extra guard" tone="warn">
-                <p>Turning Claude Max off in a grading stage asks you to type <strong>DISABLE CLAUDE MAX</strong>. A banner at the top then reminds everyone that Claude Max is off — or that the paid Anthropic API is no longer the first step — and who changed it. &ldquo;Restore built-in order&rdquo; puts the paid Anthropic API first and Claude Max back in the chain.</p>
+                <p>Turning Claude Max off in a grading stage asks you to type <strong>DISABLE CLAUDE MAX</strong>. A banner at the top then reminds everyone that Claude Max is off (or that the paid Anthropic API is no longer the first step) and who changed it. &ldquo;Restore built-in order&rdquo; puts the paid Anthropic API first and Claude Max back in the chain.</p>
               </Callout>
             </div>
             <p className="font-semibold text-admin-fg-strong">What happens to a skipped provider</p>
@@ -483,10 +483,10 @@ export function PipelineGuide({ stages, providerNames }: PipelineGuideProps) {
           </Section>
 
           {/* C — priorities */}
-          <Section id="priorities" title="5. Changing priorities — worked example (Claude API first, Claude Max second)">
-            <p className="text-sm text-admin-fg-default">The built-in permanent order answers grading with the paid Claude API first (spending the monthly API credit), keeps the Claude Max subscription as the second step, and keeps Gemini as the final fallback. This example shows how to reorder a stage — here, to spend subscription usage before paid credit by moving Claude Max to row 1.</p>
+          <Section id="priorities" title="5. Changing priorities: worked example (Claude API first, Claude Max second)">
+            <p className="text-sm text-admin-fg-default">The built-in permanent order answers grading with the paid Claude API first (spending the monthly API credit), keeps the Claude Max subscription as the second step, and keeps Gemini as the final fallback. This example shows how to reorder a stage: here, to spend subscription usage before paid credit by moving Claude Max to row 1.</p>
             <div className="grid gap-3 md:grid-cols-2">
-              <Mock caption="Before: the built-in order — Claude API first.">
+              <Mock caption="Before: the built-in order, Claude API first.">
                 <div className="space-y-1.5">
                   <MockRow n={1} name="Claude API (Anthropic)" status="Ready" hot />
                   <MockRow n={2} name="Claude Max subscription" status="Ready" hot />
@@ -507,7 +507,7 @@ export function PipelineGuide({ stages, providerNames }: PipelineGuideProps) {
                 <>Check <strong>Claude API (Anthropic)</strong> is row 2. Use the arrows if it is not.</>,
                 <>Leave the third row (the approved fallback) as it is. A model that leaves Claude must have a passing benchmark run before it can be enabled: see section 6.</>,
                 <>Check the model of the Claude API row says <strong>claude-opus-5-5</strong>. The &ldquo;Model check&rdquo; strip under the card must be green.</>,
-                <>Type a short reason (for example &ldquo;Save the API credit — Max first&rdquo;) and press <strong>Save order</strong>. The header shows the new version.</>,
+                <>Type a short reason (for example &ldquo;Save the API credit, Max first&rdquo;) and press <strong>Save order</strong>. The header shows the new version.</>,
                 <><strong>Verify:</strong> &ldquo;Next run starts on&rdquo; shows Claude Max. After the next candidate submission, &ldquo;Last served by&rdquo; shows <strong>Claude Max · claude-opus-5-5</strong>.</>,
               ]}
             />
@@ -565,7 +565,7 @@ export function PipelineGuide({ stages, providerNames }: PipelineGuideProps) {
           </Section>
 
           {/* E — usage and credits */}
-          <Section id="costs" title="7. Usage, credits and costs — what every number means">
+          <Section id="costs" title="7. Usage, credits and costs: what every number means">
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
@@ -577,13 +577,13 @@ export function PipelineGuide({ stages, providerNames }: PipelineGuideProps) {
                 </thead>
                 <tbody>
                   {[
-                    ['Claude subscription usage', 'Calls answered by your Claude Max account. Shown as a quota gauge and request counts.', 'No. Label: Subscription — $0 incremental API cost.'],
+                    ['Claude subscription usage', 'Calls answered by your Claude Max account. Shown as a quota gauge and request counts.', 'No. Label: Subscription ($0 incremental API cost).'],
                     ['Claude API usage', 'Calls answered by the paid Anthropic API, billed per token.', 'Yes, unless covered by promotional credit.'],
                     ['Codex / ChatGPT subscription usage', 'Calls answered by your ChatGPT Business / Codex accounts (the reviewers).', 'No. Same $0 incremental label.'],
                     ['Paid API usage', 'Any pay-per-token call: Claude API, Google Gemini API (text grading fallback), GLM, OpenAI/Gemini live voice.', 'Yes.'],
                     ['Promotional API credits', 'A prepaid grant (for example $200 Anthropic). API usage on that provider draws it down first.', 'Not until the grant is used up.'],
                     ['Internally estimated cost', 'Provider-reported tokens × list price, or live-voice minutes × your rate. Estimates, not invoices.', 'It estimates what would be billed.'],
-                    ['Actual paid expense', 'Gross API usage minus promotional credits consumed — still an estimate until you check the provider invoice.', 'This is the real out-of-pocket figure.'],
+                    ['Actual paid expense', 'Gross API usage minus promotional credits consumed, still an estimate until you check the provider invoice.', 'This is the real out-of-pocket figure.'],
                   ].map(([a, b, c]) => (
                     <tr key={a} className="border-t border-admin-border align-top">
                       <td className="px-3 py-2 font-medium text-admin-fg-strong">{a}</td>
@@ -597,7 +597,7 @@ export function PipelineGuide({ stages, providerNames }: PipelineGuideProps) {
             <Callout title="Worked example with the $200 Anthropic promotional credit" tone="ok">
               <p>Start: grant $200, nothing used.</p>
               <p>100 Writing letters are graded through the Claude API at about $0.30 each → <strong>gross API consumption $30</strong>, <strong>credits consumed $30</strong>, <strong>estimated remaining $170</strong>, <strong>out-of-pocket $0</strong>.</p>
-              <p>20 more letters are answered by Claude Max → <strong>Subscription — $0 incremental API cost</strong>. They show an API-equivalent value for comparison, but it is not charged and does not reduce the grant.</p>
+              <p>20 more letters are answered by Claude Max → <strong>Subscription ($0 incremental API cost)</strong>. They show an API-equivalent value for comparison, but it is not charged and does not reduce the grant.</p>
               <p>Live voice: 500 connected minutes at your rate of $0.12 → <strong>$60</strong>. The grant is Anthropic-only, so this is <strong>out-of-pocket $60</strong> (it appears on the OpenAI invoice).</p>
               <p>Total Writing cost per letter = grading cost + reviewer cost. Total Speaking cost = live voice + grading + reviewer (+ the audio judge).</p>
             </Callout>

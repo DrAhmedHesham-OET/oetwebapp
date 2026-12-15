@@ -216,7 +216,7 @@ export default function ListeningAnalyticsPage() {
                           </div>
                           <div className="flex items-center gap-3">
                             <Badge variant="default" intensity="tinted">{q.attemptCount} attempts</Badge>
-                            <span className="text-sm font-semibold text-[var(--admin-danger)]">{formatPercent(q.accuracyPercent)}</span>
+                            <span className="text-sm font-semibold text-danger-strong">{formatPercent(q.accuracyPercent)}</span>
                             <Button type="button" size="sm" variant="secondary" asChild>
                               <Link href={`/admin/analytics/listening/question/${encodeURIComponent(q.paperId)}/${q.questionNumber}`} aria-label={`Deep-dive Q${q.questionNumber}`}>
                                 Deep dive

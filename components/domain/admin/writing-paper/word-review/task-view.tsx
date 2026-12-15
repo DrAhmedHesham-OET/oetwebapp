@@ -177,7 +177,7 @@ export function WordReviewTaskView({ attemptId }: { attemptId: string }) {
   if (!detail) {
     return loadError ? (
       <div className="space-y-3" role="alert">
-        <p className="text-sm text-admin-danger">{loadError}</p>
+        <p className="text-sm text-danger-strong">{loadError}</p>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" size="sm" onClick={() => void load()}>Try again</Button>
           <Button asChild variant="ghost" size="sm"><Link href={WORD_REVIEW_PAGE}>Back to all letters</Link></Button>
@@ -226,7 +226,7 @@ export function WordReviewTaskView({ attemptId }: { attemptId: string }) {
         </Button>
       </div>
 
-      {loadError ? <p role="alert" className="text-sm text-admin-danger">{loadError}</p> : null}
+      {loadError ? <p role="alert" className="text-sm text-danger-strong">{loadError}</p> : null}
 
       <Card>
         <CardHeader>

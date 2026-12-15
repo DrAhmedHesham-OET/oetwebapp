@@ -351,7 +351,7 @@ export function AddOnCatalogEditor({ canWrite = true }: AddOnCatalogEditorProps)
                       <div className="text-xs text-muted">{row.code}</div>
                       <CatalogVersionMeta versionCount={row.versionCount} activeVersionNumber={row.activeVersionNumber} latestVersionNumber={row.latestVersionNumber} />
                     </td>
-                    <td className="px-3 py-3">{row.addonKind || '—'}</td>
+                    <td className="px-3 py-3">{row.addonKind || 'Not set'}</td>
                     <td className="px-3 py-3 tabular-nums">{row.currency} {row.price}</td>
                     <td className="px-3 py-3 tabular-nums">{row.grantCredits ?? 0}</td>
                     <td className="px-3 py-3"><AddOnStatusBadge status={row.status} /></td>

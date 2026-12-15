@@ -122,22 +122,22 @@ export default function SpeakingSimulationV11GovernancePage() {
     >
       {error ? <InlineAlert variant="error" title="Governance action failed">{error}</InlineAlert> : null}
 
-      <Card className={status?.gate.isReleased ? 'border-emerald-300 dark:border-emerald-500/40' : 'border-amber-300 dark:border-amber-500/40'}>
+      <Card className={status?.gate.isReleased ? 'border-[var(--admin-success)]' : 'border-[var(--admin-warning)]'}>
         <CardHeader><CardTitle className="flex items-center gap-2 text-base">
-          {status?.gate.isReleased ? <CheckCircle2 className="h-5 w-5 text-emerald-600 dark:text-emerald-400" /> : <ShieldAlert className="h-5 w-5 text-amber-600 dark:text-amber-400" />}
+          {status?.gate.isReleased ? <CheckCircle2 className="h-5 w-5 text-success-strong" /> : <ShieldAlert className="h-5 w-5 text-warning-strong" />}
           {status?.gate.isReleased ? 'Released for this profession' : 'Release blocked by explicit owner gates'}
         </CardTitle></CardHeader>
         <CardContent className="space-y-4">
           <div className="flex flex-wrap items-end gap-3">
             <Input label="Profession scope" value={professionId} onChange={(event) => setProfessionId(event.target.value)} />
-            <div className="text-xs text-muted">Spec: <span className="font-mono">{status?.gate.specVersion ?? '—'}</span></div>
-            <div className="text-xs text-muted">Rubric: <span className="font-mono">{status?.gate.rubricVersion ?? '—'}</span></div>
+            <div className="text-xs text-muted">Spec: <span className="font-mono">{status?.gate.specVersion ?? 'Not set'}</span></div>
+            <div className="text-xs text-muted">Rubric: <span className="font-mono">{status?.gate.rubricVersion ?? 'Not set'}</span></div>
           </div>
           {status?.gate.blockingReasons?.length ? (
             <div className="flex flex-wrap gap-2">
               {status.gate.blockingReasons.map((reason) => <Badge key={reason} variant="warning">{reason}</Badge>)}
             </div>
-          ) : <p className="text-sm text-emerald-700 dark:text-emerald-300">Every configured gate is approved for this profession.</p>}
+          ) : <p className="text-sm text-success-strong">Every configured gate is approved for this profession.</p>}
         </CardContent>
       </Card>
 
@@ -155,7 +155,7 @@ export default function SpeakingSimulationV11GovernancePage() {
           <CardContent className="space-y-3">
             <Input label="Rubric version" value={rubricVersion} onChange={(event) => setRubricVersion(event.target.value)} />
             <Input label="Calibration version" value={calibrationVersion} onChange={(event) => setCalibrationVersion(event.target.value)} />
-            <p className="text-xs text-muted">The ten released criteria total <span className={weightTotal === 100 ? 'font-semibold text-emerald-700 dark:text-emerald-300' : 'font-semibold text-rose-700 dark:text-rose-300'}>{weightTotal}%</span>. Rule 55 is excluded.</p>
+            <p className="text-xs text-muted">The ten released criteria total <span className={weightTotal === 100 ? 'font-semibold text-success-strong' : 'font-semibold text-danger-strong'}>{weightTotal}%</span>. Rule 55 is excluded.</p>
             <Button disabled={busy || weightTotal !== 100} onClick={() => void run(() => createSpeakingSimulationV11RubricRelease({ rubricVersion, calibrationVersion, criteria }))}>Create draft</Button>
           </CardContent>
         </Card>
@@ -190,7 +190,7 @@ export default function SpeakingSimulationV11GovernancePage() {
           <div className="overflow-x-auto">
             <h3 className="mb-2 text-sm font-semibold">Owner approvals</h3>
             <table className="min-w-full text-sm"><thead><tr className="border-b border-border text-left text-xs uppercase text-muted"><th className="py-2 pr-3">Gate</th><th className="py-2 pr-3">Scope</th><th className="py-2 pr-3">Value</th><th className="py-2 pr-3">Status</th><th className="py-2 text-right">Action</th></tr></thead><tbody>
-              {status?.approvals.map((row) => <tr key={row.id} className="border-b border-border"><td className="py-2 pr-3 font-mono text-xs">{row.approvalKey}</td><td className="py-2 pr-3">{row.scopeKey}</td><td className="py-2 pr-3">{row.numericValue ?? '—'}</td><td className="py-2 pr-3"><Badge variant={statusTone(row.status)}>{row.status}</Badge></td><td className="flex justify-end gap-2 py-2 text-right">{row.status.toLowerCase() === 'pending' ? <><Button size="sm" variant="outline" onClick={() => void run(() => rejectSpeakingSimulationV11Approval(row.id))}>Reject</Button><Button size="sm" onClick={() => void run(() => approveSpeakingSimulationV11Approval(row.id))}>Approve</Button></> : null}</td></tr>)}
+              {status?.approvals.map((row) => <tr key={row.id} className="border-b border-border"><td className="py-2 pr-3 font-mono text-xs">{row.approvalKey}</td><td className="py-2 pr-3">{row.scopeKey}</td><td className="py-2 pr-3">{row.numericValue ?? 'Not recorded'}</td><td className="py-2 pr-3"><Badge variant={statusTone(row.status)}>{row.status}</Badge></td><td className="flex justify-end gap-2 py-2 text-right">{row.status.toLowerCase() === 'pending' ? <><Button size="sm" variant="outline" onClick={() => void run(() => rejectSpeakingSimulationV11Approval(row.id))}>Reject</Button><Button size="sm" onClick={() => void run(() => approveSpeakingSimulationV11Approval(row.id))}>Approve</Button></> : null}</td></tr>)}
             </tbody></table>
           </div>
         </CardContent>

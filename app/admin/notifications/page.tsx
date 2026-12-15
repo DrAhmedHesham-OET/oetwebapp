@@ -370,6 +370,7 @@ function AdminNotificationsPageInner() {
         const draft = drafts[key] ?? row;
         return (
           <select
+            aria-label={`Email mode for ${row.eventKey} (${row.audienceRole})`}
             className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-navy"
             value={draft.emailMode}
             disabled={row.isPolicyProtected}
@@ -898,7 +899,7 @@ function AdminNotificationsPageInner() {
               {mailboxInspect.latestOtp ? (
                 <p className="text-admin-fg-muted">
                   Latest OTP {mailboxInspect.latestOtp.purpose}: {mailboxInspect.latestOtp.deliveryStatus || 'accepted by provider only'}
-                  {mailboxInspect.latestOtp.deliveryReason ? ` — ${mailboxInspect.latestOtp.deliveryReason}` : ''}
+                  {mailboxInspect.latestOtp.deliveryReason ? ` (${mailboxInspect.latestOtp.deliveryReason})` : ''}
                 </p>
               ) : (
                 <p className="text-admin-fg-muted">No email OTP challenge recorded for this account.</p>

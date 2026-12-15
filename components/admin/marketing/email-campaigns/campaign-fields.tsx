@@ -426,7 +426,7 @@ export function CampaignFields({
               <Textarea
                 label="Segment filter"
                 rows={3}
-                className="font-mono text-[13px]"
+                className="font-mono text-sm"
                 placeholder='{"professions": ["nursing"]}'
                 value={form.segmentJson}
                 disabled={disabled}

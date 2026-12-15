@@ -32,7 +32,7 @@ import {
 const BREADCRUMBS_BASE = [
   { label: 'Admin', href: '/admin' },
   { label: 'Content', href: '/admin/content' },
-  { label: 'Speaking', href: '/admin/content/speaking' },
+  { label: 'Speaking', href: '/admin/speaking' },
   { label: 'Drill bank', href: '/admin/content/speaking/drills' },
 ];
 
@@ -166,7 +166,7 @@ export default function AdminSpeakingDrillEditPage() {
               Delete
             </Button>
             {detail.status === 'archived' ? (
-              <Button variant="outline" size="sm" className="text-admin-danger" onClick={forceDelete} disabled={saving}>
+              <Button variant="outline" size="sm" className="text-danger-strong" onClick={forceDelete} disabled={saving}>
                 Force delete
               </Button>
             ) : null}
@@ -218,11 +218,12 @@ export default function AdminSpeakingDrillEditPage() {
           <CardContent>
             <div className="grid gap-3 sm:grid-cols-2">
               <Input
-                placeholder="Title"
+                label="Title"
                 value={edit.title ?? ''}
                 onChange={(e) => setEdit({ ...edit, title: e.target.value })}
               />
               <Select
+                label="Drill kind"
                 value={(edit.drillKind as string) ?? detail.drillKind}
                 onChange={(e) =>
                   setEdit({ ...edit, drillKind: e.target.value as SpeakingDrillKind })
@@ -230,7 +231,7 @@ export default function AdminSpeakingDrillEditPage() {
                 options={SPEAKING_DRILL_KINDS.map((k) => ({ value: k, label: k }))}
               />
               <Input
-                placeholder="Profession id (optional)"
+                label="Profession ID (optional)"
                 value={edit.professionId ?? ''}
                 onChange={(e) => setEdit({ ...edit, professionId: e.target.value || null })}
               />
@@ -239,7 +240,7 @@ export default function AdminSpeakingDrillEditPage() {
                 step={1}
                 min={0}
                 max={500}
-                placeholder="Recommend when scaled below…"
+                label="Recommend when scaled score is below"
                 value={edit.recommendedAfterSessionScoreBelow ?? ''}
                 onChange={(e) =>
                   setEdit({
@@ -251,7 +252,7 @@ export default function AdminSpeakingDrillEditPage() {
               />
               <Input
                 wrapperClassName="sm:col-span-2"
-                placeholder="Target criteria (comma-separated)"
+                label="Target criteria (comma-separated)"
                 value={(edit.targetCriteria ?? []).join(', ')}
                 onChange={(e) =>
                   setEdit({
@@ -263,7 +264,7 @@ export default function AdminSpeakingDrillEditPage() {
               <Textarea
                 wrapperClassName="sm:col-span-2"
                 rows={5}
-                placeholder="Instruction text"
+                label="Instruction text"
                 value={edit.instructionText ?? ''}
                 onChange={(e) => setEdit({ ...edit, instructionText: e.target.value })}
               />

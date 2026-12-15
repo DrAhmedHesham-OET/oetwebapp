@@ -401,7 +401,7 @@ export default function WritingGeneratePanel({ readiness, canEdit, answerFor, on
                 {estimate.dailyCapUsd > 0 ? usd(estimate.dailyCapUsd) : 'none'}.
               </p>
               {estimate.warnings.map((w) => (
-                <p key={w} className="mt-1 text-amber-700 dark:text-amber-300">
+                <p key={w} className="mt-1 text-warning-strong">
                   {w}
                 </p>
               ))}

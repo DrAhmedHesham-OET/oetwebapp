@@ -160,7 +160,7 @@ export default function WritingCaseNoteAuditPage() {
         }
       >
         {error ? (
-          <p role="alert" className="text-sm text-[var(--admin-danger)]">{error}</p>
+          <p role="alert" className="text-sm text-danger-strong">{error}</p>
         ) : loading && !report ? (
           <p className="text-sm text-admin-fg-muted">Loading...</p>
         ) : report && report.rows.length === 0 ? (
@@ -233,7 +233,7 @@ export default function WritingCaseNoteAuditPage() {
             </label>
           ) : null}
         </div>
-        {leakError ? <p role="alert" className="text-sm text-[var(--admin-danger)]">{leakError}</p> : null}
+        {leakError ? <p role="alert" className="text-sm text-danger-strong">{leakError}</p> : null}
         {leak ? (
           <>
             <p className="mb-3 text-sm text-admin-fg-muted" data-testid="answer-leak-summary">
@@ -288,7 +288,7 @@ export default function WritingCaseNoteAuditPage() {
                               </p>
                             ))}
                             {row.leakedNoteLines > 0 ? (
-                              <p className="mt-1 text-xs text-[var(--admin-danger)]">
+                              <p className="mt-1 text-xs text-danger-strong">
                                 {`${row.leakedNoteLines} stored case-note line${row.leakedNoteLines === 1 ? '' : 's'} read as a pasted letter (already hidden from candidates and the grader).`}
                               </p>
                             ) : null}
@@ -299,7 +299,7 @@ export default function WritingCaseNoteAuditPage() {
                             {row.unreadPages.length > 0 ? (
                               <p className="mt-1 text-xs text-admin-fg-muted">{`Not read yet: page ${row.unreadPages.join(', ')}`}</p>
                             ) : null}
-                            {row.ocrError ? <p className="mt-1 font-mono text-xs text-[var(--admin-danger)]">{row.ocrError}</p> : null}
+                            {row.ocrError ? <p className="mt-1 font-mono text-xs text-danger-strong">{row.ocrError}</p> : null}
                           </td>
                           <td className="py-2 text-right">
                             <div className="flex flex-col items-end gap-1">

@@ -429,7 +429,7 @@ export default function WritingAssessPanel({ readiness, canEdit }: Props) {
           <Field label="Letter text - check it against the photos and correct any misread word" hint={`You can also type or paste a letter here. The OET ceiling is ${WORD_CEILING} words.`}>
             <textarea className={fieldClass} rows={12} value={letterText} onChange={(e) => setLetterText(e.target.value)} />
           </Field>
-          <p className={letterWords > WORD_CEILING ? 'text-xs text-red-700 dark:text-red-300' : 'text-xs text-admin-fg-muted'}>
+          <p className={letterWords > WORD_CEILING ? 'text-xs text-danger-strong' : 'text-xs text-admin-fg-muted'}>
             {letterWords} word{letterWords === 1 ? '' : 's'}
             {letterWords > WORD_CEILING ? `: over the ${WORD_CEILING}-word ceiling, so the assessment will be refused. Shorten the text or remove text that is not the letter.` : ''}
           </p>
@@ -611,7 +611,7 @@ export default function WritingAssessPanel({ readiness, canEdit }: Props) {
               <p className="text-xs text-admin-fg-muted">The cost estimate could not be loaded. An assessment is a paid model call; its actual cost is shown with the result.</p>
             )}
             {canEdit && blockers.length > 0 && (letterText.trim().length > 0 || letter.cards.length > 0) ? (
-              <ul className="list-disc space-y-0.5 pl-5 text-sm text-red-700 dark:text-red-300" aria-label="Why the letter cannot be assessed yet">
+              <ul className="list-disc space-y-0.5 pl-5 text-sm text-danger-strong" aria-label="Why the letter cannot be assessed yet">
                 {blockers.map((b) => (
                   <li key={b}>{b}</li>
                 ))}

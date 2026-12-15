@@ -179,13 +179,13 @@ export default function AiAssistantThreadsPage() {
       header: 'Actions',
       render: (row) => (
         <div className="flex items-center gap-1">
-          <Button asChild variant="ghost" size="sm" className="h-7 w-7 p-0">
+          <Button asChild variant="ghost" size="icon">
             <Link href={`/admin/ai-assistant/threads/${row.id}`} aria-label="View thread">
-              <Eye className="h-3.5 w-3.5" />
+              <Eye className="h-3.5 w-3.5" aria-hidden="true" />
             </Link>
           </Button>
           {row.status === 'active' && (
-            <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-[var(--admin-danger)]" onClick={() => setArchiveTarget(row)} aria-label="Archive thread">
+            <Button variant="ghost" size="icon" className="text-danger-strong" onClick={() => setArchiveTarget(row)} aria-label="Archive thread">
               <Archive className="h-3.5 w-3.5" aria-hidden="true" />
             </Button>
           )}

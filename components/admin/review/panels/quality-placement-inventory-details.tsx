@@ -300,8 +300,8 @@ function Findings({ inventory }: { inventory: PlacementInventory }) {
                 {isProductive(cell.module) ? `Route ${cell.band}` : cell.band}
                 {cell.subskill ? ` · ${cell.subskill}` : ''}
                 {cell.taskType ? ` · ${cell.taskType}` : ''}
-              </span>{' '}
-              — no operational item
+              </span>:{' '}
+              no operational item
             </>
           )}
         />
@@ -313,8 +313,8 @@ function Findings({ inventory }: { inventory: PlacementInventory }) {
               <span className="font-medium text-navy">
                 {thin.band}
                 {thin.subskill ? ` · ${thin.subskill}` : ''}
-              </span>{' '}
-              — {thin.count} · {thin.reason}
+              </span>:{' '}
+              {thin.count} · {thin.reason}
             </>
           )}
         />
@@ -326,8 +326,8 @@ function Findings({ inventory }: { inventory: PlacementInventory }) {
               <span className="font-medium text-navy">
                 {gap.route ? `Route ${gap.route}` : gap.band ?? 'All'}
                 {gap.taskType ? ` · ${gap.taskType}` : ''}
-              </span>{' '}
-              — {gap.forms} of {gap.required} forms ({gap.count} {isProductive(gap.module) ? 'tasks' : 'items'}) ·{' '}
+              </span>:{' '}
+              {gap.forms} of {gap.required} forms ({gap.count} {isProductive(gap.module) ? 'tasks' : 'items'}) ·{' '}
               {gap.reason}
             </>
           )}
@@ -338,7 +338,7 @@ function Findings({ inventory }: { inventory: PlacementInventory }) {
           renderItem={(duplicate) => (
             <>
               <span className="font-medium text-navy">{duplicate.value}</span> (
-              {duplicate.kind === 'evidence_focus' ? 'evidence focus' : duplicate.kind || 'construct'}) —{' '}
+              {duplicate.kind === 'evidence_focus' ? 'evidence focus' : duplicate.kind || 'construct'}):{' '}
               {duplicate.count} items{bandsText(duplicate.bands) ? ` · ${bandsText(duplicate.bands)}` : ''}
             </>
           )}
@@ -348,7 +348,7 @@ function Findings({ inventory }: { inventory: PlacementInventory }) {
           items={inventory.repeatedTopics}
           renderItem={(topic) => (
             <>
-              <span className="font-medium text-navy">{topic.topicFamily}</span> — {topic.count} of {topic.total}{' '}
+              <span className="font-medium text-navy">{topic.topicFamily}</span>: {topic.count} of {topic.total}{' '}
               {topic.unit} ({percent(topic.share)})
             </>
           )}
@@ -358,7 +358,7 @@ function Findings({ inventory }: { inventory: PlacementInventory }) {
           items={inventory.overRepresented}
           renderItem={(domain) => (
             <>
-              <span className="font-medium text-navy">{domain.domain}</span> — {domain.count} of {domain.total}{' '}
+              <span className="font-medium text-navy">{domain.domain}</span>: {domain.count} of {domain.total}{' '}
               {domain.unit} ({percent(domain.share)})
             </>
           )}
@@ -628,7 +628,7 @@ function auditCount(value: number, variant: CellVariant): ReactNode {
 }
 
 function auditPositionCell(slots: PlacementKeyAuditSlots, minItems: number): ReactNode {
-  if (slots.keyed === 0) return '—';
+  if (slots.keyed === 0) return 'Not measured';
   return (
     <>
       <span className="text-navy">{percent(slots.maxShare)}</span> in position {slots.maxSlot}
@@ -643,7 +643,7 @@ function auditPositionCell(slots: PlacementKeyAuditSlots, minItems: number): Rea
 }
 
 function auditWordsCell(words: PlacementKeyAuditWords): ReactNode {
-  if (words.keysConsidered === 0) return '—';
+  if (words.keysConsidered === 0) return 'Not measured';
   return (
     <>
       <span className="text-navy">{percent(words.keyRate)}</span> / {percent(words.distractorRate)}
@@ -689,7 +689,7 @@ function KeyAuditTable({
               <td className="px-2 py-1.5 text-xs text-muted">{auditPositionCell(summary.keySlots, slotMinItems)}</td>
               <td className="px-2 py-1.5 text-xs text-muted">
                 {summary.keyLength.measured === 0 ? (
-                  '—'
+                  'Not measured'
                 ) : (
                   <>
                     <span className="text-navy">{percent(summary.keyLength.longestRate)}</span>
@@ -701,7 +701,7 @@ function KeyAuditTable({
                 )}
               </td>
               <td className="px-2 py-1.5 text-xs text-muted">
-                {summary.keyLength.measured === 0 ? '—' : percent(summary.keyLength.nearMeanRate)}
+                {summary.keyLength.measured === 0 ? 'Not measured' : percent(summary.keyLength.nearMeanRate)}
               </td>
               <td className="px-2 py-1.5 text-xs text-muted">{auditWordsCell(summary.hedge)}</td>
               <td className="px-2 py-1.5 text-xs text-muted">{auditWordsCell(summary.absolute)}</td>
@@ -802,7 +802,7 @@ function KeyAuditBlock({ audit }: { audit: PlacementKeyAudit | null }) {
         renderItem={(flag) => (
           <>
             <span className="font-mono text-navy">{flag.itemId}</span> · {flag.band}
-            {flag.packId ? ` · pack ${flag.packId}` : ''} — {flag.reasons.map(keyAuditReason).join('; ')}
+            {flag.packId ? ` · pack ${flag.packId}` : ''}: {flag.reasons.map(keyAuditReason).join('; ')}
           </>
         )}
       />

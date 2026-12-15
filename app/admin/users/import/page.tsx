@@ -217,7 +217,7 @@ export default function BulkImportUsersPage() {
 
           {result.created > 0 && result.errors.length === 0 && (
             <Card surface="tinted-success" className="mt-4">
-              <CardContent className="p-3 flex items-center gap-2 text-sm text-admin-success">
+              <CardContent className="p-3 flex items-center gap-2 text-sm text-[var(--admin-success-active)]">
                 <CheckCircle2 size={16} />
                 All users imported successfully.
               </CardContent>
@@ -226,7 +226,7 @@ export default function BulkImportUsersPage() {
 
           {result.errors.length > 0 && (
             <div className="mt-4">
-              <div className="mb-2 flex items-center gap-2 text-sm font-medium text-admin-danger">
+              <div className="mb-2 flex items-center gap-2 text-sm font-medium text-[var(--admin-danger-active)]">
                 <AlertCircle size={16} />
                 {result.errors.length} row(s) had errors
               </div>
@@ -244,7 +244,7 @@ export default function BulkImportUsersPage() {
                       <tr key={i} className="border-b border-admin-border last:border-b-0">
                         <td className="px-4 py-2 text-admin-fg-muted">{err.row}</td>
                         <td className="px-4 py-2 font-mono text-xs text-admin-fg-strong">{err.email || '-'}</td>
-                        <td className="px-4 py-2 text-admin-danger">{err.error}</td>
+                        <td className="px-4 py-2 text-[var(--admin-danger-active)]">{err.error}</td>
                       </tr>
                     ))}
                   </tbody>

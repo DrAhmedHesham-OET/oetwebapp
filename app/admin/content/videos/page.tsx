@@ -64,7 +64,7 @@ import { EncodeStatusBadge } from '@/components/domain/video-library/EncodeStatu
 import { buildVideoStepHref } from '@/components/domain/video-library/video-wizard-config';
 
 function formatDuration(totalSeconds: number | null): string {
-  if (totalSeconds == null) return '—';
+  if (totalSeconds == null) return 'Unknown';
   const s = Math.max(0, Math.round(totalSeconds));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
@@ -188,7 +188,7 @@ export default function AdminVideoLibraryPage() {
       render: (row) => (
         <div className="min-w-0">
           <p className="flex items-center gap-1.5 font-semibold text-admin-fg-strong line-clamp-1">
-            {row.isFeatured ? <Star className="h-3.5 w-3.5 shrink-0 text-amber-500" aria-label="Featured" /> : null}
+            {row.isFeatured ? <Star className="h-3.5 w-3.5 shrink-0 text-[var(--admin-warning)]" aria-label="Featured" /> : null}
             {row.title}
           </p>
           <p className="mt-0.5 font-mono text-xs text-admin-fg-muted line-clamp-1">{row.videoId}</p>
@@ -202,7 +202,7 @@ export default function AdminVideoLibraryPage() {
         row.categoryNames.length > 0 ? (
           <span className="text-sm text-admin-fg-default">{row.categoryNames.join(', ')}</span>
         ) : (
-          <span className="text-admin-fg-muted">—</span>
+          <span className="text-admin-fg-muted">None</span>
         ),
       hideOnMobile: true,
     },
@@ -527,7 +527,7 @@ export default function AdminVideoLibraryPage() {
                 void handleDeleteConfirmed();
               }}
               disabled={deleting}
-              className="bg-admin-danger text-admin-danger-fg hover:bg-[var(--admin-danger-hover)]"
+              className="bg-[var(--admin-danger-active)] text-admin-danger-fg hover:bg-[var(--admin-danger-hover)]"
             >
               {deleting ? (
                 <>

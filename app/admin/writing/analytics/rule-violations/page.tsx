@@ -159,7 +159,7 @@ export default function WritingRuleViolationDashboardPage() {
                 <div className="flex items-start gap-2">
                   <AlertTriangle className="mt-0.5 h-4 w-4 text-admin-danger" />
                   <div>
-                    <p className="text-sm font-medium text-admin-danger">Failed to load</p>
+                    <p className="text-sm font-medium text-danger-strong">Failed to load</p>
                     <p className="mt-1 text-xs text-admin-fg-muted">{error}</p>
                   </div>
                 </div>

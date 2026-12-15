@@ -208,7 +208,7 @@ export function CodexAccessTokenPanel({
             <p>Last live call served by the token {new Date(current.lastServedAt).toLocaleString()}</p>
           )}
           {current.lastFallbackAt && (
-            <p className="text-admin-danger">
+            <p className="text-danger-strong">
               A live call on {new Date(current.lastFallbackAt).toLocaleString()} found the token refused and used the stored
               login. Paste a new token.
             </p>

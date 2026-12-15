@@ -5,7 +5,6 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Archive,
   CalendarClock,
   CheckCircle2,
   Globe2,
@@ -378,18 +377,6 @@ export default function AdminLiveClassesPage() {
                               onClick={() => void handlePublish(item.id)}
                             >
                               Publish
-                            </Button>
-                          ) : null}
-
-                          {item.status === 'Published' ? (
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              disabled
-                              title="Archive coming soon"
-                            >
-                              <Archive className="h-3.5 w-3.5" aria-hidden="true" />
-                              Archive
                             </Button>
                           ) : null}
                         </div>

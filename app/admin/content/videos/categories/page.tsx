@@ -213,7 +213,7 @@ export default function AdminVideoCategoriesPage() {
         row.description ? (
           <span className="text-sm text-admin-fg-default line-clamp-2">{row.description}</span>
         ) : (
-          <span className="text-admin-fg-muted">—</span>
+          <span className="text-admin-fg-muted">No description</span>
         ),
       hideOnMobile: true,
     },

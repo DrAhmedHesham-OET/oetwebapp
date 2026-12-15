@@ -17,7 +17,7 @@ const CODES: ReadingPartCode[] = ['A', 'B', 'C'];
 
 export function ReadingPartTabs({ activeTab, onTabChange, counts, context = 'questions' }: ReadingPartTabsProps) {
   return (
-    <div role="tablist" aria-label="Reading paper parts" className="flex gap-1 border-b border-border pb-0">
+    <div role="group" aria-label="Reading paper parts" className="flex gap-1 border-b border-border pb-0">
       {CODES.map((code) => {
         const isActive = activeTab === code;
         const count = counts?.[code] ?? 0;
@@ -26,9 +26,7 @@ export function ReadingPartTabs({ activeTab, onTabChange, counts, context = 'que
           <button
             key={code}
             type="button"
-            role="tab"
-            aria-selected={isActive}
-            aria-controls={`panel-part-${code}`}
+            aria-pressed={isActive}
             onClick={() => onTabChange(code)}
             className={cn(
               'px-4 py-2 text-sm font-medium border-b-2 transition-colors -mb-px',
@@ -38,7 +36,7 @@ export function ReadingPartTabs({ activeTab, onTabChange, counts, context = 'que
             )}
           >
             {PART_LABELS[code]}
-            <span className="ml-1.5 text-xs opacity-70">
+            <span className="ml-1.5 text-xs">
               {target != null ? `(${count}/${target})` : `(${count})`}
             </span>
           </button>

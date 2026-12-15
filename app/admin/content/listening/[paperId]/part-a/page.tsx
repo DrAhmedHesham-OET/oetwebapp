@@ -129,6 +129,7 @@ function SubPartSection({
   const [saveState, setSaveState] = useState<SaveState>('idle');
   const [toast, setToast] = useState<{ variant: 'success' | 'error'; message: string } | null>(null);
   const [creatingSlots, setCreatingSlots] = useState(false);
+  const aiFileId = useId();
   // Dedicated per-consultation authoring controls: question-paper PDF upload +
   // AI extraction (OCR) with an optional answer-key PDF.
   const pdfInputRef = useRef<HTMLInputElement>(null);
@@ -392,7 +393,7 @@ function SubPartSection({
   return (
     <Card id={sectionId}>
       <CardHeader>
-        <CardTitle>{partLabel} — note-completion</CardTitle>
+        <CardTitle>{partLabel}: note-completion</CardTitle>
       </CardHeader>
       <CardContent>
         <div className="space-y-6">
@@ -444,10 +445,11 @@ function SubPartSection({
             {aiOpen && (
               <div className="space-y-3 rounded-admin border border-dashed border-admin-border bg-admin-bg-surface p-4">
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-black uppercase tracking-widest text-admin-fg-muted">
+                  <label htmlFor={`${aiFileId}-question`} className="block text-xs font-black uppercase tracking-widest text-admin-fg-muted">
                     Question paper PDF (required)
                   </label>
                   <input
+                    id={`${aiFileId}-question`}
                     type="file"
                     accept="application/pdf,.pdf,image/png,image/jpeg,image/gif,image/webp"
                     onChange={(e) => setAiQuestionFile(e.target.files?.[0] ?? null)}
@@ -456,10 +458,11 @@ function SubPartSection({
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-black uppercase tracking-widest text-admin-fg-muted">
+                  <label htmlFor={`${aiFileId}-answer`} className="block text-xs font-black uppercase tracking-widest text-admin-fg-muted">
                     Answer key PDF (optional)
                   </label>
                   <input
+                    id={`${aiFileId}-answer`}
                     type="file"
                     accept="application/pdf,.pdf,image/png,image/jpeg,image/gif,image/webp"
                     onChange={(e) => setAiAnswerFile(e.target.files?.[0] ?? null)}
@@ -539,13 +542,13 @@ function SubPartSection({
                   {/* Gap-count mismatch banner */}
                   {hasGapMismatch && (
                     <InlineAlert variant="warning">
-                      {gapCount} gap{gapCount !== 1 ? 's' : ''} detected but {questionCount} answer row{questionCount !== 1 ? 's' : ''} — gaps and questions must match before publishing.
+                      {gapCount} gap{gapCount !== 1 ? 's' : ''} detected but {questionCount} answer row{questionCount !== 1 ? 's' : ''}. Gaps and questions must match before publishing.
                     </InlineAlert>
                   )}
 
                   {notesBody.length > 0 && !hasGapMismatch && gapCount > 0 && (
                     <p className="text-xs text-admin-fg-muted">
-                      {gapCount} gap{gapCount !== 1 ? 's' : ''} detected — matches {questionCount} question{questionCount !== 1 ? 's' : ''}.
+                      {gapCount} gap{gapCount !== 1 ? 's' : ''} detected, matching {questionCount} question{questionCount !== 1 ? 's' : ''}.
                     </p>
                   )}
                 </>
@@ -845,7 +848,7 @@ export default function AdminListeningPartAPage() {
           variant: detail.isStub ? 'error' : 'success',
           message: detail.isStub
             ? `Imported with issues to review: ${detail.stubReason ?? detail.summary}`
-            : `AI extraction ready for Part ${code} — review and Save. ${detail.summary}`,
+            : `AI extraction ready for Part ${code}. Review and Save. ${detail.summary}`,
         });
       } catch (e) {
         setImportToast({ variant: 'error', message: e instanceof Error ? e.message : 'AI extraction failed.' });
@@ -985,7 +988,7 @@ export default function AdminListeningPartAPage() {
         <div className="space-y-8">
           <p className="text-xs text-admin-fg-muted">
             Tip: each consultation below has its own <strong>Upload question-paper PDF</strong> and{' '}
-            <strong>AI extraction (OCR)</strong> controls — upload that consultation’s paper (optionally with the answer key)
+            <strong>AI extraction (OCR)</strong> controls: upload that consultation’s paper (optionally with the answer key)
             and the AI fills its notes and answer key. Review, edit anything, then Save each part.
           </p>
           <SubPartSection

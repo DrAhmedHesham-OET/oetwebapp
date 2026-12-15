@@ -233,7 +233,7 @@ export function FreeTrialControlCard({ overview, canWrite, onChanged }: { overvi
           ) : null}
           <div className="md:col-span-3">
             <Button onClick={() => setConfirming(true)} disabled={busy || !canSave}>Save control</Button>
-            {blockedByReadiness ? <span className="ml-3 text-xs text-red-700 dark:text-red-300">Fix the items that block the start first.</span> : null}
+            {blockedByReadiness ? <span className="ml-3 text-xs text-[var(--admin-danger-active)]">Fix the items that block the start first.</span> : null}
           </div>
         </div>
       ) : null}

@@ -19,7 +19,7 @@ export const SESSION_STATUS_BADGE: Record<SessionStatus, { label: string; varian
 
 function formatWhen(value: string): string {
   const parsed = Date.parse(value);
-  return Number.isFinite(parsed) ? new Date(parsed).toLocaleString() : '—';
+  return Number.isFinite(parsed) ? new Date(parsed).toLocaleString() : 'Not recorded';
 }
 
 export interface SessionsListProps {
@@ -44,7 +44,7 @@ export function SessionsList({ sessions, loading = false, error, onCreate }: Ses
   return (
     <div className="overflow-x-auto rounded-lg border border-admin-border" data-testid="sessions-list">
       {error ? (
-        <p className="px-3 py-2 text-xs text-red-700 dark:text-red-300" role="alert">
+        <p className="px-3 py-2 text-xs text-danger-strong" role="alert">
           {error}
         </p>
       ) : null}

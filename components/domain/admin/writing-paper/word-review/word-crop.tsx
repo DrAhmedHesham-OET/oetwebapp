@@ -85,7 +85,7 @@ export function WordCrop({ item, page, photo, showFullPage, onRetryPhoto }: Word
   if (photo?.failed) {
     return (
       <div className="space-y-2" role="alert">
-        <p className="text-sm text-admin-danger">The page photograph could not be loaded.</p>
+        <p className="text-sm text-danger-strong">The page photograph could not be loaded.</p>
         <Button variant="outline" size="sm" onClick={onRetryPhoto}>Try again</Button>
       </div>
     );

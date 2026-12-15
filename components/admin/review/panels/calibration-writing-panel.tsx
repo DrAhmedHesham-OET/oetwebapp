@@ -18,7 +18,10 @@ import { Badge } from '@/components/admin/ui/badge';
 import { Button } from '@/components/admin/ui/button';
 import { Card, CardContent } from '@/components/admin/ui/card';
 import { InfoTip } from '@/components/admin/ui/info-tip';
+import { Input } from '@/components/admin/ui/input';
+import { NativeSelect } from '@/components/admin/ui/native-select';
 import { PageHeader } from '@/components/admin/ui/page-header';
+import { Textarea } from '@/components/admin/ui/textarea';
 import { apiClient } from '@/lib/api';
 
 interface CalibrationGradeDto {
@@ -136,6 +139,7 @@ export default function AdminWritingCalibrationPage() {
   const [showForm, setShowForm] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<'load' | 'add' | 'run' | null>(null);
+  const [loaded, setLoaded] = useState(false);
   const [tab, setTab] = useState<SectionTab>('release');
 
   const load = useCallback(async () => {
@@ -152,6 +156,7 @@ export default function AdminWritingCalibrationPage() {
       setLatestRun(run ?? null);
       setV11Packs(packs);
       setV11Gates(gates);
+      setLoaded(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load calibration data.');
     } finally {
@@ -242,7 +247,7 @@ export default function AdminWritingCalibrationPage() {
       />
 
       {error ? (
-        <div role="alert" className="rounded-admin border border-admin-danger/30 bg-admin-danger/10 p-3 text-sm text-red-700 dark:text-red-300">
+        <div role="alert" className="rounded-admin border border-admin-danger/30 bg-admin-danger/10 p-3 text-sm text-danger-strong">
           {error}
         </div>
       ) : null}
@@ -259,7 +264,7 @@ export default function AdminWritingCalibrationPage() {
             onClick={() => setTab(id)}
             aria-pressed={tab === id}
             className={`rounded-admin-md px-3 py-1.5 text-sm font-semibold transition-colors ${
-              tab === id ? 'bg-admin-primary text-white' : 'border border-admin-border text-admin-fg-muted hover:text-admin-fg-strong'
+              tab === id ? 'bg-admin-primary text-admin-primary-fg' : 'border border-admin-border text-admin-fg-muted hover:text-admin-fg-strong'
             }`}
           >
             {label}
@@ -285,7 +290,9 @@ export default function AdminWritingCalibrationPage() {
           <div className="grid gap-5 lg:grid-cols-2">
             <section aria-labelledby="v11-packs-heading">
               <h3 id="v11-packs-heading" className="mb-2 text-sm font-bold">Letter packs</h3>
-              {v11Packs.length === 0 ? (
+              {!loaded ? (
+                <p className="text-sm text-muted">{error ? 'Not loaded.' : 'Loading…'}</p>
+              ) : v11Packs.length === 0 ? (
                 <p className="text-sm text-muted">No approved v1.1 packs. Candidate scoring remains blocked.</p>
               ) : (
                 <div className="overflow-x-auto rounded-xl border border-border">
@@ -316,7 +323,9 @@ export default function AdminWritingCalibrationPage() {
 
             <section aria-labelledby="v11-gates-heading">
               <h3 id="v11-gates-heading" className="mb-2 text-sm font-bold">Calibration gates</h3>
-              {v11Gates.length === 0 ? (
+              {!loaded ? (
+                <p className="text-sm text-muted">{error ? 'Not loaded.' : 'Loading…'}</p>
+              ) : v11Gates.length === 0 ? (
                 <p className="text-sm text-muted">No approved calibration gate. Candidate scores are not released.</p>
               ) : (
                 <div className="overflow-x-auto rounded-xl border border-border">
@@ -339,7 +348,7 @@ export default function AdminWritingCalibrationPage() {
                             {gate.status}{gate.candidateNumericScoreEnabled ? ' · candidate enabled' : ' · blocked'}
                           </td>
                           <td className="px-3 py-2 text-xs text-muted">
-                            MAE {gate.meanAbsoluteError ?? '—'} · reviewers {gate.qualifiedReviewerCount} · ratings {gate.humanRatingsPerBenchmark}
+                            MAE {gate.meanAbsoluteError ?? 'not recorded'} · reviewers {gate.qualifiedReviewerCount} · ratings {gate.humanRatingsPerBenchmark}
                           </td>
                         </tr>
                       ))}
@@ -358,37 +367,30 @@ export default function AdminWritingCalibrationPage() {
         <Card>
           <CardContent className="p-6">
             <form onSubmit={onAdd} className="grid gap-3 md:grid-cols-2">
-              <label className="block text-xs font-bold uppercase tracking-wider text-muted">
-                Scenario ID (GUID)
-                <input
-                  required
-                  value={form.scenarioId}
-                  onChange={(e) => setForm({ ...form, scenarioId: e.target.value })}
-                  className="mt-1 block w-full rounded border border-border bg-background p-2 text-sm"
-                />
-              </label>
-              <label className="block text-xs font-bold uppercase tracking-wider text-muted">
-                Author tier
-                <select
-                  value={form.authorTier}
-                  onChange={(e) => setForm({ ...form, authorTier: e.target.value as NewLetterForm['authorTier'] })}
-                  className="mt-1 block w-full rounded border border-border bg-background p-2 text-sm"
-                >
-                  <option value="exemplar">Exemplar (A-band sample)</option>
-                  <option value="learner">Learner (real submission)</option>
-                  <option value="synthetic">Synthetic (test data)</option>
-                </select>
-              </label>
-              <label className="block text-xs font-bold uppercase tracking-wider text-muted md:col-span-2">
-                Letter content
-                <textarea
-                  required
-                  rows={8}
-                  value={form.letterContent}
-                  onChange={(e) => setForm({ ...form, letterContent: e.target.value })}
-                  className="mt-1 block w-full rounded border border-border bg-background p-2 text-sm font-mono"
-                />
-              </label>
+              <Input
+                label="Scenario ID (GUID)"
+                required
+                value={form.scenarioId}
+                onChange={(e) => setForm({ ...form, scenarioId: e.target.value })}
+              />
+              <NativeSelect
+                label="Author tier"
+                value={form.authorTier}
+                onChange={(e) => setForm({ ...form, authorTier: e.target.value as NewLetterForm['authorTier'] })}
+              >
+                <option value="exemplar">Exemplar (A-band sample)</option>
+                <option value="learner">Learner (real submission)</option>
+                <option value="synthetic">Synthetic (test data)</option>
+              </NativeSelect>
+              <Textarea
+                label="Letter content"
+                wrapperClassName="md:col-span-2"
+                required
+                rows={8}
+                value={form.letterContent}
+                onChange={(e) => setForm({ ...form, letterContent: e.target.value })}
+                className="font-mono"
+              />
 
               <fieldset className="md:col-span-2 grid grid-cols-3 gap-3 md:grid-cols-6">
                 <legend className="col-span-full text-xs font-bold uppercase tracking-wider text-muted">
@@ -404,39 +406,32 @@ export default function AdminWritingCalibrationPage() {
                     ['c6', 7, 'C6 Language'],
                   ] as Array<[keyof NewLetterForm, number, string]>
                 ).map(([key, max, label]) => (
-                  <label key={String(key)} className="block text-3xs font-bold uppercase tracking-wider text-muted">
-                    {label}
-                    <input
-                      type="number"
-                      min={0}
-                      max={max}
-                      value={String(form[key])}
-                      onChange={(e) => setForm({ ...form, [key]: Math.max(0, Math.min(max, Number.parseInt(e.target.value, 10) || 0)) })}
-                      className="mt-1 block w-full rounded border border-border bg-background p-2 text-sm"
-                    />
-                  </label>
+                  <Input
+                    key={String(key)}
+                    label={label}
+                    type="number"
+                    min={0}
+                    max={max}
+                    value={String(form[key])}
+                    onChange={(e) => setForm({ ...form, [key]: Math.max(0, Math.min(max, Number.parseInt(e.target.value, 10) || 0)) })}
+                  />
                 ))}
               </fieldset>
 
-              <label className="block text-xs font-bold uppercase tracking-wider text-muted">
-                Band label
-                <select
-                  value={form.bandLabel}
-                  onChange={(e) => setForm({ ...form, bandLabel: e.target.value })}
-                  className="mt-1 block w-full rounded border border-border bg-background p-2 text-sm"
-                >
-                  {['A', 'B', 'C+', 'C', 'D', 'E'].map((b) => <option key={b} value={b}>{b}</option>)}
-                </select>
-              </label>
-              <label className="block text-xs font-bold uppercase tracking-wider text-muted md:col-span-2">
-                Notes
-                <textarea
-                  rows={2}
-                  value={form.notes}
-                  onChange={(e) => setForm({ ...form, notes: e.target.value })}
-                  className="mt-1 block w-full rounded border border-border bg-background p-2 text-sm"
-                />
-              </label>
+              <NativeSelect
+                label="Band label"
+                value={form.bandLabel}
+                onChange={(e) => setForm({ ...form, bandLabel: e.target.value })}
+              >
+                {['A', 'B', 'C+', 'C', 'D', 'E'].map((b) => <option key={b} value={b}>{b}</option>)}
+              </NativeSelect>
+              <Textarea
+                label="Notes"
+                wrapperClassName="md:col-span-2"
+                rows={2}
+                value={form.notes}
+                onChange={(e) => setForm({ ...form, notes: e.target.value })}
+              />
 
               <div className="md:col-span-2">
                 <Button type="submit" disabled={busy === 'add'}>
@@ -456,7 +451,9 @@ export default function AdminWritingCalibrationPage() {
             <h2 className="text-lg font-bold">Calibration corpus</h2>
             <span className="text-xs text-muted">{letters.length} letters (target: 50)</span>
           </header>
-          {letters.length === 0 ? (
+          {!loaded ? (
+            <p className="text-sm text-muted">{error ? 'Not loaded.' : 'Loading…'}</p>
+          ) : letters.length === 0 ? (
             <p className="text-sm text-muted">No calibration letters yet.</p>
           ) : (
             <ul className="divide-y divide-border" aria-label="Calibration letters">
@@ -485,13 +482,15 @@ export default function AdminWritingCalibrationPage() {
           <header className="mb-3 flex items-center justify-between">
             <h2 className="text-lg font-bold">Latest run</h2>
             {latestRun ? (
-              <span className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-bold ${benchmarkPassed ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300' : 'bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300'}`}>
+              <span className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-bold ${benchmarkPassed ? 'bg-admin-success-tint text-success-strong' : 'bg-admin-warning-tint text-warning-strong'}`}>
                 {benchmarkPassed ? <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" /> : <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />}
                 Historical benchmark: {within2Pct}% within ±2 raw
               </span>
             ) : null}
           </header>
-          {!latestRun ? (
+          {!loaded ? (
+            <p className="text-sm text-muted">{error ? 'Not loaded.' : 'Loading…'}</p>
+          ) : !latestRun ? (
             <p className="text-sm text-muted">No runs yet. Add letters and click &ldquo;Run calibration&rdquo;.</p>
           ) : (
             <div className="space-y-4">
@@ -527,13 +526,13 @@ export default function AdminWritingCalibrationPage() {
                   </thead>
                   <tbody>
                     {latestRun.results.map((r) => (
-                      <tr key={r.id} className={`border-t border-border ${r.absErrorRaw > 2 ? 'bg-amber-50 dark:bg-amber-500/10' : ''}`}>
+                      <tr key={r.id} className={`border-t border-border ${r.absErrorRaw > 2 ? 'bg-admin-warning-tint' : ''}`}>
                         <td className="px-2 py-1 font-mono text-xs">{r.calibrationLetterId.slice(0, 8)}…</td>
                         <td className="px-2 py-1">{r.reference.bandLabel} · {r.reference.rawTotal}</td>
                         <td className="px-2 py-1">
-                          {r.ai ? `${r.ai.bandLabel} · ${r.ai.rawTotal}` : <span className="text-red-700 dark:text-red-300">{r.aiError ?? 'unavailable'}</span>}
+                          {r.ai ? `${r.ai.bandLabel} · ${r.ai.rawTotal}` : <span className="text-danger-strong">{r.aiError ?? 'unavailable'}</span>}
                         </td>
-                        <td className={`px-2 py-1 text-right font-bold ${r.absErrorRaw > 2 ? 'text-amber-700 dark:text-amber-300' : 'text-emerald-700 dark:text-emerald-300'}`}>{r.absErrorRaw}</td>
+                        <td className={`px-2 py-1 text-right font-bold ${r.absErrorRaw > 2 ? 'text-warning-strong' : 'text-success-strong'}`}>{r.absErrorRaw}</td>
                         <td className="px-2 py-1 text-right">{r.bandMatch ? '✓' : '·'}</td>
                       </tr>
                     ))}

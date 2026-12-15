@@ -272,10 +272,11 @@ export default function AdminResultTemplatesPage() {
         <Modal open={uploadOpen} onClose={() => setUploadOpen(false)} title="Upload result-template image">
           <form className="space-y-3" onSubmit={(e) => void handleUpload(e)}>
             <div>
-              <label className="block text-sm font-medium mb-1">
-                Image(s) (JPG/PNG/WebP, max 10 MB each) — select multiple to upload them all at once
+              <label htmlFor="result-template-files" className="block text-sm font-medium mb-1">
+                Image(s) (JPG/PNG/WebP, max 10 MB each). Select several to upload them all at once.
               </label>
               <input
+                id="result-template-files"
                 ref={fileRef}
                 type="file"
                 multiple
@@ -315,7 +316,7 @@ export default function AdminResultTemplatesPage() {
               </>
             ) : (
               <p className="text-xs text-muted">
-                Uploading <span className="font-medium text-admin-fg-default">{uploadFiles.length} templates</span> — each will get
+                Uploading <span className="font-medium text-admin-fg-default">{uploadFiles.length} templates</span>. Each will get
                 its own key/title derived from its filename.
               </p>
             )}

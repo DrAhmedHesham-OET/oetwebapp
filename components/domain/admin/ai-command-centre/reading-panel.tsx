@@ -264,6 +264,7 @@ export default function ReadingPanel() {
           {source.data?.files.length ? (
             <details>
               <summary className="cursor-pointer">{source.data.files.length} files stored</summary>
+              <div className="overflow-x-auto">
               <table className={tableClass}>
                 <thead>
                   <tr>
@@ -286,6 +287,7 @@ export default function ReadingPanel() {
                   ))}
                 </tbody>
               </table>
+              </div>
             </details>
           ) : null}
         </CardContent>

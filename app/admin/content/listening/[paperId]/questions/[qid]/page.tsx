@@ -496,6 +496,7 @@ export default function AdminListeningQuestionEditorPage() {
                   </div>
                   <div className="mt-3 flex items-center gap-2">
                     <Input
+                      aria-label="New accepted variant"
                       placeholder="Add variant…"
                       value={variantDraft}
                       onChange={(e) => setVariantDraft(e.target.value)}

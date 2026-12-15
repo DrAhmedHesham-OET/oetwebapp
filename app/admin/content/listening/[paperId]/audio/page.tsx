@@ -51,11 +51,11 @@ const AUDIO_SECTION_CODES = ['A1', 'A2', 'B', 'C1', 'C2'] as const;
 type AudioSectionCode = (typeof AUDIO_SECTION_CODES)[number];
 
 const SECTION_LABEL: Record<AudioSectionCode, string> = {
-  A1: 'Part A — Extract 1 (A1)',
-  A2: 'Part A — Extract 2 (A2)',
-  B: 'Part B — single audio (plays across all six questions)',
-  C1: 'Part C — Extract 1 (C1)',
-  C2: 'Part C — Extract 2 (C2)',
+  A1: 'Part A: Extract 1 (A1)',
+  A2: 'Part A: Extract 2 (A2)',
+  B: 'Part B: single audio (plays across all six questions)',
+  C1: 'Part C: Extract 1 (C1)',
+  C2: 'Part C: Extract 2 (C2)',
 };
 
 // Part-asset codes that belong to a section. Part B owns its single "B" upload
@@ -631,7 +631,7 @@ function AssetSummary({
         onClick={() => void onRemove(asset.id)}
         disabled={removing}
         aria-label={`Remove ${filename}`}
-        className="text-[var(--admin-danger)] hover:bg-[var(--admin-danger-tint)] hover:text-[var(--admin-danger)]"
+        className="text-danger-strong hover:bg-[var(--admin-danger-tint)] hover:text-danger-strong"
       >
         {removing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
       </Button>

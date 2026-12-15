@@ -201,7 +201,7 @@ function AdvanceStageForm({
 
   if (allDone) {
     return (
-      <div className="rounded-2xl border border-admin-success/40 bg-admin-success-tint p-4 text-sm text-admin-success">
+      <div className="rounded-2xl border border-admin-success/40 bg-admin-success-tint p-4 text-sm text-success-strong">
         Bundle is already published. No further stage transitions are possible.
       </div>
     );

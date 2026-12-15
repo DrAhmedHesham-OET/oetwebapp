@@ -131,7 +131,7 @@ export function PaperAttemptsPanel() {
 
         {error ? (
           <Card surface="tinted-danger">
-            <CardContent className="p-4 text-sm text-admin-danger" role="alert">{error}</CardContent>
+            <CardContent className="p-4 text-sm text-danger-strong" role="alert">{error}</CardContent>
           </Card>
         ) : null}
 
@@ -175,7 +175,7 @@ export function PaperAttemptsPanel() {
                     <td className="px-3 py-2 text-end tabular-nums">{fmtCount(r.pageCount)}</td>
                     <td className="px-3 py-2 text-xs text-admin-fg-muted">
                       {r.statusReason ?? DASH}
-                      {r.lastErrorCode ? <span className="block text-admin-danger">{r.lastErrorCode}</span> : null}
+                      {r.lastErrorCode ? <span className="block text-danger-strong">{r.lastErrorCode}</span> : null}
                     </td>
                     <td className="px-3 py-2 text-end">
                       <div className="flex flex-wrap justify-end gap-2">

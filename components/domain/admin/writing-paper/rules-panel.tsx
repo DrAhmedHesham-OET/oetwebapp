@@ -127,12 +127,12 @@ export function PaperRulesPanel() {
       description="Resolution order: candidate > package > profession > global switch. No rule = follow the global switch."
     >
       <div className="space-y-5">
-        <div aria-live="polite" role="status" className="text-sm text-admin-success empty:hidden">{message}</div>
-        {error ? <p role="alert" className="text-sm text-admin-danger">{error}</p> : null}
+        <div aria-live="polite" role="status" className="text-sm text-success-strong empty:hidden">{message}</div>
+        {error ? <p role="alert" className="text-sm text-danger-strong">{error}</p> : null}
 
         {loadError ? (
           <Card surface="tinted-danger">
-            <CardContent className="p-4 text-sm text-admin-danger" role="alert">{loadError}</CardContent>
+            <CardContent className="p-4 text-sm text-danger-strong" role="alert">{loadError}</CardContent>
           </Card>
         ) : !rules ? (
           <Skeleton className="h-24 w-full" />

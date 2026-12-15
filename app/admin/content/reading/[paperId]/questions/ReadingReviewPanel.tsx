@@ -133,7 +133,7 @@ export function ReadingReviewPanel({
           Review history
         </div>
         {historyLoading && <Skeleton variant="text" className="h-12 w-full" />}
-        {historyError && <p className="text-sm text-[var(--admin-danger)]">{historyError}</p>}
+        {historyError && <p className="text-sm text-danger-strong">{historyError}</p>}
         {!historyLoading && !historyError && history && history.length === 0 && (
           <p className="text-sm text-admin-fg-muted">No transitions recorded yet.</p>
         )}
@@ -158,7 +158,7 @@ export function ReadingReviewPanel({
                 </div>
                 <p className="mt-1 text-xs text-admin-fg-muted">
                   {entry.reviewerDisplayName ?? entry.reviewerUserId}
-                  {entry.note ? ` — ${entry.note}` : ''}
+                  {entry.note ? `: ${entry.note}` : ''}
                 </p>
               </li>
             ))}

@@ -43,14 +43,14 @@ function StatusPipeline({ status }: { status: string }) {
         return (
           <span key={step} className="flex items-center gap-1">
             {i > 0 ? <span className="text-[var(--admin-border-strong)]">→</span> : null}
-            <span className={`px-1.5 py-0.5 rounded ${isActive ? 'bg-[var(--admin-primary)] text-[var(--admin-primary-fg)]' : isPast ? 'bg-[var(--admin-success-tint)] text-[var(--admin-success)]' : 'bg-[var(--admin-bg-subtle)] text-[var(--admin-fg-muted)]'}`}>
+            <span className={`px-1.5 py-0.5 rounded ${isActive ? 'bg-[var(--admin-primary)] text-[var(--admin-primary-fg)]' : isPast ? 'bg-[var(--admin-success-tint)] text-success-strong' : 'bg-[var(--admin-bg-subtle)] text-[var(--admin-fg-muted)]'}`}>
               {labels[step]}
             </span>
           </span>
         );
       })}
       {status === 'rejected' ? (
-        <span className="ml-1 px-1.5 py-0.5 rounded bg-[var(--admin-danger-tint)] text-[var(--admin-danger)]">Rejected</span>
+        <span className="ml-1 px-1.5 py-0.5 rounded bg-[var(--admin-danger-tint)] text-danger-strong">Rejected</span>
       ) : null}
     </div>
   );
@@ -246,7 +246,7 @@ export default function PublishRequestsPage() {
       key: 'rejectionReason' as keyof AdminPublishRequest,
       header: 'Last Rejection',
       render: (r) => r.rejectionReason ? (
-        <span className="text-xs text-[var(--admin-danger)]" title={r.rejectionReason}>
+        <span className="text-xs text-danger-strong" title={r.rejectionReason}>
           {r.rejectionReason.length > 40 ? `${r.rejectionReason.slice(0, 40)}…` : r.rejectionReason}
         </span>
       ) : null,
@@ -333,7 +333,7 @@ export default function PublishRequestsPage() {
                 <p className="font-mono text-xs">{r.contentItemId}</p>
                 <p className="text-sm">{r.requestedByName}</p>
                 <StatusPipeline status={r.status} />
-                {r.rejectionReason ? <p className="text-xs text-[var(--admin-danger)]">{r.rejectionReason}</p> : null}
+                {r.rejectionReason ? <p className="text-xs text-danger-strong">{r.rejectionReason}</p> : null}
               </div>
             )}
           />
@@ -360,7 +360,7 @@ export default function PublishRequestsPage() {
                 <p className="text-sm mt-1 text-[var(--admin-fg-default)]">Editor notes: {reviewTarget.editorNotes}</p>
               )}
               {reviewTarget.rejectionReason && (
-                <p className="text-sm mt-1 text-[var(--admin-danger)]">Previous rejection: {reviewTarget.rejectionReason} (at {reviewTarget.rejectionStage})</p>
+                <p className="text-sm mt-1 text-danger-strong">Previous rejection: {reviewTarget.rejectionReason} (at {reviewTarget.rejectionStage})</p>
               )}
               <div className="mt-2">
                 <StatusPipeline status={reviewTarget.status} />

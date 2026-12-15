@@ -243,7 +243,7 @@ function buildEntitlementsJson(f: FormState): string {
 }
 
 function validityLabel(days: number): string {
-  if (!Number.isFinite(days) || days <= 0) return '—';
+  if (!Number.isFinite(days) || days <= 0) return 'Not set';
   return days >= 180 ? '6-month' : `${days}-day`;
 }
 
@@ -503,7 +503,7 @@ export function AiPackageEditor({ canWrite = true }: AiPackageEditorProps) {
             />
             <div className="space-y-2">
               {form.features.length === 0 ? (
-                <p className="text-xs italic text-muted">No custom bullets — features will be auto-generated.</p>
+                <p className="text-xs italic text-muted">No custom bullets. Features will be auto-generated.</p>
               ) : (
                 form.features.map((feature, index) => (
                   <div key={index} className="flex items-center gap-2">

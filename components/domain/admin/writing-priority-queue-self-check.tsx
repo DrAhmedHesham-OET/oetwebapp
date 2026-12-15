@@ -45,7 +45,7 @@ export function WritingPriorityQueueSelfCheck() {
           <ShieldCheck className="h-4 w-4" aria-hidden="true" />
           {busy ? 'Running...' : 'Run self-check'}
         </Button>
-        {error ? <p role="alert" className="text-admin-danger">Self-check failed to run: {error}</p> : null}
+        {error ? <p role="alert" className="text-danger-strong">Self-check failed to run: {error}</p> : null}
         {report ? (
           <div className="space-y-2">
             <p className="text-admin-fg-muted">

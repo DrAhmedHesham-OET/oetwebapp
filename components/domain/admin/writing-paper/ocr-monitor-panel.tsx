@@ -82,7 +82,7 @@ export function PaperOcrMonitorPanel() {
     >
       {error ? (
         <Card surface="tinted-danger">
-          <CardContent className="p-4 text-sm text-admin-danger" role="alert">{error}</CardContent>
+          <CardContent className="p-4 text-sm text-danger-strong" role="alert">{error}</CardContent>
         </Card>
       ) : null}
 

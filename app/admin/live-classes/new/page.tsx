@@ -134,18 +134,21 @@ function FieldWrapper({
 }) {
   return (
     <div className="space-y-1">
-      <label className="block text-xs font-semibold text-admin-fg-muted">
-        {label}
-        {required ? (
-          <span className="ml-0.5 text-[var(--admin-danger)]" aria-hidden="true"> *</span>
-        ) : null}
+      {/* The label wraps its single control, so the control is named by the label text. */}
+      <label className="block">
+        <span className="block text-xs font-semibold text-admin-fg-muted">
+          {label}
+          {required ? (
+            <span className="ml-0.5 text-[var(--admin-danger)]" aria-hidden="true"> *</span>
+          ) : null}
+        </span>
+        {children}
       </label>
-      {children}
       {hint && !error ? (
         <p className="text-xs text-admin-fg-muted">{hint}</p>
       ) : null}
       {error ? (
-        <p className="text-xs text-[var(--admin-danger)]" role="alert">{error}</p>
+        <p className="text-xs text-[var(--admin-danger-active)]" role="alert">{error}</p>
       ) : null}
     </div>
   );

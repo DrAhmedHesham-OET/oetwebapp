@@ -13,7 +13,7 @@ import { Skeleton } from '@/components/admin/ui/skeleton';
 import { EmptyState } from '@/components/admin/ui/empty-state';
 import { Toast } from '@/components/ui/alert';
 import { Pagination } from '@/components/ui/pagination';
-import { fetchAdminConversationSessions } from '@/lib/api';
+import { fetchAdminConversationSessions, fetchAuthorizedBlob } from '@/lib/api';
 
 type SessionRow = {
   id: string;
@@ -42,6 +42,7 @@ export default function AdminConversationSessionsPage() {
   const [state, setState] = useState('');
   const [taskTypeCode, setTaskTypeCode] = useState('');
   const [toast, setToast] = useState<{ variant: 'success' | 'error'; message: string } | null>(null);
+  const [exporting, setExporting] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -67,6 +68,24 @@ export default function AdminConversationSessionsPage() {
     return () => clearTimeout(t);
   }, [load]);
 
+  async function exportCsv() {
+    setExporting(true);
+    try {
+      // The API authenticates with the bearer header only, so a plain link cannot download this file.
+      const blob = await fetchAuthorizedBlob('/v1/admin/conversation/evaluations.csv');
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'conversation-evaluations.csv';
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      setToast({ variant: 'error', message: 'Could not export the evaluations CSV.' });
+    } finally {
+      setExporting(false);
+    }
+  }
+
 
   function stateBadge(s: string) {
     const variant =
@@ -88,8 +107,9 @@ export default function AdminConversationSessionsPage() {
         wrapperClassName="min-w-[200px]"
       />
       <div className="flex flex-col gap-1.5">
-        <label className="text-sm font-medium text-[var(--admin-fg-strong)]">State</label>
+        <label htmlFor="sessions-state-filter" className="text-sm font-medium text-[var(--admin-fg-strong)]">State</label>
         <select
+          id="sessions-state-filter"
           value={state}
           onChange={(e) => { setState(e.target.value); setPage(1); }}
           className="h-10 rounded-[var(--admin-radius-lg)] border border-[var(--admin-border-default)] bg-[var(--admin-bg-surface)] px-3 text-sm text-[var(--admin-fg-default)]"
@@ -104,8 +124,9 @@ export default function AdminConversationSessionsPage() {
         </select>
       </div>
       <div className="flex flex-col gap-1.5">
-        <label className="text-sm font-medium text-[var(--admin-fg-strong)]">Task Type</label>
+        <label htmlFor="sessions-task-type-filter" className="text-sm font-medium text-[var(--admin-fg-strong)]">Task Type</label>
         <select
+          id="sessions-task-type-filter"
           value={taskTypeCode}
           onChange={(e) => { setTaskTypeCode(e.target.value); setPage(1); }}
           className="h-10 rounded-[var(--admin-radius-lg)] border border-[var(--admin-border-default)] bg-[var(--admin-bg-surface)] px-3 text-sm text-[var(--admin-fg-default)]"
@@ -115,14 +136,9 @@ export default function AdminConversationSessionsPage() {
           <option value="oet-handover">oet-handover</option>
         </select>
       </div>
-      <a
-        className="h-10 inline-flex items-center rounded-[var(--admin-radius-lg)] border border-[var(--admin-border-default)] bg-[var(--admin-bg-surface)] px-3 text-xs font-medium text-[var(--admin-fg-strong)] hover:border-[var(--admin-border-strong)]"
-        href={`${process.env.NEXT_PUBLIC_API_BASE_URL ?? ''}/v1/admin/conversation/evaluations.csv`}
-        target="_blank"
-        rel="noreferrer"
-      >
+      <Button variant="outline" onClick={() => void exportCsv()} disabled={exporting} loading={exporting}>
         Export CSV
-      </a>
+      </Button>
     </div>
   );
 

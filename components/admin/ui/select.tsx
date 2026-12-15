@@ -188,9 +188,9 @@ const SelectItem = React.forwardRef<
       'focus:bg-[var(--admin-state-hover)]',
       'data-[state=checked]:bg-[var(--admin-state-selected)]',
       'data-[state=checked]:text-[var(--admin-fg-strong)]',
-      'data-[highlighted]:bg-[var(--admin-state-hover)]',
+      'data-[highlighted]:bg-[var(--admin-primary-tint)]',
       'data-[highlighted]:text-[var(--admin-fg-strong)]',
-      'data-[highlighted]:outline-none',
+      'data-[highlighted]:outline-none data-[highlighted]:ring-2 data-[highlighted]:ring-inset data-[highlighted]:ring-[var(--admin-primary)]',
       // disabled
       'data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
       // transitions

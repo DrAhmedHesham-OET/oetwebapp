@@ -144,7 +144,7 @@ function professionOptionsFor(catalog: ProfessionCatalogEntry[], current: string
   // Keep an unknown stored value selectable, so opening a legacy plan and pressing Save
   // never silently reallocates it to "All disciplines".
   if (current && !options.some((option) => option.value === current)) {
-    options.push({ value: current, label: `${current} — not in catalog` });
+    options.push({ value: current, label: `${current} (not in catalog)` });
   }
   return options;
 }

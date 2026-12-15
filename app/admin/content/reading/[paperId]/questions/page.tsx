@@ -728,10 +728,10 @@ export default function ReadingQuestionsEditorPage() {
                       <button
                         type="button"
                         onClick={() => removeOption(idx)}
-                        className="p-1 text-admin-danger hover:text-[var(--admin-danger-hover)]"
+                        className="inline-flex h-6 w-6 items-center justify-center rounded text-danger-strong hover:text-[var(--admin-danger-hover)]"
                         aria-label={`Remove option ${key}`}
                       >
-                        <Trash2 className="h-3.5 w-3.5" />
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
                     </div>
                   )}
@@ -825,7 +825,7 @@ export default function ReadingQuestionsEditorPage() {
             {variantAuditLoading ? (
               <p className="mt-2 text-xs text-admin-fg-muted">Loading audit history…</p>
             ) : variantAuditError ? (
-              <p className="mt-2 text-xs text-admin-danger">{variantAuditError}</p>
+              <p className="mt-2 text-xs text-danger-strong">{variantAuditError}</p>
             ) : variantAudit.length === 0 ? (
               <p className="mt-2 text-xs text-admin-fg-muted">No accepted-variant changes recorded.</p>
             ) : (
@@ -956,7 +956,7 @@ export default function ReadingQuestionsEditorPage() {
           )}
 
           {error && (
-            <p className="text-sm text-[var(--admin-danger)] py-4">{error}</p>
+            <p className="text-sm text-danger-strong py-4">{error}</p>
           )}
 
           {!loading && !error && (
@@ -971,7 +971,7 @@ export default function ReadingQuestionsEditorPage() {
                 >
                   <ShieldCheck
                     className={`h-4 w-4 shrink-0 ${
-                      allPublished ? 'text-[var(--admin-success)]' : 'text-admin-fg-muted'
+                      allPublished ? 'text-success-strong' : 'text-admin-fg-muted'
                     }`}
                   />
                   <span className="text-sm font-medium text-admin-fg-strong">

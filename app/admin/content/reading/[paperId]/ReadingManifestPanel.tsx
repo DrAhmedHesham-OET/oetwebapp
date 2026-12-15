@@ -193,7 +193,7 @@ export function ReadingManifestPanel({ paperId, paperTitle, onImported, onNotify
               <ul className="mt-2 space-y-1">
                 {result.report.issues.slice(0, 8).map((issue, idx) => (
                   <li key={idx} className="text-xs text-admin-fg-muted">
-                    <span className="font-mono">{issue.code}</span> — {issue.message}
+                    <span className="font-mono">{issue.code}</span>: {issue.message}
                   </li>
                 ))}
               </ul>

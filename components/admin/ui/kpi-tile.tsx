@@ -67,10 +67,10 @@ function TrendBadge({ trend }: { trend: KpiTrend }) {
   if (trend.direction === 'flat') {
     color = 'text-admin-fg-muted';
   } else if (typeof trend.positive === 'boolean') {
-    color = trend.positive ? 'text-[var(--admin-success)]' : 'text-[var(--admin-danger)]';
+    color = trend.positive ? 'text-[var(--admin-success-active)]' : 'text-[var(--admin-danger-active)]';
   } else {
     color =
-      trend.direction === 'up' ? 'text-[var(--admin-success)]' : 'text-[var(--admin-danger)]';
+      trend.direction === 'up' ? 'text-[var(--admin-success-active)]' : 'text-[var(--admin-danger-active)]';
   }
 
   return (

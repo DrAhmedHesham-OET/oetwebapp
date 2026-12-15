@@ -78,7 +78,7 @@ export function ReadingRemarkPanel() {
         </div>
 
         {error ? (
-          <p className="rounded-admin border border-[var(--admin-danger-tint-strong)] bg-[var(--admin-danger-tint)] px-3 py-2 text-sm text-[var(--admin-danger)]">{error}</p>
+          <p className="rounded-admin border border-[var(--admin-danger-tint-strong)] bg-[var(--admin-danger-tint)] px-3 py-2 text-sm text-danger-strong">{error}</p>
         ) : null}
 
         {status ? (
@@ -131,10 +131,10 @@ export function ReadingRemarkPanel() {
                           <td className="py-2 pr-3">{new Date(row.at).toLocaleString()}</td>
                           <td className="py-2 pr-3 text-right tabular-nums">{row.answers}</td>
                           <td className="py-2 pr-3 text-right tabular-nums">
-                            {row.rawBefore ?? '—'} → {row.rawAfter ?? '—'}
+                            {row.rawBefore ?? 'None'} → {row.rawAfter ?? 'None'}
                           </td>
                           <td className="py-2 text-right tabular-nums">
-                            {row.scaledBefore ?? '—'} → {row.scaledAfter ?? '—'}
+                            {row.scaledBefore ?? 'None'} → {row.scaledAfter ?? 'None'}
                           </td>
                         </tr>
                       ))}

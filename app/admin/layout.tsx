@@ -23,14 +23,14 @@ import { usePathname, useSearchParams } from 'next/navigation';
 function AdminPermissionDenied({ required }: { required: string[] }) {
   return (
     <section className="mx-auto flex min-h-[50vh] w-full max-w-2xl items-center justify-center px-4 py-12">
-      <div className="rounded-[2rem] border border-danger/20 bg-surface p-8 text-center shadow-sm">
-        <ShieldCheck className="mx-auto h-10 w-10 text-red-500" aria-hidden="true" />
-        <h1 className="mt-4 text-xl font-semibold text-navy">Admin permission required</h1>
-        <p className="mt-2 text-sm text-muted">
+      <div className="rounded-admin-lg border border-[var(--admin-danger-tint-strong)] bg-admin-bg-surface p-8 text-center shadow-sm">
+        <ShieldCheck className="mx-auto h-10 w-10 text-[var(--admin-danger)]" aria-hidden="true" />
+        <h1 className="mt-4 text-xl font-semibold text-admin-fg-strong">Admin permission required</h1>
+        <p className="mt-2 text-sm text-admin-fg-muted">
           Your admin role does not include the permission needed to view this workspace.
         </p>
         {required.length > 0 ? (
-          <p className="mt-4 rounded-2xl bg-red-50 px-4 py-3 text-xs font-medium text-red-700">
+          <p className="mt-4 rounded-admin-md bg-[var(--admin-danger-tint)] px-4 py-3 text-xs font-medium text-admin-fg-strong">
             Required: {required.join(' or ')}
           </p>
         ) : null}
@@ -42,7 +42,7 @@ function AdminPermissionDenied({ required }: { required: string[] }) {
 function AdminPermissionChecking() {
   return (
     <section className="mx-auto flex min-h-[50vh] w-full max-w-sm items-center justify-center px-4 py-12">
-      <div className="rounded-[2rem] border border-border bg-surface p-8 text-center shadow-sm">
+      <div className="rounded-admin-lg border border-border bg-surface p-8 text-center shadow-sm">
         <div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" aria-hidden="true" />
         <p className="mt-4 text-sm font-semibold text-navy">Checking admin permissions</p>
       </div>
