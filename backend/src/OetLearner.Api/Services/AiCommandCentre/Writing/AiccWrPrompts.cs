@@ -152,7 +152,8 @@ public static class AiccWrPrompts
         sb.AppendLine();
         sb.AppendLine("Rules:");
         sb.AppendLine("- letterDate is the day the letter is written: the latest documented encounter. No event is dated after it unless its kind is \"planned\".");
-        sb.AppendLine("- events are in date order (oldest first). Use ISO dates (yyyy-mm-dd) everywhere. kind is one of: presentation, examination, test, result, treatment, admission, discharge, review, planned.");
+        sb.AppendLine("- events are in date order (oldest first). Use ISO dates (yyyy-mm-dd) for events. kind is one of: presentation, examination, test, result, treatment, admission, discharge, review, planned.");
+        sb.AppendLine("- Never invent date precision. A medicine startDate or stopDate is yyyy-mm or yyyy when only the month or year is known, and null when the case records no date.");
         sb.AppendLine("- The patient's age must equal the date of birth at letterDate. Give both.");
         sb.AppendLine("- Every medicine has a name, a positive numeric dose, a unit (mg, mcg, g, mL, units, IU or %), a frequency written in full words (for example \"twice daily\") and a status (current, new, changed, stopped or planned). A stopped medicine has a stopDate.");
         sb.AppendLine("- findings carry a value and a unit where the finding is a measurement (for example blood pressure, temperature, a laboratory result).");
@@ -163,7 +164,7 @@ public static class AiccWrPrompts
         BundleGuidance(sb, bundlePrompt);
         sb.AppendLine();
         sb.AppendLine("Reply with ONLY this JSON object:");
-        sb.AppendLine("{\"title\":\"short descriptive title\",\"patient\":{\"title\":\"Mr|Mrs|Ms|Miss|Mx\",\"name\":\"Given Family\",\"dateOfBirth\":\"yyyy-mm-dd\",\"age\":0,\"sex\":\"male|female|other\"},\"letterDate\":\"yyyy-mm-dd\",\"writer\":{\"role\":\"...\"},\"events\":[{\"id\":\"E1\",\"date\":\"yyyy-mm-dd\",\"kind\":\"presentation\",\"text\":\"...\"}],\"medications\":[{\"id\":\"M1\",\"name\":\"...\",\"dose\":\"500\",\"unit\":\"mg\",\"frequency\":\"twice daily\",\"route\":\"oral\",\"startDate\":\"yyyy-mm-dd\",\"stopDate\":null,\"status\":\"current\"}],\"findings\":[{\"id\":\"F1\",\"text\":\"...\",\"value\":\"37.8\",\"unit\":\"°C\",\"date\":\"yyyy-mm-dd\"}],\"history\":{\"medical\":[\"...\"],\"family\":[\"...\"],\"social\":[\"...\"]},\"requestedAction\":\"...\"}");
+        sb.AppendLine("{\"title\":\"short descriptive title\",\"patient\":{\"title\":\"Mr|Mrs|Ms|Miss|Mx\",\"name\":\"Given Family\",\"dateOfBirth\":\"yyyy-mm-dd\",\"age\":0,\"sex\":\"male|female|other\"},\"letterDate\":\"yyyy-mm-dd\",\"writer\":{\"role\":\"...\"},\"events\":[{\"id\":\"E1\",\"date\":\"yyyy-mm-dd\",\"kind\":\"presentation\",\"text\":\"...\"}],\"medications\":[{\"id\":\"M1\",\"name\":\"...\",\"dose\":\"500\",\"unit\":\"mg\",\"frequency\":\"twice daily\",\"route\":\"oral\",\"startDate\":\"yyyy-mm or null\",\"stopDate\":null,\"status\":\"current\"}],\"findings\":[{\"id\":\"F1\",\"text\":\"...\",\"value\":\"37.8\",\"unit\":\"°C\",\"date\":\"yyyy-mm-dd\"}],\"history\":{\"medical\":[\"...\"],\"family\":[\"...\"],\"social\":[\"...\"]},\"requestedAction\":\"...\"}");
         var stable = sb.Length;
         sb.AppendLine();
         Request(sb, input);

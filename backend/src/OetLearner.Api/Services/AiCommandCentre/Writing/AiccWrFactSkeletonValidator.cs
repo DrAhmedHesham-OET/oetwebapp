@@ -42,6 +42,19 @@ public static class AiccWrFactSkeletonValidator
     public static bool TryDate(string? value, out DateOnly date)
         => DateOnly.TryParseExact(value?.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out date);
 
+    // A medicine date is only as precise as the record: yyyy-mm or yyyy is a real date, and forcing a day made the generator invent one.
+    private static bool TryPeriod(string value, out DateOnly first, out DateOnly last)
+    {
+        foreach (var (format, months) in new[] { ("yyyy-MM-dd", 0), ("yyyy-MM", 1), ("yyyy", 12) })
+        {
+            if (!DateOnly.TryParseExact(value.Trim(), format, CultureInfo.InvariantCulture, DateTimeStyles.None, out first)) continue;
+            last = months == 0 ? first : first.AddMonths(months).AddDays(-1);
+            return true;
+        }
+        first = last = default;
+        return false;
+    }
+
     public static int AgeOn(DateOnly dateOfBirth, DateOnly on)
     {
         var age = on.Year - dateOfBirth.Year;
@@ -178,14 +191,14 @@ public static class AiccWrFactSkeletonValidator
             DateOnly? stop = null;
             if (!string.IsNullOrWhiteSpace(m.StartDate))
             {
-                if (TryDate(m.StartDate, out var sd)) start = sd;
-                else issues.Add(Issue(AiccSeverities.High, "inconsistency", $"{at}.startDate", m.StartDate!, $"The start date of {m.Name} is not a valid yyyy-mm-dd date."));
+                if (TryPeriod(m.StartDate, out var sd, out _)) start = sd;
+                else issues.Add(Issue(AiccSeverities.High, "inconsistency", $"{at}.startDate", m.StartDate!, $"The start date of {m.Name} is not a valid yyyy-mm-dd, yyyy-mm or yyyy date."));
             }
 
             if (!string.IsNullOrWhiteSpace(m.StopDate))
             {
-                if (TryDate(m.StopDate, out var ed)) stop = ed;
-                else issues.Add(Issue(AiccSeverities.High, "inconsistency", $"{at}.stopDate", m.StopDate!, $"The stop date of {m.Name} is not a valid yyyy-mm-dd date."));
+                if (TryPeriod(m.StopDate, out _, out var ed)) stop = ed;
+                else issues.Add(Issue(AiccSeverities.High, "inconsistency", $"{at}.stopDate", m.StopDate!, $"The stop date of {m.Name} is not a valid yyyy-mm-dd, yyyy-mm or yyyy date."));
             }
 
             if (start is { } s0 && stop is { } e0 && e0 < s0)
