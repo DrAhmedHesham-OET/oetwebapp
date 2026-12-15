@@ -146,10 +146,10 @@ internal static class AiccOetPdf
     public static byte[] WritingPack(AiccWrContent c, AiccLibVersionContext ctx)
     {
         // The pack's first part is the same case-notes sheet, so it takes the size that sheet needs to stay within two pages.
-        var size = FitCaseNotes(c, ctx).Size;
+        var fit = FitCaseNotes(c, ctx);
         return Build(ctx, "Writing practice pack", d =>
         {
-            d.Page(page => AddCaseNotes(page, c, ctx, size));
+            d.Page(page => AddCaseNotes(page, c, ctx, fit.Size, tight: fit.Tight));
             d.Page(page => AddAnswerSheet(page, c, ctx));
             d.Page(page => AddModelAnswer(page, c, ctx));
         }).GeneratePdf();
@@ -158,26 +158,28 @@ internal static class AiccOetPdf
     // The candidate's sheet must fit two readable A4 pages (QA 6 Dec 2026). It is drawn at the normal size and steps down only as far as it has to; 9 pt is the
     // readable floor, so notes that are still too long keep their third page rather than shrink further, and are flagged as not publication-ready.
     // Since 7 Dec 2026 a size whose second page would be nearly empty is skipped too, when a smaller readable size fits one page or fills the second.
-    private static readonly float[] CaseNoteSizes = [10.5f, 10f, 9.5f, 9f];
+    // The last two steps (15 Dec 2026) keep the readable sizes and tighten only the line spacing: most generated note sets of 60 to 85 lines needed a third
+    // page at normal spacing and so could be approved but never published.
+    private static readonly (float Size, bool Tight)[] CaseNoteSteps = [(10.5f, false), (10f, false), (9.5f, false), (9f, false), (9.5f, true), (9f, true)];
 
-    private static (float Size, byte[] Bytes, AiccWrCaseNotesLayout Layout) FitCaseNotes(AiccWrContent c, AiccLibVersionContext ctx, bool clean = false)
+    private static (float Size, bool Tight, byte[] Bytes, AiccWrCaseNotesLayout Layout) FitCaseNotes(AiccWrContent c, AiccLibVersionContext ctx, bool clean = false)
     {
         var minFill = Tunables.AiccWrCaseNotesMinLastPageFill.Value;
-        (float Size, byte[] Bytes, int Pages, int Fill)? firstTwoPages = null;
-        (float Size, byte[] Bytes, int Pages, int Fill) last = (CaseNoteSizes[^1], [], 0, 0);
-        foreach (var size in CaseNoteSizes)
+        (float Size, bool Tight, byte[] Bytes, int Pages, int Fill)? firstTwoPages = null;
+        (float Size, bool Tight, byte[] Bytes, int Pages, int Fill) last = (CaseNoteSteps[^1].Size, CaseNoteSteps[^1].Tight, [], 0, 0);
+        foreach (var (size, tight) in CaseNoteSteps)
         {
-            var bytes = Build(ctx, "Writing case notes", d => d.Page(page => AddCaseNotes(page, c, ctx, size, clean))).GeneratePdf();
+            var bytes = Build(ctx, "Writing case notes", d => d.Page(page => AddCaseNotes(page, c, ctx, size, clean, tight))).GeneratePdf();
             var (pages, fill) = MeasureLastPage(bytes);
-            last = (size, bytes, pages, fill);
-            if (pages == 1 || (pages == 2 && fill >= minFill)) return (size, bytes, new AiccWrCaseNotesLayout(size, pages, fill, true, null));
+            last = (size, tight, bytes, pages, fill);
+            if (pages == 1 || (pages == 2 && fill >= minFill)) return (size, tight, bytes, new AiccWrCaseNotesLayout(size, pages, fill, true, null));
             if (pages == 2) firstTwoPages ??= last;
         }
 
         if (firstTwoPages is { } two)
-            return (two.Size, two.Bytes, new AiccWrCaseNotesLayout(two.Size, 2, two.Fill, false,
+            return (two.Size, two.Tight, two.Bytes, new AiccWrCaseNotesLayout(two.Size, 2, two.Fill, false,
                 $"The candidate case-notes sheet leaves its second page only {two.Fill}% full at {two.Size} pt, and no readable size (10.5 to 9 pt) fits it on one page or fills the second page to {minFill}%: a nearly empty final page. Edit the notes (shorten them to one page, or add the missing relevant detail) before publishing."));
-        return (last.Size, last.Bytes, new AiccWrCaseNotesLayout(last.Size, last.Pages, last.Fill, false,
+        return (last.Size, last.Tight, last.Bytes, new AiccWrCaseNotesLayout(last.Size, last.Pages, last.Fill, false,
             $"The candidate case-notes sheet needs {last.Pages} A4 pages even at {last.Size} pt, the smallest readable size; it must fit two. Shorten the notes before publishing."));
     }
 
@@ -206,7 +208,7 @@ internal static class AiccOetPdf
     /// <summary>The candidate's sheet, laid out like an exam paper: the profession, the two times, who the candidate is, the patient, the notes under their
     /// headings and the task. It never prints a line number, a relevance label, the model answer, a content hash or an approver's name: the candidate must
     /// choose the relevant information unaided.</summary>
-    private static void AddCaseNotes(PageDescriptor page, AiccWrContent c, AiccLibVersionContext ctx, float fontSize, bool clean = false)
+    private static void AddCaseNotes(PageDescriptor page, AiccWrContent c, AiccLibVersionContext ctx, float fontSize, bool clean = false, bool tight = false)
     {
         var min = Tunables.AiccWrWordMin.Value;
         var max = Tunables.AiccWrWordMax.Value;
@@ -224,7 +226,7 @@ internal static class AiccOetPdf
             col.Item().Text("Read the case notes below, then complete the writing task that follows.").Italic().FontColor(Grey);
             col.Item().Element(e => Box(e, "Case notes", body =>
             {
-                body.Spacing(4);
+                body.Spacing(tight ? 2 : 4);
                 var role = FirstText(c.Task.WriterRole, c.Skeleton?.WriterRole);
                 if (role.Length > 0) body.Item().Text(role.StartsWith("You are", StringComparison.OrdinalIgnoreCase) ? role : "Your role: " + role);
                 if (!string.IsNullOrWhiteSpace(c.Task.TodayDate)) body.Item().Text(t => { t.Span("Today's date: ").Bold(); t.Span(c.Task.TodayDate!.Trim()); });
@@ -242,20 +244,20 @@ internal static class AiccOetPdf
                 foreach (var chunk in NoteGroups(c.Notes))
                     body.Item().ShowEntire().Column(lines =>
                     {
-                        lines.Spacing(4);
+                        lines.Spacing(tight ? 2 : 4);
                         foreach (var note in chunk)
                         {
                             // A section heading is layout: a sub-header, never a bullet.
                             if (note.IsHeading)
                             {
-                                lines.Item().PaddingTop(6).Text(note.Text).Bold().FontColor(Deep);
+                                lines.Item().PaddingTop(tight ? 3 : 6).Text(note.Text).Bold().FontColor(Deep);
                                 continue;
                             }
 
                             lines.Item().Row(r =>
                             {
                                 r.ConstantItem(14).Text("•");
-                                r.RelativeItem().Text(note.Text).LineHeight(1.3f);
+                                r.RelativeItem().Text(note.Text).LineHeight(tight ? 1.1f : 1.3f);
                             });
                         }
                     });
