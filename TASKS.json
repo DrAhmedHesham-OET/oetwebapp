@@ -11,11 +11,14 @@
     {
       "id": "OWNER-QA-01",
       "title": "Owner QA dashboard, release intake, sandboxed runs and pending fix tasks",
-      "status": "in_progress",
+      "status": "done",
       "owner": "owner-qa",
       "blockedBy": [],
       "verify": "Build images, Deploy production, Register web changes and Package owner QA runtime",
-      "evidence": [],
+      "evidence": [
+        "21e33cee9 live. Build 49659191606, deployment 49660577456, registration 49661501059 confirmed worker heartbeat and OpenCode Go configuration.",
+        "Runtime 49657609881 confirmed 1.5 CPU, 4 GiB RAM and zero swap. Console 49655305635 live. Owner browser acceptance pending."
+      ],
       "files": ["app/admin/qa/page.tsx", "qa/worker.py"]
     },
     {

@@ -2,10 +2,10 @@
 
 Session: owner-qa
 Goal: Owner QA dashboard, gated intake, isolated browser runs and fix tasks
-Mode: execute
-Updated: 2026-12-15T21:26:24Z
+Mode: verify
+Updated: 2026-12-15T22:44:17Z
 Branch: main
-HEAD: 7b7062374
+HEAD: 21e33cee9
 
 <!--
 The current run's working memory. This is layer 2 of three:
@@ -47,13 +47,21 @@ Route every shipped web change to an owner-only inbox. Approved requests run on 
 
 | Gate | Command / workflow | Evidence | Result |
 | --- | --- | --- | --- |
-| ship-gate | pnpm run ship:gate | NOT RUN | NOT RUN |
-| deploy | production-deploy.yml | NOT RUN | NOT RUN |
+| ship-gate | pnpm run ship:gate | local:ship:gate | PASS |
+| web and API | build-images.yml | 49655305535 | PASS |
+| initial release | production-deploy.yml | 49656577204 | PASS |
+| intake | qa-intake.yml | 49657923990 | PASS |
+| worker | qa-runtime.yml | 49657609881 | PASS |
+| console | agent-console.yml | 49655305635 | PASS |
+| final build | build-images.yml | 49659191606 | PASS |
+| production serving images | production-deploy.yml | 49660577456 | PASS |
+| registration, worker heartbeat and Go configuration | qa-intake.yml | 49661501059 | PASS |
+| owner acceptance | Admin > QA | Awaiting owner decision in QA | NOT RUN |
 
 ## Blockers
 
-- None.
+- Browser acceptance and subscription usage are unmeasured until the owner allows a request.
 
 ## Next action
 
-1. Verify the build, promotion, intake and runtime installation for the committed revision.
+1. Only the owner decides which requests to allow in Admin > QA. See docs/ops/OWNER-QA.md for acceptance and docs/ops/OWNER-QA-DELIVERY.md for the static UI review.
