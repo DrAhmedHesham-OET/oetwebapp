@@ -213,6 +213,8 @@ public static class AdsAttribution
         "utm_id", "ga_client_id", "ga_session_id", "consent_analytics", "consent_marketing",
         "first_utm_source", "first_utm_medium", "first_utm_campaign", "first_utm_id", "first_landing", "first_referrer", "first_seen",
         "first_gclid", "first_gbraid", "first_wbraid", "first_fbclid", "first_ttclid",
+        // Meta and TikTok browser ids (16 Dec 2026), stamped only while marketing consent is held, so the server purchase can be matched.
+        "fbp", "fbc", "ttp",
     ];
 
     private static readonly HashSet<string> ClickIdKeys = new(StringComparer.Ordinal)

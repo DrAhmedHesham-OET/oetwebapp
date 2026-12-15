@@ -252,6 +252,9 @@ export interface AdsAttribution {
   first_wbraid?: string | null;
   first_fbclid?: string | null;
   first_ttclid?: string | null;
+  fbp?: string | null;
+  fbc?: string | null;
+  ttp?: string | null;
 }
 
 export interface AdsCheckoutContext {

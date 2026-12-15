@@ -109,6 +109,16 @@ export function withOrderAttribution(base: AdsAttribution): AdsAttribution {
     if (sessionId) out.ga_session_id = sessionId;
   }
 
+  if (consent?.marketing) {
+    // Meta and TikTok browser ids, only with marketing consent, so the server can match the purchase to the ad click.
+    const fbp = readCookie('_fbp');
+    const fbc = readCookie('_fbc');
+    const ttp = readCookie('_ttp');
+    if (fbp) out.fbp = fbp.slice(0, 200);
+    if (fbc) out.fbc = fbc.slice(0, 200);
+    if (ttp) out.ttp = ttp.slice(0, 200);
+  }
+
   if (consent?.analytics || consent?.marketing) {
     const first = readFirstTouch();
     if (first) {

@@ -112,7 +112,8 @@ public sealed class MarketingEventSender(IServiceScopeFactory scopes, TimeProvid
     private sealed record Order(
         Guid TxId, string Learner, string OrderKey, string Sku, decimal Amount, string Currency, DateTimeOffset PaidAt,
         bool FromAdsPage = false, string? Fbclid = null, string? Ttclid = null, DateTimeOffset? QuoteCreatedAt = null,
-        string? GaClientId = null, string? GaSessionId = null, bool? AnalyticsConsent = null, string? GatewayTxId = null);
+        string? GaClientId = null, string? GaSessionId = null, bool? AnalyticsConsent = null, string? GatewayTxId = null,
+        string? Fbp = null, string? Fbc = null, string? Ttp = null, bool? MarketingConsent = null);
 
     /// <summary>The IDs and secrets of every destination for one pass (a missing one means that destination is not ready).</summary>
     private sealed record Creds(string MetaPixel, string? MetaToken, string Ga4Id, string? Ga4Secret, string TikTokPixel, string? TikTokToken);
@@ -173,6 +174,20 @@ public sealed class MarketingEventSender(IServiceScopeFactory scopes, TimeProvid
         var ctx = stored ?? new MarketingContext { Analytics = order.AnalyticsConsent == true };
         if (string.IsNullOrWhiteSpace(ctx.GaClientId)) ctx.GaClientId = order.GaClientId;
         if (string.IsNullOrWhiteSpace(ctx.GaSessionId)) ctx.GaSessionId = order.GaSessionId;
+        return ctx;
+    }
+
+    /// <summary>
+    /// The Meta and TikTok context of a purchase (owner decision 16 Dec 2026). The learner's own latest context always wins, so a withdrawn
+    /// marketing consent is honoured. When there is none (an ads-checkout customer who never posted one), the marketing consent the browser
+    /// stamped on the order at checkout stands in for it, together with the Meta browser ids it kept. A missing or refused flag still sends nothing.
+    /// </summary>
+    private static MarketingContext? EffectiveMarketingContext(MarketingContext? stored, Order order)
+    {
+        var ctx = stored ?? (order.MarketingConsent == true ? new MarketingContext { Marketing = true } : null);
+        if (ctx is not { Marketing: true }) return ctx;
+        if (string.IsNullOrWhiteSpace(ctx.Fbp)) ctx.Fbp = order.Fbp;
+        if (string.IsNullOrWhiteSpace(ctx.Fbc)) ctx.Fbc = order.Fbc;
         return ctx;
     }
 
@@ -266,7 +281,11 @@ public sealed class MarketingEventSender(IServiceScopeFactory scopes, TimeProvid
                 GaClientId: AttributionValue(quote?.AttributionJson, "ga_client_id"),
                 GaSessionId: AttributionValue(quote?.AttributionJson, "ga_session_id"),
                 AnalyticsConsent: ConsentValue(quote?.AttributionJson, "consent_analytics"),
-                GatewayTxId: t.GatewayTransactionId));
+                GatewayTxId: t.GatewayTransactionId,
+                Fbp: AttributionValue(quote?.AttributionJson, "fbp"),
+                Fbc: AttributionValue(quote?.AttributionJson, "fbc"),
+                Ttp: AttributionValue(quote?.AttributionJson, "ttp"),
+                MarketingConsent: ConsentValue(quote?.AttributionJson, "consent_marketing")));
         }
 
         var tally = new int[5];
@@ -345,6 +364,7 @@ public sealed class MarketingEventSender(IServiceScopeFactory scopes, TimeProvid
             var ctxRow = await db.AnalyticsEvents.AsNoTracking().FirstOrDefaultAsync(e => e.Id == MarketingIds.ContextId(order.Learner), ct);
             var ctx = ctxRow is null ? null : JsonSerializer.Deserialize<MarketingContext>(ctxRow.PayloadJson);
             if (dest == "g") ctx = EffectiveAnalyticsContext(ctx, order);
+            else ctx = EffectiveMarketingContext(ctx, order);
             if (dest is "m" or "t" && ctx is not { Marketing: true }) skip = "No marketing consent is recorded for this candidate.";
             else if (dest == "g" && ctx is not { Analytics: true }) skip = "No analytics consent is recorded for this candidate.";
             else if (dest == "g" && string.IsNullOrWhiteSpace(ctx!.GaClientId)) skip = "No Google Analytics client ID is recorded for this candidate.";
@@ -641,6 +661,7 @@ public sealed class MarketingEventSender(IServiceScopeFactory scopes, TimeProvid
             .FirstOrDefaultAsync(ct);
         if (!string.IsNullOrWhiteSpace(email)) user["email"] = MarketingIds.Hash(email.Trim().ToLowerInvariant(), 64);
         if (order.Ttclid is { } ttclid) user["ttclid"] = ttclid;
+        if (order.Ttp is { } ttp) user["ttp"] = ttp;
         if (!string.IsNullOrWhiteSpace(ctx.Ip)) user["ip"] = ctx.Ip;
         if (!string.IsNullOrWhiteSpace(ctx.UserAgent)) user["user_agent"] = ctx.UserAgent;
 

@@ -373,8 +373,18 @@ public sealed class LandingOrderLedgerService(
             emails.Select(e => new LandingOrderEmailDto(e.EventCode, e.Status, e.CreatedAt, e.SentAt, e.FailureReason)).ToList(),
             alerts.Where(a => a.Channel != AdminPaymentAlertKinds.ChannelNone).Select(a => new LandingOrderAlertDto(a.EventKind, a.Channel, a.Status, a.CreatedAt)).ToList(),
             timeline.Select(t => new LandingOrderTimelineDto(t.OccurredAt, t.Action, t.ActorName, t.Action.StartsWith("ads_checkout.activation_") ? t.Details : null)).ToList(),
-            ReadAttribution(quote.AttributionJson));
+            WithoutIdentifiers(ReadAttribution(quote.AttributionJson)));
     }
+
+    private static readonly HashSet<string> IdentifierKeys = new(StringComparer.Ordinal)
+    {
+        "fbclid", "gclid", "ttclid", "wbraid", "gbraid", "msclkid", "first_fbclid", "first_gclid", "first_ttclid", "first_wbraid", "first_gbraid",
+        "ga_client_id", "ga_session_id", "fbp", "fbc", "ttp",
+    };
+
+    /// <summary>The order detail shows campaign fields only: ad click ids and browser identifiers stay behind the restricted attribution endpoint.</summary>
+    private static Dictionary<string, string> WithoutIdentifiers(Dictionary<string, string> attribution)
+        => attribution.Where(p => !IdentifierKeys.Contains(p.Key)).ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
 
     /// <summary>The raw stored attribution, including click ids and Google identifiers. Served only to a system admin.</summary>
     public async Task<IReadOnlyDictionary<string, string>?> GetAttributionAsync(string orderId, CancellationToken ct)
