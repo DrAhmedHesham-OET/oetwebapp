@@ -551,10 +551,13 @@ export class ShipExecutor {
 
   private async merge(state: ShipState, session: SessionRow, prNumber: number, title: string, headSha: string, env: Record<string, string>): Promise<string> {
     this.phase(state, 'merging', `Squash-merging PR #${prNumber}.`);
+    const log = await this.mirrorGit(env, ['log', '--format=%B', 'refs/remotes/origin/main..' + headSha]);
+    const qaNotes = log.stdout.split(/\r?\n/).filter(line => /^QA(?:-Role|-Agent|-Expected|-Fix)?:\s*\S/i.test(line));
     const result = await this.gh<{ merged: boolean; sha: string; message?: string }>(env, 'PUT', `repos/${this.repo}/pulls/${prNumber}/merge`, {
       merge_method: 'squash',
       sha: headSha,
       commit_title: `${title} (#${prNumber})`,
+      ...(qaNotes.length ? { commit_message: qaNotes.join('\n').slice(0, 5000) } : {}),
     });
     if (!result.merged || !result.sha) throw new ShipFailure(`GitHub did not merge PR #${prNumber}: ${result.message ?? 'unknown reason'}`);
     state.mergeSha = result.sha;

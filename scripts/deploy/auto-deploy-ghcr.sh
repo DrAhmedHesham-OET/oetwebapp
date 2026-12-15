@@ -39,6 +39,8 @@ phase_done() {
 }
 cd "$APP_DIR"
 export VPS_APP_DIR
+mkdir -p .deploy
+touch .deploy/qa-rollout
 
 echo "=== AUTO_DEPLOY_START $(date -u +%Y-%m-%dT%H:%M:%SZ) ==="
 echo "WEB_IMAGE=$WEB_IMAGE"
@@ -463,6 +465,7 @@ echo "ACTIVE_SLOT=$target_slot" > .deploy/active-slot.env
 {
   printf 'RELEASE_SHA=%s\nACTIVE_SLOT=%s\nWEB_IMAGE=%s\nAPI_IMAGE=%s\n' "$RELEASE_SHA" "$target_slot" "$WEB_IMAGE" "$API_IMAGE"
 } > .deploy/live-release.env
+rm -f .deploy/qa-rollout
 live_ms="$(date +%s%3N)"
 echo "DEPLOY_LIVE sha=$RELEASE_SHA slot=$target_slot live_at=$(date -u +%Y-%m-%dT%H:%M:%S.%3NZ) rollout_milliseconds=$((live_ms - started_ms))"
 cutover_started=false

@@ -6,6 +6,8 @@ applyTo: "package.json,pnpm-lock.yaml,Dockerfile,docker-compose*.yml,backend/**,
 
 # CI Validation Ladder
 
+Follow the Owner QA exception in AGENTS.md. Include QA, QA-Role, QA-Expected and QA-Agent commit trailers for web changes, plus QA-Fix for an existing finding. Main registers the request. Only the owner approves testing in Admin > QA.
+
 Compute runs only on GitHub Actions — see `AGENTS.md` § "GITHUB ACTIONS IS THE ONLY AUTHORIZED
 COMPUTE ENVIRONMENT". Do not run builds, tests, lint, type-checks, Playwright, dotnet or Docker on
 the local machine or the production VPS.

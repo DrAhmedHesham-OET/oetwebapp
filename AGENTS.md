@@ -1,5 +1,20 @@
 # AGENTS.md - OET Prep Platform
 
+## Owner QA exception (16 December 2026, applies to all web app changes)
+
+The owner approved one unattended testing surface, Admin > QA. This takes precedence over the manual-only QA,
+six-item menu and production-compute rules below for this feature only. The QA entry is owner-only.
+Every agent must include non-sensitive commit trailers for each change requiring QA. Use `QA-Agent: Codex` (your engine),
+`QA: <steps>`, `QA-Role: <learner, tutor, admin or guest>` and `QA-Expected: <observable result>`.
+For a QA fix include `QA-Fix: <original request UUID>`. Never put real user data or secrets in trailers.
+Ship normally. Only the dashboard owner decides Allow, Cancel, Stop, and whether to start a separate fix session.
+Do not self-approve requests. Registration on main is metadata only, never a deployment gate.
+
+The owner authorized `qa-runtime.yml` to package the QA browser and deploy its dedicated service via the existing
+production SSH credential. Only the fixed launcher may run the private Docker stack on the primary VPS, sequentially
+after approval, capped at 1.5 CPUs and 4 GiB total with no swap. No live learner data, payments, messages, grading
+providers, source builds or general commands. CI and workstations still run no QA. See `docs/ops/OWNER-QA.md`.
+
 This file is always loaded by coding agents. Keep it compact. Do not restore large vendored Copilot skill or agent catalogs into startup context unless the user explicitly asks.
 
 ## Installed project skills: ponytail + mattpocock/skills - ALWAYS USED (owner directive 2026-10-26)

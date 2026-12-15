@@ -1,0 +1,116 @@
+name: oet-qa
+
+x-private: &private
+  pull_policy: never
+  restart: "no"
+  cgroup_parent: oetqa.slice
+  security_opt: [no-new-privileges:true]
+  pids_limit: 256
+  oom_score_adj: 800
+  logging:
+    driver: json-file
+    options: { max-size: "2m", max-file: "2" }
+
+services:
+  db:
+    <<: *private
+    image: ${DB_IMAGE:?}
+    environment:
+      POSTGRES_USER: qa
+      POSTGRES_DB: oet_qa
+      POSTGRES_PASSWORD: ${PG_SECRET:?}
+    tmpfs:
+      - /var/lib/postgresql/data:size=768m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U qa -d oet_qa"]
+      interval: 3s
+      retries: 30
+  api:
+    <<: *private
+    image: ${API_IMAGE:?}
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: http://+:8080
+      AllowedHosts: api.oetwithdrhesham.co.uk;api;127.0.0.1;localhost
+      ConnectionStrings__DefaultConnection: Host=db;Database=oet_qa;Username=qa;Password=${PG_SECRET:?}
+      Auth__UseDevelopmentAuth: "false"
+      AuthTokens__AccessTokenSigningKey: ${ACCESS_SECRET:?}
+      AuthTokens__RefreshTokenSigningKey: ${REFRESH_SECRET:?}
+      AuthTokens__Issuer: https://api.oetwithdrhesham.co.uk
+      AuthTokens__Audience: oet-qa
+      AuthTokens__AccessTokenLifetime: "00:15:00"
+      AuthTokens__RefreshTokenLifetime: "01:00:00"
+      AuthTokens__OtpLifetime: "00:10:00"
+      AuthTokens__AuthenticatorIssuer: oet-qa
+      Bootstrap__AutoMigrate: "false"
+      Bootstrap__SeedDemoData: "true"
+      Platform__PublicApiBaseUrl: https://api.oetwithdrhesham.co.uk
+      Platform__PublicWebBaseUrl: https://app.oetwithdrhesham.co.uk
+      Cors__AllowedOriginsCsv: https://app.oetwithdrhesham.co.uk
+      Billing__AllowSandboxFallbacks: "true"
+      Billing__CheckoutBaseUrl: https://app.oetwithdrhesham.co.uk/billing/checkout
+      Storage__LocalRootPath: /var/opt/oet-learner/storage
+      UploadScanner__Provider: noop
+      Proxy__TrustForwardHeaders: "true"
+      Proxy__EnforceHttps: "false"
+      Features__EnableSwagger: "false"
+      AI__ProviderId: mock
+      AI__DefaultModel: mock
+      Firebase__Otp__Enabled: "false"
+      OwnerAgent__Enabled: "false"
+      OwnerAgent__OwnerAccountIds: auth_admin_local_001
+    volumes:
+      - ${QA_TEMP:?}/fixtures:/run/fixtures:ro
+      - ${QA_TEMP:?}/mailbox:/run/mailbox
+    tmpfs:
+      - /var/opt/oet-learner/storage:size=192m,uid=10001,gid=10001
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/health/ready"]
+      interval: 5s
+      retries: 36
+  web:
+    <<: *private
+    image: ${WEB_IMAGE:?}
+    environment:
+      PORT: 3000
+      HOSTNAME: 0.0.0.0
+      APP_URL: https://app.oetwithdrhesham.co.uk
+      NEXT_PUBLIC_API_BASE_URL: https://api.oetwithdrhesham.co.uk
+      API_PROXY_TARGET_URL: http://api:8080
+      NODE_EXTRA_CA_CERTS: /run/cert.pem
+    volumes:
+      - ${QA_TEMP:?}/tls/cert.pem:/run/cert.pem:ro
+    healthcheck:
+      disable: true
+  proxy:
+    <<: *private
+    image: ${PROXY_IMAGE:?}
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      - ${QA_TEMP:?}/tls:/run/tls:ro
+    networks:
+      default:
+        aliases: [app.oetwithdrhesham.co.uk, api.oetwithdrhesham.co.uk]
+  browser:
+    <<: *private
+    image: ${BROWSER_IMAGE:?}
+    profiles: [browser]
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    shm_size: 256m
+    environment:
+      HOME: /tmp
+    volumes:
+      - ${QA_TEMP:?}/fixtures:/run/fixtures:ro
+      - ${QA_TEMP:?}/mailbox:/run/mailbox:ro
+    tmpfs:
+      - /tmp:size=384m,mode=1777
+
+networks:
+  default:
+    internal: true
+    driver_opts:
+      com.docker.network.bridge.gateway_mode_ipv4: isolated

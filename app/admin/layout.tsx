@@ -15,6 +15,7 @@ import {
 import { AdminPermission, canAccessAdminRoute, getAdminRoutePermissions } from '@/lib/admin-permissions';
 import { useAuth } from '@/contexts/auth-context';
 import { useAdminAlerts } from '@/hooks/use-admin-alerts';
+import { useQaCount } from '@/lib/api/owner-qa';
 import { useIsOwnerAgentOwner } from '@/lib/owner-agent/owner-flag';
 import { Children, isValidElement, cloneElement, useMemo } from 'react';
 import { ShieldCheck } from 'lucide-react';
@@ -74,7 +75,7 @@ function AdminLayoutContent({ children }: { children: React.ReactNode }) {
   const visiblePages = useMemo(() => visibleAdminPages(perms, isOwner), [perms, isOwner]);
   const currentSection = resolveAdminPage(pathname)?.section;
 
-  // Six menu items. A section with nothing the viewer may open is left out.
+  const pendingQa = useQaCount(isOwner);
   // The fulfilment-alert count rides on People & Billing (that is where Orders live).
   const menuItems = useMemo<NavItem[]>(
     () =>
@@ -89,11 +90,12 @@ function AdminLayoutContent({ children }: { children: React.ReactNode }) {
             mobileLabel: section.mobileLabel,
             icon: section.icon,
             active: currentSection === section.id,
-            badge: section.id === 'people' && totalAlertCount > 0 ? Math.min(totalAlertCount, 99) : undefined,
+            badge: section.id === 'qa' && pendingQa ? pendingQa :
+              section.id === 'people' && totalAlertCount > 0 ? Math.min(totalAlertCount, 99) : undefined,
           },
         ];
       }),
-    [visiblePages, currentSection, totalAlertCount],
+    [visiblePages, currentSection, totalAlertCount, pendingQa],
   );
   const navGroups = useMemo<NavGroup[]>(() => [{ label: '', items: menuItems }], [menuItems]);
 
@@ -103,7 +105,7 @@ function AdminLayoutContent({ children }: { children: React.ReactNode }) {
       ADMIN_SECTIONS.map((section) => ({
         label: section.label,
         items: visiblePages
-          .filter((page) => page.section === section.id && (page.kind === 'tab' || page.kind === 'more'))
+          .filter((page) => page.section === section.id && (page.kind === 'tab' || page.kind === 'more' || section.id === 'qa'))
           .map((page) => ({ href: page.href, label: page.tab ?? page.label, sidebarLabel: page.label, icon: section.icon })),
       })).filter((section) => section.items.length > 0),
     [visiblePages],
@@ -141,7 +143,7 @@ function AdminLayoutContent({ children }: { children: React.ReactNode }) {
           <AdminPermissionChecking />
         ) : canAccessRoute ? (
           <>
-            <SectionTabs />
+            {currentSection !== 'qa' && <SectionTabs />}
             {Children.map(children, (child, index) =>
               isValidElement(child) ? cloneElement(child, { key: child.key ?? `admin-children-${index}` }) : child,
             )}

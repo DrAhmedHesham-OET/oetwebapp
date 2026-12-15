@@ -1,0 +1,10 @@
+[Unit]
+Description=Private owner QA environment
+
+[Slice]
+CPUQuota=150%
+CPUWeight=10
+IOWeight=10
+MemoryMax=4G
+MemorySwapMax=0
+TasksMax=1400

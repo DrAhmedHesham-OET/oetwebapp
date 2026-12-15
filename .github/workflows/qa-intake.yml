@@ -1,0 +1,56 @@
+name: Register web changes
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'app/**'
+      - 'pages/**'
+      - 'components/**'
+      - 'contexts/**'
+      - 'hooks/**'
+      - 'lib/**'
+      - 'types/**'
+      - 'messages/**'
+      - 'public/**'
+      - 'backend/**'
+      - 'data/**'
+      - 'rulebooks/**'
+      - 'agent-console/**'
+      - 'agent-gateway/**'
+      - 'writing-ai-sidecars/**'
+      - 'qa/**'
+      - 'scripts/deploy/**'
+      - 'docker-compose.production*.yml'
+      - '*.ts'
+      - '*.props'
+      - '*.targets'
+      - 'Dockerfile*'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - '.github/workflows/qa-intake.yml'
+  workflow_run:
+    workflows: [Deploy production]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  register:
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+          sparse-checkout: |
+            qa
+            scripts/deploy
+      - name: Send change metadata only
+        run: node qa/register.mjs

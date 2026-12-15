@@ -1,0 +1,22 @@
+[Unit]
+Description=Owner-approved browser checks
+After=docker.service network-online.target
+Requires=docker.service
+
+[Service]
+Slice=oetqa.slice
+WorkingDirectory=/opt/oet-qa
+RuntimeDirectory=oetqa
+RuntimeDirectoryMode=0700
+ExecStart=/usr/bin/python3 -B /opt/oet-qa/worker.py
+Restart=always
+RestartSec=20
+UMask=0077
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/run/oetqa
+NoNewPrivileges=true
+OOMScoreAdjust=850
+
+[Install]
+WantedBy=multi-user.target

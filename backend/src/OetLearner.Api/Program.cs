@@ -2989,6 +2989,12 @@ OetLearner.Api.Services.RemoteJobs.RemoteJobsServiceCollectionExtensions.AddRemo
     remoteJobsPostgres,
     oetRunModeIsWorker);
 
+if (builder.Environment.IsDevelopment() && File.Exists(QaMailbox.FixturePath))
+{
+    builder.Services.AddSingleton<IEmailSender, QaMailbox>();
+    builder.Services.AddSingleton<IOtpDeliveryOrchestrator, QaMailbox>();
+}
+
 var app = builder.Build();
 
 // Dev-only one-off: emit the full EF model CREATE script and exit.
@@ -3683,6 +3689,7 @@ app.MapAiAssistantProviderTelemetryEndpoints();
 app.MapAiAssistantProviderComparisonEndpoints();
 // Owner Agent Console relay (/v1/owner-agent/*) — owner-only, unlock-gated, kill-switched.
 app.MapOwnerAgentEndpoints();
+app.MapOwnerQa();
 app.MapOwnerOpenCodeGatewayEndpoints();
 app.MapContentPapersAdminEndpoints();
 app.MapExpertAdminEndpoints();

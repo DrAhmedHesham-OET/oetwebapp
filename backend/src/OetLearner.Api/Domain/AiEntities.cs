@@ -393,6 +393,7 @@ public static class AiFeatureCodes
     public const string AdminListeningScriptTranscribe = "admin.listening.script_transcribe";
 
     // AI Assistant (multi-role conversational agent — Phases A–H)
+    public const string OwnerQa = "owner.qa";
     public const string AiAssistantAdmin = "ai_assistant.admin";
     public const string AiAssistantExpert = "ai_assistant.expert";
     public const string AiAssistantLearner = "ai_assistant.learner";

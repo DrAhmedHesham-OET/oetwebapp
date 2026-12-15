@@ -314,6 +314,7 @@ x-learner-api-slot: &learner-api-slot
     # Optional host path: absent until the first deploy exports a checkout. Docker creates an empty
     # directory in that case, which the resolver treats as "no source".
     - /opt/oetwebapp/source/current:/srv/source:ro
+    - /opt/oet-qa/control:/run/oet-qa:ro
   expose:
     - "8080"
   networks:

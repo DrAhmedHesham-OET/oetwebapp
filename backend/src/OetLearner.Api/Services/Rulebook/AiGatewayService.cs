@@ -947,6 +947,7 @@ public sealed class AiGatewayService(
                     {
                         ProviderCode = selectedProviderCode,
                         Model = effectiveModel,
+                        SessionKey = request.ConversationKey,
                         SystemPrompt = request.Prompt.SystemPrompt,
                         UserPrompt = userPrompt,
                         Temperature = request.Temperature,
@@ -2719,6 +2720,7 @@ public sealed class AiGroundedPromptMetadata
 
 public sealed record AiGatewayRequest
 {
+    public string? ConversationKey { get; init; }
     public AiGroundedPrompt? Prompt { get; init; }
     public string? UserInput { get; init; }
     public string Provider { get; init; } = "";

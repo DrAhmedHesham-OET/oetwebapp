@@ -1,0 +1,75 @@
+name: Package owner QA runtime
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'qa/**'
+      - '.github/workflows/qa-runtime.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+concurrency:
+  group: oet-qa-runtime
+  cancel-in-progress: false
+
+jobs:
+  package:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    outputs:
+      image: ${{ steps.name.outputs.image }}@${{ steps.build.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate configuration and package sources
+        run: |
+          node scripts/deploy/verify-pipeline-contract.mjs
+          node --check qa/browser.mjs
+          node --check qa/register.mjs
+          python3 -m py_compile qa/worker.py
+          bash -n qa/deploy.sh
+          docker compose -f qa/compose.yml config --no-interpolate --no-path-resolution --quiet
+      - id: name
+        run: echo "image=ghcr.io/${GITHUB_REPOSITORY,,}-owner-qa" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - uses: docker/build-push-action@v6
+        id: build
+        with:
+          context: qa
+          tags: ${{ steps.name.outputs.image }}:${{ github.sha }}
+          push: true
+          provenance: false
+
+  deploy:
+    needs: package
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      packages: read
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install isolated worker
+        env:
+          SSH_KEY: ${{ secrets.PROD_SSH_KEY }}
+          GHCR_TOKEN: ${{ github.token }}
+          IMAGE: ${{ needs.package.outputs.image }}
+        run: |
+          set -euo pipefail
+          host=$(awk -F'"' '/^          VPS_HOST: "/ {print $2;exit}' .github/workflows/production-deploy.yml)
+          [[ "$host" =~ ^[0-9.]+$ ]]
+          umask 077
+          printf '%s\n' "$SSH_KEY" > "$RUNNER_TEMP/qa_key"
+          ssh_cmd=(ssh -i "$RUNNER_TEMP/qa_key" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=accept-new "root@$host")
+          remote=$("${ssh_cmd[@]}" 'mktemp -d /tmp/oetqa.XXXXXXXX')
+          [[ "$remote" =~ ^/tmp/oetqa\.[[:alnum:]]+$ ]]
+          tar -C qa -cf - worker.py nginx.conf compose.yml oetqa.slice oet-qa.service deploy.sh | "${ssh_cmd[@]}" "tar -xf - -C '$remote'"
+          printf '%s\n' "$GHCR_TOKEN" | "${ssh_cmd[@]}" "cd '$remote' && bash deploy.sh '$IMAGE' '$GITHUB_ACTOR'"

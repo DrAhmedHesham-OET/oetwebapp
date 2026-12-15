@@ -1,5 +1,7 @@
 # OET Copilot Instructions
 
+Follow the Owner QA exception in AGENTS.md. Include QA, QA-Role, QA-Expected and QA-Agent commit trailers for web changes, plus QA-Fix for an existing finding. Main registers the request. Only the owner approves testing in Admin > QA.
+
 This file is always loaded. Keep startup lean and defer detail until it is actually needed.
 
 > ⛔ **FROZEN (owner directive 2026-10-11, CRITICAL):** no agent may work on the learner/auth UI/UX redesign ("New Frontend Designing V2": new tokens/motion, 5-tab bar, More sheet, Aurora sign-in, prototype ports, `PHASE-1-SPEC.md`), touch branch `feat/mobile-redesign-phase1` or `docs/mobile-redesign/**`, until the owner personally says so in chat. Details: the FROZEN section at the top of `AGENTS.md`.

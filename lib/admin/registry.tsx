@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { ClipboardCheck, Cog, LayoutDashboard, Library, Sparkles, Users } from 'lucide-react';
+import { ClipboardCheck, Cog, LayoutDashboard, Library, Sparkles, Users, ListChecks } from 'lucide-react';
 import { getAdminRoutePermissions, hasPermission } from '@/lib/admin-permissions';
 
 /**
@@ -12,7 +12,7 @@ import { getAdminRoutePermissions, hasPermission } from '@/lib/admin-permissions
  * (run by ship:gate) fails the push otherwise. Dynamic pages resolve to their parent by prefix.
  */
 
-export type AdminSectionId = 'home' | 'review' | 'content' | 'people' | 'ai' | 'system';
+export type AdminSectionId = 'home' | 'review' | 'content' | 'people' | 'ai' | 'system' | 'qa';
 
 /**
  * overview — the section landing, shown as an icon-only first tab.
@@ -55,6 +55,7 @@ export const ADMIN_SECTIONS: readonly AdminSection[] = [
   { id: 'people', label: 'People & Billing', mobileLabel: 'People', href: '/admin/people', icon: <Users className={iconClassName} /> },
   { id: 'ai', label: 'AI', mobileLabel: 'AI', href: '/admin/ai', icon: <Sparkles className={iconClassName} /> },
   { id: 'system', label: 'System', mobileLabel: 'System', href: '/admin/system', icon: <Cog className={iconClassName} /> },
+  { id: 'qa', label: 'QA', mobileLabel: 'QA', href: '/admin/qa', icon: <ListChecks className={iconClassName} /> },
 ];
 
 type S = AdminSectionId;
@@ -361,6 +362,7 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
   more('system', '/admin/documentation-center', 'Documentation center'),
   more('system', '/admin/bulk-operations', 'Bulk operations', 'learners credits'),
   more('system', '/admin/playbook', 'Playbook'),
+  { section: 'qa', href: '/admin/qa', kind: 'page', label: 'QA', keywords: 'testing pending runs results', ownerOnly: true },
   { section: 'system', href: '/admin/agent-console', kind: 'more', label: 'Agent console', ownerOnly: true },
   page('system', '/admin/agent-console/history', 'Agent console history'),
   page('system', '/admin/agent-console/settings', 'Agent console settings'),

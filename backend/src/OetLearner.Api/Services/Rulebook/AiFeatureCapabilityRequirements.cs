@@ -179,6 +179,7 @@ public static class AiFeatureCapabilityRequirements
         // actually need tool support. Tools are therefore required for the STAFF surfaces (the
         // codebase toolset is the whole point of the admin chatbot) and not for the learner
         // surface, whose grant set is read-only and prose-shaped.
+        [AiFeatureCodes.OwnerQa] = new(AiFeatureModality.Chat, Chat, "The owner QA browser consumes one text action at a time."),
         [AiFeatureCodes.AiAssistantAdmin] = new(AiFeatureModality.Chat, ChatTools,
             "Developer chatbot: declared codebase/repository tools, mutable grants."),
         [AiFeatureCodes.AiAssistantExpert] = new(AiFeatureModality.Chat, ChatTools | Required.Streaming,

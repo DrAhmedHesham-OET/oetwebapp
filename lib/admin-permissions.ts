@@ -123,6 +123,7 @@ export const adminRoutePermissionMap: Record<string, string[]> = {
   '/admin/ai-usage': [AdminPermission.AiConfig],
   // Owner Agent Console: system_admin here; owner allow-list + unlock cookie
   // are enforced by the API (`OwnerAgent` policy) and the console gate.
+  '/admin/qa': [AdminPermission.SystemAdmin],
   '/admin/agent-console': [AdminPermission.SystemAdmin],
   '/admin/agent-console/settings': [AdminPermission.SystemAdmin],
   '/admin/agent-console/history': [AdminPermission.SystemAdmin],

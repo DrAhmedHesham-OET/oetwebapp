@@ -14,6 +14,7 @@ import {
 import { ModeToggle } from './ModeToggle';
 
 export interface NewSessionDialogProps {
+  draft?: { title: string; message: string };
   open: boolean;
   engines: EngineCapabilities;
   onClose: () => void;
@@ -25,11 +26,11 @@ export interface NewSessionDialogProps {
  * Engine/model/effort (from live capabilities), mode, title and an optional
  * first message. Any mode (including Autopilot) only needs the console unlock.
  */
-export function NewSessionDialog({ open, engines, onClose, onCreate, onCreated }: NewSessionDialogProps) {
+export function NewSessionDialog({ open, engines, onClose, onCreate, onCreated, draft }: NewSessionDialogProps) {
   const [picker, setPicker] = useState<EngineModelEffortValue | null>(null);
   const [mode, setMode] = useState<Mode>('guarded');
-  const [title, setTitle] = useState('');
-  const [message, setMessage] = useState('');
+  const [title, setTitle] = useState(draft?.title ?? '');
+  const [message, setMessage] = useState(draft?.message ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 

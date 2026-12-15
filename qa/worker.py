@@ -1,0 +1,214 @@
+"""Fixed host launcher. Model responses never select images, arguments, mounts, or destinations."""
+import contextlib
+import http.client
+import ipaddress
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import shutil
+import subprocess
+import tempfile
+import threading
+import time
+import urllib.request
+
+ROOT = Path("/opt/oet-qa")
+DEPLOY = Path("/opt/oetwebapp/.deploy")
+LIVE = DEPLOY / "live-release.env"
+MARKER = DEPLOY / "qa-rollout"
+BASE = ["docker", "compose", "--project-name", "oet-qa", "-f", str(ROOT / "compose.yml")]
+DEVNULL = subprocess.DEVNULL
+
+
+def read_values(path):
+    return dict(line.split("=", 1) for line in path.read_text().splitlines() if "=" in line)
+
+
+def serving():
+    live = read_values(LIVE)
+    if live["ACTIVE_SLOT"] not in ("blue", "green") or not re.fullmatch("[a-f0-9]{40}", live["RELEASE_SHA"]):
+        raise ValueError("Invalid serving proof")
+    return live
+
+
+def call(path, data):
+    slot = serving()["ACTIVE_SLOT"]
+    network = subprocess.check_output(["docker", "inspect", "--format", "{{json .NetworkSettings.Networks}}",
+                                       "oet-api-" + slot], timeout=5, stderr=DEVNULL)
+    address = ipaddress.ip_address(next(item["IPAddress"] for item in json.loads(network).values() if item["IPAddress"]))
+    if not address.is_private:
+        raise ValueError("Unexpected API network")
+    key = (ROOT / "control/worker.key").read_text().strip()
+    with contextlib.closing(http.client.HTTPConnection(str(address), 8080, timeout=150 if path == "action" else 12)) as client:
+        client.request("POST", "/internal/owner-qa/" + path, json.dumps(data).encode(),
+                       {"Host": "api.oetwithdrhesham.co.uk", "Content-Type": "application/json",
+                        "X-Forwarded-Proto": "https", "X-OET-QA-Worker": key})
+        reply = client.getresponse()
+        if reply.status == 409:
+            raise InterruptedError("Lease ended")
+        if reply.status != 200:
+            raise RuntimeError("QA API HTTP " + str(reply.status))
+        return json.load(reply)
+
+
+def capacity(settings, running=False):
+    try:
+        if MARKER.exists() and time.time() - MARKER.stat().st_mtime < 1200:
+            return "Waiting for deployment"
+        slice_path = Path("/sys/fs/cgroup/oetqa.slice")
+        cpu, period = (slice_path / "cpu.max").read_text().split()
+        if (int(cpu) / int(period) > 1.5 or int((slice_path / "memory.max").read_text()) > 4294967296
+                or int((slice_path / "memory.swap.max").read_text()) != 0):
+            return "QA resource limits unavailable"
+        if shutil.disk_usage("/var/lib/docker").free < 5 * 1024**3:
+            return "Waiting for disk space"
+        ram = int(re.search(r"MemAvailable:\s+(\d+)", Path("/proc/meminfo").read_text())[1]) // 1024
+        if ram < (settings["freeRam"] - (4096 if running else 0)):
+            return "Waiting for available memory"
+        for resource, limit in (("cpu", settings["pressure"]), ("memory", 5)):
+            pressure = Path("/proc/pressure/" + resource).read_text()
+            if float(re.search(r"some avg10=([\d.]+)", pressure)[1]) >= limit:
+                return "Waiting for lower " + resource + " pressure"
+        return ""
+    except (OSError, ValueError, KeyError, TypeError):
+        return "Waiting for server resource measurements"
+
+
+def image_env(live):
+    config = read_values(ROOT / "images")
+    config.update({key: live[key] for key in ("WEB_IMAGE", "API_IMAGE")})
+    for name, ref in config.items():
+        if not re.fullmatch("[a-z0-9./_-]+@sha256:[0-9a-f]{64}", ref):
+            raise ValueError("Unpinned " + name)
+    return dict(config, PATH="/usr/local/bin:/usr/bin:/bin", PG_SECRET=secrets.token_hex(32),
+                ACCESS_SECRET=secrets.token_hex(48), REFRESH_SECRET=secrets.token_hex(48))
+
+
+def compose(env, *args, **kwargs):
+    return subprocess.run(BASE + list(args), env=env, stdin=DEVNULL, stdout=DEVNULL,
+                          stderr=DEVNULL, timeout=kwargs.get("timeout", 60), check=True)
+
+
+def cleanup(env):
+    # Only the fixed, disposable project. No named or production volumes are removed.
+    with contextlib.suppress(subprocess.CalledProcessError):
+        subprocess.run(["docker", "stop", "-t", "2", "oet-qa-browser"], timeout=10, check=True, stdout=DEVNULL, stderr=DEVNULL)
+    compose(env, "--profile", "browser", "down", "--timeout", "4", "--remove-orphans")
+
+
+def run(live, settings, job):
+    lease = job["lease"]
+    progress = ["Preparing isolated database"]
+    stop = threading.Event()
+    interrupted = []
+    deadline = time.monotonic() + int(settings["minutes"]) * 60
+    result = {"outcome": "blocked", "detail": "Private app startup failed. Check the QA runtime."}
+    env = image_env(live)
+
+    with tempfile.TemporaryDirectory(dir="/run/oetqa") as tmp:
+        env["QA_TEMP"] = tmp
+        folder = Path(tmp)
+        cleanup(env)
+        for name in ("fixtures", "tls", "mailbox"):
+            path = folder / name
+            path.mkdir()
+            path.chmod(0o755)
+        os.chown(folder / "mailbox", 10001, 10001)
+        pwd = folder / "fixtures/password"
+        pwd.write_text("Test!" + secrets.token_hex(32))
+        pwd.chmod(0o444)
+        subprocess.run(["openssl", "req", "-newkey", "rsa:2048", "-nodes", "-x509", "-days", "1",
+                        "-subj", "/CN=app.oetwithdrhesham.co.uk", "-addext",
+                        "subjectAltName=DNS:app.oetwithdrhesham.co.uk,DNS:api.oetwithdrhesham.co.uk",
+                        "-keyout", tmp + "/tls/key.pem", "-out", tmp + "/tls/cert.pem"],
+                       check=True, timeout=10, stderr=DEVNULL)
+        (folder / "tls/cert.pem").chmod(0o444)
+
+        def watch():
+            while not stop.wait(8):
+                try:
+                    hold = capacity(settings, True)
+                    if serving() != live or hold:
+                        interrupted.append(("queued", hold or "Waiting for the new release"))
+                    elif time.monotonic() > deadline:
+                        interrupted.append(("blocked", "The run reached its time limit"))
+                    else:
+                        call("heartbeat", {"lease": lease, "detail": progress[0]})
+                        continue
+                except Exception:
+                    interrupted.append(("queued", "Run paused or lease lost"))
+                with contextlib.suppress(Exception):
+                    cleanup(env)
+                return
+
+        monitor = threading.Thread(target=watch, daemon=True)
+        monitor.start()
+        try:
+            with urllib.request.urlopen("https://opencode.ai/inference/go/v1/models", timeout=20) as response:
+                model = next(m for m in json.load(response)["data"] if m["id"] == job["model"])
+            if job["effort"] not in model["capabilities"]["reasoning"]["effort"]:
+                raise ValueError("Reasoning unsupported")
+            call("heartbeat", {"lease": lease, "detail": progress[0],
+                               "model": job["model"] + " (" + model["canonical_id"] + ")"})
+            if interrupted:
+                raise InterruptedError()
+            compose(env, "up", "--no-build", "--pull", "never", "-d", "--wait", "--wait-timeout", "200", timeout=220)
+            progress[0] = "Opening the private app"
+            if interrupted:
+                raise InterruptedError()
+            with subprocess.Popen(BASE + ["run", "--name", "oet-qa-browser", "--rm", "-T", "--no-deps", "--pull", "never", "browser"],
+                                  env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=DEVNULL, text=True) as proc:
+                try:
+                    def send(payload):
+                        proc.stdin.write(json.dumps(payload) + "\n")
+                        proc.stdin.flush()
+
+                    send({"mobile": job["mobile"]})
+                    while not interrupted:
+                        message = json.loads(proc.stdout.readline(3000000))
+                        progress[0] = str(message.get("detail", ""))[:250]
+                        if "outcome" in message:
+                            result = {k: message[k] for k in ("outcome", "detail", "checks", "image") if k in message}
+                            break
+                        reply = call("action", {"lease": lease, "snapshot": message["snapshot"], "detail": progress[0]})
+                        send(reply)
+                finally:
+                    proc.terminate()
+        except Exception as error:
+            print("QA interrupted at", progress[0].split(" · ")[0][:20], type(error).__name__, flush=True)
+        finally:
+            stop.set()
+            monitor.join(timeout=75)
+            cleanup(env)
+        if interrupted or live != serving():
+            code, note = interrupted[0] if interrupted else ("queued", "Waiting for new release")
+            result = {"outcome": code, "detail": note}
+        call("finish", dict(result, lease=lease))
+
+
+def main():
+    settings = None
+    clean = False
+    while True:
+        try:
+            live = serving()
+            if not clean:
+                cleanup(dict(image_env(live), QA_TEMP="/run/oetqa"))
+                clean = True
+            wait = capacity(settings) if settings else "Checking resources"
+            settings = call("poll", {"release": live["RELEASE_SHA"], "detail": wait or "QA worker ready",
+                                     "ready": not wait})
+            if settings.get("job"):
+                clean = False
+                run(live, settings, settings["job"])
+                clean = True
+                continue
+        except Exception as error:
+            print("QA worker unavailable", type(error).__name__, flush=True)
+        time.sleep(20)
+
+
+if __name__ == "__main__":
+    main()

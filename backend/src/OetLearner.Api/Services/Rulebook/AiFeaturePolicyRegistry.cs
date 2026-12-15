@@ -193,6 +193,7 @@ public static class AiFeaturePolicyDefaults
         // this override brings the policy default in line with that intent.
         // See also 20261228090000_FixAiAssistantAdminBudgetClass.cs, which
         // corrects the already-seeded DB policy row the same way.
+        [AiFeatureCodes.OwnerQa] = AiOperationClass.AdminBatch,
         [AiFeatureCodes.AiAssistantAdmin] = AiOperationClass.AdminBatch,
         // Admin-triggered Listening audio synthesis; mirrors AiBudgetClasses.IsAdminBatchFeature.
         [AiFeatureCodes.ListeningTtsSynthesize] = AiOperationClass.AdminBatch,

@@ -1,11 +1,11 @@
 # SESSION STATE
 
-Session: antislop-2026-12-15
-Goal: Owner order 15 Dec 2026: apply the anti-slop skill (miqdadbadjuber/anti-slop v4.1.1) across the whole web app in AFTER mode with every finding pre-approved: vendor the skills + AGENTS.md rule, numbered audit, fix waves (primitives, copy, learner/public, admin/tutor/sponsor, backend user text, frontend + backend comments), live checks, Delivery Gate follow-up report
+Session: owner-qa
+Goal: Owner QA dashboard, gated intake, isolated browser runs and fix tasks
 Mode: execute
-Updated: 2026-12-14T20:06:49Z
+Updated: 2026-12-15T21:26:24Z
 Branch: main
-HEAD: 32093d324
+HEAD: 7b7062374
 
 <!--
 The current run's working memory. This is layer 2 of three:
@@ -26,38 +26,29 @@ Rules
 
 ## Objective
 
-Apply anti-slop v4.1.1 (40 rules, Delivery Gate) to the whole web app: learner, public, admin, tutor, sponsor, backend user text, frontend and backend comments. Owner chose AFTER mode with every finding pre-approved (15 Dec 2026 popups). Plan: C:/Users/Admin/.claude/plans/apply-the-following-skill-memoized-wave-of-45c15396-1a6a-457e-8c1c-f39dd8bae2e9.md
+Route every shipped web change to an owner-only inbox. Approved requests run on an isolated copy.
 
 ## Acceptance criteria
 
-- [x] AC-1 Skills vendored + AGENTS.md rule committed
-- [x] AC-2 Numbered audit anti-slop/audit-001-2026-12-15.md committed
-- [x] AC-3 Every finding fixed or on the owner-only list, each wave live (Deploy production green)
-- [x] AC-4 Follow-up report with a full four-block Delivery Gate, repo PRIVATE at the end
+- [ ] AC-1 Each web change appears once, with owner-only decisions and history.
+- [ ] AC-2 Approved runs use a private copy and leave a report or a visible blocked reason.
 
 ## Decisions (do not revisit)
 
-- D-5 Owner popups 15 Dec: claims KEEP; forecasts/extra streaks REMOVE; legal pages IGNORE; invented UI REMOVE; brand OET with Dr Ahmed Hesham; notification text from payloads; Stripe links -> /billing; lone em dash -> context word; comments keep rationale, trim padding.
-- D-1 Keep owner overrides: eyebrow/tile-label (R-06), ambient blooms (R-01), Lucide (R-04), "Ultimate" + exact package copy (R-16/R-02). Owner popup 15 Dec.
-- D-2 No local runs or QA claims; R-35 = Build images + live check with harness accounts.
-- D-3 Redesign freeze binds every visual fix; exam players get a11y/function fixes only.
-- D-4 Never rewrite data/**, rulebooks/**, AI prompts, migrations, scripts/**, DB content.
+- D-1 Owner selected Go Flash high, simulated external services and a separate capped Docker project on the VPS.
 
 ## Touched files
 
 | Path | Change |
 | --- | --- |
-| .claude/skills/antislop*/, .claude/skills/LICENSE-antislop | new (vendored) |
-| AGENTS.md | edit (anti-slop section) |
-| anti-slop/audit-001-2026-12-15.md, .gitignore | audit file (b0afd27f7, not pushed) |
-| app/**, components/**, lib/**, hooks/**, backend/src/** | anti-slop fixes, uncommitted (lists: scratchpad audit/changed-A*.txt) |
+| app/admin/qa, backend, qa, .github/workflows | Dashboard, queue and isolated browser worker |
 
 ## Verification gates
 
 | Gate | Command / workflow | Evidence | Result |
 | --- | --- | --- | --- |
-| ship-gate | pnpm run ship:gate | local:ship:gate | PASS |
-| deploy | production-deploy.yml | 49465333446 | PASS |
+| ship-gate | pnpm run ship:gate | NOT RUN | NOT RUN |
+| deploy | production-deploy.yml | NOT RUN | NOT RUN |
 
 ## Blockers
 
@@ -65,4 +56,4 @@ Apply anti-slop v4.1.1 (40 rules, Delivery Gate) to the whole web app: learner, 
 
 ## Next action
 
-1. Done: anti-slop live through 8a853f0f3 (Build images 49464515734, Deploy 49465333446). Report: anti-slop/audit-001-2026-12-15-followup.md. Open owner items listed there (learner pages owner QA, kept claims, stored seed content, Fleet workflow failing since 23 Oct).
+1. Verify the build, promotion, intake and runtime installation for the committed revision.

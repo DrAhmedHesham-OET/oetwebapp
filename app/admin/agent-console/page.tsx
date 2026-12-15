@@ -11,6 +11,7 @@ import { NewSessionDialog } from '@/components/admin/agent-console/NewSessionDia
 import { useOwnerAgentConsole } from '@/components/admin/agent-console/OwnerAgentConsoleShell';
 import { SessionsList } from '@/components/admin/agent-console/SessionsList';
 import { SystemApprovalQueue } from '@/components/admin/agent-console/SystemApprovalQueue';
+import { QaFixQueue } from '@/components/admin/agent-console/QaFixQueue';
 
 export default function AgentConsolePage() {
   const router = useRouter();
@@ -50,6 +51,7 @@ export default function AgentConsolePage() {
     >
       <div className="space-y-6">
         <SystemApprovalQueue enabled={consoleState.unlocked} statusApprovals={consoleState.status?.systemApprovals ?? null} />
+        {consoleState.unlocked && <QaFixQueue />}
 
         <section aria-labelledby="owner-agent-sessions" className="space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">

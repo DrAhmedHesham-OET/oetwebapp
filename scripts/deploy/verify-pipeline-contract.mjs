@@ -54,6 +54,7 @@ export const PLAYWRIGHT_COMMAND =
  * its dispatch-only, main-only, pull-only `sync` job holds PROD_SSH_KEY and the pinned host key.
  */
 export const PROD_SSH_WORKFLOWS = [
+  'qa-runtime.yml',
   'agent-console.yml',
   'fleet.yml',
   'mobile-release.yml',
