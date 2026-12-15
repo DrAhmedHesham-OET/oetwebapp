@@ -15,7 +15,7 @@ export interface SectionSkin {
   key: SectionKey;
   label: string;
   Icon: LucideIcon;
-  /** gradient tile + icon colour */
+  /** icon tile background + icon colour */
   tile: string;
   /** solid colour spine / accent bar */
   bar: string;
@@ -32,7 +32,7 @@ export const SECTION_SKINS: Record<SectionKey, SectionSkin> = {
     key: 'listening',
     label: 'Listening',
     Icon: Headphones,
-    tile: 'from-blue-500/20 to-blue-500/5 text-blue-600 dark:text-blue-300',
+    tile: 'bg-skill-listening/10 text-skill-listening',
     bar: 'bg-blue-500',
     ring: 'hover:border-blue-400/60',
     glow: 'hover:bg-blue-500/[0.04]',
@@ -42,7 +42,7 @@ export const SECTION_SKINS: Record<SectionKey, SectionSkin> = {
     key: 'reading',
     label: 'Reading',
     Icon: BookOpen,
-    tile: 'from-emerald-500/20 to-emerald-500/5 text-emerald-600 dark:text-emerald-300',
+    tile: 'bg-skill-reading/10 text-skill-reading',
     bar: 'bg-emerald-500',
     ring: 'hover:border-emerald-400/60',
     glow: 'hover:bg-emerald-500/[0.04]',
@@ -52,7 +52,7 @@ export const SECTION_SKINS: Record<SectionKey, SectionSkin> = {
     key: 'writing',
     label: 'Writing',
     Icon: PenLine,
-    tile: 'from-amber-500/20 to-amber-500/5 text-amber-600 dark:text-amber-300',
+    tile: 'bg-skill-writing/10 text-skill-writing',
     bar: 'bg-amber-500',
     ring: 'hover:border-amber-400/60',
     glow: 'hover:bg-amber-500/[0.04]',
@@ -62,7 +62,7 @@ export const SECTION_SKINS: Record<SectionKey, SectionSkin> = {
     key: 'speaking',
     label: 'Speaking',
     Icon: Mic,
-    tile: 'from-purple-500/20 to-purple-500/5 text-purple-600 dark:text-purple-300',
+    tile: 'bg-skill-speaking/10 text-skill-speaking',
     bar: 'bg-purple-500',
     ring: 'hover:border-purple-400/60',
     glow: 'hover:bg-purple-500/[0.04]',
@@ -72,7 +72,7 @@ export const SECTION_SKINS: Record<SectionKey, SectionSkin> = {
     key: 'general-english',
     label: 'General English',
     Icon: GraduationCap,
-    tile: 'from-slate-500/20 to-slate-500/5 text-slate-600 dark:text-slate-300',
+    tile: 'bg-background-light text-muted',
     bar: 'bg-slate-500',
     ring: 'hover:border-slate-400/60',
     glow: 'hover:bg-slate-500/[0.04]',
@@ -82,7 +82,7 @@ export const SECTION_SKINS: Record<SectionKey, SectionSkin> = {
     key: 'other',
     label: 'Other',
     Icon: Folder,
-    tile: 'from-primary/20 to-primary/5 text-primary',
+    tile: 'bg-primary/10 text-primary',
     bar: 'bg-primary',
     ring: 'hover:border-primary/40',
     glow: 'hover:bg-primary/[0.03]',

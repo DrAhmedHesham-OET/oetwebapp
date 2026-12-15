@@ -280,7 +280,7 @@ export default function MockExamWritingPage() {
           )}
         </Card>
 
-        <Card padding="none" className="flex flex-col">
+        <Card padding="none" className="flex flex-col focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20">
           <textarea
             aria-label="Your letter"
             className="min-h-[28rem] w-full flex-1 resize-none bg-transparent p-4 text-base leading-relaxed text-navy placeholder:text-muted focus:outline-none sm:text-sm"

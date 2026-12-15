@@ -184,16 +184,16 @@ function PracticeSpellingPanel({ termId, onClose, onAnswered, onNext }: Practice
         {playing ? 'Playing…' : 'Replay audio'}
       </button>
 
+      <label htmlFor={inputId} className="mt-3 block text-sm font-semibold text-navy">
+        Type the word you hear
+      </label>
       <form
-        className="mt-3 flex flex-col gap-2 sm:flex-row"
+        className="mt-1.5 flex flex-col gap-2 sm:flex-row"
         onSubmit={(event) => {
           event.preventDefault();
           void handleCheck();
         }}
       >
-        <label htmlFor={inputId} className="sr-only">
-          Type the word you hear
-        </label>
         <input
           id={inputId}
           ref={inputRef}
@@ -206,7 +206,7 @@ function PracticeSpellingPanel({ termId, onClose, onAnswered, onNext }: Practice
           autoCorrect="off"
           autoCapitalize="off"
           spellCheck={false}
-          className="min-w-0 flex-1 rounded-lg border border-border bg-surface px-3 py-2 text-sm text-navy outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-70"
+          className="min-h-11 min-w-0 flex-1 rounded-lg border border-border bg-surface px-3 py-2 text-sm text-navy outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-70"
         />
         <Button type="submit" size="sm" disabled={checking || Boolean(result) || typed.length === 0}>
           {checking ? 'Checking…' : 'Check'}
@@ -240,7 +240,7 @@ function PracticeSpellingPanel({ termId, onClose, onAnswered, onNext }: Practice
           {!result.correct && (
             <p className="mt-1 text-xs text-muted">
               {result.wrongAttemptCount > 1
-                ? `Added to Review Mistakes — missed ${result.wrongAttemptCount} times.`
+                ? `Added to Review Mistakes: missed ${result.wrongAttemptCount} times.`
                 : 'Added to Review Mistakes so you can practise it again.'}
             </p>
           )}

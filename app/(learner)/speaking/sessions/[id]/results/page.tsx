@@ -136,7 +136,7 @@ function GradingStatus({
       <span className="inline-flex items-center gap-2" role="status">
         <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
         {pollCapped
-          ? 'This is taking longer than usual. Your result is saved and will appear here — you can leave and come back.'
+          ? 'This is taking longer than usual. Your result is saved and will appear here. You can leave and come back.'
           : gradingInProgressCopy(inputKind)}
       </span>
     </InlineAlert>

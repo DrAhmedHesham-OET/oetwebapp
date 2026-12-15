@@ -385,7 +385,7 @@ function DrillPanel({
         </span>
         <div className="h-1.5 w-32 overflow-hidden rounded-full bg-border">
           <div
-            className="h-full bg-primary transition-[width,background-color] duration-300"
+            className="h-full bg-primary"
             style={{ width: `${((index + (phase === 'reviewing' ? 1 : 0)) / total) * 100}%` }}
           />
         </div>
@@ -500,7 +500,7 @@ function ReviewBlock({ result }: { result: DictationResult }) {
           <AlertCircle className="mt-0.5 h-5 w-5 flex-shrink-0 text-warning-strong" />
           <div className="space-y-1">
             <p className="text-sm font-semibold text-warning-strong">
-              Incorrect — expected &ldquo;{result.correctAnswer}&rdquo;
+              Incorrect. Expected &ldquo;{result.correctAnswer}&rdquo;
             </p>
             <p className="text-sm text-warning-strong">
               This answer receives zero credit. The one-letter difference is shown only as a
@@ -607,7 +607,7 @@ function CompletePanel({
         <Trophy className="mx-auto h-12 w-12 text-primary" aria-hidden />
         <div>
           <h2 className="text-2xl font-bold text-navy">
-            Set complete!
+            Set complete
           </h2>
           <p className="mt-2 text-3xl font-bold text-navy">
             <CountUp value={correct} suffix={` correct / ${total}`} />

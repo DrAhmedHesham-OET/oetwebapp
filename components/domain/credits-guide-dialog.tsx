@@ -70,7 +70,7 @@ const ROWS: CreditRow[] = [
     name: 'Reading',
     cost: '1 credit',
     detail:
-      'Charged per paper. Open any part (A, B or C) or the full paper and the whole sample unlocks — the other parts and any re-tries are free. A different sample is a new credit.',
+      'Charged per paper. Open any part (A, B or C) or the full paper and the whole sample unlocks. The other parts and any re-tries are free. A different sample is a new credit.',
   },
   {
     icon: Headphones,
@@ -78,7 +78,7 @@ const ROWS: CreditRow[] = [
     name: 'Listening',
     cost: '1 credit',
     detail:
-      'Just like Reading: one credit unlocks the whole paper — every part and re-try of that sample is then free.',
+      'Just like Reading: one credit unlocks the whole paper. Every part and re-try of that sample is then free.',
   },
   {
     icon: PenLine,
@@ -86,7 +86,7 @@ const ROWS: CreditRow[] = [
     name: 'Writing',
     cost: '2 credits',
     detail:
-      'Charged per exam — one assessed letter. Writing has no parts. Packages are sold in letters but shown in credits: 6 Writing credits = 3 letters.',
+      'Charged per exam: one assessed letter. Writing has no parts. Packages are sold in letters but shown in credits: 6 Writing credits = 3 letters.',
   },
   {
     icon: Mic,
@@ -178,7 +178,7 @@ export function CreditsGuideButton({
             <div>
               <p className="text-sm font-bold text-navy">You only pay when you start</p>
               <p className="mt-0.5 text-sm text-muted">
-                Credits are taken when you begin — and if you’re short, we tell you{' '}
+                Credits are taken when you begin. If you’re short, we tell you{' '}
                 <span className="font-semibold text-navy">before</span> you start, never in the
                 middle of an exam.
               </p>

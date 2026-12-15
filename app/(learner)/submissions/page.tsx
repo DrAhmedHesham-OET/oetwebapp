@@ -174,9 +174,9 @@ function SubmissionHistoryInner() {
           ? 'Reopen your Speaking role-plays and mock results'
           : writingOnly ? 'Reopen Writing letters that need review or comparison' : 'Reopen the attempts that need review or comparison'}
         description={speakingOnly
-          ? 'Every Speaking role-play and full mock with its score, OET grade and where to resume — Reading, Listening and Writing attempts are never shown here.'
+          ? 'Every Speaking role-play and full mock with its score, OET grade and where to resume. Reading, Listening and Writing attempts are never shown here.'
           : writingOnly
-            ? 'Every submitted Writing letter and its feedback/review state — Reading, Listening and Speaking attempts are never shown here.'
+            ? 'Every submitted Writing letter and its feedback/review state. Reading, Listening and Speaking attempts are never shown here.'
             : 'Use submission history to find the attempts that still need feedback, comparison, or a fresh follow-up decision.'}
         highlights={speakingOnly
           ? [{ icon: History, label: 'Attempts', value: `${visibleAttempts?.length ?? 0} recorded` }]

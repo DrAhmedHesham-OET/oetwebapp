@@ -164,7 +164,7 @@ export default function PronunciationReviewPage() {
   }
 
   function handleFinish() {
-    toast.success('Pronunciation session complete!');
+    toast.success('Pronunciation session complete.');
     router.push('/listening/pronunciation');
   }
 
@@ -188,8 +188,8 @@ export default function PronunciationReviewPage() {
       <EmptyState
         className="border-solid border-success/20 bg-success/10"
         icon={<Sparkles className="h-8 w-8 text-success-strong" aria-hidden />}
-        title="Nothing to review today!"
-        description="Come back tomorrow. SM-2 has scheduled your next session."
+        title="Nothing to review today"
+        description="Come back tomorrow. Your next session is already scheduled."
         action={{ label: 'Back to Library', href: '/listening/pronunciation' }}
       />
     );
@@ -198,10 +198,10 @@ export default function PronunciationReviewPage() {
     session = (
       <Card padding="lg" className="border-success/20 bg-success/10 py-12 text-center">
         <Trophy className="mx-auto h-12 w-12 text-success-strong" aria-hidden />
-        <p className="mt-3 text-2xl font-bold text-navy">All done!</p>
+        <p className="mt-3 text-2xl font-bold text-navy">Session complete</p>
         <p className="mt-1 text-sm text-muted">
-          You reviewed {completed} {completed === 1 ? 'card' : 'cards'}. SM-2 has scheduled the next
-          round for each one.
+          You reviewed {completed} {completed === 1 ? 'card' : 'cards'}. Each one is now scheduled for its next
+          review.
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-3">
           <Button onClick={handleFinish}>Back to Library</Button>

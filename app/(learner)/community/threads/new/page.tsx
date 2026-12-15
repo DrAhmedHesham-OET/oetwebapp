@@ -28,13 +28,15 @@ export default function NewThreadPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [categoriesFailed, setCategoriesFailed] = useState(false);
 
   const loadCategories = useCallback(async () => {
+    setCategoriesFailed(false);
     try {
       const cats = await fetchForumCategories() as ForumCategory[];
       setCategories(Array.isArray(cats) ? cats : []);
     } catch {
-      // Non-blocking
+      setCategoriesFailed(true);
     }
   }, []);
 
@@ -85,6 +87,20 @@ export default function NewThreadPage() {
         </Button>
 
         {error && <InlineAlert variant="error">{error}</InlineAlert>}
+
+        {categoriesFailed && (
+          <InlineAlert
+            variant="error"
+            title="Categories could not be loaded"
+            action={(
+              <Button size="sm" variant="outline" onClick={() => { void loadCategories(); }}>
+                Try again
+              </Button>
+            )}
+          >
+            You need a category to post. Check your connection and try again.
+          </InlineAlert>
+        )}
 
         <Card padding="lg">
           {/* Fields keep a readable width; the card itself spans the page with the hero. */}

@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowRight, CheckCircle2, Clock3, LayoutGrid, Sparkles, Target, Trophy, XCircle } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Clock3, LayoutGrid, BookOpen, Target, Trophy, XCircle } from 'lucide-react';
 import { useMemo, type ElementType } from 'react';
 import { LearnerSurfaceSectionHeader } from '@/components/domain/learner-surface';
 import { Badge } from '@/components/ui/badge';
@@ -84,7 +84,7 @@ export function GrammarTopicCard({ topic }: { topic: GrammarTopicLearner }) {
 
       <div className="mt-auto pt-5">
         <div className="flex items-center justify-between rounded-xl border border-primary/15 bg-primary/10 px-4 py-3 text-sm font-bold text-primary">
-          <span>Explore topic</span>
+          <span>Open topic</span>
           <ArrowRight className="h-4 w-4 transition-transform group-hoverable:translate-x-0.5 rtl:rotate-180 rtl:group-hoverable:-translate-x-0.5" aria-hidden="true" />
         </div>
       </div>
@@ -108,7 +108,7 @@ export function GrammarLessonCard({ lesson }: { lesson: GrammarLessonSummary }) 
     <CardLink href={`/grammar/${encodeURIComponent(lesson.id)}`} className="group flex h-full flex-col">
       <div className="flex items-start gap-3">
         <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-          <Sparkles className="h-5 w-5" aria-hidden="true" />
+          <BookOpen className="h-5 w-5" aria-hidden="true" />
         </div>
         <div className="min-w-0 flex-1">
           <p className="eyebrow text-muted">{titleCase(topicLabel)}</p>
@@ -131,7 +131,7 @@ export function GrammarLessonCard({ lesson }: { lesson: GrammarLessonSummary }) 
           {titleCase(lesson.level)}
         </span>
         <span className="inline-flex items-center gap-1.5 tabular-nums">
-          <Sparkles className="h-4 w-4" aria-hidden="true" />
+          <BookOpen className="h-4 w-4" aria-hidden="true" />
           {lesson.exerciseCount} exercises
         </span>
       </div>
@@ -177,7 +177,7 @@ export function GrammarRecommendationStrip({
     <section aria-label="Recommended next" className="space-y-4">
       <LearnerSurfaceSectionHeader
         eyebrow="Recommended next"
-        icon={Sparkles}
+        icon={BookOpen}
         title="Pick up where you left off"
         action={<Badge variant="info" className="self-start tabular-nums sm:self-auto">{recommendations.length} ready</Badge>}
       />

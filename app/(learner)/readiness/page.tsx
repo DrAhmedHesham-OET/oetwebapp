@@ -43,7 +43,7 @@ function SubtestCard({ subtest }: { subtest: ReadinessSubtestView }) {
         <div className="min-w-0">
           <dt className="tile-label text-muted">Latest valid result</dt>
           <dd className="mt-0.5 font-bold tabular-nums text-navy">
-            {subtest.latestDisplay ?? '—'}
+            {subtest.latestDisplay ?? 'None yet'}
             {subtest.provisional && subtest.latestDisplay ? <span className="ms-1 text-3xs font-semibold uppercase text-muted">Provisional</span> : null}
           </dd>
           {date ? <dd className="text-2xs text-muted">{date}</dd> : null}
@@ -97,6 +97,7 @@ export default function ReadinessCenter() {
     enabled,
   });
   const data = query.data;
+  const heroPendingValue = query.isError ? 'Not available' : 'Loading…';
 
   useEffect(() => {
     analytics.track('readiness_viewed');
@@ -111,13 +112,13 @@ export default function ReadinessCenter() {
         title="Where you stand against your targets"
         description="Compared with your own target scores, using only results that have a valid score."
         highlights={[
-          { icon: Calendar, label: 'Exam date', value: data ? formatExamDate(data.targetDate) : '—' },
+          { icon: Calendar, label: 'Exam date', value: data ? formatExamDate(data.targetDate) : heroPendingValue },
           {
             icon: Hourglass,
             label: 'Days remaining',
-            value: data ? (data.daysToExam == null ? 'Set your exam date' : plural(data.daysToExam, 'day')) : '—',
+            value: data ? (data.daysToExam == null ? 'Set your exam date' : plural(data.daysToExam, 'day')) : heroPendingValue,
           },
-          { icon: ClipboardCheck, label: 'Overall', value: data ? data.overallStatusLabel : '—' },
+          { icon: ClipboardCheck, label: 'Overall', value: data ? data.overallStatusLabel : heroPendingValue },
         ]}
       />
 

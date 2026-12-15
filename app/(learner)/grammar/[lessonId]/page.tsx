@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowLeft, BookMarked, CheckCircle2, Clock, Sparkles, Target, Trophy } from 'lucide-react';
+import { ArrowLeft, BookMarked, CheckCircle2, Clock, ListChecks, Target, Trophy } from 'lucide-react';
 import { LearnerPageHero } from '@/components/domain';
 import { MotionItem, MotionSection } from '@/components/ui/motion-primitives';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -157,7 +157,7 @@ export default function GrammarLessonPage() {
   const heroHighlights = [
     { icon: Target,        label: 'Level',     value: lesson.level },
     { icon: Clock,         label: 'Duration',  value: `${lesson.estimatedMinutes} min` },
-    { icon: Sparkles,      label: 'Exercises', value: `${exerciseCount} exercises` },
+    { icon: ListChecks,      label: 'Exercises', value: `${exerciseCount} exercises` },
     ...(lesson.progress
       ? [{ icon: CheckCircle2, label: 'Mastery', value: `${Math.round(masteryScore)}%` }]
       : []),
@@ -191,7 +191,7 @@ export default function GrammarLessonPage() {
             <div className="flex flex-col items-center gap-5 py-4 text-center sm:py-6">
               {/* Icon tile matching dashboard task-card icon style */}
               <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-                <Sparkles className="h-7 w-7" aria-hidden="true" />
+                <ListChecks className="h-7 w-7" aria-hidden="true" />
               </div>
 
               <div className="space-y-2">
@@ -403,7 +403,7 @@ function ResultSummary({ result }: { result: GrammarAttemptResult }) {
         {/* Score */}
         <div>
           <p className="eyebrow text-muted">
-            {mastered ? 'Mastery achieved!' : 'Lesson complete'}
+            {mastered ? 'Mastery achieved' : 'Lesson complete'}
           </p>
           <div className="mt-1 text-5xl font-extrabold tabular-nums text-primary">
             <CountUp value={score} suffix="%" />
@@ -432,7 +432,7 @@ function ResultSummary({ result }: { result: GrammarAttemptResult }) {
         <SafeRichText
           markdown={
             mastered
-              ? 'Brilliant work! Mastery level reached. Tackle a related topic to build on this momentum.'
+              ? 'Mastery level reached. Try a related topic next.'
               : 'Review the explanations below. Retry the incorrect items and your mastery score will climb.'
           }
           className="max-w-sm text-center text-sm leading-6 text-muted"

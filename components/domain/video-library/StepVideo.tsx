@@ -27,7 +27,7 @@ export function StepVideo() {
       <header className="space-y-1">
         <h2 className="text-lg font-bold text-navy">Video file</h2>
         <p className="text-sm text-muted">
-          Upload the source file straight to Bunny Stream. Encoding runs in the background — you can
+          Upload the source file straight to Bunny Stream. Encoding runs in the background, so you can
           continue with the other steps while it processes.
         </p>
       </header>

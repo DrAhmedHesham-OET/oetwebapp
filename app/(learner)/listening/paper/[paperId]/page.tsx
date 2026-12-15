@@ -119,9 +119,9 @@ function listeningQuestionPartLabel(
   fallback: string,
 ): string {
   const partCode = normalizeExamPartCode(question.partCode, question.number);
-  if (partCode === 'B') return 'Part B — Workplace extracts';
-  if (partCode === 'C1') return 'Part C — Extract 1';
-  if (partCode === 'C2') return 'Part C — Extract 2';
+  if (partCode === 'B') return 'Part B: Workplace extracts';
+  if (partCode === 'C1') return 'Part C: Extract 1';
+  if (partCode === 'C2') return 'Part C: Extract 2';
   return fallback;
 }
 
@@ -834,7 +834,7 @@ function IntroCard({
             <div>
               <dt className="text-xs font-semibold uppercase text-muted">Eligibility</dt>
               <dd className={cn('font-semibold', preflight.eligibility.eligible ? 'text-success-strong' : 'text-danger-strong')}>
-                {preflight.eligibility.eligible ? 'Checked — eligible to start' : preflight.eligibility.reason ?? 'Not eligible to start'}
+                {preflight.eligibility.eligible ? 'Checked: eligible to start' : preflight.eligibility.reason ?? 'Not eligible to start'}
               </dd>
             </div>
           </dl>
@@ -842,7 +842,7 @@ function IntroCard({
       ) : null}
       <p className="mx-auto mt-2 max-w-2xl text-sm leading-6 text-muted">
         Each sub-section plays its own audio once and runs its own countdown. When the timer reaches zero,
-        the sub-section locks automatically and the next one opens — you can never return to a previous
+        the sub-section locks automatically and the next one opens. You can never return to a previous
         sub-section. Use headphones.
       </p>
       {isFreeSample ? null : (
@@ -979,9 +979,9 @@ function SectionProgress({
             aria-current={isActive ? 'step' : undefined}
             className={cn(
               'flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-bold',
-              isActive && 'bg-primary text-white shadow-sm',
+              isActive && 'bg-primary text-white shadow-sm dark:bg-primary-700',
               isDone && 'bg-background-light text-muted',
-              !isActive && !isDone && 'bg-background-light text-muted/70',
+              !isActive && !isDone && 'bg-background-light text-muted',
             )}
           >
             {isDone ? (
@@ -1237,7 +1237,7 @@ function ActiveSubSectionPanel({
         </div>
 
         {questionList.length === 0 ? (
-          <p className="text-sm text-muted">This sub-section has no questions — listen, then continue.</p>
+          <p className="text-sm text-muted">This sub-section has no questions. Listen, then continue.</p>
         ) : showNotes ? (
           <PartANotesDocument
             partLabel={subSection.label}
@@ -1257,8 +1257,8 @@ function ActiveSubSectionPanel({
             {isCrossExtractPartC ? (
               <p className="rounded-2xl border border-border bg-background-light px-4 py-3 text-sm leading-6 text-muted">
                 {subSection.partCode === 'C1'
-                  ? 'Part C — Extract 1 (Q31–Q36). The extracts play in order. Moving to Extract 2 (Q37–Q42) locks Extract 1 permanently, so you cannot return to it.'
-                  : 'Part C — Extract 2 (Q37–Q42). Extract 1 is locked and cannot be reopened. Moving between these questions does not restart the audio.'}
+                  ? 'Part C, Extract 1 (Q31–Q36). The extracts play in order. Moving to Extract 2 (Q37–Q42) locks Extract 1 permanently, so you cannot return to it.'
+                  : 'Part C, Extract 2 (Q37–Q42). Extract 1 is locked and cannot be reopened. Moving between these questions does not restart the audio.'}
               </p>
             ) : null}
             {/* Jump-to navigation pills */}
@@ -1303,7 +1303,7 @@ function ActiveSubSectionPanel({
                         isLocked
                           ? "cursor-not-allowed border border-border bg-background-light text-muted/60"
                           : isActive
-                          ? "border-2 border-primary bg-primary text-white shadow-sm"
+                          ? "border-2 border-primary bg-primary text-white shadow-sm dark:bg-primary-700"
                           : isAnswered
                           ? "border border-primary/40 bg-primary/10 text-primary hover:bg-primary/20"
                           : "border border-border bg-surface text-navy hover:border-border-hover",
@@ -1725,9 +1725,9 @@ function SubSectionAudio({
           <Button
             variant="primary"
             onClick={() => tryPlay()}
-            className="gap-2 bg-white text-navy hover:bg-white/90"
+            className="gap-2 bg-surface text-navy hover:bg-background-light dark:bg-surface dark:hover:bg-background-light"
           >
-            <Play className="h-4 w-4" aria-hidden="true" /> Tap to Play — {subSection.title}
+            <Play className="h-4 w-4" aria-hidden="true" /> Tap to Play: {subSection.title}
           </Button>
         </div>
       ) : null}

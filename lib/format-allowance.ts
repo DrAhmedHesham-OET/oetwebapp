@@ -53,7 +53,7 @@ export function describeCreditsAsActivities(bucketKey: string, credits: number):
   if (whole === 0) {
     const missing = CREDITS_PER_WRITING_OR_SPEAKING_ACTIVITY - spare;
     const article = /^[aeiou]/i.test(noun) ? 'an' : 'a';
-    return `${spareLabel} — ${missing} more makes ${article} ${noun}`;
+    return `${spareLabel}: ${missing} more makes ${article} ${noun}`;
   }
   const wholeLabel = `${whole} ${noun}${whole === 1 ? '' : 's'}`;
   return spare > 0 ? `${wholeLabel} + ${spareLabel}` : wholeLabel;
@@ -80,7 +80,7 @@ export function formatValidityWindow(validFrom?: string | null, expiresAt?: stri
     ? formatLocaleInTimeZone(start, timeZone, 'date', undefined, dayOptions)
     : null;
   if (!end || Number.isNaN(end.getTime())) {
-    return startLabel ? `${startLabel} — no expiry` : 'No active expiry';
+    return startLabel ? `${startLabel}, no expiry` : 'No active expiry';
   }
   const endLabel = formatLocaleInTimeZone(end, timeZone, 'date', undefined, dayOptions);
   const days = calculateDaysLeft(end);

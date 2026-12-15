@@ -16,7 +16,7 @@ export const writingTour: TourDefinition = {
   steps: [
     {
       title: 'Writing at a glance',
-      body: 'Writing is profession-specific. You complete one task in 45 minutes — 5 minutes to read the case notes and 40 minutes to write your letter.',
+      body: 'Writing is profession-specific. You complete one task in 45 minutes: 5 minutes to read the case notes and 40 minutes to write your letter.',
       why: 'Your selected profession determines the case notes and task you receive.',
     },
     {
@@ -31,7 +31,7 @@ export const writingTour: TourDefinition = {
     },
     {
       title: 'Word count & auto-save',
-      body: 'Your draft auto-saves as you type and the word count updates live — aim for a complete, well-organised letter rather than a number alone.',
+      body: 'Your draft auto-saves as you type and the word count updates live. Aim for a complete, well-organised letter rather than a number alone.',
     },
     {
       title: 'Criteria-based feedback',

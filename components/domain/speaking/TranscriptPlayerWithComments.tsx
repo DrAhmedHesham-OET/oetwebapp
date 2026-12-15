@@ -276,7 +276,7 @@ export function TranscriptPlayerWithComments({
                     <button
                       type="button"
                       onClick={() => openComposer(i)}
-                      className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-2.5 py-0.5 text-xs font-bold text-navy opacity-0 transition-opacity hover:bg-background-light group-hover:opacity-100"
+                      className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-2.5 py-0.5 text-xs font-bold text-navy transition-opacity hover:bg-background-light lg:opacity-0 lg:group-hover:opacity-100 focus-visible:opacity-100"
                       aria-label={`Add comment on segment at ${formatTime(seg.startMs)}`}
                     >
                       <MessageSquarePlus className="h-3 w-3" aria-hidden />
@@ -330,7 +330,7 @@ export function TranscriptPlayerWithComments({
               type="button"
               onClick={() => setComposerOpen(false)}
               aria-label="Close composer"
-              className="rounded-full p-1 text-muted hover:bg-background-light hover:text-navy"
+              className="touch-expand rounded-full p-1 text-muted hover:bg-background-light hover:text-navy"
             >
               <X className="h-4 w-4" aria-hidden />
             </button>

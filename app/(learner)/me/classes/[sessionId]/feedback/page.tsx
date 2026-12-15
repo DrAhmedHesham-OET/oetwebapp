@@ -28,7 +28,7 @@ export default function ClassFeedbackPage() {
     setApiSuccess(null);
     try {
       await submitClassFeedback(sessionId, payload);
-      setApiSuccess('Thanks for your feedback!');
+      setApiSuccess('Thanks for your feedback.');
     } catch (err: unknown) {
       setApiError(err instanceof Error ? err.message : 'Could not submit feedback.');
     } finally {

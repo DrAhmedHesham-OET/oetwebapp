@@ -19,7 +19,7 @@ function isGrant(items: AccessConfirmationItem[]): boolean {
 }
 
 function headingFor(items: AccessConfirmationItem[]): string {
-  return isGrant(items) ? 'Your access is now active!' : 'Your access has been updated';
+  return isGrant(items) ? 'Your access is now active' : 'Your access has been updated';
 }
 
 function leadFor(items: AccessConfirmationItem[]): string {
@@ -109,7 +109,7 @@ export function AccessGrantedModal({ userId, enabled }: { userId: string; enable
         <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-success/10 text-success-strong">
           <Check className="h-7 w-7" aria-hidden="true" />
         </span>
-        <p className="mt-3 text-3xs font-bold uppercase tracking-[0.18em] text-success-strong">
+        <p className="eyebrow mt-3 text-success-strong">
           {isGrant(items) ? 'Access granted' : 'Access updated'}
         </p>
         <h2 className="mt-1 text-xl font-bold text-navy">{headingFor(items)}</h2>

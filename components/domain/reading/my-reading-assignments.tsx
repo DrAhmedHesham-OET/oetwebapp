@@ -80,7 +80,7 @@ export function MyReadingAssignments({ className }: MyReadingAssignmentsProps) {
     <section
       aria-label="Assigned reading"
       className={cn(
-        'rounded-2xl border border-warning/20 bg-white p-5 shadow-sm',
+        'rounded-2xl border border-warning/20 bg-surface p-5 shadow-sm',
         className,
       )}
     >

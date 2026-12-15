@@ -135,7 +135,7 @@ export default function MyThreadsPage() {
           <EmptyState
             icon={<MessageCircle className="h-8 w-8" />}
             title="No threads yet"
-            description="You haven't created any threads. Start a new discussion!"
+            description="You haven't created any threads. Start a new discussion."
             action={{ label: 'Create Thread', onClick: () => router.push('/community/threads/new') }}
           />
         ) : (

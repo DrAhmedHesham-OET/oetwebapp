@@ -41,7 +41,7 @@ const SOURCE_LABEL_KEYS: Record<string, string> = {
 /** "3?0" never reaches here as a value: the server drops unreadable fields at record
  * time and reports them in needsTyping. */
 function formatScore(score: number | null): string {
-  return score === null ? '—' : String(score);
+  return score === null ? 'Not scored' : String(score);
 }
 
 function formatDate(iso: string, timeZone: string): string {

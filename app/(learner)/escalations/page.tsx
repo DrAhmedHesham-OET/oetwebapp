@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import {
   AlertTriangle,
   Clock,
@@ -58,7 +58,6 @@ function truncate(text: string, max: number) {
 }
 
 export default function EscalationsPage() {
-  const router = useRouter();
   const { timeZone } = useLearnerTimeZone();
   const [escalations, setEscalations] = useState<LearnerEscalation[]>([]);
   const [loading, setLoading] = useState(true);
@@ -107,7 +106,6 @@ export default function EscalationsPage() {
     }
   }
 
-  const openEscalation = (id: string) => router.push(`/escalations/${id}`);
 
   return (
     <>
@@ -215,18 +213,10 @@ export default function EscalationsPage() {
         <div className="space-y-3">
           {escalations.map((esc, index) => (
             <MotionItem key={esc.id} delayIndex={Math.min(index, 5)}>
-              <div
+              <Link
+                href={`/escalations/${esc.id}`}
                 data-escalation-id={esc.id}
-                onClick={() => openEscalation(esc.id)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    openEscalation(esc.id);
-                  }
-                }}
-                role="button"
-                tabIndex={0}
-                className={cardClassName({ hoverable: true, interactive: true })}
+                className={`block ${cardClassName({ hoverable: true, interactive: true })}`}
               >
                 <div className="flex items-start justify-between gap-4">
                   <div className="min-w-0 flex-1 space-y-1">
@@ -238,7 +228,7 @@ export default function EscalationsPage() {
                   </div>
                   <span className="whitespace-nowrap text-xs text-muted tabular-nums">{formatDate(esc.createdAt, timeZone)}</span>
                 </div>
-              </div>
+              </Link>
             </MotionItem>
           ))}
         </div>

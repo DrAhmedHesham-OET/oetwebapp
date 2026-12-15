@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { RefreshCw } from 'lucide-react';
+import { CheckCircle2, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { LearnerPageHero } from '@/components/domain/learner-surface';
 import { EmptyState } from '@/components/ui/empty-error';
@@ -36,7 +36,7 @@ export default function VocabReviewPage() {
   }, [authLoading, isAuthenticated]);
 
   function handleComplete() {
-    toast.success('Session complete! Great work.');
+    toast.success('Session complete.');
     router.push('/reading/vocab');
   }
 
@@ -58,9 +58,9 @@ export default function VocabReviewPage() {
         ) : items.length === 0 ? (
           <EmptyState
             className="border-solid border-success/30 bg-success/10"
-            icon={<span className="text-4xl">🎉</span>}
-            title="Nothing to review today!"
-            description="Come back tomorrow. Your next session is scheduled by SM-2."
+            icon={<CheckCircle2 className="h-8 w-8 text-success-strong" aria-hidden="true" />}
+            title="Nothing to review today"
+            description="Come back tomorrow. Your next session is already scheduled."
             action={{ label: 'Back to Vocab Hub', href: '/reading/vocab' }}
           />
         ) : (

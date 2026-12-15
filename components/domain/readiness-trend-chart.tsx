@@ -12,11 +12,11 @@ interface ReadinessTrendChartProps {
 }
 
 const SERIES_COLOR: Record<NonNullable<ReadinessTrendChartProps['series']>, string> = {
-  overall: seriesColor('overall'),
-  writing: seriesColor('writing'),
-  speaking: seriesColor('speaking'),
-  reading: seriesColor('reading'),
-  listening: seriesColor('listening'),
+  overall: 'var(--color-navy)',
+  writing: 'var(--color-skill-writing)',
+  speaking: 'var(--color-skill-speaking)',
+  reading: 'var(--color-skill-reading)',
+  listening: 'var(--color-skill-listening)',
   vocabulary: seriesColor('vocabulary'),
 };
 
@@ -33,7 +33,7 @@ export function ReadinessTrendChart({ data, series = 'overall', target }: Readin
   const gradientId = `readiness-trend-${series}`;
   const formatted = data.map((row) => ({
     week: row.weekStartDate.slice(5),
-    value: Number(row[series] ?? 0),
+    value: row[series] == null ? null : Number(row[series]),
   }));
 
   return (

@@ -41,7 +41,7 @@ function describeError(err: unknown, fallback: string): string {
 }
 
 function formatDuration(totalSeconds: number | null): string {
-  if (totalSeconds == null) return '—';
+  if (totalSeconds == null) return 'Unknown';
   const s = Math.max(0, Math.round(totalSeconds));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
@@ -107,10 +107,10 @@ export function StepVideoReview() {
   }
 
   const summary: Array<{ label: string; value: string }> = [
-    { label: 'Title', value: video.title || '—' },
-    { label: 'Categories', value: (video.categoryNames ?? []).join(', ') || '—' },
-    { label: 'Subtest', value: video.subtestCode || '—' },
-    { label: 'Difficulty', value: video.difficulty || '—' },
+    { label: 'Title', value: video.title || 'Not set' },
+    { label: 'Categories', value: (video.categoryNames ?? []).join(', ') || 'None' },
+    { label: 'Subtest', value: video.subtestCode || 'Not set' },
+    { label: 'Difficulty', value: video.difficulty || 'Not set' },
     { label: 'Access', value: video.accessTier === 'premium' ? 'Premium' : 'Free' },
     {
       label: 'Professions',
@@ -123,7 +123,7 @@ export function StepVideoReview() {
     { label: 'Featured', value: video.isFeatured ? 'Yes' : 'No' },
     {
       label: 'Scheduled publish',
-      value: video.publishAt ? new Date(video.publishAt).toLocaleString() : '—',
+      value: video.publishAt ? new Date(video.publishAt).toLocaleString() : 'Not scheduled',
     },
   ];
 

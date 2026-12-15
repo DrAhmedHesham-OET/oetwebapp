@@ -249,7 +249,7 @@ export default function VideoLibraryPage() {
           <LearnerSurfaceSectionHeader
             eyebrow="Continue watching"
             title="Pick up where you stopped"
-            description="Resume at the exact second you left — progress syncs across your devices."
+            description="Resume at the exact second you left. Progress syncs across your devices."
           />
           {continueVideos.length === 0
             ? emptyCard('Nothing in progress.', 'Start a lesson and it will appear here to resume.', () => switchView('browse'))
@@ -427,7 +427,7 @@ export default function VideoLibraryPage() {
       <LearnerPageHero
         eyebrow="Video Library"
         title="Learn from expert-led OET video lessons"
-        description="Structured video teaching for every subtest — with resume, chapters, captions, and downloadable handouts. Playback is available in the OET desktop and mobile apps."
+        description="Structured video teaching for every subtest, with resume, chapters, captions, and downloadable handouts. Playback is available in the OET desktop and mobile apps."
         icon={Video}
         highlights={heroHighlights}
       />

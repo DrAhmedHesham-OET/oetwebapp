@@ -25,7 +25,7 @@ import { LONDON_TIME_ZONE, formatOriginalSchedule } from '@/lib/domain/local-tim
 /** A class time in the candidate's own time zone; the start also shows the UK time the instructor scheduled. */
 function formatDate(value: string, timeZone: string, showOriginal = false) {
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '—';
+  if (Number.isNaN(date.getTime())) return 'Date not set';
   const local = new Intl.DateTimeFormat('en-AU', {
     weekday: 'short',
     day: 'numeric',

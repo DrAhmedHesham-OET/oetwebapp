@@ -35,7 +35,7 @@ function StreakChip({ streak }: { streak: DailyLearningStreak }) {
 function ScoreCell({ item }: { item: SubtestPerformance }) {
   const { timeZone } = useLearnerTimeZone();
   if (!item.latest) {
-    return <span className="text-muted" aria-label="No valid scored result yet">—</span>;
+    return <span className="text-muted">No result yet</span>;
   }
   const date = formatResultDate(item.latest.at, timeZone);
   return (

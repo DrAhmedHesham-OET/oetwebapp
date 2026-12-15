@@ -296,7 +296,7 @@ export function AnnotationLayer({
           role="article"
           aria-label="Candidate response. Select text to add an annotation."
           onMouseUp={captureSelection}
-          className="whitespace-pre-wrap rounded-xl border border-border bg-background-light p-4 font-serif text-[15px] leading-relaxed text-navy selection:bg-primary/20"
+          className="whitespace-pre-wrap rounded-xl border border-border bg-background-light p-4 font-serif text-base leading-relaxed text-navy selection:bg-primary/20"
         >
           {segments.map((seg) => {
             if (seg.annotations.length === 0) {
@@ -344,10 +344,10 @@ export function AnnotationLayer({
               <button
                 type="button"
                 onClick={closePopover}
-                className="text-muted hover:text-foreground"
+                className="touch-expand rounded text-muted hover:text-foreground"
                 aria-label="Cancel annotation"
               >
-                <X className="h-4 w-4" />
+                <X className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
             <p className="mb-2 truncate rounded bg-background-light px-2 py-1 text-xs italic text-muted" title={pending.text}>
@@ -439,22 +439,18 @@ export function AnnotationLayer({
               return (
                 <li key={a.id}>
                   <div
-                    tabIndex={0}
-                    role="button"
-                    aria-pressed={isActive}
-                    onClick={() => setActiveId(isActive ? null : a.id)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        setActiveId(isActive ? null : a.id);
-                      }
-                    }}
                     className={cn(
-                      'rounded-lg border border-l-4 border-border bg-surface p-2.5 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/50',
+                      'rounded-lg border border-l-4 border-border bg-surface p-2.5 text-left transition-colors',
                       style.borderClass,
                       isActive && 'ring-2 ring-primary/40',
                     )}
                   >
+                    <button
+                      type="button"
+                      aria-pressed={isActive}
+                      onClick={() => setActiveId(isActive ? null : a.id)}
+                      className="block w-full rounded text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+                    >
                     <div className="mb-1 flex items-center justify-between gap-2">
                       <span className={cn('inline-flex items-center gap-1 rounded-full px-2 py-0.5 tile-label', style.badgeClass)}>
                         <span aria-hidden="true">{style.glyph}</span> {style.tag}
@@ -472,15 +468,15 @@ export function AnnotationLayer({
                         <span className="font-semibold">Suggestion:</span> {a.suggestion}
                       </p>
                     ) : null}
+                    </button>
                     {!readOnly ? (
                       <div className="mt-2 flex justify-end">
                         <button
                           type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
+                          onClick={() => {
                             void handleDelete(a.id);
                           }}
-                          className="inline-flex items-center gap-1 text-xs text-muted hover:text-error focus:outline-none focus-visible:ring-2 focus-visible:ring-error/50 rounded"
+                          className="inline-flex items-center gap-1 text-xs text-muted hover:text-danger-strong focus:outline-none focus-visible:ring-2 focus-visible:ring-error/50 rounded"
                           aria-label={`Delete annotation: ${a.feedbackText.slice(0, 40)}`}
                         >
                           <Trash2 className="h-3.5 w-3.5" aria-hidden="true" /> Delete

@@ -306,7 +306,7 @@ export function getMockReadinessTrend(reports: MockReport[]): MockReadinessTrend
       attemptsConsidered: 0,
       overallTrend: 'flat',
       consistentGreen: false,
-      message: 'No completed mocks yet — finish a full mock to start a trend.',
+      message: 'No completed mocks yet. Finish a full mock to start a trend.',
       level: 'pending',
     };
   }
@@ -316,7 +316,7 @@ export function getMockReadinessTrend(reports: MockReport[]): MockReadinessTrend
       attemptsConsidered,
       overallTrend: 'flat',
       consistentGreen: false,
-      message: 'One mock on record — complete another full mock to confirm the trend.',
+      message: 'One mock on record. Complete another full mock to confirm the trend.',
       level: 'pending',
     };
   }
@@ -469,13 +469,13 @@ function buildTrendMessage(
   overallTrend: 'up' | 'down' | 'flat',
 ): string {
   if (consistentGreen) {
-    return `Consistent green across last ${attemptsConsidered} mocks — exam-ready signal.`;
+    return `Consistent green across last ${attemptsConsidered} mocks.`;
   }
   if (overallTrend === 'up') {
-    return 'Trend is improving across recent mocks — keep practising before booking the official OET.';
+    return 'Trend is improving across recent mocks. Keep practising before booking the official OET.';
   }
   if (overallTrend === 'down') {
-    return 'Recent mocks are trending down — complete remediation before booking.';
+    return 'Recent mocks are trending down. Complete remediation before booking.';
   }
-  return 'Mixed results — complete remediation before booking.';
+  return 'Mixed results. Complete remediation before booking.';
 }

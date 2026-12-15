@@ -82,7 +82,7 @@ export function AiProviderAutoSelectionPanel() {
             <p className="text-sm">
               <span className="font-medium">{snapshot.winner.name}</span>{' '}
               <span className="text-admin-fg-muted">
-                ({snapshot.winner.code}) — priority {snapshot.winner.failoverPriority}, model{' '}
+                ({snapshot.winner.code}), priority {snapshot.winner.failoverPriority}, model{' '}
                 {snapshot.winner.defaultModel}
               </span>
             </p>
@@ -121,7 +121,7 @@ export function AiProviderAutoSelectionPanel() {
                         {row.participatesInAutoSelection ? 'On' : 'Off'}
                       </Button>
                     </td>
-                    <td className="py-2 text-xs text-admin-fg-muted">{row.reason ?? '—'}</td>
+                    <td className="py-2 text-xs text-admin-fg-muted">{row.reason ?? 'None'}</td>
                   </tr>
                 ))}
               </tbody>
@@ -303,7 +303,7 @@ export function AiProviderCapabilityPanel() {
                             <span className="text-admin-fg-muted">not a reasoning model</span>
                           ) : !r.thinkingCanBeDisabled ? (
                             <div className="space-y-1">
-                              <Badge variant="warning">forced on — cannot be disabled</Badge>
+                              <Badge variant="warning">forced on, cannot be disabled</Badge>
                               {isDefault ? (
                                 <Select
                                   label={`Level for ${selectedRow?.code}`}

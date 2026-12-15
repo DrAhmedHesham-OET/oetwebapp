@@ -16,12 +16,12 @@ export const listeningTour: TourDefinition = {
   steps: [
     {
       title: 'Listening at a glance',
-      body: 'Listening is common to every profession. It has three parts — A, B and C — with 42 questions in approximately 45–50 minutes including transitions.',
+      body: 'Listening is common to every profession. It has three parts (A, B and C) with 42 questions in approximately 45–50 minutes including transitions.',
     },
     {
       target: 'listening-hub',
       title: 'Mock vs practice',
-      body: 'Attempt the full exam for a strict mock — the audio plays once and timing is enforced — or practise a single part to learn with replay, transcripts, and explanations.',
+      body: 'Attempt the full exam for a strict mock (the audio plays once and timing is enforced), or practise a single part to learn with replay, transcripts, and explanations.',
       why: 'On test day each recording is played a single time; the mock rehearses that exactly.',
       side: 'top',
     },
@@ -31,7 +31,7 @@ export const listeningTour: TourDefinition = {
     },
     {
       title: 'How the parts work',
-      body: 'Part A is note completion — type the exact words you hear, so spelling counts. Parts B and C use multiple-choice questions on short workplace and longer healthcare extracts.',
+      body: 'Part A is note completion: type the exact words you hear, so spelling counts. Parts B and C use multiple-choice questions on short workplace and longer healthcare extracts.',
     },
     {
       title: 'Scoring & review',

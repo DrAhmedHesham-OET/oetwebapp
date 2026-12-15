@@ -103,7 +103,7 @@ export function AttemptToolbar({
             <div className="flex min-w-0 items-center gap-1.5 rounded-lg bg-background-light px-2 py-1.5 sm:gap-2 sm:rounded-xl sm:px-3 sm:py-2">
               <Clock className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
               <span className="eyebrow truncate text-muted">
-                Untimed<span className="hidden xl:inline"> Practice — no timer</span>
+                Untimed<span className="hidden xl:inline"> Practice (no timer)</span>
               </span>
             </div>
           ) : (
@@ -169,7 +169,6 @@ export function AttemptToolbar({
             <details ref={toolsMenu} className="group xl:hidden" data-testid="reading-tools-menu">
               <summary
                 className="inline-flex h-9 cursor-pointer list-none items-center gap-1.5 rounded-xl border border-border bg-background-light px-2.5 text-xs font-bold text-navy focus:outline-none focus:ring-4 focus:ring-primary/15"
-                role="button"
                 aria-label="Zoom, accessibility and attempt tools"
               >
                 <Settings className="h-4 w-4" aria-hidden="true" />
@@ -236,7 +235,7 @@ export function AttemptToolbar({
       </section>
       {/* Outside the pinned bar: on a landscape phone it would otherwise eat the screen. */}
       {displayWarnings.length > 0 ? (
-        <div className="flex flex-wrap items-center gap-2 text-2xs font-semibold text-amber-700 sm:text-xs">
+        <div className="flex flex-wrap items-center gap-2 text-2xs font-semibold text-warning-strong sm:text-xs">
           <AlertCircle className="h-4 w-4" aria-hidden="true" />
           {displayWarnings.map((warning) => <span key={warning}>{warning}</span>)}
         </div>
@@ -380,16 +379,12 @@ export function ReadingA11ySettings({
     <details className="group relative inline-block">
       <summary
         className="inline-flex h-9 cursor-pointer list-none items-center gap-1.5 rounded-xl border border-border bg-background-light px-3 text-xs font-bold text-navy hover:border-border-hover focus:outline-none focus:ring-4 focus:ring-primary/15"
-        role="button"
-        aria-label="Accessibility settings"
       >
         <Settings className="h-4 w-4" aria-hidden />
-        A11y
+        Accessibility
       </summary>
       <div
         className="absolute right-0 z-10 mt-2 w-72 space-y-3 rounded-2xl border border-border bg-surface p-3 text-sm shadow-lg"
-        role="dialog"
-        aria-label="Accessibility settings"
       >
         {controls}
       </div>
@@ -425,7 +420,7 @@ export function ReadingPartTransitionScreen({ minutes, onContinue }: { minutes: 
   return (
     <section
       className="rounded-[20px] border border-border bg-surface p-6 shadow-sm"
-      aria-label="Part A locked — continue to Parts B and C"
+      aria-label="Part A locked: continue to Parts B and C"
       role="alertdialog"
       aria-modal="false"
     >
@@ -433,7 +428,7 @@ export function ReadingPartTransitionScreen({ minutes, onContinue }: { minutes: 
         <Badge variant="warning">Part A submitted &amp; locked</Badge>
         <h2 className="text-xl font-semibold tracking-tight text-navy">Part A is complete</h2>
         <p className="text-sm leading-6 text-muted">
-          Part A has been submitted and locked — you cannot return to it. You now have{' '}
+          Part A has been submitted and locked. You cannot return to it. You now have{' '}
           <strong className="text-navy">{minutes} minute{minutes === 1 ? '' : 's'}</strong> for Parts B &amp; C.
         </p>
         <Button variant="primary" onClick={onContinue} aria-label="Continue to Parts B and C">

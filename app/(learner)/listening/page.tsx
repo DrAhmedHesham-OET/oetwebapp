@@ -105,7 +105,7 @@ const HUB_CARDS: HubCard[] = [
   },
   {
     title: 'Full Listening Exam',
-    subtitle: '45 minutes • 42 questions • audio plays once. Raw practice evidence is retained; owner-approved conversion is shown only when configured.',
+    subtitle: '45 minutes • 42 questions • audio plays once. Your raw mark is always saved; a scaled score is shown only when one is available.',
     href: '/listening/exam',
     accent: 'exam',
     icon: Timer,

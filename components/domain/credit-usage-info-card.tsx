@@ -43,12 +43,12 @@ export function CreditUsageInfoCard({
     {
       icon: Gift,
       title: 'The other parts are free',
-      detail: `Parts A, B and C — plus the full paper — of the same sample cost nothing more.`,
+      detail: `Parts A, B and C, plus the full paper, of the same sample cost nothing more.`,
     },
     {
       icon: Repeat,
       title: 'Repeat attempts are free',
-      detail: `Come back to that same sample as often as you like — no extra credit.`,
+      detail: `Come back to that same sample as often as you like, with no extra credit.`,
     },
   ];
 
@@ -72,7 +72,7 @@ export function CreditUsageInfoCard({
           </h3>
           <p className="mt-1 text-sm text-muted">
             You&apos;re only charged once per sample. The first time you open any part or the full
-            paper, it uses a single {unit} credit — everything else in that sample is then free.
+            paper, it uses a single {unit} credit. Everything else in that sample is then free.
           </p>
         </div>
       </div>

@@ -152,11 +152,11 @@ export function ListeningAudioTransport(props: ListeningAudioTransportProps) {
             data-testid="listening-attempt-timer"
             className={`flex shrink-0 items-center gap-1.5 rounded-xl px-2.5 py-1.5 sm:px-3 sm:py-2 font-mono text-xs sm:text-sm font-black ${
               attemptSecondsRemaining === 0
-                ? 'bg-danger/20 text-danger-strong'
+                ? 'bg-surface text-danger-strong'
                 : attemptSecondsRemaining <= dangerThreshold
-                  ? 'bg-danger/20 text-danger-strong'
+                  ? 'bg-surface text-danger-strong'
                   : attemptSecondsRemaining <= warningThreshold
-                    ? 'bg-warning/20 text-warning-strong'
+                    ? 'bg-surface text-warning-strong'
                     : 'bg-white/10 text-white'
             }`}
             aria-label={`Attempt time remaining ${formatReviewSeconds(attemptSecondsRemaining)}`}
@@ -174,7 +174,7 @@ export function ListeningAudioTransport(props: ListeningAudioTransportProps) {
             className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl px-3 py-2 sm:min-h-0 sm:px-3 sm:py-2 text-xs sm:text-sm font-black transition-colors ${
               submitDisabled
                 ? 'cursor-not-allowed bg-white/10 text-white/30'
-                : 'bg-white text-navy hover:bg-background-light active:scale-95'
+                : 'bg-surface text-navy hover:bg-background-light active:scale-95'
             }`}
           >
             <Send className="h-3.5 w-3.5 sm:h-4 sm:w-4" />

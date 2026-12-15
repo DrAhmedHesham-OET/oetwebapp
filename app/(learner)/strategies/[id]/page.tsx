@@ -12,7 +12,6 @@ import {
   ChevronRight,
   Clock,
   Lightbulb,
-  Sparkles,
 } from 'lucide-react';
 import { LearnerPageHero, LearnerSurfaceSectionHeader } from '@/components/domain';
 import { Badge, Button, Card, CardLink, EmptyState, InlineAlert, MotionItem, MotionSection, ProgressBar, Skeleton } from '@/components/ui';
@@ -275,7 +274,7 @@ export default function StrategyGuidePage() {
         accent="amber"
         highlights={[
           { label: 'Subtest', value: formatLabel(guide.subtestCode), icon: CheckCircle2 },
-          { label: 'Category', value: formatLabel(guide.category), icon: Sparkles },
+          { label: 'Category', value: formatLabel(guide.category), icon: Lightbulb },
           { label: 'Reading time', value: `${guide.readingTimeMinutes} min`, icon: Clock },
         ]}
         aside={

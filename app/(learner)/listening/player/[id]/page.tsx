@@ -122,9 +122,9 @@ function listeningQuestionPartLabel(
   fallback: string,
 ): string {
   const partCode = normalizeExamPartCode(question.partCode, question.number);
-  if (partCode === 'B') return 'Part B — Workplace extracts';
-  if (partCode === 'C1') return 'Part C — Extract 1';
-  if (partCode === 'C2') return 'Part C — Extract 2';
+  if (partCode === 'B') return 'Part B: Workplace extracts';
+  if (partCode === 'C1') return 'Part C: Extract 1';
+  if (partCode === 'C2') return 'Part C: Extract 2';
   return fallback;
 }
 
@@ -2493,7 +2493,7 @@ function PlayerContent() {
                                               isLocked
                                                 ? "cursor-not-allowed border border-border bg-background-light text-muted/60"
                                                 : isActive
-                                                ? "border-2 border-primary bg-primary text-white shadow-sm"
+                                                ? "border-2 border-primary bg-primary text-white shadow-sm dark:bg-primary-700"
                                                 : isAnswered
                                                 ? "border border-primary/40 bg-primary/10 text-primary hover:bg-primary/20"
                                                 : "border border-border bg-surface text-navy hover:border-border-hover",
@@ -2603,11 +2603,11 @@ function PlayerContent() {
               {shouldSlicePartB
                 ? 'Part B shows one question at a time. Each short extract plays once; after it ends, Next is irreversible.'
                 : currentSection === 'B'
-                  ? 'Part B — 6 short workplace extracts. Audio shares one file; all questions are visible and remain editable until you submit or advance.'
+                  ? 'Part B: 6 short workplace extracts. Audio shares one file; all questions are visible and remain editable until you submit or advance.'
                   : currentSection === 'C1'
-                    ? 'Part C — Extract 1 (Q31–Q36). The extracts play in order. Moving to Extract 2 (Q37–Q42) locks Extract 1 permanently, so you cannot return to it.'
+                    ? 'Part C, Extract 1 (Q31–Q36). The extracts play in order. Moving to Extract 2 (Q37–Q42) locks Extract 1 permanently, so you cannot return to it.'
                     : currentSection === 'C2'
-                      ? 'Part C — Extract 2 (Q37–Q42). Extract 1 is locked and cannot be reopened. Moving between these questions does not restart the audio.'
+                      ? 'Part C, Extract 2 (Q37–Q42). Extract 1 is locked and cannot be reopened. Moving between these questions does not restart the audio.'
                   : 'Audio plays once per section and cannot be paused, scrubbed, or replayed. When it ends, confirm the irreversible boundary before the next section opens.'}
               </p>
               {shouldSlicePartB && phase === 'audio' && partBQuestionAudioEnded && !audioValidityHeld

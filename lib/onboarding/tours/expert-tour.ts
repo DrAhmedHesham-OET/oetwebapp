@@ -20,7 +20,7 @@ export const expertTour: TourDefinition = {
     {
       target: 'workspace-nav',
       title: 'Open your Review Queue',
-      body: 'The Review Queue in the navigation is your starting point — it lists pending submissions you can filter by type, profession, priority, and overdue status, then claim to review.',
+      body: 'The Review Queue in the navigation is your starting point. It lists pending submissions you can filter by type, profession, priority, and overdue status, then claim to review.',
       side: 'right',
     },
     {
@@ -33,7 +33,7 @@ export const expertTour: TourDefinition = {
     },
     {
       title: 'Release controls the learner view',
-      body: 'Listening and Reading attempts are auto-scored — you can review answers and add targeted practice. Across all sub-tests, feedback reaches the learner only when you release it; drafts stay private until then.',
+      body: 'Listening and Reading attempts are auto-scored. You can review answers and add targeted practice. Across all sub-tests, feedback reaches the learner only when you release it; drafts stay private until then.',
     },
   ],
 };

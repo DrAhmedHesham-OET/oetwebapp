@@ -8,7 +8,7 @@
  */
 export type SpeakingScoreLabel = 'provisional' | 'ai_practice_estimate';
 
-export const PROVISIONAL_SCORE_TITLE = 'Provisional score — calibration in progress';
+export const PROVISIONAL_SCORE_TITLE = 'Provisional score: calibration in progress';
 
 export const PROVISIONAL_SCORE_BODY =
   'We are still checking this scoring against expert-marked performances, so treat the number as a guide rather than a prediction.';

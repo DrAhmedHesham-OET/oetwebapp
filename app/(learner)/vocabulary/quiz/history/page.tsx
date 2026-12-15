@@ -6,9 +6,8 @@ import { ArrowLeft, History, TrendingUp } from 'lucide-react';
 import { LearnerPageHero, LearnerSurfaceSectionHeader } from '@/components/domain';
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
-import { InlineAlert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { EmptyState } from '@/components/ui/empty-error';
+import { EmptyState, ErrorState } from '@/components/ui/empty-error';
 import { MotionItem, MotionSection } from '@/components/ui/motion-primitives';
 import { fetchVocabularyQuizHistory } from '@/lib/api';
 import { analytics } from '@/lib/analytics';
@@ -35,7 +34,7 @@ export default function VocabularyQuizHistoryPage() {
   const { formatLocale } = useLearnerTimeZone();
   const [data, setData] = useState<HistoryResponse | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [page, setPage] = useState(1);
   const pageSize = 20;
 
@@ -46,11 +45,12 @@ export default function VocabularyQuizHistoryPage() {
 
   async function load(p: number) {
     setLoading(true);
+    setLoadFailed(false);
     try {
       const res = await fetchVocabularyQuizHistory({ page: p, pageSize });
       setData(res as HistoryResponse);
     } catch {
-      setError('Could not load quiz history.');
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -59,10 +59,11 @@ export default function VocabularyQuizHistoryPage() {
   const items = data?.items ?? [];
   const totalPages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
 
+  // No average is shown without sessions, and nothing is shown as 0 while the list failed to load.
   const avgScore = items.length > 0
-    ? Math.round(items.reduce((acc, x) => acc + x.score, 0) / items.length)
-    : 0;
-  const totalTerms = items.reduce((acc, x) => acc + x.termsQuizzed, 0);
+    ? `${Math.round(items.reduce((acc, x) => acc + x.score, 0) / items.length)}%`
+    : 'Not available';
+  const totalTerms = data ? `${items.reduce((acc, x) => acc + x.termsQuizzed, 0)}` : 'Not available';
 
   return (
     <>
@@ -72,8 +73,8 @@ export default function VocabularyQuizHistoryPage() {
         description="Past sessions, scores, and time spent."
         icon={History}
         highlights={[
-          { icon: TrendingUp, label: 'Avg score (page)', value: `${avgScore}%` },
-          { icon: History, label: 'Terms on page', value: `${totalTerms}` },
+          { icon: TrendingUp, label: 'Avg score (page)', value: avgScore },
+          { icon: History, label: 'Terms on page', value: totalTerms },
         ]}
         aside={(
           <Button variant="ghost" size="sm" asChild>
@@ -85,8 +86,6 @@ export default function VocabularyQuizHistoryPage() {
         )}
       />
 
-      {error && <InlineAlert variant="warning">{error}</InlineAlert>}
-
       <MotionSection className="space-y-4">
         <LearnerSurfaceSectionHeader eyebrow="Sessions" title="Most recent first" />
 
@@ -94,6 +93,13 @@ export default function VocabularyQuizHistoryPage() {
           <div className="space-y-2">
             {Array.from({ length: 8 }).map((_, i) => <Skeleton key={i} className="h-14 rounded-xl" />)}
           </div>
+        ) : loadFailed ? (
+          <ErrorState
+            title="Your quiz history could not be loaded"
+            message="Check your connection and try again."
+            onRetry={() => void load(page)}
+            retryLabel="Try again"
+          />
         ) : items.length === 0 ? (
           <EmptyState
             icon={<History className="h-7 w-7" aria-hidden="true" />}

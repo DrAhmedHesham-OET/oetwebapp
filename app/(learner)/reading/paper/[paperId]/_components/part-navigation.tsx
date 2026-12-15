@@ -25,18 +25,39 @@ export function PartTabs({
   partBCAccessible: boolean;
   onChange: (part: ReadingPartCode) => void;
 }) {
+  const isPartLocked = (code: ReadingPartCode) =>
+    (code === 'A' && partALocked) || ((code === 'B' || code === 'C') && !partBCAccessible);
+
+  // Roving tabindex: inactive tabs are tabIndex -1, so arrow keys move between the open parts.
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+    const open = structure.parts.map((part) => part.partCode).filter((code) => !isPartLocked(code));
+    if (open.length === 0) return;
+    event.preventDefault();
+    const current = Math.max(0, open.indexOf(activePart));
+    let next = current;
+    if (event.key === 'ArrowLeft') next = (current - 1 + open.length) % open.length;
+    else if (event.key === 'ArrowRight') next = (current + 1) % open.length;
+    else if (event.key === 'Home') next = 0;
+    else next = open.length - 1;
+    const code = open[next];
+    if (!code) return;
+    onChange(code);
+    document.getElementById(`reading-part-tab-${code}`)?.focus();
+  };
+
   return (
     <div
       className="flex gap-2 overflow-x-auto border-b border-border"
       role="tablist"
       aria-label="Reading parts"
+      onKeyDown={handleKeyDown}
     >
       {structure.parts.map((part) => {
         const answered = part.questions.filter((question) => isAnsweredJson(answers[question.id])).length;
         const flaggedCount = part.questions.filter((question) => flagged.has(question.id)).length;
         const isActive = activePart === part.partCode;
-        const isLocked = (part.partCode === 'A' && partALocked)
-          || ((part.partCode === 'B' || part.partCode === 'C') && !partBCAccessible);
+        const isLocked = isPartLocked(part.partCode);
         const partALabel = isLocked ? ' (locked)' : '';
         return (
           <button
@@ -95,7 +116,7 @@ export function SectionTabs({
             className={cn(
               'min-h-10 shrink-0 rounded-xl px-4 py-2 text-sm font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
               isActive
-                ? 'bg-primary text-white shadow-sm'
+                ? 'bg-primary text-white shadow-sm dark:bg-primary-700'
                 : 'bg-background-light text-muted hover:text-navy',
             )}
           >

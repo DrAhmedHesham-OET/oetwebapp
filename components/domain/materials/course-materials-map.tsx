@@ -158,20 +158,23 @@ export function CourseMaterialsMap({
                     <Card
                       key={section.subtestCode}
                       interactive
-                      role="button"
-                      tabIndex={0}
-                      aria-label={`Open ${section.subtestCode}`}
                       onClick={openBrowser}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          openBrowser();
-                        }
-                      }}
                     >
                       <CardContent className="space-y-3 p-4">
                         <div className="flex items-center justify-between gap-2">
-                          <h2 className="font-bold capitalize text-admin-fg-strong">{section.subtestCode}</h2>
+                          <h2 className="font-bold capitalize text-admin-fg-strong">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                openBrowser();
+                              }}
+                              aria-label={`Open ${section.subtestCode}`}
+                              className="rounded capitalize hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                            >
+                              {section.subtestCode}
+                            </button>
+                          </h2>
                           <Badge variant={section.sharing === 'shared' ? 'success' : 'secondary'}>{section.sharing === 'shared' ? 'Shared canonical' : 'Profession-specific'}</Badge>
                         </div>
                         <p className="text-xs text-admin-fg-muted">{section.folderCount} folders · {section.fileCount} files</p>

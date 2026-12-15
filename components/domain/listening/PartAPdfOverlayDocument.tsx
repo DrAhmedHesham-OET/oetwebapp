@@ -191,7 +191,7 @@ export function PartAPdfOverlayDocument({
                       value={valueStr}
                       readOnly={locked || !q}
                       onChange={(e) => q && onAnswerChange(q.id, e.target.value)}
-                      className="absolute rounded border-2 border-primary/70 bg-white/95 px-1 text-sm text-navy outline-none focus:border-primary focus:ring-2 focus:ring-primary/30"
+                      className="absolute rounded border-2 border-primary/70 bg-surface/95 px-1 text-sm text-navy outline-none focus:border-primary focus:ring-2 focus:ring-primary/30"
                       style={{
                         left: `${b.xPct * 100}%`,
                         top: `${b.yPct * 100}%`,

@@ -248,7 +248,7 @@ export function CreditBalanceCard({
         <h2 className="text-base font-semibold text-navy">{title}</h2>
         {expired ? (
           <span className="rounded-full bg-danger/10 px-2 py-0.5 text-xs font-medium text-danger-strong">
-            Expired — passed OET
+            Expired: passed OET
           </span>
         ) : (
           snapshot.expiresAt && (

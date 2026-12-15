@@ -3,15 +3,13 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
-import { ArrowLeft, FileText, Paperclip, Sparkles, Video } from 'lucide-react';
+import { ArrowLeft, FileText, Paperclip, Video } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { EmptyState, ErrorState } from '@/components/ui/empty-error';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabPanel, type Tab } from '@/components/ui/tabs';
 import { RecordingPlayer } from '@/components/class/RecordingPlayer';
-import { AiHelpTooltip } from '@/components/ui/ai-help-tooltip';
 import { ClassMaterialList, type ClassMaterial } from '@/components/class/ClassMaterialList';
 import { fetchLiveClassRecording, type LiveClassRecording } from '@/lib/api';
 
@@ -108,7 +106,7 @@ export default function RecordingPage() {
             onChange={(id) => setActiveTab(id as RecordingTab)}
           />
 
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+          <div className="grid grid-cols-1 gap-4">
             <div className="min-w-0">
               <TabPanel id="player" activeTab={activeTab}>
                 <RecordingPlayer
@@ -125,19 +123,6 @@ export default function RecordingPage() {
                 </h2>
                 <ClassMaterialList materials={materials} />
               </TabPanel>
-            </div>
-
-            <div>
-              <Card className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <Sparkles className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                  <div>
-                    <h3 className="text-sm font-semibold text-navy">AI study assistant</h3>
-                    <p className="text-xs text-muted">Summarise the class, explain tricky parts, or build recall questions.</p>
-                  </div>
-                </div>
-                <AiHelpTooltip variant="class" />
-              </Card>
             </div>
           </div>
         </>

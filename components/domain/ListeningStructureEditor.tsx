@@ -220,8 +220,8 @@ export function ListeningStructureEditor({ paperId }: { paperId: string }) {
             exam note-completion format, use the{' '}
             <Link href={`/admin/content/listening/${paperId}/part-a`} className="font-semibold underline">Part A notes</Link>{' '}
             editor. To auto-fill Part A from the question-paper + answer-key PDFs, use{' '}
-            <Link href={`/admin/content/listening/${paperId}/extractions`} className="font-semibold underline">AI extraction</Link>{' '}
-            — proposals are reviewed before they replace this structure.
+            <Link href={`/admin/content/listening/${paperId}/extractions`} className="font-semibold underline">AI extraction</Link>.
+            {' '}Proposals are reviewed before they replace this structure.
           </InlineAlert>
 
           <CountsBar live={liveCounts} server={counts} />

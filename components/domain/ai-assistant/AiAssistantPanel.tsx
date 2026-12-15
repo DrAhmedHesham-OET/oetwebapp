@@ -179,7 +179,7 @@ export function AiAssistantPanel({ onClose }: AiAssistantPanelProps) {
             data-testid="connection-state"
             data-state={connectionState}
             aria-live="polite"
-            className={`h-2 w-2 rounded-full ${isConnected ? 'bg-green-500' : 'bg-amber-500'}`}
+            className={`h-2 w-2 rounded-full ${isConnected ? 'bg-success' : 'bg-warning'}`}
           >
             <span className="sr-only">
               {isConnected ? 'Connected' : `Connection ${connectionState}`}
@@ -252,9 +252,9 @@ export function AiAssistantPanel({ onClose }: AiAssistantPanelProps) {
                         <button
                           onClick={commitRename}
                           aria-label="Save conversation name"
-                          className="rounded p-1 hover:bg-background"
+                          className="touch-expand rounded p-1 hover:bg-background"
                         >
-                          <Check className="h-3.5 w-3.5" />
+                          <Check className="h-3.5 w-3.5" aria-hidden="true" />
                         </button>
                       </div>
                     ) : isConfirmingDelete ? (
@@ -293,16 +293,16 @@ export function AiAssistantPanel({ onClose }: AiAssistantPanelProps) {
                           <button
                             onClick={() => startRename(thread.id, thread.title)}
                             aria-label={`Rename ${thread.title ?? 'Untitled conversation'}`}
-                            className="rounded p-1 text-muted hover:bg-background hover:text-navy"
+                            className="inline-flex items-center justify-center rounded p-1 text-muted hover:bg-background hover:text-navy pointer-coarse:min-h-11 pointer-coarse:min-w-11"
                           >
-                            <Pencil className="h-3 w-3" />
+                            <Pencil className="h-3 w-3" aria-hidden="true" />
                           </button>
                           <button
                             onClick={() => setConfirmDeleteId(thread.id)}
                             aria-label={`Delete ${thread.title ?? 'Untitled conversation'}`}
-                            className="rounded p-1 text-muted hover:bg-background hover:text-danger-strong"
+                            className="inline-flex items-center justify-center rounded p-1 text-muted hover:bg-background hover:text-danger-strong pointer-coarse:min-h-11 pointer-coarse:min-w-11"
                           >
-                            <Trash2 className="h-3 w-3" />
+                            <Trash2 className="h-3 w-3" aria-hidden="true" />
                           </button>
                         </span>
                       </div>

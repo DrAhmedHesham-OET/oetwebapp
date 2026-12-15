@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Sparkles } from 'lucide-react';
+import { ListChecks } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -51,7 +51,7 @@ export function RevisionPlanCard() {
   return (
     <Card padding="md">
       <div className="flex items-center gap-2">
-        <Sparkles className="h-4 w-4 text-primary" aria-hidden="true" />
+        <ListChecks className="h-4 w-4 text-primary" aria-hidden="true" />
         <h3 className="text-sm font-semibold text-navy">Today’s revision plan</h3>
       </div>
 

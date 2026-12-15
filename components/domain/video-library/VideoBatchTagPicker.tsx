@@ -38,10 +38,10 @@ export const CRASH_COURSE_WORKSHOPS_TAG = 'batch:crash-course-workshops';
 
 export const VIDEO_BATCH_TAGS: ReadonlyArray<{ value: string; label: string; group: 'full' | 'crash' | 'shared' }> = [
   { value: FULL_COURSE_ONLY_TAG, label: 'Full Course only', group: 'full' },
-  { value: CRASH_COURSE_ARABIC_WRITING_TAG, label: 'Crash Course — Arabic Writing', group: 'crash' },
-  { value: CRASH_COURSE_WRITING_OLD_TAG, label: 'Crash Course — Writing Old', group: 'crash' },
+  { value: CRASH_COURSE_ARABIC_WRITING_TAG, label: 'Crash Course: Arabic Writing', group: 'crash' },
+  { value: CRASH_COURSE_WRITING_OLD_TAG, label: 'Crash Course: Writing Old', group: 'crash' },
   { value: FAST_TRACK_CRASH_COURSE_TAG, label: 'Fast-Track Crash Course', group: 'crash' },
-  { value: CRASH_COURSE_WORKSHOPS_TAG, label: 'Crash Course — Workshops', group: 'crash' },
+  { value: CRASH_COURSE_WORKSHOPS_TAG, label: 'Crash Course: Workshops', group: 'crash' },
   { value: CRASH_COURSE_ONLY_TAG, label: 'Crash Course only (generic)', group: 'crash' },
 ];
 
@@ -134,7 +134,7 @@ export function VideoBatchTagPicker({ tagsCsv, onChange }: VideoBatchTagPickerPr
             : mode === 'crash'
               ? 'Crash Course / Fast Track only'
               : mode === 'shared'
-                ? 'Shared — both plans can access'
+                ? 'Shared: both plans can access'
                 : 'Custom tags'}
         </span>
       </div>

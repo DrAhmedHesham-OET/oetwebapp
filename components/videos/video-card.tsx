@@ -25,7 +25,7 @@ const SUBTEST_CHIPS: Record<string, string> = {
 const NEW_BADGE_WINDOW_MS = 14 * 24 * 60 * 60 * 1000;
 
 function formatDuration(seconds: number) {
-  if (!Number.isFinite(seconds) || seconds <= 0) return '—';
+  if (!Number.isFinite(seconds) || seconds <= 0) return 'Length unknown';
   const minutes = Math.max(1, Math.round(seconds / 60));
   return `${minutes} min`;
 }

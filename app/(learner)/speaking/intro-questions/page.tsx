@@ -10,7 +10,7 @@ import { MotionItem } from '@/components/ui/motion-primitives';
 import { SPEAKING_INTRO_QUESTIONS } from '@/lib/speaking-candidate-resources';
 
 export const metadata: Metadata = {
-  title: 'Speaking Intro Questions | OET with Dr Hesham',
+  title: { absolute: 'Speaking Intro Questions | OET with Dr Ahmed Hesham' },
   description:
     'Candidate reference: 12 common OET Speaking introductory questions with adaptable sample answers for all professions.',
 };
@@ -40,7 +40,7 @@ export default function SpeakingIntroQuestionsPage() {
         icon={<MessageCircleQuestion />}
         accent="speaking"
         title="Speaking Intro Questions"
-        description={`${SPEAKING_INTRO_QUESTIONS.length} common introductory questions with adaptable sample answers for all professions. Each answer sits directly beneath its question — replace the highlighted details with your own.`}
+        description={`${SPEAKING_INTRO_QUESTIONS.length} common introductory questions with adaptable sample answers for all professions. Each answer sits directly beneath its question. Replace the highlighted details with your own.`}
         highlights={[
           { icon: <MessageCircleQuestion />, label: 'Questions', value: `${SPEAKING_INTRO_QUESTIONS.length} with sample answers` },
         ]}
@@ -75,7 +75,7 @@ export default function SpeakingIntroQuestionsPage() {
                   </h2>
                 </div>
                 <p className="mt-3 eyebrow text-primary">
-                  Sample answer — personalise the bracketed details:
+                  Sample answer (personalise the bracketed details):
                 </p>
                 <p className="mt-1.5 max-w-prose text-sm leading-7 text-navy/85">
                   {renderWithPlaceholders(item.sampleAnswer)}

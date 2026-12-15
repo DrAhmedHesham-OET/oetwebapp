@@ -102,10 +102,10 @@ function WritingExpertReviewContent() {
   if (isSuccess) {
     return (
       <LearnerPageHero
-        eyebrow="Human-in-the-loop"
+        eyebrow="Tutor review"
         icon={CheckCircle2}
         accent="emerald"
-        title="Request Submitted!"
+        title="Request submitted"
         description={`Your submission has been queued for tutor review. ${selectedCost} review credit${selectedCost > 1 ? 's were' : ' was'} used${estimatedDelivery ? `, and the estimated turnaround is ${estimatedDelivery}` : ''}.`}
         footer={<p role="status" className="text-sm text-muted">Redirecting to results…</p>}
       />
@@ -120,7 +120,7 @@ function WritingExpertReviewContent() {
           banner were two headers for the same page; the credit balance shows
           once, in step 4. */}
       <LearnerPageHero
-        eyebrow="Human-in-the-loop"
+        eyebrow="Tutor review"
         icon={ShieldCheck}
         title="Request Tutor Review"
         description="Tutor reviews are conducted by certified OET trainers and provide nuanced human judgment and specific pedagogical advice. Turnaround times are guaranteed."

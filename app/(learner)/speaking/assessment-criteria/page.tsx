@@ -13,7 +13,7 @@ import {
 } from '@/lib/speaking-candidate-resources';
 
 export const metadata: Metadata = {
-  title: 'Speaking Assessment Criteria | OET with Dr Hesham',
+  title: { absolute: 'Speaking Assessment Criteria | OET with Dr Ahmed Hesham' },
   description:
     'Candidate reference: the 9 OET Speaking assessment criteria, grouped into 4 linguistic and 5 clinical descriptors.',
 };

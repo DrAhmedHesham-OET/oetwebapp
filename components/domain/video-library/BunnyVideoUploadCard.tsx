@@ -258,7 +258,7 @@ export function BunnyVideoUploadCard({ videoId, video, canWrite, onChanged }: Bu
         <div>
           <p className="text-sm font-bold text-navy">Video file</p>
           <p className="text-xs text-muted">
-            Uploads go directly from your browser to Bunny Stream (MP4, MOV, WebM or MKV — max 5 GB).
+            Uploads go directly from your browser to Bunny Stream (MP4, MOV, WebM or MKV, max 5 GB).
           </p>
         </div>
         <EncodeStatusBadge status={video.encodeStatus} />
@@ -338,7 +338,7 @@ export function BunnyVideoUploadCard({ videoId, video, canWrite, onChanged }: Bu
 
       {state.kind === 'uploaded' ? (
         <p className="mt-3 inline-flex items-center gap-2 text-xs text-muted">
-          <Loader2 className="h-3 w-3 animate-spin" /> Upload complete — registering with Bunny…
+          <Loader2 className="h-3 w-3 animate-spin" /> Upload complete. Registering with Bunny…
         </p>
       ) : null}
 
@@ -347,7 +347,7 @@ export function BunnyVideoUploadCard({ videoId, video, canWrite, onChanged }: Bu
           <p className="inline-flex items-center gap-2 text-xs text-muted">
             <Loader2 className="h-3 w-3 animate-spin" />
             Bunny is transcoding ({state.status}
-            {state.progress != null ? ` · ${Math.round(state.progress)}%` : ''}) — this can take a few
+            {state.progress != null ? ` · ${Math.round(state.progress)}%` : ''}). This can take a few
             minutes. You can keep working; the status updates automatically.
           </p>
           <p className="text-xs text-muted">

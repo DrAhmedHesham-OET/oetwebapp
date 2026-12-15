@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { ArrowRight, BookOpen, FilePenLine, Gift, Headphones, Mic, Sparkles } from 'lucide-react';
+import { ArrowRight, BookOpen, FilePenLine, Gift, Headphones, Mic } from 'lucide-react';
 import { FREE_TRIAL_CENTRE_HREF, inAppUpgradeHref } from '@/components/domain/FreeTrialNotice';
 import { useFreeTrialStatus } from '@/hooks/use-free-trial-status';
 import { freeTrialHasCentre, recordFreeTrialUpgradeClick, type FreeTrialSkill } from '@/lib/api/free-trial';
@@ -46,7 +46,7 @@ export function FreeTrialWelcomeCard() {
               : wallet
               ? exhausted
                 ? (status.title ?? 'Ready to Take Your OET Preparation Further?')
-                : 'Welcome! Your free practice credits are ready'
+                : 'Your free practice credits are ready'
               : (status.title ?? 'Free practice')}
           </h2>
           {!wallet || exhausted ? <p className="mt-2 max-w-2xl text-sm leading-6 text-muted">{status.message}</p> : null}
@@ -62,7 +62,7 @@ export function FreeTrialWelcomeCard() {
       {(wallet && !exhausted) || unclaimed ? (
         <ul className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
           {status.costs.map((cost) => {
-            const Icon = SKILL_ICON[cost.skill] ?? Sparkles;
+            const Icon = SKILL_ICON[cost.skill] ?? Gift;
             return (
               <li key={cost.skill} className="flex items-center gap-2.5 rounded-2xl border border-border bg-surface/80 px-3 py-2">
                 <Icon className="h-5 w-5 shrink-0 text-primary" aria-hidden />

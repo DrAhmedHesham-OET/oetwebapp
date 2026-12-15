@@ -16,7 +16,7 @@ export const readingTour: TourDefinition = {
   steps: [
     {
       title: 'Reading at a glance',
-      body: 'Reading is common to every profession and has three parts — A, B and C — with 42 questions across two separately timed blocks.',
+      body: 'Reading is common to every profession and has three parts (A, B and C) with 42 questions across two separately timed blocks.',
     },
     {
       target: 'reading-hub',
@@ -27,7 +27,7 @@ export const readingTour: TourDefinition = {
     },
     {
       title: 'Part A locks after 15 minutes',
-      body: 'Part A is expeditious reading across four short texts. In strict mock it cannot be reopened once the 15 minutes are up — complete every Part A answer before the timer ends.',
+      body: 'Part A is expeditious reading across four short texts. In strict mock it cannot be reopened once the 15 minutes are up. Complete every Part A answer before the timer ends.',
     },
     {
       title: 'Answer types',

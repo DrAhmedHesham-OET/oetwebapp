@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowLeft, ArrowRight, CheckCircle2, Clock, Package, Sparkles, Tag as TagIcon } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CheckCircle2, Clock, Package, Gift, Tag as TagIcon } from 'lucide-react';
 import { fetchPublicCatalog } from '@/lib/api';
 import type { PublicCatalogPlanRow, PublicCatalogAddOnRow } from '@/lib/types/admin';
 import { AddonPurchaseModal } from '@/components/billing/addon-purchase-modal';
@@ -226,8 +226,8 @@ export default function PackageDetailPage() {
                 ? (() => {
                     const discounted = addOns.find((a) => a.eligibilityFlag === 'tutor_book_discount')?.price;
                     return discounted != null
-                      ? `We check your eligibility automatically — £${discounted.toFixed(0)} if you have an eligible course, £${plan.price.toFixed(0)} otherwise.`
-                      : 'We check your eligibility automatically — a discounted price applies if you have an eligible course.';
+                      ? `We check your eligibility automatically: £${discounted.toFixed(0)} if you have an eligible course, £${plan.price.toFixed(0)} otherwise.`
+                      : 'We check your eligibility automatically. A discounted price applies if you have an eligible course.';
                   })()
                 : 'Charged in GBP. No auto-renewal.'}
             </p>
@@ -271,7 +271,7 @@ export default function PackageDetailPage() {
           {hasBonuses && (
             <div className="mt-6 rounded-xl border border-gold/40 bg-gold/5 p-5">
               <h3 className="flex items-center gap-2 text-sm font-bold text-gold-fg">
-                <Sparkles className="h-4 w-4" aria-hidden="true" /> Bonuses included with this package
+                <Gift className="h-4 w-4" aria-hidden="true" /> Bonuses included with this package
               </h3>
               <ul className="mt-2 space-y-1.5 text-sm text-navy">
                 {plan.bundledWritingAssessments > 0 && (

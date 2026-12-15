@@ -356,7 +356,7 @@ function MessageActions({
     report === 'sending'
       ? 'Sending…'
       : report === 'sent'
-        ? 'Thanks — reported'
+        ? 'Thanks, reported'
         : report === 'error'
           ? 'Try again'
           : 'Report wrong link';
@@ -445,7 +445,7 @@ function CitationList({ citations }: { citations?: MessageCitation[] }) {
           <li key={`${citation.ordinal}:${citation.sourceKey}`} className="text-xs text-muted">
             <span className="font-medium text-navy">[S{citation.ordinal}]</span>{' '}
             {citation.sourceTitle}
-            {citation.heading ? ` — ${citation.heading}` : ''}
+            {citation.heading ? `: ${citation.heading}` : ''}
             {citation.pageNumber !== null && citation.pageNumber !== undefined
               ? ` (p.${citation.pageNumber})`
               : ''}

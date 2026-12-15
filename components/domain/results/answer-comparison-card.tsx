@@ -54,7 +54,7 @@ const statusMeta: Record<ItemState, { label: string; variant: 'success' | 'dange
   correct: { label: 'Correct', variant: 'success' },
   incorrect: { label: 'Incorrect', variant: 'danger' },
   unanswered: { label: 'Not answered', variant: 'warning' },
-  invalid: { label: 'Invalid — admin review', variant: 'warning' },
+  invalid: { label: 'Invalid: admin review', variant: 'warning' },
 };
 
 const yourCellTint: Record<ItemState, string> = {

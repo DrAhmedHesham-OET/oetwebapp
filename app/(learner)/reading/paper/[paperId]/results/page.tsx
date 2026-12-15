@@ -292,7 +292,7 @@ function ReadingPaperResultsContent({ params }: { params: Promise<{ paperId: str
                           : 'Shown as raw marks: a scaled score is issued only for a complete 42-question paper with an owner-approved conversion table.'}
                       </p>
                       <p className="mt-3 border-t border-border pt-3 text-xs font-semibold leading-5 text-muted">
-                        Practice Score — not an official OET result.
+                        Practice Score: not an official OET result.
                       </p>
                       {review.timeUsed?.totalElapsedMs ? (
                         <p className="mt-2 text-xs leading-5 text-muted">
@@ -368,7 +368,7 @@ function ReadingPaperResultsContent({ params }: { params: Promise<{ paperId: str
               </div>
 
               <p className="text-xs leading-5 text-muted" data-testid="reading-marking-strictness-disclosure">
-                This platform grades minor spelling variations strictly to build exam-safe habits — some real OET examiners may allow minor variants at their discretion.
+                This platform grades minor spelling variations strictly to build exam-safe habits. Some real OET examiners may allow minor variants at their discretion.
               </p>
 
               {/* The only skill insight: groups of answered-but-wrong questions. Counts are not repeated here. */}
@@ -379,7 +379,7 @@ function ReadingPaperResultsContent({ params }: { params: Promise<{ paperId: str
                     {review.clusters.map((cluster) => (
                       <li key={cluster.label}>
                         <span className="font-semibold text-navy">{humaniseSkill(cluster.label)}</span>
-                        {' — '}
+                        {': '}
                         {cluster.questions.map((question) => question.label).join(', ')}
                       </li>
                     ))}
@@ -547,7 +547,7 @@ function describeAnswer(value: unknown, item: ReviewItem): string {
         .map((key) => {
           if (item.questionType === 'MatchingTextReference') return `Text ${key}`;
           const option = item.options.find((candidate) => candidate.key.toUpperCase() === key);
-          return option?.text ? `${key} — ${option.text}` : key;
+          return option?.text ? `${key} - ${option.text}` : key;
         })
         .join(', ');
     }

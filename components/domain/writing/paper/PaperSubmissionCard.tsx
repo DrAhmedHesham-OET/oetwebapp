@@ -67,6 +67,8 @@ function OriginalPagesViewer({ open, attempt, onClose }: { open: boolean; attemp
             <img
               src={url}
               alt={t('writing.paperMode.upload.pageAlt', { page: page?.pageNo ?? index + 1 })}
+              width={1240}
+              height={1754}
               style={{ width: `${zoom * 100}%`, maxWidth: 'none' }}
               className="block"
             />

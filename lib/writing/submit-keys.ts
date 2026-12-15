@@ -41,7 +41,7 @@ export function toCandidateSafeWritingErrorMessage(err: unknown, fallback: strin
     case 'writing_rubric_failed':
     case 'writing_rubric_unavailable':
     case 'ai_platform_budget_exhausted':
-      return 'Grading is not available for this writing task right now. Your draft has been saved — please try another task or contact support.';
+      return 'Grading is not available for this writing task right now. Your draft has been saved. Please try another task or contact support.';
     case 'writing_rubric_already_in_progress':
       return 'This submission is already being graded. Please wait a moment and check again.';
     case 'writing_submission_locked':

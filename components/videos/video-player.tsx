@@ -838,7 +838,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
   return (
     <div
       ref={containerRef}
-      className={`oet-video-player group overflow-hidden bg-black outline-none ${
+      className={`oet-video-player group overflow-hidden bg-black outline-none focus-visible:ring-2 focus-visible:ring-primary ${
         windowFill
           ? 'fixed inset-0 z-[2147483647]'
           : 'relative h-full w-full'
@@ -949,8 +949,8 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
         <div className="pointer-events-none absolute inset-x-0 top-0 z-40 flex justify-center p-3">
           <div className="rounded-full bg-red-600/90 px-4 py-1.5 text-xs font-semibold text-white shadow-lg">
             {captureWarning === 'screenshot'
-              ? 'Screenshot detected — this activity is logged.'
-              : 'Screen recording detected — this activity is logged.'}
+              ? 'Screenshot detected. This activity is logged.'
+              : 'Screen recording detected. This activity is logged.'}
           </div>
         </div>
       )}

@@ -75,12 +75,12 @@ export default function VocabHubPage() {
   }
 
   // One neutral tile style: these are counts, not statuses, so no status tints.
-  const countValue = (value: number | undefined) => (value == null ? '–' : <CountUp value={value} />);
+  const countValue = (value: number | undefined) => (value == null ? 'Not available' : <CountUp value={value} />);
   const statCards = [
     { label: 'Total Words', value: countValue(stats?.total), icon: BookOpen },
     { label: 'Mastered', value: countValue(stats?.mastered), icon: Trophy },
     { label: 'Due Today', value: countValue(stats?.dueToday), icon: CalendarCheck },
-    { label: 'Avg Retention', value: stats ? <CountUp value={Math.round(stats.averageRetention)} suffix="%" /> : '–', icon: Brain },
+    { label: 'Avg Retention', value: stats ? <CountUp value={Math.round(stats.averageRetention)} suffix="%" /> : 'Not available', icon: Brain },
   ];
 
   return (

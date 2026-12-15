@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { MotionItem } from '@/components/ui/motion-primitives';
-import { MessageSquare, Clock, ChevronRight, Mic, Zap, Sparkles } from 'lucide-react';
+import { MessageSquare, Clock, ChevronRight, Mic, Zap, Ticket } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { LearnerPageHero, LearnerSurfaceSectionHeader, ExamTypeBadge } from '@/components/domain';
@@ -98,7 +98,7 @@ export default function ConversationPage() {
   // Real values only: the fixed "Mode" and "Status" chips were labels, not data.
   const heroHighlights = [
     { icon: MessageSquare, label: 'Sessions', value: `${history.length}` },
-    { icon: Sparkles, label: 'Entitlement', value: remainingLabel },
+    { icon: Ticket, label: 'Entitlement', value: remainingLabel },
   ];
 
   const entitlementVariant: 'default' | 'success' | 'warning' | 'danger' =

@@ -120,7 +120,7 @@ export function StepWriting() {
       {error ? <InlineAlert variant="error">{error}</InlineAlert> : null}
 
       <section className="space-y-2">
-        <h3 className="text-sm font-bold uppercase tracking-wider text-muted">Required assets</h3>
+        <h3 className="eyebrow text-muted">Required assets</h3>
         <div className="grid gap-3 md:grid-cols-2">
           <UploadSlot
             paperId={existingPaperId}

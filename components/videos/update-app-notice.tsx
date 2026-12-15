@@ -19,7 +19,7 @@ export function UpdateAppNotice({ platform }: { platform: 'desktop' | 'capacitor
         <h2 className="text-lg font-bold text-white">Update your app to watch videos</h2>
         <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-white/70">
           {platform === 'desktop'
-            ? 'This desktop app version predates the Video Library. It updates automatically — fully close the app and reopen it to install the latest version, then come back to this video.'
+            ? 'This desktop app version predates the Video Library. It updates automatically. Fully close the app and reopen it to install the latest version, then come back to this video.'
             : 'This app version predates the Video Library. Install the latest update from the store, then come back to this video.'}
         </p>
       </div>

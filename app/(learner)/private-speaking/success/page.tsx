@@ -35,7 +35,7 @@ export default function PrivateSpeakingSuccessPage() {
           <CheckCircle2 className="h-8 w-8 text-success-strong" aria-hidden="true" />
         </div>
         <div>
-          <h1 className="mb-2 text-2xl font-bold text-navy">Payment Successful!</h1>
+          <h1 className="mb-2 text-2xl font-bold text-navy">Payment successful</h1>
           <p className="max-w-prose text-muted">
             Your private speaking session has been booked. Open your dashboard to join the
             LiveKit tutor room when the session window opens.

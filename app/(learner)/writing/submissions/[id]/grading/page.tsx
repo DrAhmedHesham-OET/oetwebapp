@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
-import { Sparkles, Award } from 'lucide-react';
+import { Clock, Award } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { InlineAlert } from '@/components/ui/alert';
 import { Card } from '@/components/ui/card';
@@ -139,7 +139,7 @@ export default function WritingSubmissionGradingPage() {
     <>
       <LearnerPageHero
         eyebrow={t('writing.submissions.grading.eyebrow')}
-        icon={Sparkles}
+        icon={Clock}
         accent="writing"
         title={t('writing.submissions.grading.title')}
         description={heroDescription}

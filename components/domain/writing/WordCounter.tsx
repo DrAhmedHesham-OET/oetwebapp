@@ -59,7 +59,7 @@ export function WordCounter({ count, target, ariaLabelPrefix, className }: WordC
       aria-label={ariaLabel}
     >
       <span>{safeCount}</span>
-      <span className="text-xs font-normal opacity-70">/ {min}-{max} words</span>
+      <span className="text-xs font-normal">/ {min}-{max} words</span>
     </span>
   );
 }

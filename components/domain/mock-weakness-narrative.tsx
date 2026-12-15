@@ -2,7 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { AlertTriangle, Sparkles, ArrowRight, Target } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Target } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
 
@@ -102,7 +102,7 @@ export function WeaknessNarrative({
     <Card padding="lg" className={cn('border-danger/30 bg-danger/5', className)}>
       <div className="flex items-start gap-4">
         <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-danger/10">
-          <Sparkles className="h-6 w-6 text-danger-strong" aria-hidden="true" />
+          <Target className="h-6 w-6 text-danger-strong" aria-hidden="true" />
         </div>
         <div className="min-w-0 flex-1">
           <div className="mb-1 flex items-center gap-2">

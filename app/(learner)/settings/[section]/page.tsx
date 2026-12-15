@@ -31,7 +31,7 @@ import {
   Shield,
   ShieldCheck,
   SlidersHorizontal,
-  Sparkles,
+  Wind,
   Target,
   Trash2,
   Type,
@@ -305,7 +305,7 @@ const SECTION_CONFIG: Record<SettingsSectionId, SectionConfig> = {
         label: 'Reduce motion',
         type: 'toggle',
         description: 'Minimize animation on dashboards and review flows.',
-        icon: Sparkles,
+        icon: Wind,
         primaryTag: 'Motion',
         secondaryTag: 'Calmer transitions',
         secondaryTagTone: 'muted',
@@ -600,14 +600,14 @@ function ProfessionLockNotice() {
           <p className="eyebrow text-warning-strong">Profession locked</p>
           <p className="max-w-2xl text-sm leading-relaxed text-navy">
             Your videos and materials are tied to the profession you registered with, so changing it now would
-            re-point every package on your account. That is why it locks after your first purchase — our team can
+            re-point every package on your account. That is why it locks after your first purchase. Our team can
             move you across and re-point your access for you.
           </p>
           <a
             href={href}
             target="_blank"
             rel="noopener noreferrer"
-            className="pressable inline-flex min-h-11 items-center justify-center gap-2 rounded-control bg-[#25D366] px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+            className={buttonClassName({ variant: 'primary' })}
           >
             <MessageCircle className="h-4 w-4" aria-hidden="true" />
             Request a change on WhatsApp
@@ -838,7 +838,7 @@ function AvatarUploadCard() {
           <div className="min-w-0 flex-1">
             <p className="text-base font-semibold text-navy">Profile photo</p>
             <p className="mt-1 max-w-xl text-sm leading-relaxed text-muted">
-              Shown across your account. JPG, PNG, GIF, or WEBP up to 10 MB. Optional — a picture isn&apos;t required.
+              Shown across your account. JPG, PNG, GIF, or WEBP up to 10 MB. Optional: a picture isn&apos;t required.
             </p>
             {error ? <p id="avatar-upload-error" className="mt-2 text-sm font-semibold text-danger-strong">{error}</p> : null}
           </div>

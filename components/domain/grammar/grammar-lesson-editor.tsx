@@ -166,7 +166,7 @@ export function GrammarLessonEditor({
     <div className="space-y-6">
       {/* ── Metadata ─────────────────────────────────────────────── */}
       <Card className="space-y-4 p-5">
-        <h2 className="text-sm font-semibold uppercase tracking-[0.18em] text-muted">Lesson metadata</h2>
+        <h2 className="eyebrow text-muted">Lesson metadata</h2>
         <div className="grid gap-3 sm:grid-cols-2">
           <Input label="Title" value={draft.title} onChange={(e) => update('title', e.target.value)} />
           <Input label="Category slug" value={draft.category} onChange={(e) => update('category', e.target.value)} placeholder="tenses" />
@@ -206,7 +206,7 @@ export function GrammarLessonEditor({
       {/* ── Content blocks ───────────────────────────────────────── */}
       <Card className="space-y-4 p-5">
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-semibold uppercase tracking-[0.18em] text-muted">Content blocks ({draft.contentBlocks.length})</h2>
+          <h2 className="eyebrow text-muted">Content blocks ({draft.contentBlocks.length})</h2>
           <Button size="sm" onClick={addBlock} className="inline-flex items-center gap-1">
             <Plus className="h-3.5 w-3.5" /> Add block
           </Button>
@@ -215,7 +215,8 @@ export function GrammarLessonEditor({
           <Card key={b.id ?? i} className="space-y-2 border border-border p-3">
             <div className="flex items-center justify-between">
               <Select
-                label=""
+                label="Block type"
+                id={`grammar-block-${i}-type`}
                 value={b.type}
                 onChange={(e) => updateBlock(i, { type: e.target.value })}
                 className="w-40"
@@ -226,12 +227,13 @@ export function GrammarLessonEditor({
                   { value: 'note', label: 'Note' },
                 ]}
               />
-              <Button size="sm" variant="outline" onClick={() => b.id && removeBlock(b.id)}>
-                <Trash2 className="h-3.5 w-3.5" />
+              <Button size="sm" variant="outline" aria-label={`Remove block ${i + 1}`} onClick={() => b.id && removeBlock(b.id)}>
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
               </Button>
             </div>
             <Textarea
-              label=""
+              label="Block content"
+              id={`grammar-block-${i}-content`}
               value={b.contentMarkdown}
               onChange={(e) => updateBlock(i, { contentMarkdown: e.target.value })}
               placeholder="Markdown-ish content. **bold**, *italic*, `code`, blank lines for new paragraph."
@@ -244,7 +246,7 @@ export function GrammarLessonEditor({
       {/* ── Exercises ────────────────────────────────────────────── */}
       <Card className="space-y-4 p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold uppercase tracking-[0.18em] text-muted">Exercises ({draft.exercises.length})</h2>
+          <h2 className="eyebrow text-muted">Exercises ({draft.exercises.length})</h2>
           <div className="flex flex-wrap gap-1">
             {(['mcq', 'fill_blank', 'error_correction', 'sentence_transformation', 'matching'] as GrammarExerciseType[]).map((t) => (
               <Button key={t} size="sm" variant="outline" onClick={() => addExercise(t)}>
@@ -317,7 +319,7 @@ function ExerciseCard({
         <div className="flex items-center gap-2">
           <Badge className="bg-primary/10 text-primary-dark">#{index + 1} · {labelFor(type)}</Badge>
           <Select
-            label=""
+            aria-label={`Exercise ${index + 1} difficulty`}
             value={exercise.difficulty}
             onChange={(e) => onUpdate({ difficulty: e.target.value })}
             options={[
@@ -326,10 +328,10 @@ function ExerciseCard({
               { value: 'advanced', label: 'Advanced' },
             ]}
           />
-          <Input label="" type="number" value={String(exercise.points)} onChange={(e) => onUpdate({ points: Number(e.target.value) || 1 })} className="w-20" />
+          <Input aria-label={`Exercise ${index + 1} points`} type="number" value={String(exercise.points)} onChange={(e) => onUpdate({ points: Number(e.target.value) || 1 })} className="w-20" />
         </div>
-        <Button variant="outline" size="sm" onClick={onRemove}>
-          <Trash2 className="h-3.5 w-3.5" />
+        <Button variant="outline" size="sm" aria-label={`Remove exercise ${index + 1}`} onClick={onRemove}>
+          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
         </Button>
       </div>
 
@@ -379,8 +381,8 @@ function McqOptionsEditor({ exercise, onUpdate }: { exercise: ExerciseDraft; onU
     <div className="space-y-2">
       {opts.map((o, i) => (
         <div key={o.id || i} className="flex items-center gap-2">
-          <Input label="" value={o.id} onChange={(e) => setOpt(i, { id: e.target.value })} className="w-16" />
-          <Input label="" value={o.label} onChange={(e) => setOpt(i, { label: e.target.value })} placeholder="Option text" className="flex-1" />
+          <Input aria-label={`Option ${i + 1} ID`} value={o.id} onChange={(e) => setOpt(i, { id: e.target.value })} className="w-16" />
+          <Input aria-label={`Option ${i + 1} text`} value={o.label} onChange={(e) => setOpt(i, { label: e.target.value })} placeholder="Option text" className="flex-1" />
           <label className="inline-flex items-center gap-1 text-xs text-muted">
             <input
               type="radio"
@@ -390,8 +392,8 @@ function McqOptionsEditor({ exercise, onUpdate }: { exercise: ExerciseDraft; onU
             />
             correct
           </label>
-          <Button size="sm" variant="outline" onClick={() => removeOpt(i)}>
-            <Trash2 className="h-3.5 w-3.5" />
+          <Button size="sm" variant="outline" aria-label={`Remove option ${i + 1}`} onClick={() => removeOpt(i)}>
+            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
           </Button>
         </div>
       ))}
@@ -448,11 +450,11 @@ function MatchingPairsEditor({ exercise, onUpdate }: { exercise: ExerciseDraft; 
     <div className="space-y-2">
       {options.map((p, i) => (
         <div key={p.id || i} className="flex items-center gap-2">
-          <Input label="" value={p.left} onChange={(e) => setPair(i, { left: e.target.value })} placeholder="Left item" className="flex-1" />
+          <Input aria-label={`Pair ${i + 1} left item`} value={p.left} onChange={(e) => setPair(i, { left: e.target.value })} placeholder="Left item" className="flex-1" />
           <span className="text-muted">→</span>
-          <Input label="" value={p.right} onChange={(e) => setPair(i, { right: e.target.value })} placeholder="Matching right item" className="flex-1" />
-          <Button size="sm" variant="outline" onClick={() => removePair(i)}>
-            <Trash2 className="h-3.5 w-3.5" />
+          <Input aria-label={`Pair ${i + 1} right item`} value={p.right} onChange={(e) => setPair(i, { right: e.target.value })} placeholder="Matching right item" className="flex-1" />
+          <Button size="sm" variant="outline" aria-label={`Remove pair ${i + 1}`} onClick={() => removePair(i)}>
+            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
           </Button>
         </div>
       ))}

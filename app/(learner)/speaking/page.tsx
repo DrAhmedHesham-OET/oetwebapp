@@ -172,7 +172,7 @@ export default function SpeakingHome() {
     eyebrow: 'Speaking Assessment',
     eyebrowIcon: Mic,
     title: 'Full Speaking Mock',
-    description: 'A short unscored intro, then Card A and Card B — 3 minutes to prepare and 5 minutes to speak on each. A virtual patient plays the patient and your result is marked automatically.',
+    description: 'A short unscored intro, then Card A and Card B: 3 minutes to prepare and 5 minutes to speak on each. A virtual patient plays the patient and your result is marked automatically.',
     metaItems: [
       { icon: Mic, label: 'Card A + Card B' },
       { icon: Star, label: '2 cards = 4 credits' },

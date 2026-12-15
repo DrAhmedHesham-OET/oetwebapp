@@ -82,7 +82,7 @@ export function RubricPanel({ draft, onChange, aiSuggestion, readOnly = false, c
                       type="button"
                       onClick={() => step(code, -1)}
                       disabled={(value ?? 0) <= 0}
-                      className="flex h-7 w-7 items-center justify-center rounded-md border border-border text-muted transition-colors hover:bg-background-light disabled:opacity-40"
+                      className="flex h-7 w-7 items-center justify-center rounded-md border border-border text-muted transition-colors hover:bg-background-light disabled:cursor-not-allowed disabled:opacity-40 pointer-coarse:h-11 pointer-coarse:w-11"
                       aria-label={`Decrease ${CRITERION_LABEL[code]}`}
                     >
                       <Minus className="h-3.5 w-3.5" aria-hidden="true" />
@@ -102,7 +102,7 @@ export function RubricPanel({ draft, onChange, aiSuggestion, readOnly = false, c
                       const parsed = parseScoreInput(code, e.target.value);
                       setValue(code, parsed === null ? '' : String(parsed));
                     }}
-                    placeholder="—"
+                    placeholder="Score"
                     aria-describedby={suggested !== null ? `rubric-ai-${code}` : undefined}
                     className="h-8 w-16 rounded-md border border-border bg-background-light px-2 text-center text-sm font-bold tabular-nums text-navy focus:outline-none focus:ring-2 focus:ring-primary/40 read-only:opacity-70"
                   />
@@ -111,7 +111,7 @@ export function RubricPanel({ draft, onChange, aiSuggestion, readOnly = false, c
                       type="button"
                       onClick={() => step(code, +1)}
                       disabled={(value ?? 0) >= max}
-                      className="flex h-7 w-7 items-center justify-center rounded-md border border-border text-muted transition-colors hover:bg-background-light disabled:opacity-40"
+                      className="flex h-7 w-7 items-center justify-center rounded-md border border-border text-muted transition-colors hover:bg-background-light disabled:cursor-not-allowed disabled:opacity-40 pointer-coarse:h-11 pointer-coarse:w-11"
                       aria-label={`Increase ${CRITERION_LABEL[code]}`}
                     >
                       <Plus className="h-3.5 w-3.5" aria-hidden="true" />

@@ -795,7 +795,7 @@ function LiveSpeakingTaskContent() {
           exam-style role card stays visible inline (no toggle/drawer) above a
           single recording control and one level indicator. Submit lives in
           the fixed footer; pb-40 keeps content clear of it. */}
-      <main className="relative flex flex-1 flex-col items-center justify-start gap-6 overflow-y-auto bg-background-light p-4 pb-40 sm:p-6 sm:pb-44">
+      <div className="relative flex flex-1 flex-col items-center justify-start gap-6 overflow-y-auto bg-background-light p-4 pb-40 sm:p-6 sm:pb-44">
         {!recordingConsentAccepted ? (
           <div className="w-full max-w-2xl">
             <SpeakingRulesConsent
@@ -854,7 +854,7 @@ function LiveSpeakingTaskContent() {
             </div>
           </>
         )}
-      </main>
+      </div>
 
       {/* Bottom Controls */}
       <footer className="fixed bottom-0 left-0 right-0 z-40 border-t border-border/40 bg-surface/80 px-4 sm:px-8 py-5 pb-[calc(1.25rem+var(--safe-area-inset-bottom))] backdrop-blur-2xl shadow-[0_-10px_40px_rgba(0,0,0,0.02)]">
@@ -998,7 +998,7 @@ function LiveSpeakingTaskContent() {
                     <p className="text-sm font-bold text-warning-strong">
                       Destroy your scratch paper on camera
                     </p>
-                    <p className="mt-1 text-xs leading-relaxed text-warning-strong/80">
+                    <p className="mt-1 text-xs leading-relaxed text-warning-strong">
                       OET rules for the at-home computer-based Speaking test require any paper notes to be
                       torn or cut in full view of the webcam before you submit. This is verified by the proctor
                       from the session recording.

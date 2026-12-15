@@ -165,7 +165,7 @@ export default function CommunityPage() {
           <EmptyState
             icon={<MessageSquareText className="h-8 w-8" />}
             title={showMyThreads ? 'No threads yet' : 'No threads found'}
-            description={showMyThreads ? "You haven't created any threads yet." : 'Be the first to start a discussion!'}
+            description={showMyThreads ? "You haven't created any threads yet." : 'No threads yet. Start the first discussion.'}
             action={{ label: 'Create Thread', onClick: () => router.push('/community/threads/new') }}
           />
         ) : (

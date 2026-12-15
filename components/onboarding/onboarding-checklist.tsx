@@ -2,7 +2,7 @@
 
 import { useContext, useEffect, useMemo, useRef } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowRight, CheckCircle2, Circle, Sparkles } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Circle, ListChecks } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle, ProgressBar } from '@/components/ui';
 import { AuthContext } from '@/contexts/auth-context';
 import type { UserProfile } from '@/lib/mock-data';
@@ -103,7 +103,7 @@ export function OnboardingChecklist() {
       <CardHeader>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <CardTitle>
-            <Sparkles className="mr-1.5 inline-block h-4.5 w-4.5 text-primary" aria-hidden="true" />
+            <ListChecks className="mr-1.5 inline-block h-4.5 w-4.5 text-primary" aria-hidden="true" />
             Get started
           </CardTitle>
           <span className="text-xs font-semibold text-muted">

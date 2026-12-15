@@ -76,10 +76,10 @@ export function StepCardReview() {
   }
 
   const summary: Array<{ label: string; value: string }> = [
-    { label: 'Scenario', value: card.scenarioTitle || '—' },
-    { label: 'Profession', value: card.professionId || '—' },
+    { label: 'Scenario', value: card.scenarioTitle || 'Not set' },
+    { label: 'Profession', value: card.professionId || 'Not set' },
     { label: 'Category', value: card.primaryCategory || 'Other Cards' },
-    { label: 'Setting', value: card.setting || '—' },
+    { label: 'Setting', value: card.setting || 'Not set' },
     { label: 'Tasks', value: String((card.tasks ?? []).filter((t) => t.trim()).length) },
     { label: 'Criteria', value: String((card.criteriaFocus ?? []).length) },
   ];

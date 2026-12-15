@@ -162,7 +162,9 @@ export default function ReadingFullExamPage() {
                 ) : null}
                 {paper.lastAttempt?.submittedAt ? (
                   <p className="mt-2 text-xs tabular-nums text-muted">
-                    Last score {paper.lastAttempt.rawScore ?? '—'}/{paper.totalPoints || 42}
+                    {paper.lastAttempt.rawScore != null
+                      ? `Last score ${paper.lastAttempt.rawScore}/${paper.totalPoints || 42}`
+                      : 'Last attempt not scored'}
                   </p>
                 ) : null}
                 <div className="mt-auto pt-4">

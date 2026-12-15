@@ -80,7 +80,7 @@ function PathwayTile({ stage, index }: { stage: PathwayStageView; index: number 
           </span>
         ) : unlocked && !stage.actionHref ? (
           <span className="mt-4 text-xs text-muted">
-            Content coming soon. Check back after your admin publishes a paper for this stage.
+            Content coming soon. This stage opens when a paper is published for it.
           </span>
         ) : null}
       </div>
@@ -102,7 +102,7 @@ function tileClass(status: PathwayStageView['status']) {
   if (status === 'Completed') return 'border-success/30 bg-success/5';
   if (status === 'InProgress') return 'border-info/30 bg-info/5';
   if (status === 'Unlocked') return 'border-primary/25 bg-surface';
-  return 'border-border bg-background-light opacity-75';
+  return 'border-border bg-background-light';
 }
 
 function StatusBadge({ status }: { status: PathwayStageView['status'] }) {

@@ -253,7 +253,7 @@ export default function PeerReviewDetailPage() {
       )}
 
       {submitSuccess && (
-        <InlineAlert variant="success" live="polite" title="Feedback submitted successfully!">
+        <InlineAlert variant="success" live="polite" title="Feedback submitted">
           Thank you for helping a fellow learner improve.
         </InlineAlert>
       )}

@@ -1,6 +1,6 @@
 'use client';
 
-import { Sparkles } from 'lucide-react';
+import { Calendar } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 
 /**
@@ -19,7 +19,7 @@ export function LearnerDashboardLoadingCard() {
       <div className="flex h-full flex-col justify-between gap-4 sm:gap-6">
         <div>
           <div className="inline-flex items-center gap-1.5 rounded-full border border-primary/20 bg-primary/10 px-2.5 py-1 eyebrow text-primary sm:text-xs">
-            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+            <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
             Next action
           </div>
           <h3 className="mt-2.5 text-base font-bold text-navy sm:mt-4 sm:text-xl">

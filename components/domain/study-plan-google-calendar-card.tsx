@@ -96,7 +96,7 @@ export function StudyPlanGoogleCalendarCard() {
           </div>
           <p className="mt-1 max-w-prose text-xs leading-relaxed text-muted">
             {status?.connected
-              ? `Connected${status.connectedEmail ? ` as ${status.connectedEmail}` : ''}. Your plan avoids your busy days and can write your study sessions into your calendar. Anything you move or delete there stays that way — we never re-create it. Disconnect at any time.`
+              ? `Connected${status.connectedEmail ? ` as ${status.connectedEmail}` : ''}. Your plan avoids your busy days and can write your study sessions into your calendar. Anything you move or delete there stays that way. We never re-create it. Disconnect at any time.`
               : 'Connect Google Calendar and your study sessions can be written straight into it, while the plan avoids the days you are already busy. One click to connect; nothing is written until you press Sync.'}
           </p>
         </div>
@@ -121,7 +121,7 @@ export function StudyPlanGoogleCalendarCard() {
       {status?.connected && status.needsReconsent && (
         <InlineAlert variant="info" title="One more step to enable sync">
           This calendar was connected before study sessions could be written to it, so it only allows
-          busy-time access. Reconnect once to allow your plan to appear in it — your busy-time
+          busy-time access. Reconnect once to allow your plan to appear in it. Your busy-time
           settings stay as they are.
           <div className="mt-2">
             <Button variant="secondary" size="sm" onClick={() => void connect()} loading={busy}>

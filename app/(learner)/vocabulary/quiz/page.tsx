@@ -254,7 +254,7 @@ function VocabQuizContent() {
             )}
             {result.newlyMasteredTermIds?.length > 0 && (
               <InlineAlert variant="success" live="polite" className="mb-6 text-start">
-                🎉 You mastered {result.newlyMasteredTermIds.length} new term{result.newlyMasteredTermIds.length > 1 ? 's' : ''}!
+                You mastered {result.newlyMasteredTermIds.length} new term{result.newlyMasteredTermIds.length > 1 ? 's' : ''}.
               </InlineAlert>
             )}
             <div className="flex flex-wrap justify-center gap-3">
@@ -338,7 +338,9 @@ function VocabQuizContent() {
 
           {isTextFormat && (
             <div className="space-y-3">
+              <label htmlFor="vocab-quiz-answer" className="block text-sm font-semibold tracking-tight text-navy">Your answer</label>
               <input
+                id="vocab-quiz-answer"
                 type="text"
                 value={textAnswer}
                 onChange={e => setTextAnswer(e.target.value)}
@@ -346,7 +348,6 @@ function VocabQuizContent() {
                 disabled={revealed}
                 placeholder="Type your answer…"
                 className="min-h-11 w-full rounded-2xl border border-border bg-surface px-4 py-3 text-base text-navy focus:outline-none focus:ring-2 focus:ring-primary/30 disabled:opacity-60"
-                aria-label="Your answer"
                 autoFocus
               />
               {!revealed && (

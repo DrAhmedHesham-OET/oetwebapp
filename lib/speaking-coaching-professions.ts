@@ -42,7 +42,7 @@ export const PROFESSION_SPEAKING_COACHING: Readonly<
     {
       criterionCode: 'explanation_planning',
       title: 'Explain procedures with chunked information',
-      description: 'Patients retain information in 2–3 chunks. Explain what you will do, why, and what the patient will feel — then check understanding before moving on.',
+      description: 'Patients retain information in 2–3 chunks. Explain what you will do, why, and what the patient will feel, then check understanding before moving on.',
       drillSuggestion: 'Explain a lumbar puncture or colonoscopy prep in ≤90 seconds using the chunk-check-chunk method.',
       priority: 'high',
     },
@@ -82,7 +82,7 @@ export const PROFESSION_SPEAKING_COACHING: Readonly<
       criterionCode: 'explanation_planning',
       title: 'Explain oral conditions with visual analogy',
       description: 'Patients cannot see inside their own mouths easily. Use hand gestures, simple diagrams, or analogies ("The gum has pulled back like a sleeve rolling up") to make the condition concrete.',
-      drillSuggestion: 'Explain periodontal disease, caries, or a cracked tooth using only analogies and gestures — no dental jargon.',
+      drillSuggestion: 'Explain periodontal disease, caries, or a cracked tooth using only analogies and gestures, with no dental jargon.',
       priority: 'high',
     },
   ],

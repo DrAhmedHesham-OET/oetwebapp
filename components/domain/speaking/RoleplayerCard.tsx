@@ -56,27 +56,27 @@ export function RoleplayerCard({ card, cardNumber, slotLabel, className }: Rolep
   return (
     <article
       className={cn(
-        'overflow-hidden rounded-lg border border-amber-300 bg-amber-50 text-slate-900 shadow-sm',
+        'overflow-hidden rounded-lg border border-warning/40 bg-warning/10 text-navy shadow-sm',
         className,
       )}
       data-testid="roleplayer-card"
       aria-label="Roleplayer card (tutor only)"
     >
-      <header className="flex items-center justify-between gap-3 bg-amber-700 px-4 py-2 text-white">
+      <header className="flex items-center justify-between gap-3 border-b border-warning/30 bg-warning/15 px-4 py-2 text-navy">
         <h3 className="text-sm font-bold uppercase tracking-wide">{heading}</h3>
-        <span className="eyebrow text-amber-100">
+        <span className="eyebrow text-muted">
           {titleCaseProfession(card.professionId)}
         </span>
       </header>
 
-      <div className="divide-y divide-amber-200">
+      <div className="divide-y divide-warning/30">
         <Row label="Setting">
           <p className="text-sm">{card.setting}</p>
         </Row>
 
         <Row label={roleLabel}>
           {(card.patientName || card.patientAge) && (
-            <p className="mb-1 text-sm font-medium text-slate-700">
+            <p className="mb-1 text-sm font-medium text-muted">
               {[card.patientName, card.patientAge].filter(Boolean).join(', ')}
             </p>
           )}
@@ -94,8 +94,8 @@ export function RoleplayerCard({ card, cardNumber, slotLabel, className }: Rolep
         )}
       </div>
 
-      <footer className="border-t border-amber-200 bg-amber-100/60 px-4 py-1.5 eyebrow text-amber-800">
-        Tutor / examiner only — not shown to the candidate
+      <footer className="border-t border-warning/30 bg-warning/10 px-4 py-1.5 eyebrow text-warning-strong">
+        Tutor or examiner only. Not shown to the candidate.
       </footer>
     </article>
   );
@@ -104,7 +104,7 @@ export function RoleplayerCard({ card, cardNumber, slotLabel, className }: Rolep
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="grid grid-cols-[88px_1fr] gap-3 px-4 py-3 sm:grid-cols-[110px_1fr]">
-      <div className="eyebrow text-amber-800">{label}</div>
+      <div className="eyebrow text-warning-strong">{label}</div>
       <div className="min-w-0">{children}</div>
     </div>
   );

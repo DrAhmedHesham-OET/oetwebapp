@@ -7,7 +7,7 @@ export const listeningSessionFixture: ListeningSessionDto = {
   paper: {
     id: 'lt-001',
     sourceKind: 'authored',
-    title: 'Storybook sample paper — community consultation',
+    title: 'Storybook sample paper: community consultation',
     slug: 'storybook-sample-paper',
     difficulty: 'medium',
     estimatedDurationMinutes: 40,

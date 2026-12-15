@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, type ElementType } from 'react';
 import Link from 'next/link';
-import { Sparkles, ArrowRight, Clock, AlertTriangle, Trophy, Target, CheckCircle2 } from 'lucide-react';
+import { ListChecks, ArrowRight, Clock, AlertTriangle, Trophy, Target, CheckCircle2 } from 'lucide-react';
 import { LearnerPageHero } from '@/components/domain';
 import { MotionSection, MotionItem } from '@/components/ui/motion-primitives';
 import { Card } from '@/components/ui/card';
@@ -72,8 +72,8 @@ export default function NextActionsPage() {
     <>
       <LearnerPageHero
         title="What to Do Next"
-        description="AI-powered recommendations based on your goals, performance, and exam timeline."
-        icon={Sparkles}
+        description="Your next three tasks, picked from your scores and exam date."
+        icon={ListChecks}
       />
 
       {loading ? <LearnerSkeleton variant="list" /> : null}
@@ -91,7 +91,7 @@ export default function NextActionsPage() {
       {!loading && data && data.actions.length === 0 && (
         <LearnerEmptyState
           icon={CheckCircle2}
-          title="All caught up!"
+          title="All caught up"
           description="No immediate actions needed. Keep up your daily practice."
           primaryAction={{ label: 'Open Study Plan', href: '/study-plan' }}
         />

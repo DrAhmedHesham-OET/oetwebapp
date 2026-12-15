@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { MotionItem, MotionSection } from '@/components/ui/motion-primitives';
-import { BookOpen, Layers, HelpCircle, Trash2, History, Flame, Sparkles } from 'lucide-react';
+import { BookOpen, Layers, HelpCircle, Trash2, History, Flame, ListChecks } from 'lucide-react';
 import Link from 'next/link';
 import { LearnerPageHero, LearnerSurfaceSectionHeader } from '@/components/domain';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -12,7 +12,7 @@ import { Card } from '@/components/ui/card';
 import { CardLink } from '@/components/ui/card-link';
 import { Button } from '@/components/ui/button';
 import { CountUp } from '@/components/ui/count-up';
-import { EmptyState } from '@/components/ui/empty-error';
+import { EmptyState, ErrorState } from '@/components/ui/empty-error';
 import {
   fetchMyVocabulary,
   fetchVocabularyStats,
@@ -20,6 +20,8 @@ import {
   removeFromMyVocabulary,
 } from '@/lib/api';
 import { analytics } from '@/lib/analytics';
+import { useAuth } from '@/contexts/auth-context';
+import { useStreak } from '@/lib/query/hooks';
 import type { LearnerVocabulary, VocabularyDailySet, VocabularyStats } from '@/lib/types/vocabulary';
 
 type MyVocabItem = Pick<LearnerVocabulary, 'termId' | 'term' | 'mastery' | 'dueAt'>;
@@ -38,7 +40,13 @@ export default function VocabularyPage() {
   const [dailySet, setDailySet] = useState<VocabularyDailySet | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [listFailed, setListFailed] = useState(false);
   const [removing, setRemoving] = useState<Set<string>>(new Set());
+  const { user } = useAuth();
+  const userId = user?.userId ?? '';
+  // The one Daily Learning Streak, the same number the dashboard and header show.
+  const { data: streakData } = useStreak(userId, { enabled: Boolean(userId) });
+  const dailyStreak = (streakData as { currentStreak?: number } | undefined)?.currentStreak ?? null;
 
   useEffect(() => {
     analytics.track('vocabulary_home_viewed');
@@ -64,7 +72,7 @@ export default function VocabularyPage() {
       if (dailyR.status === 'fulfilled') {
         setDailySet(dailyR.value as VocabularyDailySet);
       }
-      if (listR.status === 'rejected') setError('Could not load your word bank.');
+      setListFailed(listR.status === 'rejected');
     } finally {
       setLoading(false);
     }
@@ -87,26 +95,28 @@ export default function VocabularyPage() {
     }
   }
 
-  const displayStats = {
-    total: stats?.totalInList ?? myList.length,
-    mastered: stats?.mastered ?? 0,
-    learning: (stats?.learning ?? 0) + (stats?.reviewing ?? 0),
-    new: stats?.new ?? 0,
-    dueToday: stats?.dueToday ?? 0,
-    streakDays: stats?.streakDays ?? 0,
-  };
+  // Stats that did not load are shown as "Not available", never as 0.
+  const listTotal = stats?.totalInList ?? (!loading && !listFailed ? myList.length : null);
+  const statTiles = [
+    { label: 'Total Words', value: listTotal, color: 'text-navy' },
+    { label: 'Mastered', value: stats?.mastered ?? null, color: 'text-success-strong' },
+    { label: 'Learning', value: stats ? stats.learning + stats.reviewing : null, color: 'text-info' },
+    { label: 'New', value: stats?.new ?? null, color: 'text-muted' },
+  ];
+  const dueToday = stats?.dueToday ?? null;
 
   const quickLinks = [
-    { href: '/vocabulary/flashcards', label: 'Flashcard Review', icon: <Layers className="w-6 h-6" aria-hidden="true" />, badge: displayStats.dueToday > 0 ? `${displayStats.dueToday} due` : null, iconTile: 'bg-primary/10 text-primary' },
+    { href: '/vocabulary/flashcards', label: 'Flashcard Review', icon: <Layers className="w-6 h-6" aria-hidden="true" />, badge: dueToday ? `${dueToday} due` : null, iconTile: 'bg-primary/10 text-primary' },
     { href: '/vocabulary/quiz', label: 'Vocabulary Quiz', icon: <HelpCircle className="w-6 h-6" aria-hidden="true" />, badge: null, iconTile: 'bg-success/10 text-success-strong' },
     { href: '/vocabulary/browse', label: 'Browse Terms', icon: <BookOpen className="w-6 h-6" aria-hidden="true" />, badge: null, iconTile: 'bg-info/10 text-info' },
     { href: '/vocabulary/quiz/history', label: 'Quiz History', icon: <History className="w-6 h-6" aria-hidden="true" />, badge: null, iconTile: 'bg-lavender text-primary-dark' },
   ];
 
   const heroHighlights = [
-    { icon: BookOpen, label: 'List size', value: `${displayStats.total}` },
-    { icon: Layers, label: 'Due today', value: `${displayStats.dueToday}` },
-    { icon: Flame, label: 'Streak', value: `${displayStats.streakDays}d` },
+    { icon: BookOpen, label: 'List size', value: listTotal !== null ? `${listTotal}` : 'Not available' },
+    { icon: Layers, label: 'Due today', value: dueToday !== null ? `${dueToday}` : 'Not available' },
+    // An empty value hides the highlight until the shared streak has loaded.
+    { icon: Flame, label: 'Daily Learning Streak', value: dailyStreak !== null ? `${dailyStreak}d` : '' },
   ];
 
   return (
@@ -150,15 +160,12 @@ export default function VocabularyPage() {
         </div>
       ) : (
         <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-          {[
-            { label: 'Total Words', value: displayStats.total, color: 'text-navy' },
-            { label: 'Mastered', value: displayStats.mastered, color: 'text-success-strong' },
-            { label: 'Learning', value: displayStats.learning, color: 'text-info' },
-            { label: 'New', value: displayStats.new, color: 'text-muted' },
-          ].map((s, i) => (
+          {statTiles.map((s, i) => (
             <MotionItem key={s.label} delayIndex={i}>
               <Card className="h-full text-center">
-                <div className={`text-3xl font-bold tabular-nums ${s.color}`}><CountUp value={s.value} /></div>
+                <div className={`text-3xl font-bold tabular-nums ${s.color}`}>
+                  {s.value !== null ? <CountUp value={s.value} /> : 'Not available'}
+                </div>
                 <div className="mt-1 tile-label text-muted">{s.label}</div>
               </Card>
             </MotionItem>
@@ -173,14 +180,14 @@ export default function VocabularyPage() {
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div className="min-w-0">
                 <p className="mb-1 flex items-center gap-2 eyebrow text-primary">
-                  <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                  <ListChecks className="h-3.5 w-3.5" aria-hidden="true" />
                   Today&apos;s set
                 </p>
                 <h3 className="text-lg font-bold tabular-nums text-navy">
                   {dailySet.cards.length} cards · {dailySet.dueCount} due · {dailySet.newCount} new
                 </h3>
                 <p className="text-sm text-muted">
-                  A focused spaced-repetition session to keep your momentum.
+                  Review the cards due today and learn the new ones.
                 </p>
               </div>
               <Button asChild>
@@ -204,6 +211,13 @@ export default function VocabularyPage() {
           <div className="space-y-2">
             {Array.from({ length: 8 }).map((_, i) => <Skeleton key={i} className="h-12 rounded-xl" />)}
           </div>
+        ) : listFailed ? (
+          <ErrorState
+            title="Your word list could not be loaded"
+            message="Check your connection and try again."
+            onRetry={() => void loadAll()}
+            retryLabel="Try again"
+          />
         ) : myList.length === 0 ? (
           <EmptyState
             icon={<BookOpen className="h-7 w-7" aria-hidden="true" />}

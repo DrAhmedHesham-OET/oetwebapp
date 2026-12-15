@@ -80,7 +80,7 @@ export default function TestDayPrepPage() {
           <ProgressBar value={progressPct} size="md" ariaLabel="Test-day preparation progress" />
           {progressPct === 100 && (
             <p className="mt-2 text-sm font-medium text-success-strong" role="status">
-              All done! You&apos;re ready for test day.
+              All done. You&apos;re ready for test day.
             </p>
           )}
         </Card>

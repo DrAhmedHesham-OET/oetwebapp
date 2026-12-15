@@ -144,7 +144,7 @@ function CriterionSlider({
             type="button"
             onClick={() => onChange(i)}
             className={cn(
-              'inline-flex h-7 min-w-7 items-center justify-center rounded-md border px-2 text-xs font-bold transition-colors',
+              'inline-flex h-7 min-w-7 items-center justify-center rounded-md border px-2 text-xs font-bold transition-colors pointer-coarse:h-11 pointer-coarse:min-w-11',
               value === i
                 ? 'border-primary bg-primary text-white dark:bg-primary-700'
                 : 'border-border bg-surface text-navy hover:border-primary/40 hover:text-primary',
@@ -218,7 +218,7 @@ function ChipInput({
               type="button"
               onClick={() => remove(i)}
               aria-label={`Remove ${chip}`}
-              className="rounded-full p-0.5 hover:bg-primary/20"
+              className="touch-expand rounded-full p-0.5 hover:bg-primary/20"
             >
               <X className="h-3 w-3" aria-hidden />
             </button>

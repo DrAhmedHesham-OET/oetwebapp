@@ -66,7 +66,7 @@ export default function ListeningStatsPage() {
 
       {error ? (
         <InlineAlert variant="warning">
-          Some metrics could not be loaded: {error}. Take the diagnostic if you haven&apos;t already.
+          Some of your stats could not be loaded. Check your connection and refresh the page.
         </InlineAlert>
       ) : null}
 

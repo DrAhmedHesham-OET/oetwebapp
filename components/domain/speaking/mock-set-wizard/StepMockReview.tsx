@@ -56,10 +56,10 @@ export function StepMockReview() {
       {error ? <InlineAlert variant="error">{error}</InlineAlert> : null}
 
       <div className="grid gap-2 rounded-2xl border border-border bg-background-light p-4 sm:grid-cols-2">
-        <div><p className="tile-label text-muted">Title</p><p className="truncate text-sm text-navy">{row.title || '—'}</p></div>
+        <div><p className="tile-label text-muted">Title</p><p className="truncate text-sm text-navy">{row.title || 'Not set'}</p></div>
         <div><p className="tile-label text-muted">Profession / difficulty</p><p className="truncate text-sm text-navy">{row.professionId} · {row.difficulty}</p></div>
-        <div><p className="tile-label text-muted">Role-play 1</p><p className="truncate text-sm text-navy">{row.rolePlay1?.title || '—'}</p></div>
-        <div><p className="tile-label text-muted">Role-play 2</p><p className="truncate text-sm text-navy">{row.rolePlay2?.title || '—'}</p></div>
+        <div><p className="tile-label text-muted">Role-play 1</p><p className="truncate text-sm text-navy">{row.rolePlay1?.title || 'Not set'}</p></div>
+        <div><p className="tile-label text-muted">Role-play 2</p><p className="truncate text-sm text-navy">{row.rolePlay2?.title || 'Not set'}</p></div>
       </div>
 
       <div className="space-y-2 rounded-2xl border border-border bg-surface p-4">

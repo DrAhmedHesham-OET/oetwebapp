@@ -367,6 +367,8 @@ function MockReportContent() {
             <img
               src={resultTemplateUrl}
               alt={resultTemplate?.title ?? 'OET result table reference'}
+              width={1240}
+              height={1754}
               className="max-h-[520px] w-full rounded-xl border border-border object-contain"
             />
           </Card>

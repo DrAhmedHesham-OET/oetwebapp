@@ -161,13 +161,13 @@ export function ListeningQuestionPaperViewer({
     >
       <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-bold text-fg">
         <FileText className="h-4 w-4 text-muted" aria-hidden="true" />
-        Question paper{partLabel ? ` — Part ${partLabel}` : ''}
+        Question paper{partLabel ? `: Part ${partLabel}` : ''}
         <span className="ml-auto text-xs font-medium text-muted group-open:hidden">Show</span>
         <span className="ml-auto hidden text-xs font-medium text-muted group-open:inline">Hide</span>
       </summary>
       <div className="border-t border-border p-3">
         {error ? (
-          <p className="px-2 py-4 text-sm text-red-600" role="alert">{error}</p>
+          <p className="px-2 py-4 text-sm text-danger-strong" role="alert">{error}</p>
         ) : loading ? (
           <div className="flex h-24 items-center justify-center gap-2 text-sm text-muted">
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -181,7 +181,10 @@ export function ListeningQuestionPaperViewer({
                 {...pan}
                 src={src}
                 alt={`Question paper${partLabel ? ` for Part ${partLabel}` : ''}`}
-                className={cn('mx-auto block w-full max-w-3xl rounded border border-border bg-white shadow', PAN_SURFACE_CLASS)}
+                // A4 portrait ratio reserves the space before the image loads; h-auto then uses the real ratio.
+                width={794}
+                height={1123}
+                className={cn('mx-auto block h-auto w-full max-w-3xl rounded border border-border bg-white shadow', PAN_SURFACE_CLASS)}
                 draggable={false}
               />
             ) : (

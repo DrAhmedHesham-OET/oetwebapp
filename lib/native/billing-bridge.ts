@@ -166,7 +166,7 @@ const ANDROID_COPY: MobileBillingCopy = {
   ctaLabel: 'Buy on the web',
   messageTitle: 'Continue in your browser',
   messageBody:
-    'We process payments on our website so 100% of your purchase supports your prep — no app-store fees. We will open your browser to continue.',
+    'We process payments on our website so 100% of your purchase supports your prep, with no app-store fees. We will open your browser to continue.',
 };
 
 const IOS_US_COPY: MobileBillingCopy = {

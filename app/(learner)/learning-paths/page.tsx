@@ -12,6 +12,7 @@ import { ProgressBar } from '@/components/ui/progress';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { InlineAlert } from '@/components/ui/alert';
+import { EmptyState } from '@/components/ui/empty-error';
 import { analytics } from '@/lib/analytics';
 import { apiClient } from '@/lib/api';
 
@@ -166,7 +167,7 @@ export default function LearningPathsPage() {
           <div className="space-y-2">
             {sp.items.map((item, index) => (
               <MotionItem key={item.id} delayIndex={Math.min(index, 5)}>
-                <Card padding="sm" className={`flex items-center gap-3 ${item.completed ? 'opacity-60' : ''}`}>
+                <Card padding="sm" className="flex items-center gap-3">
                   {item.completed ? (
                     <CheckCircle2 className="h-5 w-5 shrink-0 text-success-strong" aria-hidden="true" />
                   ) : (
@@ -176,7 +177,9 @@ export default function LearningPathsPage() {
                     <p className="truncate text-sm font-medium text-navy">{item.title}</p>
                     <p className="text-xs tabular-nums text-muted">{item.durationMinutes}min · {item.difficulty}</p>
                   </div>
-                  {!item.completed && (
+                  {item.completed ? (
+                    <span className="shrink-0 text-xs font-semibold text-success-strong">Done</span>
+                  ) : (
                     <Button size="sm" variant="outline" asChild className="shrink-0">
                       <Link href={learningPathHref(sp.subtestCode, item.id)}>Start</Link>
                     </Button>
@@ -187,6 +190,13 @@ export default function LearningPathsPage() {
           </div>
         </section>
       ))}
+
+      {data && data.subtestPaths.length === 0 && (
+        <EmptyState
+          title="No learning path yet"
+          description="Your path appears here once practice content is published for your profession."
+        />
+      )}
     </>
   );
 }

@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { ArrowDownUp, ChevronRight, Dumbbell, FileText, Hash, ListChecks, MessageSquareQuote, Sparkles, Target } from 'lucide-react';
+import { ArrowDownUp, ChevronRight, Dumbbell, FileText, Hash, ListChecks, MessageSquareQuote, MessageSquareText, Target } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { InlineAlert } from '@/components/ui/alert';
@@ -20,7 +20,7 @@ const categories = [
   { type: 'opening', title: 'Opening paragraphs', icon: MessageSquareQuote },
   { type: 'ordering', title: 'Paragraph ordering', icon: ArrowDownUp },
   { type: 'expansion', title: 'Sentence expansion', icon: FileText },
-  { type: 'tone', title: 'Formal tone', icon: Sparkles },
+  { type: 'tone', title: 'Formal tone', icon: MessageSquareText },
   { type: 'abbreviation', title: 'Abbreviations', icon: Hash },
 ];
 

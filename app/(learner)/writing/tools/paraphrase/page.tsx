@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { Sparkles, Copy } from 'lucide-react';
+import { PenLine, Copy } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { InlineAlert } from '@/components/ui/alert';
@@ -49,7 +49,7 @@ export default function WritingParaphraseToolPage() {
     <>
       <LearnerPageHero
         eyebrow={t('writing.tools.paraphrase.eyebrow')}
-        icon={Sparkles}
+        icon={PenLine}
         accent="writing"
         title={t('writing.tools.paraphrase.title')}
         description={t('writing.tools.paraphrase.description')}

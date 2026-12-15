@@ -13,7 +13,6 @@ import {
   Hourglass,
   Mic,
   Shield,
-  Sparkles,
   Timer,
 } from 'lucide-react';
 import { Button, Card, CardContent, CardHeader, CardTitle } from '@/components/ui';
@@ -137,7 +136,7 @@ export default function Dashboard() {
   const examDateLabel = formatExamDate(planSummary?.examDate) ?? 'Set your exam date';
   const daysRemaining = planSummary?.daysToExam;
   const daysRemainingLabel = planSummary == null
-    ? '—'
+    ? 'Not available'
     : daysRemaining == null
       ? 'Set your exam date'
       : daysRemaining === 0
@@ -164,7 +163,7 @@ export default function Dashboard() {
     },
   ];
 
-  const subTestIconMap: Record<string, typeof Sparkles> = {
+  const subTestIconMap: Record<string, typeof BookOpen> = {
     speaking: Mic,
     writing: FilePenLine,
     reading: BookOpen,
@@ -180,7 +179,7 @@ export default function Dashboard() {
         sourceType: 'backend_task',
         accent: 'primary',
         eyebrow: 'Recommended Next',
-        eyebrowIcon: Sparkles,
+        eyebrowIcon: Calendar,
         title: nextAction.title,
         description: nextAction.rationale || 'This is the next scheduled item from your live study plan.',
         metaItems: [
@@ -215,7 +214,7 @@ export default function Dashboard() {
         <div data-testid="learner-dashboard-hero">
           <LearnerPageHero
             eyebrow="Current Focus"
-            icon={Sparkles}
+            icon={Hourglass}
             accent="primary"
             title="Your exam countdown and today's plan"
             description="See how long you have and what to do next."
@@ -241,7 +240,7 @@ export default function Dashboard() {
           )}
           emptyContent={
             <LearnerEmptyState
-              icon={Sparkles}
+              icon={BookOpen}
               title="Welcome to your OET workspace"
               description="Complete onboarding to personalize your dashboard, or set goals first if you already know your exam target."
               primaryAction={{ label: 'Start Onboarding', href: '/onboarding' }}

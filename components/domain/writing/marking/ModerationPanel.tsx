@@ -119,7 +119,7 @@ export function ModerationPanel({
 
       {/* Comparison table (whenever both markings exist or moderation is in play) */}
       {moderation && (moderation.firstScore || moderation.secondScore) ? (
-        <div className="mt-3 overflow-hidden rounded-xl border border-border">
+        <div className="mt-3 overflow-x-auto rounded-xl border border-border">
           <table className="w-full text-sm">
             <thead>
               <tr className="bg-background-light eyebrow text-muted">
@@ -141,31 +141,31 @@ export function ModerationPanel({
                 return (
                   <tr key={c} className="border-t border-border">
                     <td className="px-3 py-1.5 text-navy">{CRITERION_LABEL[c]}</td>
-                    <td className="px-3 py-1.5 text-center tabular-nums text-navy">{first ?? '—'}</td>
-                    <td className="px-3 py-1.5 text-center tabular-nums text-navy">{second ?? '—'}</td>
+                    <td className="px-3 py-1.5 text-center tabular-nums text-navy">{first ?? 'Not scored'}</td>
+                    <td className="px-3 py-1.5 text-center tabular-nums text-navy">{second ?? 'Not scored'}</td>
                     <td className="px-3 py-1.5 text-center text-xs tabular-nums">
                       {delta === null ? (
-                        <span className="text-muted">—</span>
+                        <span className="text-muted">Not available</span>
                       ) : delta === 0 ? (
                         <span className="text-muted">0</span>
                       ) : (
-                        <span className={Math.abs(delta) >= 2 ? 'font-bold text-error' : 'font-semibold text-warning-strong'}>
+                        <span className={Math.abs(delta) >= 2 ? 'font-bold text-danger-strong' : 'font-semibold text-warning-strong'}>
                           {delta > 0 ? `+${delta}` : delta}
                         </span>
                       )}
                     </td>
                     {moderation.finalScore ? (
-                      <td className="px-3 py-1.5 text-center font-bold tabular-nums text-success-strong">{final ?? '—'}</td>
+                      <td className="px-3 py-1.5 text-center font-bold tabular-nums text-success-strong">{final ?? 'Not set'}</td>
                     ) : null}
                   </tr>
                 );
               })}
               <tr className="border-t border-border bg-background-light/60 font-bold">
                 <td className="px-3 py-1.5 text-navy">Raw total</td>
-                <td className="px-3 py-1.5 text-center tabular-nums text-navy">{firstTotal ?? '—'}</td>
-                <td className="px-3 py-1.5 text-center tabular-nums text-navy">{secondTotal ?? '—'}</td>
+                <td className="px-3 py-1.5 text-center tabular-nums text-navy">{firstTotal ?? 'Not scored'}</td>
+                <td className="px-3 py-1.5 text-center tabular-nums text-navy">{secondTotal ?? 'Not scored'}</td>
                 <td className="px-3 py-1.5 text-center tabular-nums text-muted">
-                  {firstTotal !== null && secondTotal !== null ? Math.abs(secondTotal - firstTotal) : '—'}
+                  {firstTotal !== null && secondTotal !== null ? Math.abs(secondTotal - firstTotal) : 'Not available'}
                 </td>
                 {moderation.finalScore ? (
                   <td className="px-3 py-1.5 text-center tabular-nums text-success-strong">{sumScores(moderation.finalScore)}</td>
@@ -222,7 +222,7 @@ export function ModerationPanel({
                     const parsed = parseScoreInput(c, e.target.value);
                     onFinalDraftChange({ ...finalDraft, [c]: parsed === null ? '' : String(parsed) });
                   }}
-                  className="h-8 rounded-md border border-border bg-surface px-2 text-center text-sm font-bold tabular-nums text-navy focus:outline-none focus:ring-2 focus:ring-primary/40"
+                  className="h-8 pointer-coarse:h-11 rounded-md border border-border bg-surface px-2 text-center text-sm font-bold tabular-nums text-navy focus:outline-none focus:ring-2 focus:ring-primary/40"
                   aria-label={`Final score for ${CRITERION_LABEL[c]}`}
                 />
               </label>

@@ -25,7 +25,7 @@ const SCORING_GUIDE = [
 ];
 
 export const metadata: Metadata = {
-  title: 'OET Exam Guide · OET with Dr Ahmed Hesham',
+  title: { absolute: 'OET Exam Guide | OET with Dr Ahmed Hesham' },
   description: 'OET exam format, timing, scoring bands, and strategies for Listening, Reading, Writing, and Speaking.',
 };
 

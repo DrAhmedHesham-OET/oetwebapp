@@ -242,7 +242,7 @@ function TooltipHint({ text }: { text: string }) {
         onFocus={() => setOpen(true)}
         onBlur={() => setOpen(false)}
         onClick={() => setOpen((v) => !v)}
-        className="inline-flex h-5 w-5 items-center justify-center rounded-full text-muted hover:text-primary"
+        className="touch-expand inline-flex h-5 w-5 items-center justify-center rounded-full text-muted hover:text-primary"
       >
         <Info className="h-4 w-4" aria-hidden />
       </button>

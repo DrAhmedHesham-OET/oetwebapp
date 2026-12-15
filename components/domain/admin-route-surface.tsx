@@ -3,7 +3,7 @@
 import { cloneElement, isValidElement } from 'react';
 import Link from 'next/link';
 import type { ComponentProps, ElementType, HTMLAttributes, ReactNode } from 'react';
-import { Sparkles } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { LearnerSurfaceSectionHeader } from '@/components/domain/learner-surface';
 import type {
@@ -85,8 +85,8 @@ function renderAdminAction(action: LearnerSurfaceAction | undefined) {
 export function AdminRouteHero({
   title,
   description,
-  eyebrow = 'Admin Workspace',
-  icon: Icon = Sparkles,
+  eyebrow,
+  icon: Icon,
   accent = 'navy',
   highlights: rawHighlights,
   aside,
@@ -105,9 +105,9 @@ export function AdminRouteHero({
       <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
         <div className="min-w-0 flex-1">
           <div className="flex items-start gap-3">
-            <div className={cn('mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg', palette.icon)}>
+            {Icon ? <div className={cn('mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg', palette.icon)}>
               {renderAdminRouteIcon(Icon, 'h-5 w-5')}
-            </div>
+            </div> : null}
             <div className="min-w-0">
               {eyebrow && <p className="eyebrow text-admin-text-muted">{eyebrow}</p>}
               <h1 className="mt-1 text-xl font-bold leading-tight tracking-tight text-admin-text">{title}</h1>
@@ -144,8 +144,8 @@ export function AdminRouteSectionHeader({
   action,
   actions,
   meta,
-  eyebrow = 'Admin Workspace',
-  icon: Icon = Sparkles,
+  eyebrow,
+  icon: Icon,
   accent = 'navy',
   highlights,
   className,
@@ -164,9 +164,9 @@ export function AdminRouteSectionHeader({
   return (
     <div className={cn('flex flex-col gap-4 rounded-2xl border border-admin-border bg-admin-surface px-5 py-4 shadow-sm sm:flex-row sm:items-center sm:justify-between', className)}>
       <div className="flex min-w-0 flex-1 items-start gap-3">
-        <div className={cn('shrink-0 rounded-lg p-2', palette.icon)}>
+        {Icon ? <div className={cn('shrink-0 rounded-lg p-2', palette.icon)}>
           {renderAdminRouteIcon(Icon, 'h-5 w-5')}
-        </div>
+        </div> : null}
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             {eyebrow && <span className={cn('rounded-full border px-2 py-0.5 eyebrow', palette.chip)}>{eyebrow}</span>}
@@ -287,7 +287,7 @@ export function AdminRouteRedirectNotice({
       <AdminRoutePanel>
         <div className="flex items-center gap-3">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-primary/15 text-primary">
-            <Sparkles className="h-5 w-5" />
+            <ArrowRight className="h-5 w-5" aria-hidden="true" />
           </div>
           <div className="min-w-0">
             <p className="text-sm font-bold text-admin-text">{title}</p>

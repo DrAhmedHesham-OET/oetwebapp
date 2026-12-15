@@ -65,19 +65,19 @@ export function OrderingDrillComponent({ drill, onGraded }: OrderingDrillProps) 
                       type="button"
                       onClick={() => move(idx, -1)}
                       disabled={idx === 0 || !!result}
-                      className="p-1 rounded border border-border hover:bg-background-light disabled:opacity-30 disabled:cursor-not-allowed"
+                      className="inline-flex items-center justify-center p-1 rounded border border-border hover:bg-background-light disabled:opacity-30 disabled:cursor-not-allowed pointer-coarse:min-h-11 pointer-coarse:min-w-11"
                       aria-label={`Move paragraph ${idx + 1} up`}
                     >
-                      <ArrowUp className="w-3 h-3" />
+                      <ArrowUp className="w-3 h-3" aria-hidden="true" />
                     </button>
                     <button
                       type="button"
                       onClick={() => move(idx, 1)}
                       disabled={idx === order.length - 1 || !!result}
-                      className="p-1 rounded border border-border hover:bg-background-light disabled:opacity-30 disabled:cursor-not-allowed"
+                      className="inline-flex items-center justify-center p-1 rounded border border-border hover:bg-background-light disabled:opacity-30 disabled:cursor-not-allowed pointer-coarse:min-h-11 pointer-coarse:min-w-11"
                       aria-label={`Move paragraph ${idx + 1} down`}
                     >
-                      <ArrowDown className="w-3 h-3" />
+                      <ArrowDown className="w-3 h-3" aria-hidden="true" />
                     </button>
                   </div>
                   <div className="flex-1">

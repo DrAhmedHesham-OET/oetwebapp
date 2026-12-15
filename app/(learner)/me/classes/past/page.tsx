@@ -22,7 +22,7 @@ import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
 /** A past class time in the candidate's own time zone. */
 function formatDate(value: string, timeZone: string) {
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '—';
+  if (Number.isNaN(date.getTime())) return 'Date not set';
   return new Intl.DateTimeFormat('en-AU', {
     weekday: 'short',
     day: 'numeric',

@@ -157,9 +157,9 @@ export function VocabLookupPopover({
           <button
             onClick={onClose}
             aria-label="Close"
-            className="rounded-full p-1 text-muted hover:bg-background-light hover:text-navy"
+            className="touch-expand rounded-full p-1 text-muted hover:bg-background-light hover:text-navy"
           >
-            <X className="h-4 w-4" />
+            <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
 
@@ -270,8 +270,8 @@ function TermPanel({
         <span className="text-sm font-bold text-navy">{word}</span>
         {ipa && <span className="text-xs italic text-muted">{ipa}</span>}
         {canPlayAudio && onPlayAudio && (
-          <button onClick={onPlayAudio} className="rounded-full p-1 text-muted hover:bg-surface hover:text-primary" aria-label="Play pronunciation">
-            <Volume2 className="h-3 w-3" />
+          <button onClick={onPlayAudio} className="touch-expand rounded-full p-1 text-muted hover:bg-surface hover:text-primary" aria-label="Play pronunciation">
+            <Volume2 className="h-3 w-3" aria-hidden="true" />
           </button>
         )}
       </div>

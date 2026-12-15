@@ -206,7 +206,7 @@ export default function MarketplacePage() {
           <LearnerEmptyState
             icon={Store}
             title="No marketplace content yet"
-            description="Be the first to submit practice content!"
+            description="No practice content has been submitted yet."
             primaryAction={{ label: 'Submit Content', onClick: () => setTab('submit') }}
           />
         ) : (
@@ -248,7 +248,7 @@ export default function MarketplacePage() {
           <form onSubmit={handleSubmit} className="max-w-2xl space-y-4">
             {submitSuccess && (
               <InlineAlert variant="success">
-                Content submitted successfully! It will be reviewed by our team.
+                Content submitted. Our team will review it.
               </InlineAlert>
             )}
             <Input

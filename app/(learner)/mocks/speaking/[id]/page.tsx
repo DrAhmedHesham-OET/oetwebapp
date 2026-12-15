@@ -48,7 +48,7 @@ export default function MockSpeakingGatewayPage() {
     eyebrow: 'Speaking Exam',
     eyebrowIcon: GraduationCap,
     title: 'Start Speaking Exam',
-    description: 'A virtual patient plays the patient and your two-card exam is marked automatically. This uses your Mock Attempt — no extra Speaking credits.',
+    description: 'A virtual patient plays the patient and your two-card exam is marked automatically. This uses your Mock Attempt, with no extra Speaking credits.',
     primaryAction: { label: 'Start Speaking Exam', href: aiHref },
   };
 

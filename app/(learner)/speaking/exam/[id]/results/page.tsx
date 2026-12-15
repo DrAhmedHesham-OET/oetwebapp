@@ -415,14 +415,14 @@ export default function SpeakingExamResultsPage() {
             gaugeCenter={
               typeof results.combinedScaledScore === 'number'
                 ? <CountUp value={results.combinedScaledScore} className="text-2xl font-black text-navy dark:text-white" />
-                : <span className="text-2xl font-black text-navy dark:text-white">—</span>
+                : <span className="text-sm font-semibold text-muted">Not scored</span>
             }
             gaugeLabel="/ 500"
             gaugeColor={`var(--color-${bandColour})`}
             grade={gradeLetter ? { label: `Grade ${gradeLetter}`, tone: bandColour } : null}
             stats={results.cards.map((card) => ({
               label: `Card ${card.cardNumber === 1 ? 'A' : 'B'}`,
-              value: card.assessment && showCardScores ? `${card.assessment.estimatedScaledScore}/500` : '—',
+              value: card.assessment && showCardScores ? `${card.assessment.estimatedScaledScore}/500` : 'Not available',
               tone: 'info' as const,
             }))}
           />

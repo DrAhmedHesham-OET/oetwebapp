@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowRight, BookOpen, Coins, FilePenLine, Gift, Headphones, Lock, Mic, PlayCircle, Sparkles, Wallet } from 'lucide-react';
+import { ArrowRight, BookOpen, Coins, FilePenLine, Gift, Headphones, Lock, Mic, PlayCircle, Wallet } from 'lucide-react';
 import { LearnerPageHero } from '@/components/domain/learner-surface';
 import { FreeTrialMessageCard, FreeTrialPromoBox, inAppUpgradeHref } from '@/components/domain/FreeTrialNotice';
 import { InlineAlert } from '@/components/ui/alert';
@@ -243,7 +243,7 @@ function ClaimPanel({ status, claiming, error, onClaim }: { status: FreeTrialSta
       </p>
       <ul className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
         {status.costs.map((cost) => {
-          const Icon = SKILL_ICON[cost.skill] ?? Sparkles;
+          const Icon = SKILL_ICON[cost.skill] ?? Coins;
           return (
             <li key={cost.skill} className="flex items-center gap-2.5 rounded-2xl border border-border bg-surface/80 px-3 py-2">
               <Icon className="h-5 w-5 shrink-0 text-primary" aria-hidden />
@@ -284,7 +284,7 @@ function CatalogSections({ status, catalog, preview }: { status: FreeTrialStatus
         </p>
       ) : null}
       {catalog.skills.map((skill) => {
-        const Icon = SKILL_ICON[skill.skill] ?? Sparkles;
+        const Icon = SKILL_ICON[skill.skill] ?? Coins;
         const needsProfession = professionMissing && (skill.skill === 'writing' || skill.skill === 'speaking');
         return (
           <section key={skill.skill} id={`free-trial-skill-${skill.skill}`} aria-labelledby={`free-trial-${skill.skill}`} className="scroll-mt-24">
@@ -411,7 +411,6 @@ function CentreBody({
           <Button
             size="lg"
             onClick={() => upgrade('wallet')}
-            className="bg-gradient-to-r from-violet-600 to-purple-700 text-white shadow-md shadow-primary/25 hover:from-violet-500 hover:to-purple-600"
           >
             Subscriptions &amp; Packages
             <ArrowRight className="h-5 w-5 shrink-0" aria-hidden />
@@ -462,7 +461,7 @@ function CentreBody({
         <h2 id="free-trial-costs" className="text-lg font-bold text-navy">What each activity costs</h2>
         <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {status.costs.map((cost) => {
-            const Icon = SKILL_ICON[cost.skill] ?? Sparkles;
+            const Icon = SKILL_ICON[cost.skill] ?? Coins;
             return (
               <div key={cost.skill} className="flex items-center gap-3 rounded-2xl border border-border bg-surface px-4 py-3">
                 <Icon className="h-6 w-6 shrink-0 text-primary" aria-hidden />
@@ -497,7 +496,7 @@ function CentreBody({
         <h2 className="text-lg font-bold text-navy">Ready to keep practising?</h2>
         <p className="mt-1 text-sm text-muted">Full courses and skill packages are on Subscriptions &amp; Packages.</p>
         <Button size="lg" className="mt-4" onClick={() => upgrade('footer')}>
-          Explore Subscriptions &amp; Packages
+          See packages and prices
           <ArrowRight className="h-5 w-5 shrink-0" aria-hidden />
         </Button>
       </section>

@@ -89,7 +89,7 @@ export function HelpCenterDrawer({ open, onClose, workspaceRole }: HelpCenterDra
               once, Reading Part A locks after 15 minutes, and Writing/Speaking run to exam timing with no hints.
             </p>
             <p className="text-sm text-muted">
-              <span className="font-semibold text-navy">Practice</span> is for learning — replay audio, view transcripts
+              <span className="font-semibold text-navy">Practice</span> is for learning: replay audio, view transcripts
               and explanations, and take your time. Use it to build skills, then switch to mock to rehearse the real thing.
             </p>
           </section>

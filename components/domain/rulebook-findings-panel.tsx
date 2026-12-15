@@ -78,8 +78,8 @@ export function RulebookFindingsPanel({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <div className="flex items-center gap-2">
-            <ShieldAlert className="h-4 w-4 text-primary" />
-            <h3 className="text-sm font-black uppercase tracking-widest text-navy">{title}</h3>
+            <ShieldAlert className="h-4 w-4 text-primary" aria-hidden="true" />
+            <h3 className="eyebrow text-navy">{title}</h3>
           </div>
           <p className="mt-2 text-sm leading-6 text-muted">{subtitle}</p>
         </div>

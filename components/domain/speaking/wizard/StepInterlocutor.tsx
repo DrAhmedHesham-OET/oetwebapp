@@ -68,7 +68,7 @@ export function StepInterlocutor() {
       <header className="space-y-1">
         <h2 className="text-lg font-bold text-navy">Hidden interlocutor script</h2>
         <p className="text-sm text-muted">
-          The AI patient persona and tutor cues. A card cannot be published without this — but you can
+          The AI patient persona and tutor cues. A card cannot be published without this, but you can
           come back to it later (use Next to skip for now).
         </p>
       </header>

@@ -47,7 +47,7 @@ export const PartialGaps: Story = {
   args: {
     chips: [
       mk({ kind: 'writing', profession: 'medicine' }),
-      mk({ kind: 'writing', profession: 'nursing', unenforcedCount: 1, note: 'One critical rule missing enforcer — investigate.' }),
+      mk({ kind: 'writing', profession: 'nursing', unenforcedCount: 1, note: 'One critical rule missing enforcer. Investigate.' }),
       mk({ kind: 'speaking', profession: 'medicine', aiGroundedCount: 1 }),
       mk({ kind: 'speaking', profession: 'pharmacy', humanReviewCount: 1 }),
       mk({ kind: 'listening-exam-mode', profession: 'medicine', aiGroundedCount: 2 }),

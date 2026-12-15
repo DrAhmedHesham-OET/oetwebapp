@@ -147,7 +147,7 @@ export function StepDetails() {
           label="Title"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          placeholder='e.g. "Reading Part B — skimming strategies"'
+          placeholder='e.g. "Reading Part B: skimming strategies"'
           maxLength={200}
           required
         />
@@ -212,7 +212,7 @@ export function StepDetails() {
       <div className="space-y-2">
         <p className="text-sm font-semibold tracking-tight text-navy">Categories</p>
         {categories.length === 0 ? (
-          <p className="text-xs text-muted">No categories yet — create the first one below.</p>
+          <p className="text-xs text-muted">No categories yet. Create the first one below.</p>
         ) : (
           <div className="flex flex-wrap gap-2">
             {categories.map((category) => {

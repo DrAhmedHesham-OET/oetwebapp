@@ -3,14 +3,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { motion } from 'motion/react';
-import { Bookmark, Check, ChevronDown, Circle, Heart, Lock, Sparkles, Star, Volume2 } from 'lucide-react';
+import { Bookmark, BookOpen, Check, ChevronDown, Circle, Heart, Lock, Star, Volume2 } from 'lucide-react';
 import { LearnerPageHero, LearnerSurfaceSectionHeader } from '@/components/domain';
 import { Skeleton } from '@/components/ui/skeleton';
-import { InlineAlert } from '@/components/ui/alert';
 import { Badge, CategoryBadge, RecallTierBadge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, cardClassName } from '@/components/ui/card';
-import { EmptyState } from '@/components/ui/empty-error';
+import { EmptyState, ErrorState } from '@/components/ui/empty-error';
 import { Modal } from '@/components/ui/modal';
 import { MotionItem, MotionSection } from '@/components/ui/motion-primitives';
 import { cn } from '@/lib/utils';
@@ -31,7 +30,6 @@ import {
 } from '@/lib/api';
 import { analytics } from '@/lib/analytics';
 import { playTransientAudio } from '@/lib/recalls-audio';
-import { isEditableEventTarget } from '@/lib/is-editable-target';
 import { cleanExampleSentencesForList } from '@/lib/vocabulary-example-sentence';
 import { categoryLabel, subcategoryParams, withCount, wordListFilter, wordListLabel } from '@/lib/recall-word-lists';
 import { PracticeSpelling } from '@/components/domain/recalls/practice-spelling';
@@ -89,7 +87,7 @@ function PlayingBars() {
 // Toggle pills: a tint plus a border when pressed, never a solid fill; 44px
 // tall on touch layouts.
 const CHIP_BASE =
-  'inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary lg:min-h-8';
+  'inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary';
 
 function chipClass(active: boolean) {
   return cn(
@@ -113,6 +111,7 @@ export default function RecallsWordsPage() {
   const [catalogTotal, setCatalogTotal] = useState(0);
   const [catalogLoading, setCatalogLoading] = useState(true);
   const [catalogError, setCatalogError] = useState<string | null>(null);
+  const [catalogReloadKey, setCatalogReloadKey] = useState(0);
   // The numbers and category chips beside the filters, from the same response as the list.
   const [facets, setFacets] = useState<RecallFacets | null>(null);
   // 'all', a category, or 'list:<code>' for Compound Words / Hyphenated Words.
@@ -207,15 +206,21 @@ export default function RecallsWordsPage() {
     return new Map(catalogTerms.map((term, index) => [term.id, cleaned[index] ?? '']));
   }, [catalogTerms]);
 
-  useEffect(() => {
-    analytics.track('recalls_words_viewed');
+  function loadQueue() {
+    setLoading(true);
+    setError(null);
     Promise.all([fetchRecallsToday(), fetchRecallsQueue(40)])
       .then(([t, q]) => {
         setToday(t);
         setItems(q);
       })
-      .catch(() => setError('Could not load your recalls list.'))
+      .catch(() => setError('Your recall queue could not be loaded.'))
       .finally(() => setLoading(false));
+  }
+
+  useEffect(() => {
+    analytics.track('recalls_words_viewed');
+    loadQueue();
 
     fetchVocabularyRecallSets({ examTypeCode: 'oet' })
       .then((data) => {
@@ -231,6 +236,7 @@ export default function RecallsWordsPage() {
       .catch(() => {
         // Non-fatal: hearts default to empty until the learner favourites.
       });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Favourite/unfavourite a catalog term directly from the grid. Works even for
@@ -287,7 +293,7 @@ export default function RecallsWordsPage() {
           if (!active) return;
           setCatalogTerms([]);
           setCatalogTotal(0);
-          setCatalogError('Could not load your favourites.');
+          setCatalogError('Your favourites could not be loaded.');
         })
         .finally(() => {
           if (active) setCatalogLoading(false);
@@ -318,7 +324,7 @@ export default function RecallsWordsPage() {
         if (!active) return;
         setCatalogTerms([]);
         setCatalogTotal(0);
-        setCatalogError('Could not load the vocabulary matrix.');
+        setCatalogError('The word list could not be loaded.');
       })
       .finally(() => {
         if (active) setCatalogLoading(false);
@@ -327,7 +333,13 @@ export default function RecallsWordsPage() {
     return () => {
       active = false;
     };
-  }, [favouritesOnly, selectedCategory, selectedRecallSet, freePreviewOnly, catalogPage, catalogPageSize]);
+  }, [favouritesOnly, selectedCategory, selectedRecallSet, freePreviewOnly, catalogPage, catalogPageSize, catalogReloadKey]);
+
+  function retryCatalog() {
+    setCatalogLoading(true);
+    setCatalogError(null);
+    setCatalogReloadKey((key) => key + 1);
+  }
 
   // After "Resume Learning": once the target's page has rendered, scroll to the
   // word and focus it. Never plays audio.
@@ -553,16 +565,15 @@ export default function RecallsWordsPage() {
       <LearnerPageHero
         eyebrow="Recalls / Words"
         title="Your active vocabulary"
-        description="Every term you've added, every card seeded from your drills, all in one favouritable, drillable list."
+        description="Every term you've added and every card from your drills, in one list you can favourite and practise."
         icon={Star}
         highlights={[
-          { icon: Heart, label: 'Favourites', value: `${today?.starred ?? 0}` },
-          { icon: Star, label: 'Due today', value: `${today?.dueToday ?? 0}` },
-          { icon: Star, label: 'Mastered', value: `${today?.mastered ?? 0}` },
+          // "Not available" until today's counts have loaded, never 0.
+          { icon: Heart, label: 'Favourites', value: today ? `${today.starred}` : 'Not available' },
+          { icon: Star, label: 'Due today', value: today ? `${today.dueToday}` : 'Not available' },
+          { icon: Star, label: 'Mastered', value: today ? `${today.mastered}` : 'Not available' },
         ]}
       />
-
-      {error && <InlineAlert variant="warning">{error}</InlineAlert>}
 
       <MotionSection className="space-y-4">
         <LearnerSurfaceSectionHeader
@@ -610,7 +621,7 @@ export default function RecallsWordsPage() {
                     type="button"
                     aria-pressed={freePreviewOnly}
                     onClick={handleFreePreviewChange}
-                    title="Recalls marked Free by the team — fully usable on any plan"
+                    title="Recalls marked Free by the team: fully usable on any plan"
                     className={cn(
                       CHIP_BASE,
                       freePreviewOnly
@@ -618,7 +629,7 @@ export default function RecallsWordsPage() {
                         : 'border-success/40 bg-surface text-success-strong hover:border-success',
                     )}
                   >
-                    <Sparkles size={12} aria-hidden="true" className={freePreviewOnly ? 'fill-current' : undefined} />
+                    <BookOpen size={12} aria-hidden="true" />
                     {withCount('Free Preview Recalls', counts?.freePreview)}
                   </button>
                 )}
@@ -681,14 +692,19 @@ export default function RecallsWordsPage() {
           </Card>
         )}
 
-        {catalogError && <InlineAlert variant="warning">{catalogError}</InlineAlert>}
-
         {catalogLoading ? (
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             {Array.from({ length: 4 }).map((_, i) => (
               <Skeleton key={i} className="h-24 rounded-2xl" />
             ))}
           </div>
+        ) : catalogError ? (
+          <ErrorState
+            title={catalogError}
+            message="Check your connection and try again."
+            onRetry={retryCatalog}
+            retryLabel="Try again"
+          />
         ) : catalogTerms.length > 0 ? (
           <>
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
@@ -702,17 +718,6 @@ export default function RecallsWordsPage() {
                   return (
                     <MotionItem key={term.id} delayIndex={Math.min(termIndex, 5)} className="h-full">
                       <article
-                        role="group"
-                        tabIndex={0}
-                        onClick={() => setShowLockedModal(true)}
-                        onKeyDown={(event) => {
-                          if (isEditableEventTarget(event.target)) return;
-                          if (event.key === 'Enter' || event.key === ' ' || event.code === 'Space') {
-                            event.preventDefault();
-                            setShowLockedModal(true);
-                          }
-                        }}
-                        aria-label={`${term.term} — locked. Subscribe to unlock the full Recall Vocabulary Bank.`}
                         className={cn(cardClassName({ hoverable: true, interactive: true }), 'group relative h-full overflow-hidden')}
                       >
                         <div className="pointer-events-none select-none blur-sm" aria-hidden="true">
@@ -723,17 +728,23 @@ export default function RecallsWordsPage() {
                             <CategoryBadge category={term.category} size="sm" />
                           </div>
                           <p className="mt-3 text-sm leading-relaxed text-muted">
-                            Definition hidden — subscribe to reveal the full recall entry, audio and examples.
+                            Definition hidden. Subscribe to reveal the full recall entry, audio and examples.
                           </p>
                         </div>
-                        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-surface/40 text-center backdrop-blur-[2px]">
+                        {/* The whole card is one real button that opens the subscribe prompt. */}
+                        <button
+                          type="button"
+                          onClick={() => setShowLockedModal(true)}
+                          aria-label={`${term.term}: locked. Subscribe to unlock the full Recall Vocabulary Bank.`}
+                          className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-surface/80 text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
+                        >
                           <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-primary/10 text-primary">
                             <Lock size={16} strokeWidth={2} aria-hidden="true" />
                           </span>
                           <span className="px-4 text-xs font-semibold text-navy">
                             Subscribe to unlock the full Recall Vocabulary Bank.
                           </span>
-                        </div>
+                        </button>
                       </article>
                     </MotionItem>
                   );
@@ -791,7 +802,7 @@ export default function RecallsWordsPage() {
                           aria-label={spellingPracticeOpen ? 'Play pronunciation' : `Play pronunciation of ${term.term}`}
                           aria-pressed={playingId === term.id}
                           title="Play pronunciation"
-                          className="pressable inline-flex size-11 items-center justify-center rounded-full bg-primary/10 text-primary transition-colors hover:bg-primary/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary lg:size-8"
+                          className="pressable inline-flex size-11 items-center justify-center rounded-full bg-primary/10 text-primary transition-colors hover:bg-primary/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                         >
                           {playingId === term.id ? (
                             <PlayingBars />
@@ -825,7 +836,7 @@ export default function RecallsWordsPage() {
                           }
                           title={favTermIds.has(term.id) ? 'Remove from favourites' : 'Favourite'}
                           className={cn(
-                            'pressable ms-auto inline-flex size-11 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary lg:size-8',
+                            'pressable ms-auto inline-flex size-11 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
                             favTermIds.has(term.id)
                               ? 'bg-warning/10 text-warning-strong'
                               : 'text-muted hover:bg-warning/10 hover:text-warning-strong',
@@ -862,7 +873,7 @@ export default function RecallsWordsPage() {
                               onClick={() => handleMarkStudied(term)}
                               aria-label={`Mark as studied: ${wordName}`}
                               title="Mark as studied"
-                              className="pressable -ms-3 inline-flex size-11 items-center justify-center rounded-full text-muted transition-colors hover:bg-primary/10 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary lg:-ms-2 lg:size-8"
+                              className="pressable -ms-3 inline-flex size-11 items-center justify-center rounded-full text-muted transition-colors hover:bg-primary/10 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                             >
                               <Circle size={16} aria-hidden="true" />
                             </button>
@@ -922,9 +933,9 @@ export default function RecallsWordsPage() {
             icon={favouritesOnly ? <Heart className="h-7 w-7" aria-hidden="true" /> : <Star className="h-7 w-7" aria-hidden="true" />}
             title={
               favouritesOnly
-                ? 'No favourites yet — tap the heart on any word to save it here.'
+                ? 'No favourites yet. Tap the heart on any word to save it here.'
                 : freePreviewOnly
-                  ? 'No free preview recalls are available yet — check back soon.'
+                  ? 'No free preview recalls are available yet. Check back soon.'
                   : 'No active terms match this category yet.'
             }
           />
@@ -967,6 +978,13 @@ export default function RecallsWordsPage() {
               <Skeleton key={i} className="h-16 rounded-xl" />
             ))}
           </div>
+        ) : error ? (
+          <ErrorState
+            title={error}
+            message="Check your connection and try again."
+            onRetry={loadQueue}
+            retryLabel="Try again"
+          />
         ) : items && items.length > 0 ? (
           <Card padding="none">
             <ul className="divide-y divide-border">
@@ -1039,7 +1057,7 @@ export default function RecallsWordsPage() {
                             type="button"
                             onClick={() => handleStar(it)}
                             aria-label={`Favourite ${it.title}`}
-                            className="inline-flex min-h-11 items-center gap-1 px-3 py-1 text-xs font-semibold text-muted transition-colors hover:bg-warning/10 hover:text-warning-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary lg:min-h-8"
+                            className="inline-flex min-h-11 items-center gap-1 px-3 py-1 text-xs font-semibold text-muted transition-colors hover:bg-warning/10 hover:text-warning-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
                           >
                             <Heart size={13} aria-hidden="true" />
                             Favourite
@@ -1051,12 +1069,11 @@ export default function RecallsWordsPage() {
                             onKeyDown={(event) => {
                               if (event.key === 'Escape') setStarOpenFor(null);
                             }}
-                            aria-haspopup="menu"
                             aria-expanded={starOpenFor === it.id}
                             aria-controls={`star-reason-menu-${it.id}`}
                             aria-label={`Add a reason for favouriting ${it.title}`}
                             title="Add a reason (optional)"
-                            className="inline-flex min-h-11 items-center border-s border-border px-2 py-1 text-muted transition-colors hover:bg-warning/10 hover:text-warning-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary lg:min-h-8"
+                            className="inline-flex min-h-11 items-center border-s border-border px-2 py-1 text-muted transition-colors hover:bg-warning/10 hover:text-warning-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
                           >
                             <ChevronDown size={13} aria-hidden="true" />
                           </button>
@@ -1067,14 +1084,18 @@ export default function RecallsWordsPage() {
                           initial={{ opacity: 0, y: -4 }}
                           animate={{ opacity: 1, y: 0 }}
                           id={`star-reason-menu-${it.id}`}
-                          role="menu"
+                          // Plain buttons in a labelled group: Tab moves through them, Escape closes.
+                          role="group"
+                          aria-label={`Reasons for favouriting ${it.title}`}
+                          onKeyDown={(event) => {
+                            if (event.key === 'Escape') setStarOpenFor(null);
+                          }}
                           className="absolute end-0 top-full z-10 mt-1 w-44 overflow-hidden rounded-xl border border-border bg-surface shadow-md"
                         >
                           {STAR_REASONS.map((r) => (
                             <button
                               key={r.key}
                               type="button"
-                              role="menuitem"
                               onClick={() => handleStar(it, r.key)}
                               className="hover-primary block w-full px-3 py-2 text-start text-sm text-navy focus-visible:bg-primary/10 focus-visible:outline-none"
                             >

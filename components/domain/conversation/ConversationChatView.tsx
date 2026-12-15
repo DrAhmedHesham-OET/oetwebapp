@@ -44,10 +44,10 @@ export function ConversationChatView({ turns, aiThinking, aiSpeakingTurn, partia
                   ? 'bg-primary text-white dark:bg-primary-700 rounded-br-sm'
                   : 'bg-background-light text-navy rounded-bl-sm border border-border'
               }`}>
-                <div className="mb-1 flex items-center justify-between gap-2 text-xs font-semibold opacity-70">
+                <div className="mb-1 flex items-center justify-between gap-2 text-xs font-semibold">
                   <span>{isLearner ? 'You' : 'AI Partner'}</span>
                   {isSpeaking && (
-                    <span className="flex items-center gap-1 text-white/80">
+                    <span className="flex items-center gap-1">
                       <Volume2 className="h-3 w-3" /> speaking…
                     </span>
                   )}

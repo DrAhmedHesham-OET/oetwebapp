@@ -353,8 +353,8 @@ export function AiAssistantInput({
             <span className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-border bg-background px-2 py-1 text-xs">
               <FileText className="h-3.5 w-3.5 shrink-0" />
               <span className="truncate">{document.fileName}</span>
-              <button onClick={() => setDocument(null)} aria-label={`Remove ${document.fileName}`} className="rounded p-0.5 hover:bg-background-light">
-                <X className="h-3 w-3" />
+              <button onClick={() => setDocument(null)} aria-label={`Remove ${document.fileName}`} className="touch-expand rounded p-0.5 hover:bg-background-light">
+                <X className="h-3 w-3" aria-hidden="true" />
               </button>
             </span>
           )}
@@ -365,9 +365,9 @@ export function AiAssistantInput({
               <button
                 onClick={() => setVoiceNote(null)}
                 aria-label="Remove voice message"
-                className="rounded p-0.5 hover:bg-background-light"
+                className="touch-expand rounded p-0.5 hover:bg-background-light"
               >
-                <X className="h-3 w-3" />
+                <X className="h-3 w-3" aria-hidden="true" />
               </button>
             </span>
           )}

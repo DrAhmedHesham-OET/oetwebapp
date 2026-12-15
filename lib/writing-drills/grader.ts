@@ -102,7 +102,7 @@ export function gradeRelevance(
       itemId: note.id,
       correct,
       feedback: correct
-        ? `Correct — ${note.rationale}`
+        ? `Correct: ${note.rationale}`
         : `Expected: ${note.expected}. ${note.rationale}`,
     });
   }
@@ -111,7 +111,7 @@ export function gradeRelevance(
     drill,
     findings,
     tags,
-    'Strong content selection — you correctly distinguished relevant case-note information from noise.',
+    'Strong content selection. You correctly distinguished relevant case-note information from noise.',
     'Review the notes you mis-classified. Content selection is the single most important OET Writing skill.',
   );
 }
@@ -137,7 +137,7 @@ export function gradeOpening(
       ],
       ['unclear_purpose'],
       '',
-      'No opening selected — pick the option that states the purpose first.',
+      'No opening selected. Pick the option that states the purpose first.',
     );
   }
 
@@ -163,7 +163,7 @@ export function gradeOpening(
     findings,
     errorTags: Array.from(new Set(tags)),
     summary: correct
-      ? 'Excellent — your opening states the purpose immediately and matches the reader.'
+      ? 'Excellent. Your opening states the purpose immediately and matches the reader.'
       : acceptable
         ? 'Acceptable opening, but a stronger version foregrounds the purpose more directly.'
         : 'This opening does not state the purpose clearly. Re-read section 7 of the rulebook.',
@@ -197,7 +197,7 @@ export function gradeOrdering(
     drill,
     findings,
     tags,
-    'Logical structure — your ordering moves the reader from purpose to action.',
+    'Logical structure. Your ordering moves the reader from purpose to action.',
     'Re-order so the reader gets purpose first, then context, then the action you want them to take.',
   );
 }
@@ -239,7 +239,7 @@ function gradeExpansionTarget(
   // Note-form heuristic: standalone slashes and dashes commonly indicate notes.
   const hasNoteFormGlyphs = /[\\/]\s|\s[\\/]\s|^- |\n- /.test(trimmed);
   if (hasNoteFormGlyphs) {
-    reasons.push('Looks like note form — convert to full sentences.');
+    reasons.push('Looks like note form. Convert to full sentences.');
     tags.push('grammar_articles');
   }
 
@@ -273,7 +273,7 @@ export function gradeExpansion(
     drill,
     findings,
     tags,
-    'Excellent — note-form ideas converted into clinically appropriate full sentences.',
+    'Excellent. Note-form ideas converted into clinically appropriate full sentences.',
     'Some answers still read like notes. Use complete sentences with subject + verb and proper articles.',
   );
 }
@@ -304,7 +304,7 @@ export function gradeTone(
       itemId: item.id,
       correct,
       feedback: correct
-        ? `Good — professional register. Example: ${item.exemplar}`
+        ? `Good, professional register. Example: ${item.exemplar}`
         : containsForbidden
           ? `Still informal. Avoid words like "${item.forbidden.find((f) => containsToken(ans, f))}". Example: ${item.exemplar}`
           : `Acceptable formal phrasing not detected. Example: ${item.exemplar}`,
@@ -339,7 +339,7 @@ export function gradeAbbreviation(
       itemId: item.id,
       correct,
       feedback: correct
-        ? `Correct — ${item.rationale}`
+        ? `Correct: ${item.rationale}`
         : `Expected: ${item.expected === 'expand' ? `expand to "${item.expansion}"` : 'keep abbreviated'}. ${item.rationale}`,
     });
   }
@@ -348,7 +348,7 @@ export function gradeAbbreviation(
     drill,
     findings,
     tags,
-    'Good judgment — abbreviations matched the reader.',
+    'Good judgment. Abbreviations matched the reader.',
     'Always ask: would this reader recognise the abbreviation? Expand when in doubt.',
   );
 }

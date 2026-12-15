@@ -196,7 +196,7 @@ export default function ConversationResultsPage() {
         gaugeValue={scaled != null ? (scaled / 500) * 100 : 0}
         gaugeCenter={(
           <span className="text-2xl font-black text-navy">
-            {scaled != null ? <CountUp value={scaled} /> : '—'}
+            {scaled != null ? <CountUp value={scaled} /> : <span className="text-sm font-semibold text-muted">Not scored</span>}
           </span>
         )}
         gaugeLabel={scaled != null ? '/ 500' : undefined}

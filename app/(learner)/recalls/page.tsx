@@ -1,18 +1,20 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Brain, Layers, BookOpen, Flame, Sparkles, ArrowRight, Heart } from 'lucide-react';
+import { Brain, Layers, BookOpen, Flame, ArrowRight, Heart } from 'lucide-react';
 import { LearnerPageHero, LearnerSurfaceSectionHeader } from '@/components/domain/learner-surface';
 import { LearnerSkillSwitcher } from '@/components/domain/learner-skill-switcher';
 import { Badge } from '@/components/ui/badge';
 import { CardLink } from '@/components/ui/card-link';
 import { Skeleton } from '@/components/ui/skeleton';
-import { InlineAlert } from '@/components/ui/alert';
+import { ErrorState } from '@/components/ui/empty-error';
 import { MotionItem, MotionSection } from '@/components/ui/motion-primitives';
 import { RevisionPlanCard } from '@/components/domain/recalls/revision-plan-card';
 import { WeeklyReportCard } from '@/components/domain/recalls/weekly-report-card';
 import { fetchVocabularyStats, fetchReviewSummary } from '@/lib/api';
 import { analytics } from '@/lib/analytics';
+import { useAuth } from '@/contexts/auth-context';
+import { useStreak } from '@/lib/query/hooks';
 import type { VocabularyStats } from '@/lib/types/vocabulary';
 
 type ReviewSummary = { due: number; total: number; dueToday: number; mastered: number; upcoming?: number };
@@ -29,28 +31,41 @@ export default function RecallsHomePage() {
   const [vocab, setVocab] = useState<VocabularyStats | null>(null);
   const [review, setReview] = useState<ReviewSummary | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const { user } = useAuth();
+  const userId = user?.userId ?? '';
+  // The one Daily Learning Streak, the same number the dashboard and header show.
+  const { data: streakData } = useStreak(userId, { enabled: Boolean(userId) });
+  const dailyStreak = (streakData as { currentStreak?: number } | undefined)?.currentStreak ?? null;
 
-  useEffect(() => {
-    analytics.track('recalls_home_viewed');
+  function load() {
+    setLoading(true);
+    setLoadFailed(false);
     Promise.allSettled([fetchVocabularyStats(), fetchReviewSummary()]).then(([v, r]) => {
       if (v.status === 'fulfilled') setVocab(v.value as VocabularyStats);
       if (r.status === 'fulfilled') setReview(r.value as ReviewSummary);
-      if (v.status === 'rejected' && r.status === 'rejected') setError('Could not load your recall queue.');
+      // Each count adds both sources, so one failed source makes every count unreliable.
+      setLoadFailed(v.status === 'rejected' || r.status === 'rejected');
       setLoading(false);
     });
+  }
+
+  useEffect(() => {
+    analytics.track('recalls_home_viewed');
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const dueToday = (vocab?.dueToday ?? 0) + (review?.dueToday ?? 0);
-  const mastered = (vocab?.mastered ?? 0) + (review?.mastered ?? 0);
-  const total = (vocab?.totalInList ?? 0) + (review?.total ?? 0);
-  const streak = vocab?.streakDays ?? 0;
+  // Counts that did not load are shown as "Not available", never as 0.
+  const countsReady = vocab !== null && review !== null && !loadFailed;
+  const count = (value: number) => (countsReady ? `${value}` : 'Not available');
 
   const heroHighlights = [
-    { icon: Brain, label: 'Due today', value: `${dueToday}` },
-    { icon: Layers, label: 'Mastered', value: `${mastered}` },
-    { icon: BookOpen, label: 'Total', value: `${total}` },
-    { icon: Flame, label: 'Streak', value: `${streak}d` },
+    { icon: Brain, label: 'Due today', value: count((vocab?.dueToday ?? 0) + (review?.dueToday ?? 0)) },
+    { icon: Layers, label: 'Mastered', value: count((vocab?.mastered ?? 0) + (review?.mastered ?? 0)) },
+    { icon: BookOpen, label: 'Total', value: count((vocab?.totalInList ?? 0) + (review?.total ?? 0)) },
+    // An empty value hides the highlight until the shared streak has loaded.
+    { icon: Flame, label: 'Daily Learning Streak', value: dailyStreak !== null ? `${dailyStreak}d` : '' },
   ];
 
   const tabs = [
@@ -67,7 +82,7 @@ export default function RecallsHomePage() {
       href: '/recalls/favourites',
       eyebrow: 'Favourites',
       title: 'Saved words to review later',
-      description: 'Every word you favourited, in one place — ready to revisit or drill.',
+      description: 'Every word you favourited, in one place, ready to revisit or drill.',
       icon: <Heart className="h-6 w-6" aria-hidden="true" />,
       tile: 'bg-warning/10 text-warning-strong',
       badge: null,
@@ -79,20 +94,27 @@ export default function RecallsHomePage() {
       <LearnerPageHero
         eyebrow="Recalls"
         title="Everything you are trying to remember, in one place"
-        description="Vocabulary cards and spaced-repetition review unified. Click. Listen. Type. Star. Revise. Master."
-        icon={Sparkles}
+        description="Listen to each word, practise its spelling and review it again when it is due."
+        icon={Brain}
         highlights={heroHighlights}
       />
 
       <LearnerSkillSwitcher compact />
 
-      {error && <InlineAlert variant="warning">{error}</InlineAlert>}
+      {loadFailed ? (
+        <ErrorState
+          title="Your recall counts could not be loaded"
+          message="Check your connection and try again."
+          onRetry={load}
+          retryLabel="Try again"
+        />
+      ) : null}
 
       <MotionSection className="space-y-4">
         <LearnerSurfaceSectionHeader
           eyebrow="Today"
           title="Pick a mode to start your recall session"
-          description="Each tab routes into the same SM-2 engine; your progress is shared across vocabulary and review."
+          description="Both use the same spaced review, so your progress is shared between them."
         />
 
         {loading ? (

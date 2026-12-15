@@ -128,8 +128,8 @@ export function DistractorHeatmap({ rows, emptyLabel, className }: DistractorHea
                   const intensity = count / peak;
                   const choseLabel = count === 1 ? '1 learner' : `${count} learners`;
                   const title = isCorrect
-                    ? `${label || '(blank)'} — correct answer`
-                    : `${label || '(blank)'} — ${choseLabel} chose this`;
+                    ? `${label || '(blank)'}: correct answer`
+                    : `${label || '(blank)'}: ${choseLabel} chose this`;
                   return (
                     <td key={label} className="p-0">
                       <div

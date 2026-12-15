@@ -66,9 +66,9 @@ function formatScore(raw: number | null, scaled: number | null, gradeLetter: str
 }
 
 const PART_LABELS: Record<string, string> = {
-  A: 'Part A — Expeditious reading',
-  B: 'Part B — Workplace texts',
-  C: 'Part C — Long-text comprehension',
+  A: 'Part A: Expeditious reading',
+  B: 'Part B: Workplace texts',
+  C: 'Part C: Long-text comprehension',
 };
 
 function partLabel(partCode: string): string {
@@ -268,7 +268,7 @@ function QuestionCard({ question }: { question: ReadingPrivilegedQuestion }) {
             ) : null}
             {question.isInvalid ? (
               <span className="inline-flex items-center gap-1 rounded-full bg-warning/10 px-2 py-0.5 text-3xs font-medium text-warning-strong">
-                <AlertTriangle className="h-3 w-3" aria-hidden="true" /> Invalid — admin review
+                <AlertTriangle className="h-3 w-3" aria-hidden="true" /> Invalid: admin review
               </span>
             ) : null}
             {question.answerRevisionCount > 0 ? (

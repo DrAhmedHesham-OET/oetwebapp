@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Sparkles, Check, X, ChevronDown, ChevronUp, BookOpen, BarChart3 } from 'lucide-react';
+import { Lightbulb, Check, X, ChevronDown, ChevronUp, BookOpen, BarChart3 } from 'lucide-react';
 import { MotionSection, MotionItem } from '@/components/ui/motion-primitives';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -114,9 +114,9 @@ export default function PhraseSuggestionsPage() {
   return (
     <>
       <LearnerPageHero
-        icon={Sparkles}
+        icon={Lightbulb}
         title="Phrase Coach"
-        description="Get intelligent suggestions to upgrade your vocabulary, fix grammar, and improve writing tone"
+        description="Suggestions to replace weak phrases and fix grammar"
       />
 
       {/* ── Input Section ─────────────────── */}
@@ -132,7 +132,7 @@ export default function PhraseSuggestionsPage() {
             className={`${fieldClassName} min-h-11 flex-1 py-2`}
           />
           <Button onClick={runCheck} loading={loading} disabled={!attemptId.trim()} className="shrink-0">
-            {loading ? null : <Sparkles className="h-4 w-4" aria-hidden="true" />}
+            {loading ? null : <Lightbulb className="h-4 w-4" aria-hidden="true" />}
             {loading ? 'Checking…' : 'Check'}
           </Button>
         </div>
@@ -154,7 +154,7 @@ export default function PhraseSuggestionsPage() {
       {stats && (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {[
-            { label: 'Suggestions', value: stats.totalGenerated, suffix: '', icon: Sparkles },
+            { label: 'Suggestions', value: stats.totalGenerated, suffix: '', icon: Lightbulb },
             { label: 'Accepted', value: stats.accepted, suffix: '', icon: Check },
             { label: 'Dismissed', value: stats.dismissed, suffix: '', icon: X },
             { label: 'Acceptance', value: Math.round(stats.acceptanceRate), suffix: '%', icon: BarChart3 },
@@ -277,7 +277,7 @@ export default function PhraseSuggestionsPage() {
       {/* empty states */}
       {!loading && suggestions.length === 0 && stats && (
         <EmptyState
-          icon={<Sparkles className="h-8 w-8" />}
+          icon={<Lightbulb className="h-8 w-8" />}
           title="No active suggestions."
           description="Run a check to generate phrase improvements."
         />

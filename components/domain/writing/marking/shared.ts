@@ -49,7 +49,7 @@ export const CRITERION_FEEDBACK_TEMPLATES: Record<WritingCriterionCode, string[]
   ],
   c2: [
     'All key clinical information from the case notes is included accurately.',
-    'Important content is missing — review the case notes for omitted facts.',
+    'Important content is missing. Review the case notes for omitted facts.',
     'Some details are inaccurate or do not match the case notes.',
   ],
   c3: [
@@ -99,7 +99,7 @@ export const SEVERITY_STYLE: Record<WritingSeverity, SeverityStyle> = {
     tag: 'HIGH',
     glyph: '▲',
     highlightClass: 'bg-error/15 underline decoration-error decoration-2 decoration-wavy',
-    badgeClass: 'bg-error/10 text-error',
+    badgeClass: 'bg-error/10 text-danger-strong',
     borderClass: 'border-l-error',
   },
   medium: {

@@ -101,11 +101,11 @@ export default function ComparativeAnalyticsPage() {
                         <p className="tile-label text-muted">Your Score</p>
                       </div>
                       <div className="min-w-0">
-                        <p className="text-2xl font-bold tabular-nums text-navy">{hasCohort ? s.cohortAverage : '—'}</p>
+                        <p className="text-2xl font-bold tabular-nums text-navy">{hasCohort ? s.cohortAverage : 'Not available'}</p>
                         <p className="tile-label text-muted">Cohort Avg</p>
                       </div>
                       <div className="min-w-0">
-                        <p className="text-2xl font-bold tabular-nums text-navy">{hasCohort ? `${s.percentile}%` : '—'}</p>
+                        <p className="text-2xl font-bold tabular-nums text-navy">{hasCohort ? `${s.percentile}%` : 'Not available'}</p>
                         <p className="tile-label text-muted">Percentile</p>
                       </div>
                     </div>
@@ -122,7 +122,7 @@ export default function ComparativeAnalyticsPage() {
                         <Target className="h-4 w-4 text-muted" aria-hidden="true" />
                         <span className="tabular-nums">Target: {s.targetScore}</span>
                         <Badge variant={s.gapToTarget <= 0 ? 'default' : 'danger'}>
-                          {s.gapToTarget <= 0 ? 'Target reached!' : `${s.gapToTarget} pts to go`}
+                          {s.gapToTarget <= 0 ? 'Target reached' : `${s.gapToTarget} pts to go`}
                         </Badge>
                       </div>
                     )}

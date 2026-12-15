@@ -100,7 +100,7 @@ export function SpeakingRoleCard({
         </div>
       )}
 
-      <article className="overflow-hidden rounded-lg border border-border bg-white text-navy shadow-sm dark:bg-slate-50">
+      <article className="overflow-hidden rounded-lg border border-border bg-surface text-navy shadow-sm">
         <header className="flex items-center justify-between gap-3 bg-slate-800 px-4 py-2 text-white">
           <h3 className="text-sm font-bold uppercase tracking-wide">{heading}</h3>
         </header>
@@ -142,7 +142,7 @@ export function SpeakingRoleCard({
       </article>
 
       {sourceAttribution && (
-        <p className="px-1 text-2xs leading-relaxed text-muted/80 text-center">
+        <p className="px-1 text-2xs leading-relaxed text-muted text-center">
           {sourceAttribution}
         </p>
       )}

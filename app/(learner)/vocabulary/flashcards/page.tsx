@@ -14,7 +14,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { InlineAlert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { CountUp } from '@/components/ui/count-up';
-import { EmptyState } from '@/components/ui/empty-error';
+import { EmptyState, ErrorState } from '@/components/ui/empty-error';
 import { ProgressBar } from '@/components/ui/progress';
 import { fetchDueFlashcards, fetchRecallsAudio, submitFlashcardReview } from '@/lib/api';
 import { analytics } from '@/lib/analytics';
@@ -43,22 +43,39 @@ export default function FlashcardsPage() {
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [stats, setStats] = useState({ reviewed: 0, easy: 0 });
   const { guardAudio, modal: audioUpgradeModal } = useRecallsAudioUpgrade();
 
-  useEffect(() => {
-    analytics.track('flashcards_viewed');
+  function loadCards() {
+    setLoading(true);
+    setLoadFailed(false);
     fetchDueFlashcards(20).then(data => {
       const loadedCards = Array.isArray(data) ? data : (data as { cards?: VocabularyFlashcard[] }).cards ?? [];
       setCards(loadedCards as VocabularyFlashcard[]);
       setLoading(false);
     }).catch(() => {
-      setError('Could not load flashcards.');
+      setLoadFailed(true);
       setLoading(false);
     });
+  }
+
+  useEffect(() => {
+    analytics.track('flashcards_viewed');
+    loadCards();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const card = cards[current];
+
+  // The Reveal button leaves the page when the card flips, so focus would fall to the page body:
+  // move it to the first rating button instead.
+  useEffect(() => {
+    if (!flipped) return;
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
+    document.querySelector<HTMLButtonElement>('[data-flashcard-rating]')?.focus();
+  }, [flipped]);
 
   // §3A — the flashcard shows an example only when it genuinely demonstrates the
   // word; template/filler copy is dropped by the shared guard.
@@ -102,6 +119,8 @@ export default function FlashcardsPage() {
       // A window-level shortcut must never eat a keystroke aimed at a field.
       if (isEditableEventTarget(ev.target)) return;
       if (ev.key === ' ' || ev.key === 'Enter') {
+        // A focused button or link keeps its own Space/Enter action (Play audio, Reveal).
+        if (ev.target instanceof HTMLElement && ev.target.closest('button, a')) return;
         ev.preventDefault();
         if (!flipped) setFlipped(true);
         return;
@@ -144,7 +163,7 @@ export default function FlashcardsPage() {
         <MotionSection>
           <Card padding="lg" className="flex flex-col items-center text-center">
             <CheckCircle2 className="mb-4 h-16 w-16 text-success-strong" aria-hidden="true" />
-            <h2 className="mb-2 text-2xl font-bold text-navy">All done!</h2>
+            <h2 className="mb-2 text-2xl font-bold text-navy">Session complete</h2>
             <p className="mb-6 tabular-nums text-muted">
               <CountUp value={stats.reviewed} /> cards reviewed · {stats.easy} marked easy
             </p>
@@ -158,10 +177,18 @@ export default function FlashcardsPage() {
             </div>
           </Card>
         </MotionSection>
+      ) : loadFailed ? (
+        <ErrorState
+          title="Your flashcards could not be loaded"
+          message="Check your connection and try again."
+          onRetry={loadCards}
+          retryLabel="Try again"
+        />
       ) : cards.length === 0 ? (
         <EmptyState
           icon={<CheckCircle2 className="h-7 w-7 text-success-strong" aria-hidden="true" />}
-          title="No flashcards due right now. Come back later!"
+          title="No flashcards due right now"
+          description="Cards appear here again when their next review is due."
           action={{ label: 'Back to Vocabulary', href: '/vocabulary' }}
         />
       ) : card ? (
@@ -184,12 +211,10 @@ export default function FlashcardsPage() {
               animate={reducedMotion ? { opacity: 1 } : { rotateY: 0, opacity: 1 }}
               exit={reducedMotion ? { opacity: 0 } : { rotateY: flipped ? 90 : -90, opacity: 0 }}
               transition={flipTransition}
-              className="flex min-h-56 cursor-pointer select-none flex-col items-center justify-center rounded-2xl border border-border bg-surface p-6 text-center shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 sm:p-8"
+              // Pointer convenience only: keyboard users reveal with the Reveal button or Space.
+              className={`flex min-h-56 select-none flex-col items-center justify-center rounded-2xl border border-border bg-surface p-6 text-center shadow-sm sm:p-8 ${flipped ? '' : 'cursor-pointer'}`}
               onClick={() => !flipped && setFlipped(true)}
-              role="button"
-              tabIndex={0}
               aria-live="polite"
-              aria-label={flipped ? `Definition: ${card.definition}` : `Word: ${card.term}. Press Space to reveal the definition.`}
             >
               {!flipped ? (
                 <>
@@ -206,7 +231,14 @@ export default function FlashcardsPage() {
                   >
                     <Volume2 className="h-3.5 w-3.5" aria-hidden="true" /> Play audio
                   </button>
-                  <div className="mt-6 text-xs text-muted">Tap or press Space to reveal</div>
+                  <button
+                    type="button"
+                    onClick={(event) => { event.stopPropagation(); setFlipped(true); }}
+                    className="mt-6 inline-flex min-h-11 items-center rounded-full px-3 text-xs font-semibold text-muted hover:bg-background-light hover:text-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                    aria-keyshortcuts="Space"
+                  >
+                    Reveal definition (Space)
+                  </button>
                 </>
               ) : (
                 <>
@@ -237,6 +269,7 @@ export default function FlashcardsPage() {
                   type="button"
                   onClick={() => handleRate(opt.q)}
                   disabled={submitting}
+                  data-flashcard-rating
                   className={`pressable relative min-h-12 rounded-xl border py-3 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${opt.color} disabled:opacity-50`}
                   aria-keyshortcuts={opt.key}
                   aria-label={`${opt.label} (key ${opt.key})`}

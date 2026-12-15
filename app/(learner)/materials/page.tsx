@@ -70,7 +70,7 @@ export default function MaterialsPage() {
     <>
       <LearnerPageHero
         title="Course Materials"
-        description="Every study resource shared by your tutors — search the whole library, or browse by section."
+        description="Every study resource shared by your tutors. Search the whole library, or browse by section."
         icon={FolderOpen}
         highlights={loading ? [] : highlights}
       />

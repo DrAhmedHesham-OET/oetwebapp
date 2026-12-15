@@ -5,9 +5,8 @@ import { Card } from '@/components/ui/card';
 import { CountUp } from '@/components/ui/count-up';
 
 interface DashboardHeroProps {
-  readinessScore: number | null;
-  predictedScore: number | null;
   daysToExam: number | null;
+  /** The one Daily Learning Streak (the same number as the dashboard and header). */
   streak: number;
 }
 
@@ -23,35 +22,24 @@ function metric(value: number, suffix = ''): ReactNode {
   return Number.isInteger(value) ? <CountUp value={value} suffix={suffix} /> : `${value}${suffix}`;
 }
 
-export function DashboardHero({ readinessScore, predictedScore, daysToExam, streak }: DashboardHeroProps) {
+// No readiness percentage and no predicted score: readiness is an evidence status from the
+// performance service, and there is no validated forecast to show.
+export function DashboardHero({ daysToExam, streak }: DashboardHeroProps) {
   const cards: StatTile[] = [
-    // A missing readiness is "no data yet", never a 0% in an alarming colour; there are no fixed 60/80 bands.
-    {
-      label: 'Readiness',
-      value: readinessScore != null && readinessScore > 0 ? metric(readinessScore, '%') : '–',
-      sub: readinessScore != null && readinessScore > 0 ? 'From your Reading practice' : 'No data yet',
-      accent: 'text-muted',
-    },
-    {
-      label: 'Practice Score',
-      value: predictedScore != null && predictedScore > 0 ? metric(predictedScore) : '–',
-      sub: predictedScore != null && predictedScore > 0 ? 'Not an official OET result' : 'No data yet',
-      accent: 'text-muted',
-    },
     // Only with a real exam date: an always-"No exam set" tile would contradict a
     // learner who has set one.
     ...(daysToExam != null
       ? [{
         label: 'Days to Exam',
         value: metric(daysToExam),
-        sub: daysToExam <= 14 ? 'Final sprint!' : `${Math.ceil(daysToExam / 7)} weeks`,
+        sub: daysToExam <= 14 ? 'Two weeks or less' : `${Math.ceil(daysToExam / 7)} weeks`,
         accent: daysToExam <= 14 ? 'text-danger-strong' : 'text-muted',
       }]
       : []),
     {
-      label: 'Streak',
+      label: 'Daily Learning Streak',
       value: streak > 0 ? metric(streak, ` day${streak === 1 ? '' : 's'}`) : '0 days',
-      sub: streak >= 7 ? 'On fire!' : streak > 0 ? 'Keep it up' : 'Start today',
+      sub: streak > 0 ? 'Days in a row with recorded study' : 'Study today to start it',
       accent: streak >= 7 ? 'text-warning-strong' : 'text-muted',
     },
   ];

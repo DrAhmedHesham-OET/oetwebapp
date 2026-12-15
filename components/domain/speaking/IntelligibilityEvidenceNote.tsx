@@ -17,7 +17,7 @@ export function IntelligibilityEvidenceNote({ evidence }: { evidence?: SpeakingI
     return (
       <p className="mt-2 text-xs font-semibold text-warning-strong" data-testid="intelligibility-evidence-label">
         {INTELLIGIBILITY_TRANSCRIPT_ONLY_LABEL}
-        {evidence.reasonText ? ` — ${evidence.reasonText}` : ''}.
+        {evidence.reasonText ? `: ${evidence.reasonText}` : ''}.
       </p>
     );
   }

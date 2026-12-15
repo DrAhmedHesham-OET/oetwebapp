@@ -201,7 +201,7 @@ export default function PeerReviewPage() {
 
           {submitSuccess && (
             <InlineAlert variant="success" live="polite">
-              Submitted successfully! You will be notified when feedback is available.
+              Submitted. You will be notified when feedback is available.
             </InlineAlert>
           )}
 

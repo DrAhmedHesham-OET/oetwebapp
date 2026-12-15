@@ -121,7 +121,7 @@ export function TechReadinessCheck({ audioProbeUrl, audioUrls = [], onReady }: T
             </span>
             {verificationWarning ? (
               <p role="note" className="flex items-start gap-2 text-xs text-warning-strong">
-                <AlertTriangle aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0" /> {verificationWarning} — you can still start; the exam will verify audio during playback.
+                <AlertTriangle aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0" /> {verificationWarning.replace(/\.$/, '')}. You can still start; the exam will verify audio during playback.
               </p>
             ) : null}
           </div>

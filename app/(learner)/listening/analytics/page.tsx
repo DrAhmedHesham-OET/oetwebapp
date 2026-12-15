@@ -96,10 +96,10 @@ export default function ListeningAnalyticsPage() {
                 label="Best score"
                 value={scoreValue(data.bestScaledScore)}
                 hint={data.likelyPassing === true
-                  ? 'Owner table: passing'
+                  ? 'Pass mark: reached'
                   : data.likelyPassing === false
-                    ? 'Owner table: not passing'
-                    : 'Owner table: unavailable'}
+                    ? 'Pass mark: not reached yet'
+                    : 'Pass mark: not available'}
                 tone={data.likelyPassing === true ? 'success' : data.likelyPassing === false ? 'warning' : 'info'}
               />
               <StatCard

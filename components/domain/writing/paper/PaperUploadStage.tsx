@@ -87,7 +87,7 @@ function ReviewPage({ attemptId, page, alt }: { attemptId: string; page: Writing
   const { url, failed } = usePaperPageUrl(attemptId, page.id);
   if (url) {
     // eslint-disable-next-line @next/next/no-img-element
-    return <img src={url} alt={alt} className="mx-auto max-h-[70vh] w-full rounded-lg border border-border bg-white object-contain" />;
+    return <img src={url} alt={alt} width={1240} height={1754} className="mx-auto max-h-[70vh] w-full rounded-lg border border-border bg-white object-contain" />;
   }
   return <div className="flex h-48 items-center justify-center rounded-lg border border-border bg-background-light text-sm text-muted">{failed ? '!' : '...'}</div>;
 }

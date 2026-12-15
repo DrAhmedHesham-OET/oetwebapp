@@ -173,12 +173,12 @@ const DETECTORS: Record<string, Detector> = {
     if (!re) return [];
 
     const stepName: Record<number, string> = {
-      1: 'Step 1 — ask about support system',
-      2: 'Step 2 — warning shots',
-      3: 'Step 3 — deliver the diagnosis',
-      5: 'Step 5 — respond to the emotional reaction',
-      6: 'Step 6 — give hope and next steps',
-      7: 'Step 7 — end with support system',
+      1: 'Step 1 (ask about support system)',
+      2: 'Step 2 (warning shots)',
+      3: 'Step 3 (deliver the diagnosis)',
+      5: 'Step 5 (respond to the emotional reaction)',
+      6: 'Step 6 (give hope and next steps)',
+      7: 'Step 7 (end with support system)',
     };
 
     // Earliest candidate-turn index where each step's marker first appears.
@@ -223,10 +223,10 @@ const DETECTORS: Record<string, Detector> = {
     const minSec = params.minSilenceSeconds ?? 3;
     const observed = input.silenceAfterDiagnosisMs;
     if (observed === undefined || observed === null) {
-      return [finding(rule, 'Silence after diagnosis could not be measured — ensure audio timing is captured. Target 3–4 seconds (RULE 44).')];
+      return [finding(rule, 'Silence after diagnosis could not be measured. Ensure audio timing is captured. Target 3–4 seconds (RULE 44).')];
     }
     if (observed < minSec * 1000) {
-      return [finding(rule, `Silence after diagnosis was ${(observed / 1000).toFixed(1)}s — below the 3–4 second minimum (RULE 44).`)];
+      return [finding(rule, `Silence after diagnosis was ${(observed / 1000).toFixed(1)}s, below the 3–4 second minimum (RULE 44).`)];
     }
     return [];
   },

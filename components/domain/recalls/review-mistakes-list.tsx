@@ -114,7 +114,7 @@ export function ReviewMistakesList({ refreshToken = 0, onPlayed }: ReviewMistake
 
       {items.length === 0 ? (
         <p className="mt-3 text-sm text-muted">
-          Nothing here yet — words you miss in Practice Spelling or a spelling test will appear in
+          Nothing here yet. Words you miss in Practice Spelling or a spelling test will appear in
           this list, on every device you sign in to.
         </p>
       ) : (

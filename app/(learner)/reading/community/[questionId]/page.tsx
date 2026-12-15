@@ -89,7 +89,7 @@ export default function QuestionDiscussionPage() {
       ) : comments.length === 0 ? (
         <EmptyState
           icon={<MessageCircle className="h-8 w-8" aria-hidden />}
-          title="Be the first to comment!"
+          title="No comments yet"
           description="Share your thoughts or ask a question below."
         />
       ) : (

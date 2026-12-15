@@ -4,7 +4,7 @@ import { useState, useEffect, Suspense } from 'react';
 import { useParams } from 'next/navigation';
 import {
   Clock, CreditCard, MessageSquare, CheckCircle2,
-  Target, ArrowRight, Sparkles,
+  Target, ArrowRight, UserCheck,
 } from 'lucide-react';
 import Link from 'next/link';
 import { LearnerPageHero, LearnerSurfaceSectionHeader } from '@/components/domain';
@@ -87,7 +87,7 @@ function ExpertReviewRequestContent() {
   if (isSuccess) {
     return (
       <LearnerPageHero
-        eyebrow="Beyond Instant Feedback"
+        eyebrow="Tutor review"
         icon={CheckCircle2}
         accent="emerald"
         title="Request Submitted"
@@ -118,10 +118,10 @@ function ExpertReviewRequestContent() {
 
   return (
     <>
-      {/* The "Beyond Instant Feedback" note is the page's purpose, so it is the hero, not a callout under it. */}
+      {/* The "Tutor review" note is the page's purpose, so it is the hero, not a callout under it. */}
       <LearnerPageHero
-        eyebrow="Beyond Instant Feedback"
-        icon={Sparkles}
+        eyebrow="Tutor review"
+        icon={UserCheck}
         accent="speaking"
         title="Request Tutor Review"
         description="While your Speaking Assessment provides immediate insights, a Tutor Review offers deep clinical nuance, specific OET grading, and personalized coaching from certified healthcare educators."

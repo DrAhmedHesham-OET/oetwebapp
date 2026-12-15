@@ -23,9 +23,9 @@ import {
   BookOpen,
   Clock,
   Lock,
-  Sparkles,
 } from 'lucide-react';
 import { InlineAlert } from '@/components/ui/alert';
+import { ErrorState } from '@/components/ui/empty-error';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -77,6 +77,9 @@ export default function ReadingPracticePage() {
   const [snapshot, setSnapshot] = useState<ReadingPerformanceSnapshotDto | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  // A failed load is shown as an error, never as "no papers" or "no mini-tests".
+  const [homeFailed, setHomeFailed] = useState(false);
+  const [drillsFailed, setDrillsFailed] = useState(false);
   // Single-flight guard, formatted as `${paperId}::${kind}` (mini-test) or
   // `${paperId}::${part}` (untimed practice).
   const [busyKey, setBusyKey] = useState<string | null>(null);
@@ -87,12 +90,14 @@ export default function ReadingPracticePage() {
     setLoading(true);
     setErrorMsg(null);
     try {
-      const [homeData, drills] = await Promise.all([
-        getReadingHome().catch(() => null),
-        getReadingDrillCatalogue().catch(() => null),
+      const [homeResult, drillsResult] = await Promise.allSettled([
+        getReadingHome(),
+        getReadingDrillCatalogue(),
       ]);
-      setHome(homeData);
-      setDrillCatalogue(drills);
+      setHome(homeResult.status === 'fulfilled' ? homeResult.value : null);
+      setDrillCatalogue(drillsResult.status === 'fulfilled' ? drillsResult.value : null);
+      setHomeFailed(homeResult.status === 'rejected');
+      setDrillsFailed(drillsResult.status === 'rejected');
       void getReadingPerformanceSnapshot().then(setSnapshot).catch(() => setSnapshot(null));
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Could not load practice hub.');
@@ -207,11 +212,20 @@ export default function ReadingPracticePage() {
         eyebrow="Reading"
         title="Practice Hub"
         description="Untimed practice on papers you've already unlocked, plus quick mixed-Part warm-ups."
-        icon={Sparkles}
+        icon={BookOpen}
         accent="reading"
       />
 
       {errorMsg ? <InlineAlert variant="error">{errorMsg}</InlineAlert> : null}
+
+      {homeFailed ? (
+        <ErrorState
+          title="Your Reading papers could not be loaded"
+          message="Check your connection and try again."
+          onRetry={() => void refresh()}
+          retryLabel="Try again"
+        />
+      ) : null}
 
       {/* ── AI Reading Performance Snapshot ─────────────────────────
           Concise, data-based summary from the candidate's own completed
@@ -234,12 +248,13 @@ export default function ReadingPracticePage() {
       ) : null}
 
       {/* ── Untimed Practice ─────────────────────────────────────── */}
+      {homeFailed ? null : (
       <MotionSection delayIndex={0}>
         <section>
           <LearnerSurfaceSectionHeader
             eyebrow="Untimed Practice"
             title="Practice papers you've already unlocked"
-            description="Once you've opened a paper, revisit it here at your own pace — Part A, Part B, Part C, or the Full Exam, with no timer and no extra credit."
+            description="Once you've opened a paper, revisit it here at your own pace: Part A, Part B, Part C, or the Full Exam, with no timer and no extra credit."
             className="mb-5"
           />
           {untimedEligiblePapers.length === 0 ? (
@@ -247,7 +262,7 @@ export default function ReadingPracticePage() {
               compact
               icon={Lock}
               title="No unlocked papers yet"
-              description="Open a Reading paper from the Paper Library first — it will appear here for untimed revisits afterwards."
+              description="Open a Reading paper from the Paper Library first. It will appear here for untimed revisits afterwards."
               primaryAction={{ label: 'Back to Reading', href: '/reading', variant: 'outline' }}
             />
           ) : (
@@ -298,8 +313,10 @@ export default function ReadingPracticePage() {
           )}
         </section>
       </MotionSection>
+      )}
 
       {/* ── Mini-Tests ─────────────────────────────────────── */}
+      {homeFailed ? null : (
       <MotionSection delayIndex={1}>
         <section>
           <LearnerSurfaceSectionHeader
@@ -308,7 +325,14 @@ export default function ReadingPracticePage() {
             description="A balanced mix of Part A, B, and C questions sized to the time you've got. Like the untimed papers above, mini-tests are practice-only and don't produce a scaled score."
             className="mb-5"
           />
-          {accessiblePapers.length === 0 || !drillCatalogue ? (
+          {drillsFailed ? (
+            <ErrorState
+              title="Mini-tests could not be loaded"
+              message="Check your connection and try again."
+              onRetry={() => void refresh()}
+              retryLabel="Try again"
+            />
+          ) : accessiblePapers.length === 0 || !drillCatalogue ? (
             <LearnerEmptyState
               compact
               icon={BookOpen}
@@ -354,6 +378,7 @@ export default function ReadingPracticePage() {
           )}
         </section>
       </MotionSection>
+      )}
     </>
   );
 }

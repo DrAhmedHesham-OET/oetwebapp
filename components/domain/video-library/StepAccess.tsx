@@ -24,18 +24,18 @@ type LanguageChoice = VideoLanguage | 'unset';
 
 /** Writing/Speaking videos must target exactly one isolated scope (spec §6b). SHARED is not offered. */
 const WS_SCOPE_OPTIONS = [
-  { value: 'FULL_MEDICINE', label: 'Medicine — Full Course', description: 'Writing/Speaking visible to Medicine Full Course only.' },
-  { value: 'FULL_NURSING', label: 'Nursing — Full Course', description: 'Visible to Nursing Full Course only (G8).' },
-  { value: 'FULL_NURSING_G9', label: 'Nursing — G9 batch', description: 'Visible to the New Nursing Course - G9 only. File it in a Nursing G9 folder.' },
-  { value: 'FULL_PHARMACY', label: 'Pharmacy — Full Course', description: 'Visible to Pharmacy Full Course only.' },
-  { value: 'FULL_PHYSIOTHERAPY', label: 'Physiotherapy — own library', description: 'Visible to Physiotherapy learners only. Medicine videos reach Physiotherapy through Admin → Video library → Libraries, not through this choice.' },
+  { value: 'FULL_MEDICINE', label: 'Medicine: Full Course', description: 'Writing/Speaking visible to Medicine Full Course only.' },
+  { value: 'FULL_NURSING', label: 'Nursing: Full Course', description: 'Visible to Nursing Full Course only (G8).' },
+  { value: 'FULL_NURSING_G9', label: 'Nursing: G9 batch', description: 'Visible to the New Nursing Course - G9 only. File it in a Nursing G9 folder.' },
+  { value: 'FULL_PHARMACY', label: 'Pharmacy: Full Course', description: 'Visible to Pharmacy Full Course only.' },
+  { value: 'FULL_PHYSIOTHERAPY', label: 'Physiotherapy: own library', description: 'Visible to Physiotherapy learners only. Medicine videos reach Physiotherapy through Admin → Video library → Libraries, not through this choice.' },
   { value: 'CRASH', label: 'Crash / Fast-Track', description: 'Visible to Crash / Fast-Track packages only.' },
 ];
 
 /** Listening/Reading are shared by default; an admin may upload one for the G9 Nursing batch alone. */
 const LR_SCOPE_OPTIONS = [
   { value: 'SHARED', label: 'Shared', description: 'Visible to every Full Course and Crash learner across all professions, G9 included.' },
-  { value: 'FULL_NURSING_G9', label: 'Nursing — G9 batch only', description: 'Visible to the New Nursing Course - G9 only.' },
+  { value: 'FULL_NURSING_G9', label: 'Nursing: G9 batch only', description: 'Visible to the New Nursing Course - G9 only.' },
 ];
 
 /** ISO string → value for a `datetime-local` input (local time, minute precision). */
@@ -147,7 +147,7 @@ export function StepAccess() {
         options={[
           { value: 'en', label: 'English', description: 'Shown under the English filter (shared across professions).' },
           { value: 'ar', label: 'Arabic', description: 'Shown under the Arabic filter.' },
-          { value: 'unset', label: 'Unspecified', description: 'No language tag — appears regardless of the learner filter.' },
+          { value: 'unset', label: 'Unspecified', description: 'No language tag. Appears regardless of the learner filter.' },
         ]}
       />
 
@@ -182,7 +182,7 @@ export function StepAccess() {
         />
       ) : (
         <InlineAlert variant="info">
-          Basic English videos are shared automatically (SHARED) — visible to every Basic English Course learner.
+          Basic English videos are shared automatically (SHARED) and visible to every Basic English Course learner.
         </InlineAlert>
       )}
 

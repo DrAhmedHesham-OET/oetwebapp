@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
-import { Award, FileText, RefreshCw, Share2, Sparkles } from 'lucide-react';
+import { Award, FileText, Gauge, RefreshCw, Share2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { InlineAlert } from '@/components/ui/alert';
@@ -346,7 +346,7 @@ export default function WritingSubmissionResultsPage() {
               { label: 'Score', value: <span data-testid="ai-estimated-score"><CountUp value={practiceScore} suffix={`/${OET_SCALED_MAX}`} /></span>, tone: 'info', icon: <Award /> },
               ...(assessment.gradeBand ? [{ label: 'Grade band', value: <span data-testid="ai-grade-band">{assessment.gradeBand}</span>, tone: 'info' as const, icon: <Award /> }] : []),
               { label: t('writing.submissions.results.highlights.criteriaScore'), value: <span data-testid="criteria-score"><CountUp value={practiceRawTotal} suffix={`/${WRITING_RAW_MAX}`} /></span>, tone: 'default', icon: <FileText /> },
-              ...(assessment.confidenceLabel ? [{ label: 'Confidence', value: assessment.confidenceLabel, tone: 'default' as const, icon: <Sparkles /> }] : []),
+              ...(assessment.confidenceLabel ? [{ label: 'Confidence', value: assessment.confidenceLabel, tone: 'default' as const, icon: <Gauge /> }] : []),
             ]}
           />
         ) : grade ? (
@@ -364,7 +364,7 @@ export default function WritingSubmissionResultsPage() {
               { label: t('writing.submissions.results.highlights.criteriaScore'), value: <span data-testid="criteria-score">{`${grade.rawTotal}/${WRITING_RAW_MAX}`}</span>, tone: 'info', icon: <Award /> },
               { label: t('writing.submissions.results.highlights.mode'), value: submission?.mode ?? '-', tone: 'default', icon: <FileText /> },
               // Confidence is an AI signal — hide it on mocks (human-marked, zero AI).
-              ...(isMock || !confidenceLabel ? [] : [{ label: t('writing.submissions.results.highlights.confidence'), value: confidenceLabel, tone: 'default' as const, icon: <Sparkles /> }]),
+              ...(isMock || !confidenceLabel ? [] : [{ label: t('writing.submissions.results.highlights.confidence'), value: confidenceLabel, tone: 'default' as const, icon: <Gauge /> }]),
             ]}
           />
         ) : (
@@ -565,7 +565,7 @@ export default function WritingSubmissionResultsPage() {
                   report alongside the score/criteria above (Writing Rule
                   Enforcement Addendum Rev5, 10 Sep 2026, §13). */}
               <ReferenceDetails summary="Your submitted letter">
-                <Badge variant="muted" size="sm">Reviewing your saved submission — no credit used</Badge>
+                <Badge variant="muted" size="sm">Reviewing your saved submission. No credit used</Badge>
                 {/* The submitted letter text is learner-authored English content. */}
                 <pre className="mt-3 max-w-3xl whitespace-pre-wrap break-words rounded-control border border-border bg-background p-3 font-sans text-sm leading-relaxed sm:p-4" dir="ltr">
                   {submission.letterContent}

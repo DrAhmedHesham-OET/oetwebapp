@@ -20,7 +20,7 @@ import { queryKeys } from '@/lib/query/hooks';
 type LeaderboardEntry = { rank: number; displayName: string; totalXp: number; level: number; isCurrentUser?: boolean };
 type MyPosition = { rank: number | null; totalXp: number; level: number; optedIn: boolean };
 
-const MEDAL_COLORS = ['text-gold', 'text-muted', 'text-orange-600'];
+const MEDAL_COLORS = ['text-gold', 'text-muted', 'text-warning-strong'];
 const LEADERBOARD_ROW_CAP = 50;
 const ANIMATED_ROW_CAP = 20;
 const PERIOD_TABS = [

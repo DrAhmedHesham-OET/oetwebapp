@@ -168,7 +168,7 @@ export function UnifiedMockCoordinator({
     setActionSuccess(null);
     try {
       await submitMockSession(session.sessionId);
-      setActionSuccess('Full 4-skill mock submitted successfully! Generating official report…');
+      setActionSuccess('Full 4-skill mock submitted. Your report is being prepared…');
       if (onRefreshSession) await onRefreshSession();
       router.push(`/mocks/report/${session.sessionId}`);
     } catch (err) {

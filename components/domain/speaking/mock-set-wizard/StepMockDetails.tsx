@@ -54,7 +54,7 @@ export function StepMockDetails() {
 
       {error ? <InlineAlert variant="error">{error}</InlineAlert> : null}
 
-      <Input label="Title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Nursing Mock Set 3 — Discharge planning" maxLength={200} required />
+      <Input label="Title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Nursing Mock Set 3: Discharge planning" maxLength={200} required />
       <Input label="Description (optional)" value={description} onChange={(e) => setDescription(e.target.value)} maxLength={500} />
 
       <div className="grid gap-4 md:grid-cols-2">

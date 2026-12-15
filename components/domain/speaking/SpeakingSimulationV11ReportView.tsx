@@ -33,7 +33,7 @@ const scoreColour = (score: number) =>
   score >= 80 ? 'bg-success' : score >= 60 ? 'bg-info' : score >= 40 ? 'bg-warning' : 'bg-danger';
 
 function formatTime(ms: number | null): string {
-  if (ms == null || !Number.isFinite(ms)) return '—';
+  if (ms == null || !Number.isFinite(ms)) return 'not recorded';
   const seconds = Math.max(0, Math.floor(ms / 1000));
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }
@@ -226,18 +226,23 @@ function CardBreakdownCard({ breakdown }: { breakdown: SpeakingSimulationV11Card
           <p className="mt-1 text-xs text-muted">
             Confidence: <span className="font-semibold text-navy">{breakdown.confidenceLabel}</span>
             {' · '}Range: <span className="font-semibold text-navy">
-              {breakdown.scoreRangeLow == null ? '—' : oetReportedScoreFromScaled(breakdown.scoreRangeLow)}
-              –{breakdown.scoreRangeHigh == null ? '—' : oetReportedScoreFromScaled(breakdown.scoreRangeHigh)}
+              {breakdown.scoreRangeLow == null || breakdown.scoreRangeHigh == null
+                ? 'Not available'
+                : `${oetReportedScoreFromScaled(breakdown.scoreRangeLow)}–${oetReportedScoreFromScaled(breakdown.scoreRangeHigh)}`}
             </span>
           </p>
         </div>
         <div className="text-right">
-          <span className="text-2xl font-black tabular-nums text-navy">
-            {breakdown.estimatedPracticeScore == null
-              ? '—'
-              : oetReportedScoreFromScaled(breakdown.estimatedPracticeScore)}
-          </span>
-          <span className="ml-1 text-xs text-muted">/ 500</span>
+          {breakdown.estimatedPracticeScore == null ? (
+            <span className="text-sm font-semibold text-muted">Not scored</span>
+          ) : (
+            <>
+              <span className="text-2xl font-black tabular-nums text-navy">
+                {oetReportedScoreFromScaled(breakdown.estimatedPracticeScore)}
+              </span>
+              <span className="ml-1 text-xs text-muted">/ 500</span>
+            </>
+          )}
           {breakdown.estimatedPracticeScore != null ? (
             <p className="text-xs font-semibold text-muted">
               Grade {oetReportedGradeFromScaled(breakdown.estimatedPracticeScore)}
@@ -413,7 +418,7 @@ export function SpeakingSimulationV11ReportView({
               aria-label={`Speaking Assessment Score ${score ?? 'unavailable'} out of 500`}
             >
               <div className="grid h-24 w-24 place-items-center rounded-full bg-surface text-center">
-                <span className="text-3xl font-black tabular-nums text-navy">{score ?? '—'}</span>
+                {score != null ? <span className="text-3xl font-black tabular-nums text-navy">{score}</span> : <span className="text-xs font-semibold text-muted">Not scored</span>}
                 <span className="text-2xs font-semibold text-muted">/ 500</span>
                 {score != null ? (
                   <span className="text-xs font-semibold text-muted">
@@ -425,7 +430,7 @@ export function SpeakingSimulationV11ReportView({
             <div className="text-sm">
               {scopeLabel ? <p className="font-semibold text-navy">{scopeLabel}</p> : null}
               <p className={cn('text-muted', scopeLabel && 'mt-1')}>Confidence: <span className="font-semibold text-navy">{report.confidenceLabel}</span></p>
-              <p className="text-muted">Range: <span className="font-semibold text-navy">{rangeLow ?? '—'}–{rangeHigh ?? '—'}</span></p>
+              <p className="text-muted">Range: <span className="font-semibold text-navy">{rangeLow == null || rangeHigh == null ? 'Not available' : `${rangeLow}–${rangeHigh}`}</span></p>
             </div>
           </div>
         </div>
@@ -530,7 +535,7 @@ export function SpeakingSimulationV11ReportView({
       {activeTab === 'plan' ? (
         <div className="space-y-5">
           <div className="grid gap-5 lg:grid-cols-2"><Card className="p-5"><h2 className="text-base font-semibold text-navy">Language analysis</h2><div className="mt-3"><JsonSummary value={report.languageAnalysis} /></div></Card><Card className="p-5"><h2 className="text-base font-semibold text-navy">Time management</h2><div className="mt-3"><JsonSummary value={report.timeManagement} /></div></Card></div>
-          <Card className="p-5"><h2 className="text-base font-semibold text-navy">Better alternatives</h2><div className="mt-3 grid gap-3 md:grid-cols-2">{report.betterAlternatives.map((item, index) => <div key={`${item.turnNumber}-${index}`} className="rounded-lg border border-border p-3 text-sm"><p className="italic text-muted">“{item.originalQuote}”</p><p className="mt-2 font-medium text-primary">“{item.betterAlternative}”</p><p className="mt-2 text-xs text-muted">Turn {item.turnNumber ?? '—'} · {formatTime(item.startMs)}–{formatTime(item.endMs)}</p></div>)}</div></Card>
+          <Card className="p-5"><h2 className="text-base font-semibold text-navy">Better alternatives</h2><div className="mt-3 grid gap-3 md:grid-cols-2">{report.betterAlternatives.map((item, index) => <div key={`${item.turnNumber}-${index}`} className="rounded-lg border border-border p-3 text-sm"><p className="italic text-muted">“{item.originalQuote}”</p><p className="mt-2 font-medium text-primary">“{item.betterAlternative}”</p><p className="mt-2 text-xs text-muted">Turn {item.turnNumber ?? 'not recorded'} · {formatTime(item.startMs)}–{formatTime(item.endMs)}</p></div>)}</div></Card>
           <div className="grid gap-5 lg:grid-cols-2"><Card className="p-5"><h2 className="text-base font-semibold text-navy">Tips</h2><ul className="mt-3 list-disc space-y-2 pl-5 text-sm text-muted">{report.tips.map((tip) => <li key={tip}>{tip}</li>)}</ul></Card><Card className="p-5"><h2 className="text-base font-semibold text-navy">Practice plan</h2><div className="mt-3 space-y-3">{report.practicePlan.map((item, index) => <div key={`${item.focus}-${index}`} className="rounded-lg border border-border p-3 text-sm"><p className="font-semibold text-navy">{item.focus}</p><p className="mt-1 text-muted">{item.action}</p><p className="mt-2 text-xs text-primary">{item.frequency} · Success: {item.successMeasure}</p></div>)}</div></Card></div>
         </div>
       ) : null}

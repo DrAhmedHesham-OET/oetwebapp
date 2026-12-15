@@ -40,7 +40,7 @@ function toValidDate(value: string | number | Date | null | undefined): Date | n
 /** Format a date as `13 Aug 2026` (en-GB, Europe/London). */
 export function formatDate(
   value: string | number | Date | null | undefined,
-  fallback = '—',
+  fallback = 'Not set',
 ): string {
   const date = toValidDate(value);
   return date ? new Intl.DateTimeFormat(DISPLAY_LOCALE, DATE_OPTIONS).format(date) : fallback;
@@ -58,7 +58,7 @@ export function formatDateTime(
 /** Format a time as `14:30` (en-GB, Europe/London). */
 export function formatTime(
   value: string | number | Date | null | undefined,
-  fallback = '—',
+  fallback = 'Not set',
 ): string {
   const date = toValidDate(value);
   return date ? new Intl.DateTimeFormat(DISPLAY_LOCALE, TIME_OPTIONS).format(date) : fallback;

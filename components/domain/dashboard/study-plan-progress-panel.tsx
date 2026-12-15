@@ -115,15 +115,15 @@ export function StudyPlanProgressPanel() {
               </div>
               <div>
                 <dt className="text-2xs text-muted">Latest</dt>
-                <dd className="text-sm font-bold tabular-nums text-navy">{item.latestDisplay ?? '—'}</dd>
+                <dd className="text-sm font-bold tabular-nums text-navy">{item.latestDisplay ?? 'None'}</dd>
               </div>
               <div>
                 <dt className="text-2xs text-muted">Previous</dt>
-                <dd className="text-sm font-bold tabular-nums text-navy">{item.previousDisplay ?? '—'}</dd>
+                <dd className="text-sm font-bold tabular-nums text-navy">{item.previousDisplay ?? 'None'}</dd>
               </div>
               <div>
                 <dt className="text-2xs text-muted">Best</dt>
-                <dd className="text-sm font-bold tabular-nums text-navy">{item.bestDisplay ?? '—'}</dd>
+                <dd className="text-sm font-bold tabular-nums text-navy">{item.bestDisplay ?? 'None'}</dd>
               </div>
             </dl>
             <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs text-muted">

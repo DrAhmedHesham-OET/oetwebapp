@@ -44,7 +44,7 @@ export default function StudyCommitmentPage() {
       await setStudyCommitment(selectedMinutes);
       const refreshed = await getStudyCommitmentData();
       setCommitment(refreshed);
-      setToast({ variant: 'success', message: 'Study commitment updated!' });
+      setToast({ variant: 'success', message: 'Study commitment updated.' });
       analytics.track('study_commitment_set', { dailyMinutes: selectedMinutes });
     } catch {
       setToast({ variant: 'error', message: 'Failed to update commitment.' });

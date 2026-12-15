@@ -156,7 +156,7 @@ export default function ExamBookingPage() {
         <EmptyState
           icon={<CalendarDays className="h-7 w-7" aria-hidden="true" />}
           title="No exam bookings yet"
-          description="Add your upcoming exam date to count down!"
+          description="Add your exam date to see a countdown."
           action={{ label: 'Add Booking', onClick: () => setShowCreate(true) }}
         />
       ) : (

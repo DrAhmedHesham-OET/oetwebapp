@@ -109,8 +109,8 @@ export default function MockResultsPage() {
           title="Mock result"
           subtitle={`Session ${sessionId}`}
           gaugeValue={hasConversion ? (scaledScore / 500) * 100 : 0}
-          gaugeCenter={<span className="text-2xl font-black text-navy">{hasConversion ? grade : '—'}</span>}
-          gaugeLabel={hasConversion ? `${scaledScore}/500` : 'Owner table unavailable'}
+          gaugeCenter={hasConversion ? <span className="text-2xl font-black text-navy">{grade}</span> : <span className="text-sm font-bold text-muted">No grade</span>}
+          gaugeLabel={hasConversion ? `${scaledScore}/500` : 'Raw score only'}
           gaugeColor={
             !hasConversion ? 'var(--color-info)' : grade === 'A' || grade === 'B'
               ? 'var(--color-success)'
@@ -127,7 +127,7 @@ export default function MockResultsPage() {
             { label: 'Raw score', value: `${result.rawScore}/${maxRawScore || 'unknown'}`, tone: 'default' },
             {
               label: 'Grade',
-              value: hasConversion ? grade : '—',
+              value: hasConversion ? grade : 'No grade',
               tone: gradeTone,
             },
           ]}
@@ -145,9 +145,9 @@ export default function MockResultsPage() {
       </MotionSection>
 
       {/* The page's two disclosures, as one callout under the result they qualify. */}
-      <InlineAlert variant="warning" live="polite" data-testid="reading-mock-practice-score-disclosure" title="Practice Score — not an official OET result.">
+      <InlineAlert variant="warning" live="polite" data-testid="reading-mock-practice-score-disclosure" title="Practice Score: not an official OET result.">
         <span data-testid="reading-mock-marking-strictness-disclosure">
-          This platform grades minor spelling variations strictly to build exam-safe habits — some real OET examiners may allow minor variants at their discretion.
+          This platform grades minor spelling variations strictly to build exam-safe habits. Some real OET examiners may allow minor variants at their discretion.
         </span>
       </InlineAlert>
 
@@ -179,9 +179,9 @@ export default function MockResultsPage() {
           <TabPanel id="score" activeTab={activeTab}>
             <div className="flex flex-col items-center gap-4 py-4 text-center">
               <p className="text-6xl font-bold tabular-nums text-navy">
-                {result.scaledScore === null ? '—' : <CountUp value={result.scaledScore} />}
+                {result.scaledScore === null ? <span className="text-2xl">Not scored</span> : <CountUp value={result.scaledScore} />}
               </p>
-              <p className="text-sm text-muted">{result.scaledScore === null ? 'Owner-approved scaled conversion is unavailable.' : 'Scaled score (out of 500)'}</p>
+              <p className="text-sm text-muted">{result.scaledScore === null ? 'A scaled score is not available for this result.' : 'Scaled score (out of 500)'}</p>
               {result.grade ? <GradeBadge grade={result.grade} /> : null}
               <p className="text-sm tabular-nums text-muted">Raw score: {result.rawScore}</p>
             </div>

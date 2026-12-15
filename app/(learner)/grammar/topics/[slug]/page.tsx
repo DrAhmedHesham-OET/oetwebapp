@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
-import { BookMarked, CheckCircle2, LayoutGrid, Sparkles, Trophy } from 'lucide-react';
+import { BookMarked, CheckCircle2, LayoutGrid, BookOpen, Trophy } from 'lucide-react';
 import { LearnerPageHero, LearnerSurfaceSectionHeader } from '@/components/domain';
 import { MotionSection, MotionItem } from '@/components/ui/motion-primitives';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -119,7 +119,7 @@ export default function GrammarTopicPage() {
 
         {lessons.length === 0 ? (
           <EmptyState
-            icon={<Sparkles className="h-7 w-7 text-primary" aria-hidden="true" />}
+            icon={<BookOpen className="h-7 w-7 text-primary" aria-hidden="true" />}
             title="No published lessons yet"
             description="Content is being finalised for this topic. Check back soon, or explore the full grammar library."
             action={{ label: 'Browse other topics', href: '/grammar' }}

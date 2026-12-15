@@ -266,8 +266,8 @@ export function AdminContentEditor({ contentId }: AdminContentEditorProps) {  co
 
       <div className="space-y-5">
         <div className="flex items-start gap-3">
-          <Button variant="ghost" size="sm" onClick={() => router.back()} className="mt-1 px-2">
-            <ArrowLeft className="h-4 w-4" />
+          <Button variant="ghost" size="sm" onClick={() => router.back()} className="mt-1 px-2" aria-label="Back">
+            <ArrowLeft className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
           </Button>
           <div className="min-w-0 flex-1">
             <AdminRouteSectionHeader

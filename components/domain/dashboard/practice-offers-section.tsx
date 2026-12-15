@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowRight, ShoppingCart, Sparkles } from 'lucide-react';
+import { ArrowRight, ShoppingCart, Gift } from 'lucide-react';
 import { fetchPracticeOffers, type PracticeOffer } from '@/lib/api/performance';
 import { queryKeys } from '@/lib/query/keys';
 import { useAddToCart } from '@/lib/cart/use-add-to-cart';
@@ -50,7 +50,7 @@ export function PracticeOffersSection({ userId, enabled }: { userId: string; ena
     >
       <div className="flex items-center gap-2">
         <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-          <Sparkles className="h-4 w-4" aria-hidden="true" />
+          <Gift className="h-4 w-4" aria-hidden="true" />
         </span>
         <h2 id="practice-offers-heading" className="text-sm font-bold text-navy">
           Improve Your OET Practice

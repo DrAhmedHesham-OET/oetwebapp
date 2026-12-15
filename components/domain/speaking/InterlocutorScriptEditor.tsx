@@ -327,7 +327,7 @@ export function InterlocutorScriptEditor({
           <code className="rounded bg-background-light px-1 py-0.5 text-3xs">PRN</code>). Press
           Enter or comma to add.
         </p>
-        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-background-light p-2">
+        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-background-light p-2 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20">
           {layLanguageTriggers.map((chip) => (
             <span
               key={chip}
@@ -338,9 +338,9 @@ export function InterlocutorScriptEditor({
                 type="button"
                 aria-label={`Remove ${chip}`}
                 onClick={() => removeChip(chip)}
-                className="rounded-full p-0.5 text-primary/70 hover:bg-primary/10 hover:text-primary"
+                className="touch-expand rounded-full p-0.5 text-primary hover:bg-primary/10"
               >
-                <X className="h-3 w-3" />
+                <X className="h-3 w-3" aria-hidden="true" />
               </button>
             </span>
           ))}

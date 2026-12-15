@@ -66,7 +66,7 @@ export function WritingCoachActions({
     if (loading) return;
     const { letterContent } = getDraft();
     if (letterContent.trim().length === 0) {
-      setError('Write something first — the coach works on your own draft.');
+      setError('Write something first. The coach works on your own draft.');
       return;
     }
     setError(null);
@@ -132,14 +132,14 @@ export function WritingCoachActions({
         </Button>
       </div>
 
-      {error !== null && <p className="mt-2 text-xs text-danger">{error}</p>}
+      {error !== null && <p className="mt-2 text-xs text-danger-strong">{error}</p>}
 
       {mode === 'hints' && hints !== null && (
         <ul className="mt-3 space-y-1.5">
-          {hints.length === 0 && <li className="text-xs text-muted">No hints for this draft yet — keep writing.</li>}
+          {hints.length === 0 && <li className="text-xs text-muted">No hints for this draft yet. Keep writing.</li>}
           {hints.map((hint) => (
             <li key={hint.id} className="text-xs leading-5 text-muted">
-              <span className="mr-1.5 rounded bg-muted px-1 py-0.5 text-[10px] uppercase tracking-wide">{hint.category}</span>
+              <span className="mr-1.5 rounded bg-background-light px-1 py-0.5 text-[10px] uppercase tracking-wide text-navy">{hint.category}</span>
               {hint.text}
             </li>
           ))}
@@ -167,13 +167,13 @@ export function WritingCoachActions({
         <div className="mt-3">
           {!compare.available && (
             <p className="text-xs text-muted">
-              Revise your draft a little more, then run Compare again — there is not enough change to review yet.
+              Revise your draft a little more, then run Compare again. There is not enough change to review yet.
             </p>
           )}
           {compare.available && (
             <div className="space-y-1.5">
               <p className="text-xs font-medium">
-                Comparing your current draft against the snapshot taken when you first opened Compare —{' '}
+                Comparing your current draft against the snapshot taken when you first opened Compare:{' '}
                 the {compare.strongerVersion === 'B' ? 'current draft' : 'earlier snapshot'} reads stronger.
               </p>
               <ul className="list-inside list-disc space-y-1">

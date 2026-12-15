@@ -262,7 +262,7 @@ export default function VideoDetailPage() {
                   <p className="mt-1 text-sm text-muted">
                     {progress > 0
                       ? `Resume at ${formatDuration(video.progress?.positionSeconds ?? 0)}.`
-                      : 'Not started yet — press play to begin.'}
+                      : 'Not started yet. Press play to begin.'}
                   </p>
                 </div>
                 <span className="text-sm font-bold tabular-nums text-primary">{progress}%</span>

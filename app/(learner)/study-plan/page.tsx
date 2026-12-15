@@ -20,7 +20,7 @@ import {
   ChevronDown,
   ChevronUp,
   Target,
-  Sparkles,
+  CalendarCheck,
 } from 'lucide-react';
 import { Button, Card } from '@/components/ui';
 import { EmptyState } from '@/components/ui/empty-error';
@@ -157,7 +157,7 @@ export default function StudyPlanPage() {
 
     return (
       <MotionItem key={task.id} delayIndex={Math.min(index, 5)}>
-        <Card className={`transition-[border-color,box-shadow,opacity] duration-200 ${isCompleted ? 'opacity-60' : 'hover:border-border-hover hover:shadow-clinical'}`}>
+        <Card className={`transition-[border-color,box-shadow] duration-200 ${isCompleted ? '' : 'hover:border-border-hover hover:shadow-clinical'}`}>
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
             {/* Info */}
             <div className="min-w-0 flex-1">
@@ -231,7 +231,7 @@ export default function StudyPlanPage() {
   const completedToday = todayTasks.filter((task) => task.status === 'completed').length;
   const nextCheckpointCount = tasks.filter((task) => task.section === 'nextCheckpoint').length;
   // The hero stays mounted in every state (one h1 per page); its counts wait for real data.
-  const pendingCount = asyncStatus === 'loading' ? 'Loading...' : asyncStatus === 'error' ? '—' : null;
+  const pendingCount = asyncStatus === 'loading' ? 'Loading...' : asyncStatus === 'error' ? 'Not available' : null;
 
   return (
     <>
@@ -299,7 +299,7 @@ export default function StudyPlanPage() {
             <div>
               <LearnerSurfaceSectionHeader
                 title="Final 24 hours"
-                description="No new content today. These are your own evidenced weak spots, weakest first — rehearse them and stop."
+                description="No new content today. These are your own evidenced weak spots, weakest first. Rehearse them and stop."
                 icon={Clock}
                 className="mb-3"
               />
@@ -398,7 +398,7 @@ export default function StudyPlanPage() {
               <LearnerSurfaceSectionHeader
                 title="Optional: more practice with a package"
                 description="Not part of your plan. Every task above uses content you can open now."
-                icon={Sparkles}
+                icon={CalendarCheck}
                 className="mb-4"
               />
               <div className="space-y-3">

@@ -63,7 +63,7 @@ export function WritingTaskImportDialog({
     setBusy(true);
     try {
       const dto = await importWritingTask(parsed);
-      onSuccess?.('Imported — opening task');
+      onSuccess?.('Imported. Opening task');
       reset();
       onClose();
       router.push(`/admin/writing/tasks/${dto.id}/edit`);
@@ -146,7 +146,7 @@ export function WritingTaskImportDialog({
 
 /** A fully-shaped §18 example used by "Download sample JSON". */
 const SAMPLE_IMPORT_JSON: WritingTaskImportJson = {
-  taskTitle: 'Discharge — elderly patient post hip replacement',
+  taskTitle: 'Discharge: elderly patient post hip replacement',
   internalCode: 'MED-DIS-014',
   profession: 'medicine',
   taskType: 'LT-DG',

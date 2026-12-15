@@ -92,7 +92,7 @@ export default function SelectSpeakingProfessionPage() {
           icon={Lock}
           accent="speaking"
           title="Your profession is locked"
-          description="Your access was granted for a specific profession — the courses, videos and materials you can open are tied to it, so it can no longer be changed from here once a package is on your account."
+          description="Your access was granted for a specific profession. The courses, videos and materials you can open are tied to it, so it can no longer be changed from here once a package is on your account."
         />
 
         <Card padding="md" className="space-y-3">

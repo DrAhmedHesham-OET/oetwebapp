@@ -42,7 +42,7 @@ export const learnerDashboardTour: TourDefinition = {
     {
       target: 'learner-dashboard-readiness',
       title: 'Track your readiness',
-      body: 'See how ready you are in each sub-test. OET reports every sub-test separately — there is no single overall score — so aim to clear your target in all four.',
+      body: 'See how ready you are in each sub-test. OET reports every sub-test separately (there is no single overall score), so aim to clear your target in all four.',
       why: 'Most regulators require a minimum grade in each sub-test independently.',
       side: 'left',
       align: 'start',

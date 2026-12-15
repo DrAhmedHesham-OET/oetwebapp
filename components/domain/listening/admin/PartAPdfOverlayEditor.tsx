@@ -182,7 +182,7 @@ export function PartAPdfOverlayEditor({ pdfDownloadPath, value, onChange, disabl
   if (!pdfDownloadPath) {
     return (
       <div className="rounded-2xl border border-dashed border-border bg-background-light p-6 text-center text-sm text-muted">
-        Upload the Part A question-paper PDF (PDFs tab) first — then drag boxes over each blank here.
+        Upload the Part A question-paper PDF (PDFs tab) first, then drag boxes over each blank here.
       </div>
     );
   }
@@ -287,7 +287,7 @@ export function PartAPdfOverlayEditor({ pdfDownloadPath, value, onChange, disabl
                     className="absolute flex items-center justify-center rounded border-2 border-primary bg-primary/15"
                     style={{ left: `${b.xPct * 100}%`, top: `${b.yPct * 100}%`, width: `${b.wPct * 100}%`, height: `${b.hPct * 100}%` }}
                   >
-                    <span className="rounded bg-primary px-1 text-3xs font-bold leading-tight text-white">{b.gapOrdinal}</span>
+                    <span className="rounded bg-primary px-1 text-3xs font-bold leading-tight text-white dark:bg-primary-700">{b.gapOrdinal}</span>
                     {!disabled ? (
                       <button
                         type="button"

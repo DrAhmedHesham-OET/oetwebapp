@@ -314,7 +314,7 @@ export default function VocabularyTermDetailPage() {
                   <div className="mt-3 space-y-1 text-sm text-muted">
                     <div>Review count: <span className="font-medium tabular-nums text-navy">{myEntry.reviewCount}</span></div>
                     <div>Correct: <span className="font-medium tabular-nums text-navy">{myEntry.correctCount}</span></div>
-                    <div>Next review: <span className="font-medium tabular-nums text-navy">{myEntry.nextReviewDate ?? '–'}</span></div>
+                    <div>Next review: <span className="font-medium tabular-nums text-navy">{myEntry.nextReviewDate ?? 'Not scheduled'}</span></div>
                     <div>Interval: <span className="font-medium tabular-nums text-navy">{myEntry.intervalDays}d</span></div>
                   </div>
                 </div>

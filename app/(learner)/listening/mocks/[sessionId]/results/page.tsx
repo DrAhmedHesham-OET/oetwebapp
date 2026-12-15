@@ -143,8 +143,8 @@ export default function ListeningMockResultsPage() {
                 title="Mock result"
                 subtitle={hasConversion ? `Scaled OET Listening · Grade ${result.gradeLabel}` : 'Raw Listening practice result'}
                 gaugeValue={hasConversion ? (scaledScore / 500) * 100 : 0}
-                gaugeCenter={<span className="text-2xl font-black text-navy">{hasConversion ? result.gradeLabel : '—'}</span>}
-                gaugeLabel={hasConversion ? `${scaledScore}/500` : 'Owner table unavailable'}
+                gaugeCenter={hasConversion ? <span className="text-2xl font-black text-navy">{result.gradeLabel}</span> : <span className="text-sm font-bold text-muted">No grade</span>}
+                gaugeLabel={hasConversion ? `${scaledScore}/500` : 'Raw score only'}
                 gaugeColor={
                   !hasConversion ? 'var(--color-info)' : result.gradeLabel === 'A' || result.gradeLabel === 'B'
                     ? 'var(--color-success)'
@@ -166,7 +166,7 @@ export default function ListeningMockResultsPage() {
                   },
                   {
                     label: 'Grade',
-                    value: hasConversion ? result.gradeLabel : '—',
+                    value: hasConversion ? result.gradeLabel : 'No grade',
                     tone: gradeTone,
                   },
                 ]}
@@ -186,10 +186,10 @@ export default function ListeningMockResultsPage() {
             <InlineAlert
               variant="warning"
               live="polite"
-              title="Practice Score — not an official OET result."
+              title="Practice Score: not an official OET result."
               data-testid="listening-marking-strictness-disclosure"
             >
-              This platform grades minor spelling variations strictly to build exam-safe habits — some real OET examiners may allow minor variants at their discretion.
+              This platform grades minor spelling variations strictly to build exam-safe habits. Some real OET examiners may allow minor variants at their discretion.
             </InlineAlert>
             <MotionSection>
               <ScoreConversionEvidence

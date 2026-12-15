@@ -79,7 +79,7 @@ export function formatSubscriptionStatus(status: string | null | undefined): str
   const key = String(status ?? '').trim().toLowerCase();
   switch (key) {
     case '':
-      return '—';
+      return 'Not set';
     case 'active':
       return 'Active';
     case 'trial':

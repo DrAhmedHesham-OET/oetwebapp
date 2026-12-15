@@ -100,7 +100,7 @@ export function ListeningIntroCard(props: ListeningIntroCardProps) {
             <div>
               <dt className="text-xs font-semibold uppercase text-muted">Eligibility</dt>
               <dd className={session.preflight.eligibility.eligible ? 'font-semibold text-success-strong' : 'font-semibold text-danger-strong'}>
-                {session.preflight.eligibility.eligible ? 'Checked — eligible to start' : session.preflight.eligibility.reason ?? 'Not eligible to start'}
+                {session.preflight.eligibility.eligible ? 'Checked: eligible to start' : session.preflight.eligibility.reason ?? 'Not eligible to start'}
               </dd>
             </div>
           </dl>

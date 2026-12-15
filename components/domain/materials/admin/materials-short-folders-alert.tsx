@@ -68,7 +68,7 @@ export function MaterialsShortFoldersAlert() {
               {rows.map((row) => (
                 <li key={row.path}>
                   <span className="font-medium text-admin-fg-strong">{row.path}</span>
-                  <span className="text-admin-fg-muted"> — {describe(row)}</span>
+                  <span className="text-admin-fg-muted">: {describe(row)}</span>
                 </li>
               ))}
             </ul>

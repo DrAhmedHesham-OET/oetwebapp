@@ -3,6 +3,7 @@
 import { ArrowLeft, ArrowRight, BarChart3, BookOpen, CheckCircle2, Target } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
+import { InlineAlert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { MotionFadeSwitch } from '@/components/ui/motion-primitives';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -34,7 +35,7 @@ const STEPS = [
     details: [
       'Practice tasks with detailed feedback on all 4 sub-tests',
       'Expert human review available for Writing and Speaking',
-      'Progress tracking with readiness estimates for your exam date',
+      'Progress tracking against your target score in each sub-test',
     ],
   },
   {
@@ -58,6 +59,10 @@ export default function OnboardingPage() {
   const [currentStep, setCurrentStep] = useState(0);
   const [direction, setDirection] = useState(1);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
+  const [saving, setSaving] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -74,6 +79,9 @@ export default function OnboardingPage() {
 
         const stepIndex = Math.min(Math.max((state.currentStep ?? 1) - 1, 0), STEPS.length - 1);
         setCurrentStep(stepIndex);
+        setLoadFailed(false);
+      } catch {
+        if (!cancelled) setLoadFailed(true);
       } finally {
         if (!cancelled) {
           setLoading(false);
@@ -82,20 +90,28 @@ export default function OnboardingPage() {
     })();
 
     return () => { cancelled = true; };
-  }, [track]);
+  }, [track, reloadKey]);
 
   const goNext = useCallback(() => {
     if (currentStep < STEPS.length - 1) {
       setDirection(1);
       setCurrentStep((s) => s + 1);
     } else {
+      if (saving) return;
+      setSaving(true);
+      setSaveFailed(false);
       void (async () => {
-        await completeOnboarding();
-        track('onboarding_completed');
-        router.push('/goals');
+        try {
+          await completeOnboarding();
+          track('onboarding_completed');
+          router.push('/goals');
+        } catch {
+          setSaveFailed(true);
+          setSaving(false);
+        }
       })();
     }
-  }, [currentStep, router, track]);
+  }, [currentStep, router, track, saving]);
 
   const goPrev = useCallback(() => {
     if (currentStep > 0) {
@@ -121,6 +137,24 @@ export default function OnboardingPage() {
       <div className="mx-auto w-full max-w-2xl space-y-5 sm:space-y-8" role="status" aria-busy="true" aria-label="Loading onboarding">
         <Skeleton aria-hidden className="h-12 w-full rounded-2xl" />
         <Skeleton aria-hidden className="h-72 w-full rounded-2xl" />
+      </div>
+    );
+  }
+
+  if (loadFailed) {
+    return (
+      <div className="mx-auto w-full max-w-2xl">
+        <InlineAlert
+          variant="error"
+          title="Onboarding could not be loaded"
+          action={(
+            <Button size="sm" variant="outline" onClick={() => { setLoading(true); setReloadKey((k) => k + 1); }}>
+              Try again
+            </Button>
+          )}
+        >
+          Check your connection and try again.
+        </InlineAlert>
       </div>
     );
   }
@@ -154,6 +188,12 @@ export default function OnboardingPage() {
         </ul>
       </MotionFadeSwitch>
 
+      {saveFailed && (
+        <InlineAlert variant="error" title="Your progress could not be saved">
+          Check your connection, then select Set Your Goals again.
+        </InlineAlert>
+      )}
+
       <div className="flex items-center justify-between gap-3">
         <Button
           variant="ghost"
@@ -169,7 +209,7 @@ export default function OnboardingPage() {
           {currentStep + 1} of {STEPS.length}
         </span>
 
-        <Button variant="primary" onClick={goNext}>
+        <Button variant="primary" onClick={goNext} loading={isLast && saving}>
           {isLast ? 'Set Your Goals' : 'Continue'}
           <ArrowRight className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
         </Button>

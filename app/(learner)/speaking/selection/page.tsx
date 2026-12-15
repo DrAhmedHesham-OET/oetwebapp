@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { MotionItem } from '@/components/ui/motion-primitives';
-import { BookOpen, ClipboardList, MessageCircleQuestion, Sparkles } from 'lucide-react';
+import { BookOpen, ClipboardList, MessageCircleQuestion, Mic } from 'lucide-react';
 import { TaskCard } from '@/components/domain/task-card';
 import { FilterBar, type FilterGroup } from '@/components/ui/filter-bar';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -181,7 +181,7 @@ export default function SpeakingTaskSelection() {
 
       <FreeSampleLauncher
         subtest="speaking"
-        icon={Sparkles}
+        icon={Mic}
         testId="speaking-library-free-sample"
         title="Free Speaking Mock"
         description={FREE_SPEAKING_SAMPLE_COPY}

@@ -90,7 +90,7 @@ export function ExtendAccessCta({ hasEligibleSubscription = false, expiresAt }: 
       <AddonPurchaseModal
         open={modalOpen}
         addOnCode={EXTEND_ACCESS_ADDON_CODE}
-        addOnLabel="Extend Access — 90 days"
+        addOnLabel="Extend Access: 90 days"
         onClose={() => setModalOpen(false)}
       />
     </>

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Sparkles, UserCheck, Info } from 'lucide-react';
+import { Award, UserCheck, Info } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
 import { ErrorState } from '@/components/ui/empty-error';
@@ -152,7 +152,7 @@ export function WritingDualAssessmentSection({ evaluationId, tutorPollMs = 30000
               <th scope="col" className="px-4 py-2 text-start font-semibold">Criterion</th>
               <th scope="col" className="px-4 py-2 text-center font-semibold">
                 <span className="inline-flex items-center gap-1.5">
-                  <Sparkles className="h-3.5 w-3.5" aria-hidden="true" /> Assessment score
+                  <Award className="h-3.5 w-3.5" aria-hidden="true" /> Assessment score
                 </span>
               </th>
               <th scope="col" className="px-4 py-2 text-center font-semibold">

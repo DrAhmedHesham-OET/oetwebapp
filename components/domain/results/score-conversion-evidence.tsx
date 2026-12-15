@@ -90,7 +90,7 @@ export function ScoreConversionEvidence({
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <p className="tile-label text-white/70">Platform score graph</p>
-            <p className="mt-1 text-sm font-bold tracking-tight">Practice Score — not an official OET result</p>
+            <p className="mt-1 text-sm font-bold tracking-tight">Practice Score (not an official OET result)</p>
           </div>
           <span className="rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-bold tabular-nums">
             {hasConversion ? `${scaledScore}/500` : 'Awaiting table'}

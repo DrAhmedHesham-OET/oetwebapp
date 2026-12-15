@@ -200,6 +200,7 @@ export default function ProgressDashboard() {
     enabled: queriesEnabled,
   });
   const performance = query.data;
+  const heroPendingValue = query.isError ? 'Not available' : 'Loading…';
 
   useEffect(() => {
     analytics.track('progress_viewed');
@@ -214,18 +215,18 @@ export default function ProgressDashboard() {
         title="Your actual exams and results"
         description="Every result here is counted from your completed tests and released results, and compared with your own targets."
         highlights={[
-          { icon: Calendar, label: 'Exam date', value: performance ? formatExamDate(performance.examDate) : '—' },
+          { icon: Calendar, label: 'Exam date', value: performance ? formatExamDate(performance.examDate) : heroPendingValue },
           {
             icon: Hourglass,
             label: 'Days remaining',
             value: performance
               ? performance.daysToExam == null ? 'Set your exam date' : plural(performance.daysToExam, 'day')
-              : '—',
+              : heroPendingValue,
           },
           {
             icon: Flame,
             label: 'Daily Learning Streak',
-            value: performance ? plural(performance.streak.current, 'day') : '—',
+            value: performance ? plural(performance.streak.current, 'day') : heroPendingValue,
           },
         ]}
       />

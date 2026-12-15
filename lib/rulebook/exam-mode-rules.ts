@@ -178,21 +178,21 @@ export const LISTENING_EXAM_MODE_ENFORCERS: Readonly<Record<string, ExamModeEnfo
     checkId: 'listening_section_lock_one_way',
     surfaces: [
       { kind: 'mode-policy-flag', flag: 'oneWayLocks', expected: true },
-      { kind: 'session-service', service: 'ListeningSessionService', method: 'AdvanceStateAsync — appends prior state to nav.Locks; subsequent transitions to a locked state are rejected.' },
+      { kind: 'session-service', service: 'ListeningSessionService', method: 'AdvanceStateAsync: appends prior state to nav.Locks; subsequent transitions to a locked state are rejected.' },
       { kind: 'fsm-lock-on-exit', states: ['a1_audio', 'a1_review', 'a2_audio', 'a2_review', 'b_q', 'c1_audio', 'c1_review', 'c2_audio'] },
     ],
   },
   listening_within_part_c_free_nav: {
     checkId: 'listening_within_part_c_free_nav',
     surfaces: [
-      { kind: 'mode-policy-derived', description: 'Within a Part C extract, the left-side question tabs are not part of the Locks set — free navigation within section is allowed.' },
+      { kind: 'mode-policy-derived', description: 'Within a Part C extract, the left-side question tabs are not part of the Locks set, so free navigation within section is allowed.' },
     ],
   },
   listening_section_boundary_confirm_dialog: {
     checkId: 'listening_section_boundary_confirm_dialog',
     surfaces: [
       { kind: 'mode-policy-flag', flag: 'confirmDialogRequired', expected: true },
-      { kind: 'session-service', service: 'ListeningSessionService', method: 'RequestConfirmTokenAsync — issues a confirm-token + TTL the client must present before AdvanceStateAsync accepts a boundary cross.' },
+      { kind: 'session-service', service: 'ListeningSessionService', method: 'RequestConfirmTokenAsync: issues a confirm-token + TTL the client must present before AdvanceStateAsync accepts a boundary cross.' },
     ],
   },
   listening_unanswered_warning: {
@@ -217,7 +217,7 @@ export const LISTENING_EXAM_MODE_ENFORCERS: Readonly<Record<string, ExamModeEnfo
   listening_bc_choices_no_highlight: {
     checkId: 'listening_bc_choices_no_highlight',
     surfaces: [
-      { kind: 'ui-component', component: 'components/domain/listening/BCQuestionRenderer.tsx', description: 'Choice text containers have user-select: none — highlight tooling is only on the stem.' },
+      { kind: 'ui-component', component: 'components/domain/listening/BCQuestionRenderer.tsx', description: 'Choice text containers have user-select: none. Highlight tooling is only on the stem.' },
     ],
   },
   listening_bc_choice_strikethrough: {
@@ -323,7 +323,7 @@ export const READING_EXAM_MODE_ENFORCERS: Readonly<Record<string, ExamModeEnforc
   reading_part_a_lock_at_15_min: {
     checkId: 'reading_part_a_lock_at_15_min',
     surfaces: [
-      { kind: 'session-service', service: 'ReadingSessionService', method: 'TickPartATimer + AdvanceStateAsync — Part A text panel becomes inaccessible after 15 minutes or part submission, mirroring the Listening Locks pattern.' },
+      { kind: 'session-service', service: 'ReadingSessionService', method: 'TickPartATimer + AdvanceStateAsync: Part A text panel becomes inaccessible after 15 minutes or part submission, mirroring the Listening Locks pattern.' },
       { kind: 'ui-component', component: 'app/(learner)/reading/player/[id]/page.tsx', description: 'When sessionState.partALocked is true the text panel is unmounted and answers become read-only.' },
       { kind: 'playwright-spec', spec: 'tests/e2e/reading/part-a-15-min-lock.spec.ts' },
     ],
@@ -397,25 +397,25 @@ export const READING_EXAM_MODE_ENFORCERS: Readonly<Record<string, ExamModeEnforc
   reading_bc_strikethrough_not_selection: {
     checkId: 'reading_bc_strikethrough_not_selection',
     surfaces: [
-      { kind: 'ui-component', component: 'components/domain/reading/PartBcQuestionRenderer.tsx', description: 'Strikethrough does not write the option index into selectedAnswer — separate state.' },
+      { kind: 'ui-component', component: 'components/domain/reading/PartBcQuestionRenderer.tsx', description: 'Strikethrough does not write the option index into selectedAnswer (separate state).' },
     ],
   },
   reading_bc_choices_no_highlight: {
     checkId: 'reading_bc_choices_no_highlight',
     surfaces: [
-      { kind: 'ui-component', component: 'components/domain/reading/PartBcQuestionRenderer.tsx', description: 'Choice text containers have user-select: none — only the question stem and source text accept selection.' },
+      { kind: 'ui-component', component: 'components/domain/reading/PartBcQuestionRenderer.tsx', description: 'Choice text containers have user-select: none. Only the question stem and source text accept selection.' },
     ],
   },
   reading_no_break_after_listening_cbt: {
     checkId: 'reading_no_break_after_listening_cbt',
     surfaces: [
-      { kind: 'session-service', service: 'ReadingSessionService', method: 'StartSessionAsync — when triggered from the Listening completion handoff, Reading begins immediately with no break screen.' },
+      { kind: 'session-service', service: 'ReadingSessionService', method: 'StartSessionAsync: when triggered from the Listening completion handoff, Reading begins immediately with no break screen.' },
     ],
   },
   reading_optional_break_between_a_and_bc: {
     checkId: 'reading_optional_break_between_a_and_bc',
     surfaces: [
-      { kind: 'session-service', service: 'ReadingSessionService', method: 'OptionalBreakState — 10-minute optional break, skippable via Resume Test.' },
+      { kind: 'session-service', service: 'ReadingSessionService', method: 'OptionalBreakState: 10-minute optional break, skippable via Resume Test.' },
     ],
   },
   reading_section_boundary_confirm_dialog: {
@@ -427,7 +427,7 @@ export const READING_EXAM_MODE_ENFORCERS: Readonly<Record<string, ExamModeEnforc
   reading_bc_lock_at_45_min: {
     checkId: 'reading_bc_lock_at_45_min',
     surfaces: [
-      { kind: 'session-service', service: 'ReadingSessionService', method: 'TickFullPaperTimer — after 45 min in B+C the screen locks and submission auto-closes.' },
+      { kind: 'session-service', service: 'ReadingSessionService', method: 'TickFullPaperTimer: after 45 min in B+C the screen locks and submission auto-closes.' },
     ],
   },
   reading_zoom_app_only: {

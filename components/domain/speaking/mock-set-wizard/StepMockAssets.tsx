@@ -110,7 +110,7 @@ function AssetKindSection({
             <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-background-light px-3 py-2 text-sm">
               <div className="min-w-0">
                 <p className="truncate font-semibold text-navy">{r.title}</p>
-                <p className="truncate text-xs text-muted">{r.media?.originalFilename ?? '—'}</p>
+                <p className="truncate text-xs text-muted">{r.media?.originalFilename ?? 'No file name'}</p>
               </div>
               <Badge variant={r.status === 'Published' ? 'success' : 'muted'}>{r.status}</Badge>
             </li>
@@ -120,7 +120,7 @@ function AssetKindSection({
 
       {canWrite ? (
         <div className="space-y-2 border-t border-border pt-3">
-          <Input label="New resource title" value={uploadTitle} onChange={(e) => setUploadTitle(e.target.value)} placeholder={`e.g. "${title} — ${professionId || 'all'}"`} />
+          <Input label="New resource title" value={uploadTitle} onChange={(e) => setUploadTitle(e.target.value)} placeholder={`e.g. "${title}: ${professionId || 'all'}"`} />
           <input ref={fileRef} type="file" accept="application/pdf" className="block w-full text-sm text-navy file:mr-3 file:rounded-lg file:border-0 file:bg-primary/10 file:px-3 file:py-1.5 file:text-xs file:font-bold file:text-primary" />
           <Button type="button" variant="primary" size="sm" onClick={() => void handleUpload()} disabled={busy}>
             {busy ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : <Upload className="mr-1 h-3.5 w-3.5" />} Upload &amp; publish
@@ -142,12 +142,12 @@ export function StepMockAssets() {
       <header className="space-y-1">
         <h2 className="text-lg font-bold text-navy">Exam assets</h2>
         <p className="text-sm text-muted">
-          Warm-up prompts and assessment-criteria PDFs apply to <span className="font-semibold">all Speaking exams for {row.professionId || 'this profession'}</span> — they are a shared pool, not attached per mock set. Manage them here instead of a separate page.
+          Warm-up prompts and assessment-criteria PDFs apply to <span className="font-semibold">all Speaking exams for {row.professionId || 'this profession'}</span>. They are a shared pool, not attached per mock set. Manage them here instead of a separate page.
         </p>
       </header>
 
       <div className="inline-flex items-center gap-1.5 rounded-full bg-success/10 px-3 py-1 text-xs font-semibold text-success-strong">
-        <CheckCircle2 className="h-3.5 w-3.5" /> This step is optional — you can publish the mock set without changing assets.
+        <CheckCircle2 className="h-3.5 w-3.5" /> This step is optional. You can publish the mock set without changing assets.
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">

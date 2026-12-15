@@ -99,7 +99,7 @@ export function WritingEditor({
           style={{ fontSize: `${fontSize}px` }}
           className={cn(
             'w-full flex-1 resize-none border-0 bg-transparent p-5 text-navy leading-relaxed sm:p-8 z-10',
-            'focus:outline-none focus:ring-0 placeholder:text-muted/30 transition-[color,background-color,border-color,box-shadow,transform,opacity,filter] duration-200',
+            'focus:outline-none focus:ring-0 placeholder:text-muted transition-[color,background-color,border-color,box-shadow,transform,opacity,filter] duration-200',
             'disabled:cursor-not-allowed disabled:opacity-50',
           )}
           aria-label="Writing editor"

@@ -77,7 +77,7 @@ export function StepClassification() {
 
   const cardTypeOptions = useMemo(
     () => [
-      { value: '', label: '— None —' },
+      { value: '', label: 'None' },
       ...cardTypes
         .filter((t) => t.isActive || t.id === cardTypeId)
         .map((t) => ({ value: t.id, label: t.isActive ? t.name : `${t.name} (inactive)` })),

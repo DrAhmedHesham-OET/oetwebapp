@@ -29,11 +29,11 @@ const SUBTEST_DOT: Record<SubTest, string> = {
   Speaking: 'bg-skill-speaking',
 };
 
-const STATUS_ICON: Record<string, { Icon: React.ElementType; className: string }> = {
-  completed: { Icon: CheckCircle2, className: 'text-success-strong' },
-  not_started: { Icon: Clock, className: 'text-muted' },
-  in_progress: { Icon: Clock, className: 'text-info' },
-  missed: { Icon: AlertTriangle, className: 'text-danger-strong' },
+const STATUS_ICON: Record<string, { Icon: React.ElementType; className: string; label: string }> = {
+  completed: { Icon: CheckCircle2, className: 'text-success-strong', label: 'Completed' },
+  not_started: { Icon: Clock, className: 'text-muted', label: 'Not started' },
+  in_progress: { Icon: Clock, className: 'text-info', label: 'In progress' },
+  missed: { Icon: AlertTriangle, className: 'text-danger-strong', label: 'Missed' },
 };
 
 type ViewMode = 'week' | 'month';
@@ -82,6 +82,7 @@ export default function StudyPlanCalendarPage() {
   const [error, setError] = useState<string | null>(null);
   const [view, setView] = useState<ViewMode>('week');
   const [cursor, setCursor] = useState<Date>(() => startOfWeek(new Date()));
+  const [expandedDay, setExpandedDay] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -238,27 +239,42 @@ export default function StudyPlanCalendarPage() {
 
                       {/* Task indicators */}
                       <div className="mt-1 space-y-0.5">
-                        {dayTasks.slice(0, visibleTaskLimit).map((task) => {
+                        {dayTasks.slice(0, expandedDay === key ? dayTasks.length : visibleTaskLimit).map((task) => {
                           const StatusMeta = STATUS_ICON[task.status] ?? STATUS_ICON.not_started;
-                          return (
-                            <button
-                              key={task.id}
-                              type="button"
-                              onClick={() => task.route && router.push(task.route)}
-                              className="flex min-h-6 w-full items-center gap-1 rounded-md px-1 py-0.5 text-start text-2xs leading-tight transition-colors hover-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                            >
+                          const chipContent = (
+                            <>
                               <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${SUBTEST_DOT[task.subTest]}`} aria-hidden="true" />
                               <StatusMeta.Icon className={`h-3 w-3 shrink-0 ${StatusMeta.className}`} aria-hidden="true" />
+                              <span className="sr-only">{StatusMeta.label}:</span>
                               <span className="truncate text-navy">
                                 {task.title}
                               </span>
+                            </>
+                          );
+                          const route = task.route;
+                          return route ? (
+                            <button
+                              key={task.id}
+                              type="button"
+                              onClick={() => router.push(route)}
+                              className="flex min-h-6 w-full items-center gap-1 rounded-md px-1 py-0.5 text-start text-2xs leading-tight transition-colors hover-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary pointer-coarse:min-h-11"
+                            >
+                              {chipContent}
                             </button>
+                          ) : (
+                            <div key={task.id} className="flex min-h-6 w-full items-center gap-1 px-1 py-0.5 text-2xs leading-tight">
+                              {chipContent}
+                            </div>
                           );
                         })}
-                        {dayTasks.length > visibleTaskLimit && (
-                          <span className="block px-1 text-3xs tabular-nums text-muted">
+                        {dayTasks.length > visibleTaskLimit && expandedDay !== key && (
+                          <button
+                            type="button"
+                            onClick={() => setExpandedDay(key)}
+                            className="block min-h-6 w-full rounded-md px-1 text-start text-3xs tabular-nums text-muted hover:text-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary pointer-coarse:min-h-11"
+                          >
                             +{dayTasks.length - visibleTaskLimit} more
-                          </span>
+                          </button>
                         )}
                       </div>
                     </div>

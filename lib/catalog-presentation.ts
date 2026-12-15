@@ -324,7 +324,7 @@ export const DEFAULT_CATALOG_STOREFRONT: CatalogStorefrontConfig = {
     eyebrow: 'OET with Dr. Ahmed Hesham · 2026 Portfolio',
     title: 'Subscriptions & Packages',
     subtitle:
-      'Recorded courses, writing letter assessments, private speaking sessions and The Tutor Book — every option from the 2026 portfolio, with current and original pricing.',
+      'Recorded courses, writing letter assessments, private speaking sessions and The Tutor Book. Every option from the 2026 portfolio, with current and original pricing.',
     accent: 'primary',
     highlights: [
       { label: 'Recorded courses', value: 'Full & crash', iconKey: 'course' },

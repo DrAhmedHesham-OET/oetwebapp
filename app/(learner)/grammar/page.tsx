@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { BookMarked, CheckCircle2, Sparkles, Trophy } from 'lucide-react';
+import { BookMarked, CheckCircle2, BookOpen, Trophy } from 'lucide-react';
 import { LearnerPageHero, LearnerSurfaceSectionHeader } from '@/components/domain';
 import { MotionSection, MotionItem } from '@/components/ui/motion-primitives';
 import { Card } from '@/components/ui/card';
@@ -96,7 +96,7 @@ export default function GrammarPage() {
     const masteredCount = overview?.lessonsMastered ?? 0;
     return [
       { icon: BookMarked,  label: 'Exam path', value: selectedExamLabel },
-      { icon: Sparkles,    label: 'Topics',    value: loading ? 'Loading…' : `${topicCount} available` },
+      { icon: BookOpen,    label: 'Topics',    value: loading ? 'Loading…' : `${topicCount} available` },
       { icon: CheckCircle2, label: 'Lessons',  value: loading ? 'Loading…' : `${lessonCount} available` },
       { icon: Trophy,      label: 'Mastered',  value: loading ? 'Loading…' : `${masteredCount} lessons` },
     ];
@@ -170,7 +170,7 @@ export default function GrammarPage() {
             </div>
           ) : (overview?.topics?.length ?? 0) === 0 ? (
             <EmptyState
-              icon={<Sparkles className="h-7 w-7 text-primary" aria-hidden="true" />}
+              icon={<BookOpen className="h-7 w-7 text-primary" aria-hidden="true" />}
               title={`No ${selectedExamLabel} topics published yet`}
               description="Our content team is finalising this library. Check back soon, or explore the OET library."
               action={examType !== 'oet' ? { label: 'Browse OET topics', onClick: () => setExamType('oet') } : undefined}
@@ -226,7 +226,7 @@ export default function GrammarPage() {
             </div>
           ) : lessons.length === 0 ? (
             <EmptyState
-              icon={<Sparkles className="h-7 w-7 text-primary" aria-hidden="true" />}
+              icon={<BookOpen className="h-7 w-7 text-primary" aria-hidden="true" />}
               title="No lessons match your filter"
               description="Try a different level, or check back when more OET lessons are published."
               action={{ label: 'Show all lessons', onClick: resetFilters }}

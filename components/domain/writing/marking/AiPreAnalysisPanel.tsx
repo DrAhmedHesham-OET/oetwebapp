@@ -102,7 +102,7 @@ export function AiPreAnalysisPanel({
           <p className="eyebrow text-muted">Word count</p>
           <p className="mt-1 text-sm text-navy">
             <span className="font-black">{pa.wordCount}</span> words ·{' '}
-            <span className={pa.withinWordGuide ? 'text-success-strong' : 'text-error'}>
+            <span className={pa.withinWordGuide ? 'text-success-strong' : 'text-danger-strong'}>
               {pa.withinWordGuide ? 'within guide' : 'outside guide'}
             </span>
           </p>
@@ -130,7 +130,7 @@ export function AiPreAnalysisPanel({
       {/* Missing / irrelevant / language notes */}
       {pa.missingKeyContent.length > 0 ? (
         <div className="mt-3 rounded-xl border border-error/30 bg-error/5 p-3">
-          <p className="flex items-center gap-1.5 eyebrow text-error">
+          <p className="flex items-center gap-1.5 eyebrow text-danger-strong">
             <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" /> Missing key content ({pa.missingKeyContent.length})
           </p>
           <ul className="mt-1.5 list-disc space-y-0.5 pl-5 text-sm text-navy">
@@ -181,7 +181,7 @@ export function AiPreAnalysisPanel({
           {accepted ? (
             <>
               <span className="mr-auto flex items-center gap-1 text-xs text-muted">
-                Suggestion applied — edit the rubric and comments freely.
+                Suggestion applied. Edit the rubric and comments freely.
               </span>
               <Button size="sm" variant="outline" onClick={onApply}>
                 <Sparkles className="h-3.5 w-3.5" aria-hidden="true" /> Re-apply

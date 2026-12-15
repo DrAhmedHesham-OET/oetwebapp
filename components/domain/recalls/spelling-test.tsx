@@ -95,7 +95,7 @@ export function SpellingTest({ onMistakesChanged, onAnswered }: SpellingTestProp
       if (set.items.length === 0) {
         setError(
           source === 'mistakes'
-            ? 'No mistakes to review yet — miss a word in Practice Spelling first.'
+            ? 'No mistakes to review yet. Miss a word in Practice Spelling first.'
             : source === 'favorites'
               ? 'You have not favourited any words with audio yet.'
               : 'No recall words with audio are available yet.',
@@ -371,16 +371,17 @@ function RunningStep({ item, position, total, onGraded, onNext }: RunningStepPro
         {playing ? 'Playing…' : 'Replay Audio'}
       </button>
 
+      <div>
+      <label htmlFor={inputId} className="block text-sm font-semibold text-navy">
+        Type the word you hear
+      </label>
       <form
-        className="flex flex-col gap-2 sm:flex-row"
+        className="mt-1.5 flex flex-col gap-2 sm:flex-row"
         onSubmit={(event) => {
           event.preventDefault();
           void handleCheck();
         }}
       >
-        <label htmlFor={inputId} className="sr-only">
-          Type the word you hear
-        </label>
         <input
           id={inputId}
           ref={inputRef}
@@ -392,12 +393,13 @@ function RunningStep({ item, position, total, onGraded, onNext }: RunningStepPro
           autoCorrect="off"
           autoCapitalize="off"
           spellCheck={false}
-          className="min-w-0 flex-1 rounded-lg border border-border bg-surface px-3 py-2 text-sm text-navy outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-70"
+          className="min-h-11 min-w-0 flex-1 rounded-lg border border-border bg-surface px-3 py-2 text-sm text-navy outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-70"
         />
         <Button type="submit" size="sm" disabled={checking || Boolean(result) || typed.length === 0}>
           {checking ? 'Checking…' : 'Check'}
         </Button>
       </form>
+      </div>
 
       {error && (
         <p role="alert" className="text-xs text-danger-strong">

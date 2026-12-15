@@ -50,7 +50,7 @@ export default function VocabListsPage() {
       setLists((prev) =>
         prev.map((l) => l.slug === slug ? { ...l, isSubscribed: true } : l),
       );
-      toast.success('Subscribed! Words added to your deck.');
+      toast.success('Subscribed. Words added to your deck.');
     } catch {
       toast.error('Could not subscribe. Please try again.');
     } finally {

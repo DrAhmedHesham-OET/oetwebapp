@@ -142,7 +142,7 @@ export function formatInTimeZone(
   value: LocalTimeInput,
   timeZone: string | null | undefined,
   kind: LocalTimeKind = 'dateTime',
-  fallback = '—',
+  fallback = 'Not set',
 ): string {
   const date = toValidDate(value);
   if (!date) return fallback;
@@ -167,7 +167,7 @@ export function formatLocaleInTimeZone(
   kind: NativeFormatKind = 'dateTime',
   locale?: string | string[],
   options?: Intl.DateTimeFormatOptions,
-  fallback = '—',
+  fallback = 'Not set',
 ): string {
   const date = toValidDate(value);
   if (!date) return fallback;
@@ -271,7 +271,7 @@ export function remainingUntil(until: LocalTimeInput, now: LocalTimeInput = new 
 
 /** `360 days 4 hours left` / `Expired`. */
 export function describeRemaining(remaining: RemainingTime | null): string {
-  if (!remaining) return '—';
+  if (!remaining) return 'Unknown';
   if (remaining.expired) return 'Expired';
   if (remaining.days >= 1) {
     return `${remaining.days} ${remaining.days === 1 ? 'day' : 'days'} left`;

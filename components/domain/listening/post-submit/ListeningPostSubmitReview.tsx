@@ -83,12 +83,12 @@ function itemState(item: ListeningReviewItemDto): ItemState {
   return 'incorrect';
 }
 
-/** "C — option text" for a multiple-choice key; the key alone when the text is not available. */
+/** "C: option text" for a multiple-choice key; the key alone when the text is not available. */
 function optionLabel(item: ListeningReviewItemDto, key: string | null | undefined): string | null {
   if (!key) return null;
   const index = key.trim().toUpperCase().charCodeAt(0) - 65;
   const text = index >= 0 ? item.options?.[index] : undefined;
-  return text ? `${key.toUpperCase()} — ${text}` : key.toUpperCase();
+  return text ? `${key.toUpperCase()} - ${text}` : key.toUpperCase();
 }
 
 function isChoiceItem(item: ListeningReviewItemDto): boolean {
@@ -569,7 +569,7 @@ export function ListeningPostSubmitReview({ attemptId }: { attemptId: string | u
         />
       ) : null}
 
-      <InlineAlert variant="warning" live="polite" title="Practice Score — not an official OET result.">
+      <InlineAlert variant="warning" live="polite" title="Practice Score: not an official OET result.">
         This platform marks typed answers strictly (the key and its approved alternatives) to build exam-safe habits;
         a real examiner may allow more.
       </InlineAlert>

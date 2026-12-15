@@ -356,7 +356,7 @@ export function WritingTaskBuilder({ taskId, mode }: WritingTaskBuilderProps) {
       setIssues(mapped);
       setToast({
         message: result.isPublishReady
-          ? 'Validation passed — ready to publish'
+          ? 'Validation passed. Ready to publish'
           : `Validation found ${mapped.length} issue${mapped.length === 1 ? '' : 's'}`,
         variant: result.isPublishReady ? 'success' : 'warning',
       });
@@ -425,7 +425,7 @@ export function WritingTaskBuilder({ taskId, mode }: WritingTaskBuilderProps) {
         );
         const errorCount = mapped.filter((m) => m.severity === 'error').length || 1;
         setToast({
-          message: `Cannot publish — ${errorCount} issue${errorCount === 1 ? '' : 's'} to fix`,
+          message: `Cannot publish: ${errorCount} issue${errorCount === 1 ? '' : 's'} to fix`,
           variant: 'error',
         });
       } else {
@@ -463,7 +463,7 @@ export function WritingTaskBuilder({ taskId, mode }: WritingTaskBuilderProps) {
     setToast(null);
     try {
       const dto = await cloneWritingTask(currentId);
-      setToast({ message: 'Cloned — opening copy', variant: 'success' });
+      setToast({ message: 'Cloned. Opening copy', variant: 'success' });
       router.push(`/admin/writing/tasks/${dto.id}/edit`);
     } catch (err) {
       setToast({
@@ -519,14 +519,14 @@ export function WritingTaskBuilder({ taskId, mode }: WritingTaskBuilderProps) {
         const text = await file.text();
         const parsed = JSON.parse(text);
         const dto = await importWritingTask(parsed);
-        setToast({ message: 'Imported — opening task', variant: 'success' });
+        setToast({ message: 'Imported. Opening task', variant: 'success' });
         router.push(`/admin/writing/tasks/${dto.id}/edit`);
       } catch (err) {
         setToast({
           message:
             err instanceof Error
               ? `Import failed: ${err.message}`
-              : 'Import failed — invalid JSON',
+              : 'Import failed: invalid JSON',
           variant: 'error',
         });
         setBusyAction(null);
@@ -547,7 +547,7 @@ export function WritingTaskBuilder({ taskId, mode }: WritingTaskBuilderProps) {
         patch({ stimulusPdfMediaAssetId: result.mediaAssetId });
       } catch (err) {
         setPdfUploadError(
-          err instanceof Error ? err.message : 'Upload failed — please try again.',
+          err instanceof Error ? err.message : 'Upload failed. Please try again.',
         );
       } finally {
         setPdfUploading(false);
@@ -568,7 +568,7 @@ export function WritingTaskBuilder({ taskId, mode }: WritingTaskBuilderProps) {
         patch({ answerSheetPdfMediaAssetId: result.mediaAssetId });
       } catch (err) {
         setAnswerSheetUploadError(
-          err instanceof Error ? err.message : 'Upload failed — please try again.',
+          err instanceof Error ? err.message : 'Upload failed. Please try again.',
         );
       } finally {
         setAnswerSheetUploading(false);
@@ -748,7 +748,7 @@ export function WritingTaskBuilder({ taskId, mode }: WritingTaskBuilderProps) {
             label="Title"
             value={form.title}
             onChange={(e) => patch({ title: e.target.value })}
-            placeholder="e.g. Discharge — elderly patient post-hip-replacement"
+            placeholder="e.g. Discharge: elderly patient post-hip-replacement"
           />
 
           <div className="grid gap-4 sm:grid-cols-2">

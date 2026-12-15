@@ -7,8 +7,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Badge, RecallTierBadge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { InlineAlert } from '@/components/ui/alert';
-import { EmptyState } from '@/components/ui/empty-error';
+import { EmptyState, ErrorState } from '@/components/ui/empty-error';
 import { MotionItem, MotionSection } from '@/components/ui/motion-primitives';
 import {
   fetchRecallsLibrary,
@@ -40,16 +39,30 @@ export default function RecallsFavouritesPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const [reloadKey, setReloadKey] = useState(0);
+
   useEffect(() => {
     analytics.track('recalls_favourites_viewed');
+  }, []);
+
+  useEffect(() => {
     let cancelled = false;
     fetchRecallsToday().then((t) => { if (!cancelled) setToday(t); }).catch(() => undefined);
     fetchRecallsLibrary({ bucket: 'starred' })
       .then((r) => { if (!cancelled) { setItems(r.items); setError(null); } })
-      .catch(() => { if (!cancelled) setError('Could not load your favourites.'); })
+      .catch(() => { if (!cancelled) setError('Your favourites could not be loaded.'); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, []);
+  }, [reloadKey]);
+
+  function retry() {
+    setLoading(true);
+    setError(null);
+    setReloadKey((k) => k + 1);
+  }
+
+  // Never shown as 0 when neither the list nor today's snapshot loaded.
+  const favouriteCount = items?.length ?? today?.starred ?? null;
 
   async function handleRemove(item: RecallsLibraryItem) {
     const previous = items;
@@ -72,7 +85,7 @@ export default function RecallsFavouritesPage() {
         highlights={[
           // Prefer the live list length so the count stays in sync after a
           // removal; fall back to today's snapshot only while items load.
-          { icon: Heart, label: 'Favourites', value: `${items?.length ?? today?.starred ?? 0}` },
+          { icon: Heart, label: 'Favourites', value: favouriteCount !== null ? `${favouriteCount}` : 'Not available' },
         ]}
       />
 
@@ -90,7 +103,12 @@ export default function RecallsFavouritesPage() {
             ))}
           </div>
         ) : error ? (
-          <InlineAlert variant="warning">{error}</InlineAlert>
+          <ErrorState
+            title={error}
+            message="Check your connection and try again."
+            onRetry={retry}
+            retryLabel="Try again"
+          />
         ) : items && items.length > 0 ? (
           <Card padding="none">
             <ul className="divide-y divide-border">

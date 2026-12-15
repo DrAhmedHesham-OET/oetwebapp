@@ -430,7 +430,7 @@ function DashboardPanelHeader({
         </h2>
       </div>
       <Button asChild variant="ghost" size="sm" className="-me-2 shrink-0 text-primary">
-        <Link href={href}>View</Link>
+        <Link href={href}>View<span className="sr-only"> {title}</span></Link>
       </Button>
     </div>
   );

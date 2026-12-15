@@ -101,7 +101,7 @@ export default function StudyPlanDriftPage() {
               <div className="flex items-start gap-4">
                 {data.drift.level === 'on-track' ? <CheckCircle2 className="h-8 w-8 shrink-0" aria-hidden="true" /> : <AlertTriangle className="h-8 w-8 shrink-0" aria-hidden="true" />}
                 <div className="min-w-0">
-                  <h2 className="text-lg font-semibold capitalize">{data.drift.level === 'on-track' ? 'On Track!' : `${data.drift.level.charAt(0).toUpperCase() + data.drift.level.slice(1)} Drift Detected`}</h2>
+                  <h2 className="text-lg font-semibold capitalize">{data.drift.level === 'on-track' ? 'On track' : `${data.drift.level.charAt(0).toUpperCase() + data.drift.level.slice(1)} Drift Detected`}</h2>
                   <p className="mt-1 max-w-prose text-sm">{data.drift.recommendation}</p>
                   <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 tabular-nums">
                     <span className="text-sm">Completion: <strong>{data.drift.completionRate}%</strong></span>

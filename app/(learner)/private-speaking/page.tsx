@@ -169,7 +169,7 @@ const FRIENDLY_STATUS: Record<string, string> = {
 /** The session start in the candidate's own time zone (Settings > Time Zone & Quiet Hours), for example "Mon, 2 Nov 2026, 21:00". */
 function formatDate(iso: string, timeZone: string) {
   const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return '—';
+  if (Number.isNaN(date.getTime())) return 'Date not set';
   return new Intl.DateTimeFormat('en-GB', {
     weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false, timeZone,
   }).format(date);
@@ -636,7 +636,8 @@ export default function PrivateSpeakingPage() {
                       <Star aria-hidden="true" className={`h-5 w-5 ${ratingValue >= v ? 'fill-warning text-warning-strong' : 'text-muted'}`} />
                     </button>
                   ))}
-                  <input type="text" placeholder="Feedback" aria-label="Feedback" value={ratingFeedback}
+                  <label htmlFor={`rating-feedback-${booking.id}`} className="ms-1 text-xs font-semibold text-navy">Feedback</label>
+                  <input id={`rating-feedback-${booking.id}`} type="text" value={ratingFeedback}
                     onChange={e => setRatingFeedback(e.target.value)}
                     className="min-h-11 w-32 rounded-control border border-border bg-surface px-3 text-xs text-navy focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20" />
                   <Button size="sm" onClick={() => handleRate(booking.id)}>Submit</Button>

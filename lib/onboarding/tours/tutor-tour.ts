@@ -20,7 +20,7 @@ export const tutorTour: TourDefinition = {
     {
       target: 'workspace-nav',
       title: 'Open your Writing Queue',
-      body: 'Your Writing Queue is in the navigation — open it to see submissions awaiting review, then mark them in the writing workspace.',
+      body: 'Your Writing Queue is in the navigation. Open it to see submissions awaiting review, then mark them in the writing workspace.',
       side: 'right',
     },
     {

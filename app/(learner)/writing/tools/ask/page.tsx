@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { useReducedMotionConfig } from 'motion/react';
-import { Sparkles, Send, FileText } from 'lucide-react';
+import { MessageSquare, Send, FileText } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { InlineAlert } from '@/components/ui/alert';
@@ -106,7 +106,7 @@ export default function WritingAskToolPage() {
     <>
       <LearnerPageHero
         eyebrow={t('writing.tools.ask.eyebrow')}
-        icon={Sparkles}
+        icon={MessageSquare}
         accent="writing"
         title={t('writing.tools.ask.title')}
         description={t('writing.tools.ask.description')}

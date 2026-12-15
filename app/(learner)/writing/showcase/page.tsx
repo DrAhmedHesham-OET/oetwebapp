@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { Sparkles, Filter } from 'lucide-react';
+import { Award, Filter } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { InlineAlert } from '@/components/ui/alert';
 import { Card } from '@/components/ui/card';
@@ -62,7 +62,7 @@ export default function WritingShowcasePage() {
     <>
       <LearnerPageHero
         eyebrow={t('writing.showcase.eyebrow')}
-        icon={Sparkles}
+        icon={Award}
         accent="writing"
         title={t('writing.showcase.title')}
         description={t('writing.showcase.description')}
@@ -104,7 +104,7 @@ export default function WritingShowcasePage() {
       {loading && posts.length === 0 ? (
         <LearnerSkeleton variant="card-grid" />
       ) : posts.length === 0 ? (
-        error ? null : <EmptyState icon={<Sparkles className="h-8 w-8" />} title={t('writing.showcase.list.empty')} />
+        error ? null : <EmptyState icon={<Award className="h-8 w-8" />} title={t('writing.showcase.list.empty')} />
       ) : (
         <ul className="grid grid-cols-1 gap-3 md:grid-cols-2" aria-label={t('writing.showcase.list.label')} aria-busy={loading}>
           {posts.map((post, index) => (

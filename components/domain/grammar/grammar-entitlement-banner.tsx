@@ -2,7 +2,7 @@
 
 import { useEffect } from 'react';
 import Link from 'next/link';
-import { Lock, Sparkles } from 'lucide-react';
+import { Lock, Unlock } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { analytics } from '@/lib/analytics';
@@ -44,7 +44,7 @@ export function GrammarEntitlementBanner({ entitlement, lessonId }: { entitlemen
             <div className="mt-4 flex flex-wrap gap-2">
               <Button variant="primary" size="sm" asChild>
                 <Link href="/billing" onClick={() => analytics.track('grammar_paywall_upgrade_clicked', { lessonId: lessonId ?? null })}>
-                  <Sparkles className="h-3.5 w-3.5" aria-hidden="true" /> Upgrade for unlimited
+                  <Unlock className="h-3.5 w-3.5" aria-hidden="true" /> Upgrade for unlimited
                 </Link>
               </Button>
               <Button variant="outline" size="sm" asChild>

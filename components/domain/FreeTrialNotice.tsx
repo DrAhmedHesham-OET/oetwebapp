@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { ArrowRight, Clock, Gift, Hourglass, LifeBuoy, MailCheck, PlayCircle, ShieldAlert, Sparkles, Wallet } from 'lucide-react';
+import { ArrowRight, Clock, Gift, Hourglass, LifeBuoy, MailCheck, PlayCircle, ShieldAlert, BookOpen, Wallet } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/modal';
 import { analytics } from '@/lib/analytics';
@@ -212,7 +212,7 @@ function iconFor(code: FreeTrialCode) {
     case 'free_trial_insufficient':
       return Wallet;
     default:
-      return Sparkles;
+      return BookOpen;
   }
 }
 
@@ -401,9 +401,9 @@ export function FreeTrialMessageCard({
           <Button
             size="lg"
             onClick={upgrade}
-            className="w-full bg-gradient-to-r from-violet-600 to-purple-700 text-white shadow-md shadow-primary/25 hover:from-violet-500 hover:to-purple-600"
+            className="w-full"
           >
-            Explore Subscriptions &amp; Packages
+            See packages and prices
             <ArrowRight className="h-5 w-5 shrink-0" aria-hidden />
           </Button>
         ) : null}

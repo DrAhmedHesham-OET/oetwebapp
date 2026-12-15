@@ -210,20 +210,20 @@ export function CollectionTree({
                 <button
                   type="button"
                   onClick={() => onRename(node.collection!)}
-                  className="rounded p-1 text-admin-fg-muted opacity-0 hover:text-admin-fg-strong group-hover:opacity-100"
+                  className="rounded p-1 text-admin-fg-muted hover:text-admin-fg-strong lg:opacity-0 lg:group-hover:opacity-100 focus-visible:opacity-100"
                   aria-label={`Rename ${node.collection.name}`}
                 >
-                  <Pencil className="h-3.5 w-3.5" />
+                  <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
               ) : null}
               {node.collection && canSystemAdmin ? (
                 <button
                   type="button"
                   onClick={() => onDelete(node.collection!)}
-                  className="rounded p-1 text-admin-fg-muted opacity-0 hover:text-[var(--admin-danger)] group-hover:opacity-100"
+                  className="rounded p-1 text-admin-fg-muted hover:text-[var(--admin-danger)] lg:opacity-0 lg:group-hover:opacity-100 focus-visible:opacity-100"
                   aria-label={`Delete ${node.collection.name}`}
                 >
-                  <Trash2 className="h-3.5 w-3.5" />
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
               ) : null}
             </div>

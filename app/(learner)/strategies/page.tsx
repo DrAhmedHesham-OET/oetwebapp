@@ -12,7 +12,6 @@ import {
   Lightbulb,
   Lock,
   Search,
-  Sparkles,
   Target,
 } from 'lucide-react';
 import { LearnerPageHero, LearnerSurfaceSectionHeader } from '@/components/domain';
@@ -94,7 +93,7 @@ function StrategyCard({ guide, compact = false }: { guide: StrategyGuideListItem
 
         {guide.recommendedReason ? (
           <div className="flex items-start gap-2 rounded-xl border border-warning/30 bg-warning/10 px-3 py-2 text-sm text-navy">
-            <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-warning-strong" aria-hidden="true" />
+            <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-warning-strong" aria-hidden="true" />
             <span>{guide.recommendedReason}</span>
           </div>
         ) : null}
@@ -325,7 +324,7 @@ export default function StrategiesPage() {
           <GuideSection
             title="Recommended Next"
             description="Matched to your OET focus areas and high-impact guide order."
-            icon={Sparkles}
+            icon={Lightbulb}
             guides={library.recommended}
             empty="No recommendations match the current filters yet."
           />
