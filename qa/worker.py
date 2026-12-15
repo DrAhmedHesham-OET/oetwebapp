@@ -119,9 +119,9 @@ def run(live, settings, job):
     def cpu():
         return int((group / "cpu.stat").read_text().split("usage_usec ")[1].split()[0])
     start, initial = time.monotonic(), cpu()
-    peak = [0]
+    peak = [int((group / "memory.current").read_text())]
     def sample():
-        while not stop.wait(1):
+        while not stop.wait(0.25):
             peak[0] = max(peak[0], int((group / "memory.current").read_text()))
     stop = threading.Event()
     interrupted = []
@@ -169,12 +169,14 @@ def run(live, settings, job):
         threading.Thread(target=sample, daemon=True).start()
         monitor.start()
         try:
-            with urllib.request.urlopen("https://opencode.ai/inference/go/v1/models", timeout=20) as response:
-                model = next(m for m in json.load(response)["data"] if m["id"] == job["model"])
-            if job["effort"] not in model["capabilities"]["reasoning"]["effort"]:
-                raise ValueError("Reasoning unsupported")
-            call("heartbeat", {"lease": lease, "detail": progress[0],
-                               "model": job["model"] + " (" + model["canonical_id"] + ")"})
+            # Public catalog metadata is optional. The authenticated Go endpoint decides availability.
+            label = job["model"]
+            with contextlib.suppress(OSError, ValueError, KeyError, StopIteration, TypeError):
+                request = urllib.request.Request("https://opencode.ai/zen/go/v1/models", headers={"User-Agent": "OET-QA/1.0"})
+                with urllib.request.urlopen(request, timeout=8) as response:
+                    model = next(m for m in json.load(response)["data"] if m["id"] == job["model"])
+                label += " (" + model["canonical_id"] + ")"
+            call("heartbeat", {"lease": lease, "detail": progress[0], "model": label})
             if interrupted:
                 raise InterruptedError()
             progress[0] = "Starting private app"
