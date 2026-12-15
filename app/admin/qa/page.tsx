@@ -18,8 +18,13 @@ const tabs = [
   { id: 'completed', label: 'Completed', icon: CircleCheck },
 ] as const;
 const field = 'rounded-admin border border-admin-border bg-admin-bg-surface px-3 py-2 text-sm text-admin-fg-strong';
-const date = (d?: string) => d ? new Date(d).toLocaleString() : '—';
-const tone = (state: string) => state === 'passed' ? 'text-admin-success' : state === 'failed' ? 'text-admin-danger' : 'text-admin-fg-muted';
+const date = (d?: string) => d ? new Date(d).toLocaleString() : 'None';
+const tone = (state: string) => state === 'passed' ? 'text-[color:var(--admin-success-active)]' : state === 'failed' ? 'text-[color:var(--admin-danger-active)]' : 'text-admin-fg-muted';
+const empty = {
+  pending: 'No pending requests. New changes appear here automatically, or you can add a QA request.',
+  running: 'Nothing is running. Allow a pending request to queue it here.',
+  completed: 'No history yet. Finished and cancelled requests will appear here.',
+};
 
 function Screenshot({ id }: { id: string }) {
   const [src, setSrc] = useState('');
@@ -46,7 +51,7 @@ function Report({ data: d, open }: { data: QaDetail; open: (id: string) => void 
         <dt>Finished</dt><dd>{date(d.ended)}</dd>
         <dt>Run attempts</dt><dd>{d.attempts}</dd>
         <dt>Change</dt><dd className="break-all">{d.sha ?? 'Manual request'}</dd>
-        <dt>Tested release</dt><dd className="break-all">{d.release ?? '—'}</dd>
+        <dt>Tested release</dt><dd className="break-all">{d.release ?? 'No run yet'}</dd>
         {d.model && <><dt>OpenCode Go</dt><dd>{d.model} · {d.effort}</dd></>}
       </dl>
       <p className="text-xs text-admin-fg-muted">Private copy. Payments, messages and grading use test responses.</p>
@@ -127,15 +132,15 @@ export default function OwnerQaPage() {
       reload();
     });
   }
-  function actions(id: string) {
+  function actions(id: string, title: string) {
     return <div className="flex shrink-0 gap-2">
-      <button title="Allow" aria-label="Allow" disabled={busy} onClick={() => void decide('allow', [id])}
-        className="grid size-11 place-items-center rounded-admin bg-admin-success/10 text-admin-success hover:bg-admin-success/20"><Check size={20} /></button>
-      <button title="Cancel" aria-label="Cancel" disabled={busy} onClick={() => setConfirm({ action: 'cancel', ids: [id] })}
-        className="grid size-11 place-items-center rounded-admin bg-admin-danger/10 text-admin-danger hover:bg-admin-danger/20"><X size={20} /></button>
+      <button title="Allow" aria-label={'Allow ' + title} disabled={busy} onClick={() => void decide('allow', [id])}
+        className={'grid size-11 place-items-center rounded-admin bg-admin-success/10 hover:bg-admin-success/20 disabled:opacity-50 ' + tone('passed')}><Check size={20} /></button>
+      <button title="Cancel" aria-label={'Cancel ' + title} disabled={busy} onClick={() => setConfirm({ action: 'cancel', ids: [id] })}
+        className={'grid size-11 place-items-center rounded-admin bg-admin-danger/10 hover:bg-admin-danger/20 disabled:opacity-50 ' + tone('failed')}><X size={20} /></button>
     </div>;
   }
-  const alert = error && <p role="alert" className="text-sm text-admin-danger">{error}</p>;
+  const alert = error && <p role="alert" className={'text-sm ' + tone('failed')}>{error}</p>;
   if (!owner) return <p className="p-6 text-sm">QA is restricted to the owner.</p>;
   return (
     <AdminOperationsLayout title="QA" actions={<Button onClick={() => setCreating(true)}><Plus size={16} />New QA request</Button>}>
@@ -145,7 +150,7 @@ export default function OwnerQaPage() {
             <button key={id} disabled={busy} aria-pressed={tab === id} onClick={() => change(id)}
               className={'rounded-admin-lg border bg-admin-bg-surface p-3 text-left sm:p-4 ' + (tab === id ? 'border-admin-primary ring-1 ring-admin-primary' : 'border-admin-border')}>
               <span className="flex items-center gap-2 text-xs font-medium sm:text-sm"><Icon className="hidden sm:block" size={16} />{label}</span>
-              <span className="mt-1 block text-2xl font-semibold tabular-nums">{list?.counts[id] ?? '—'}</span>
+              <span className="mt-1 block text-2xl font-semibold tabular-nums">{list?.counts[id] ?? '…'}</span>
             </button>
           ))}
         </div>
@@ -171,22 +176,22 @@ export default function OwnerQaPage() {
             <Button size="sm" variant="outline" disabled={busy || !selected.length} onClick={() => setConfirm({ action: 'cancel', ids: selected })}>Cancel {selected.length === total ? 'all' : 'selected'}</Button>
           </div>}
           {list?.rows.map(r => (
-            <div key={r.id} className="flex items-center gap-3 px-3 py-3 hover:bg-admin-bg-canvas">
-              {pending && <input type="checkbox" disabled={busy} aria-label={'Select ' + r.title} checked={selected.includes(r.id)}
+            <div key={r.id} className="flex items-center gap-2 px-3 py-3 hover:bg-admin-state-hover sm:gap-3">
+              {pending && <input type="checkbox" className="size-5 shrink-0" disabled={busy} aria-label={'Select ' + r.title} checked={selected.includes(r.id)}
                 onChange={() => setSelected(ids => ids.includes(r.id) ? ids.filter(x => x !== r.id) : [...ids, r.id])} />}
               <button onClick={() => open(r.id)} className="min-w-0 flex-1 space-y-1 text-left text-sm">
                 <span className="block break-words font-semibold">{r.title}</span>
                 <span className="block text-xs text-admin-fg-muted">{r.area} · {r.author} · {date(r.ended || r.created)}</span>
                 {!pending && <span className="line-clamp-2 text-xs text-admin-fg-muted">{r.progress}</span>}
               </button>
-              {pending ? actions(r.id) : <div className="flex flex-col items-end gap-2 text-xs">
+              {pending ? actions(r.id, r.title) : <div className="flex flex-col items-end gap-2 text-xs">
                 <span className={'font-semibold capitalize ' + tone(r.state)}>{r.state}</span>
                 {r.state === 'running' && r.started && <span>{Math.max(0, Math.floor((now - Date.parse(r.started)) / 1000))}s</span>}
-                {tab === 'running' && <Button size="sm" variant="outline" onClick={() => setConfirm({ action: 'stop', ids: [r.id] })}>Stop</Button>}
+                {tab === 'running' && <Button size="sm" variant="outline" aria-label={'Stop ' + r.title} onClick={() => setConfirm({ action: 'stop', ids: [r.id] })}>Stop</Button>}
               </div>}
             </div>
           ))}
-          {!total && <p className="p-8 text-center text-sm text-admin-fg-muted">{!list ? 'Loading…' : query ? 'No matching requests.' : 'No ' + tab + ' requests.'}</p>}
+          {!total && <p className="p-8 text-center text-sm text-admin-fg-muted">{!list ? (error ? 'Refresh to load requests.' : 'Loading…') : query ? 'No matching requests. Try a different search.' : empty[tab]}</p>}
           {total > 40 && <div className="flex items-center justify-end gap-3 p-3 text-sm">
             <Button variant="outline" disabled={!page} onClick={() => setPage(page - 1)} aria-label="Previous page"><ArrowLeft size={16}/></Button>
             {page + 1} / {Math.ceil(total / 40)}
@@ -209,18 +214,20 @@ export default function OwnerQaPage() {
       </Modal>
       <Modal open={!!detail} title={detail?.title} size="lg" onClose={() => setDetail(undefined)}>
         {detail && <div className="space-y-4"><Report data={detail} open={open} />{alert}
-          {detail.state === 'pending' && actions(detail.id)}
+          {detail.state === 'pending' && actions(detail.id, detail.title)}
           {detail.ended && <Button disabled={busy} onClick={() => void perform(async () => {
             await apiClient.request(qa + '/' + detail.id + '/rerun', { method: 'POST', body: '{}' }, { json: true, maxRetries: 0 });
             setDetail(undefined); change('pending'); reload();
           })}>Request rerun</Button>}
         </div>}
       </Modal>
-      <Modal open={!!confirm} title={(confirm?.action === 'allow' ? 'Allow' : confirm?.action === 'stop' ? 'Stop' : 'Cancel') + ' ' + confirm?.ids.length + ' request(s)?'} onClose={() => setConfirm(undefined)}>
+      <Modal open={!!confirm} title={(confirm?.action === 'allow' ? 'Allow' : confirm?.action === 'stop' ? 'Stop' : 'Cancel') + ' ' + confirm?.ids.length + (confirm?.ids.length === 1 ? ' request?' : ' requests?')} onClose={() => setConfirm(undefined)}>
         {confirm && <div className="space-y-4">{alert}
           <p>{confirm.action === 'allow' ? 'Checks run one at a time. You can close this page.' : 'The requests will stay in Completed as cancelled.'}</p>
           <div className="flex justify-end gap-2"><Button variant="outline" onClick={() => setConfirm(undefined)}>Go back</Button>
-            <Button variant={confirm.action === 'allow' ? 'primary' : 'destructive'} disabled={busy} onClick={() => void decide(confirm.action, confirm.ids)}>Confirm</Button></div>
+            <Button variant={confirm.action === 'allow' ? 'primary' : 'outline'} className={confirm.action === 'allow' ? undefined : tone('failed')} disabled={busy} onClick={() => void decide(confirm.action, confirm.ids)}>
+              {confirm.action === 'allow' ? 'Allow' : confirm.action === 'stop' ? 'Stop' : 'Cancel request' + (confirm.ids.length === 1 ? '' : 's')}
+            </Button></div>
         </div>}
       </Modal>
     </AdminOperationsLayout>
