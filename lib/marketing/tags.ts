@@ -244,7 +244,8 @@ export function trackMarketing(name: MarketingEventName, params: TrackParams = {
     }
     const tiktokName = TIKTOK_EVENT[name];
     if (consent?.marketing && state.tiktokLoaded && tiktokName && window.ttq) {
-      window.ttq.track(tiktokName, tiktokParams(params));
+      // The same event id the server sends to TikTok, so the browser and server Purchase are counted once.
+      window.ttq.track(tiktokName, tiktokParams(params), eventId ? { event_id: eventId } : undefined);
     }
   } catch {
     // A tag must never break the page or a payment.
