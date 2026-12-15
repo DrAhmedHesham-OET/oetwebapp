@@ -11,9 +11,16 @@ export DOCKER_CONFIG="$PWD/registry"
 mkdir -m 700 "$DOCKER_CONFIG"
 trap 'rm -f "$DOCKER_CONFIG/config.json"; rmdir "$DOCKER_CONFIG" || true' EXIT
 docker login ghcr.io --username "$2" --password-stdin
-docker pull -q "$image"
-docker pull -q nginx:stable-alpine
-docker pull -q pgvector/pgvector:pg17
+pull_image() {
+  for delay in 0 5 15 30 60; do
+    sleep "$delay"
+    if docker pull -q "$1"; then return 0; fi
+  done
+  return 1
+}
+pull_image "$image"
+pull_image nginx:stable-alpine
+pull_image pgvector/pgvector:pg17
 {
   echo "BROWSER_IMAGE=$image"
   echo "DB_IMAGE=$(docker image inspect --format '{{index .RepoDigests 0}}' pgvector/pgvector:pg17)"

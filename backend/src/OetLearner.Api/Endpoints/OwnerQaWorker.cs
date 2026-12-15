@@ -25,8 +25,9 @@ public static partial class OwnerQaEndpoints
         worker.AddEndpointFilter(async (ctx, next) =>
         {
             var supplied = ctx.HttpContext.Request.Headers["X-OET-QA-Worker"].ToString();
-            if (supplied.Length != 64 || !File.Exists(keyPath) || !CryptographicOperations.FixedTimeEquals(
-                    Encoding.UTF8.GetBytes(supplied), Encoding.UTF8.GetBytes((await File.ReadAllTextAsync(keyPath)).Trim())))
+            if (supplied.Length != 64 || !File.Exists(keyPath)) return Results.Unauthorized();
+            var key = (await File.ReadAllTextAsync(keyPath)).Trim();
+            if (!CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(supplied), Encoding.UTF8.GetBytes(key)))
                 return Results.Unauthorized();
             return await next(ctx);
         });
@@ -62,7 +63,7 @@ public static partial class OwnerQaEndpoints
                         (SELECT 1 FROM owner_qa_releases WHERE sha={p.Release} AND q.change_sha=ANY(ancestors)))
                   ORDER BY decided,created FOR UPDATE SKIP LOCKED LIMIT 1)
                 RETURNING json_build_object('id',id,'lease',lease,'model',model,'effort',effort,
-                    'mobile',strpos(instructions,'Check desktop and mobile.')>0)::text
+                    'mobile',author='Owner' OR instructions ~* '(mobile|responsive|phone|viewport|tablet|desktop and mobile)')::text
                 """, ct);
             if (jobs.Length != 0) job = jobs[0];
         }
@@ -99,7 +100,7 @@ public static partial class OwnerQaEndpoints
             || string.IsNullOrWhiteSpace(await registry.GetPlatformKeyAsync("opencode", ct)))
             return Results.Ok(new { error = "OpenCode Go or the selected model is unavailable in AI Providers." });
 
-        var prompt = gateway.BuildGroundedPrompt(new AiGroundingContext { Kind = RuleKind.Vocabulary, Task = AiTaskMode.Summarise });
+        var prompt = gateway.BuildGroundedPrompt(new AiGroundingContext { Kind = RuleKind.Vocabulary, Task = AiTaskMode.ReviewContent });
         try
         {
             var reply = await gateway.CompleteAsync(new AiGatewayRequest
@@ -135,7 +136,9 @@ public static partial class OwnerQaEndpoints
         select (value option value), press (Enter, Escape or Tab), upload (a sample file), wait, back, check, finish.
         Use only current numeric target IDs. Role resets the page. Use known app navigation. Login fixtures are managed for you.
         Test the intended behavior plus relevant error and recovery paths. For check return expected, actual and quote:
-        quote MUST be verbatim visible page text. Set value to passed or failed. Verify the specific requested behavior.
+        quote MUST be verbatim visible page text or a complete line from controlState. Set value to passed or failed.
+        For a check of an input, option or checkbox, set target to its control ID and quote its controlState line.
+        Verify the specific requested behavior.
         For finish set value passed, failed or blocked and give a concise reason. A missing fixture, mock limitation, login
         problem or inability to verify is blocked. Only mark failed for a reproducible application defect with direct evidence.
         Never mark a page load alone as success unless that is the task. Do not include any private reasoning or secrets.
@@ -157,6 +160,7 @@ public static partial class OwnerQaEndpoints
         }
         var retry = state == "queued";
         var id = Guid.NewGuid();
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var rows = await db.Database.SqlQuery<Guid>($"""
             UPDATE owner_qa SET state={state},lease=NULL,expires=NULL,checks={json}::jsonb,progress=left({p.Detail},2000),
               fix=CASE WHEN {state}='failed' THEN 'pending' ELSE NULL END,
@@ -171,6 +175,7 @@ public static partial class OwnerQaEndpoints
                 (SELECT id FROM (SELECT id,created,sum(octet_length(jpeg)) OVER (ORDER BY created DESC) bytes
                   FROM owner_qa_images) s WHERE bytes>1073741824 OR created<now()-make_interval(days=>{Tunables.QaRetention.Value}))
             """, ct);
+        await transaction.CommitAsync(ct);
         return Results.Ok(new { saved = true });
     }
 }

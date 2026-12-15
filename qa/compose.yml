@@ -44,7 +44,7 @@ services:
       AuthTokens__RefreshTokenLifetime: "01:00:00"
       AuthTokens__OtpLifetime: "00:10:00"
       AuthTokens__AuthenticatorIssuer: oet-qa
-      Bootstrap__AutoMigrate: "false"
+      Bootstrap__AutoMigrate: "true"
       Bootstrap__SeedDemoData: "true"
       Platform__PublicApiBaseUrl: https://api.oetwithdrhesham.co.uk
       Platform__PublicWebBaseUrl: https://app.oetwithdrhesham.co.uk

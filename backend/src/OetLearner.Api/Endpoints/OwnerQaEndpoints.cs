@@ -57,7 +57,8 @@ public static partial class OwnerQaEndpoints
             SELECT json_build_object('pending',count(*) FILTER(WHERE state='pending'),
                 'running',count(*) FILTER(WHERE state IN ('queued','running')),
                 'completed',count(ended),
-                'runner',(SELECT detail FROM owner_qa_health WHERE seen>now()-interval '3 minutes'))::text
+                'runner',CASE WHEN count(*) FILTER(WHERE state='running' AND expires>now())>0 THEN 'QA worker active'
+                  ELSE (SELECT detail FROM owner_qa_health WHERE seen>now()-interval '3 minutes') END)::text
             FROM owner_qa
             """, ct)).Single();
         var rows = await Rows(db, $"""

@@ -35,11 +35,6 @@ concurrency:
   group: agent-console
   cancel-in-progress: false
 
-env:
-  AGENT_CONSOLE_IMAGE: ghcr.io/${{ github.repository }}-agent-console:${{ github.sha }}
-  AGENT_EGRESS_IMAGE: ghcr.io/${{ github.repository }}-agent-console-egress:${{ github.sha }}
-  AGENT_DOCKERPROXY_IMAGE: ghcr.io/${{ github.repository }}-agent-console-dockerproxy:${{ github.sha }}
-
 jobs:
   guards:
     name: Static rollout guards
@@ -75,6 +70,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
+      - id: registry
+        run: echo "repository=${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
       - uses: docker/login-action@v3
         with:
           registry: ghcr.io
@@ -89,8 +86,8 @@ jobs:
           provenance: false
           # :latest only moves on main; branch dispatches push the SHA tag only.
           tags: |
-            ghcr.io/${{ github.repository }}-${{ matrix.image }}:${{ github.sha }}
-            ${{ github.ref == 'refs/heads/main' && format('ghcr.io/{0}-{1}:latest', github.repository, matrix.image) || '' }}
+            ghcr.io/${{ steps.registry.outputs.repository }}-${{ matrix.image }}:${{ github.sha }}
+            ${{ github.ref == 'refs/heads/main' && format('ghcr.io/{0}-{1}:latest', steps.registry.outputs.repository, matrix.image) || '' }}
           cache-from: type=gha,scope=${{ matrix.image }}
           cache-to: type=gha,mode=max,scope=${{ matrix.image }}
 
@@ -117,6 +114,9 @@ jobs:
         run: |
           set -euo pipefail
           PORT="${VPS_PORT:-22}"
+          AGENT_CONSOLE_IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}-agent-console:${GITHUB_SHA}"
+          AGENT_EGRESS_IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}-agent-console-egress:${GITHUB_SHA}"
+          AGENT_DOCKERPROXY_IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}-agent-console-dockerproxy:${GITHUB_SHA}"
           REMOTE_DIR="/tmp/oet-agent-console-rollout-${GITHUB_RUN_ID}"
           LOCAL_SCRIPT="$RUNNER_TEMP/agent-console-rollout.sh"
           mkdir -p ~/.ssh

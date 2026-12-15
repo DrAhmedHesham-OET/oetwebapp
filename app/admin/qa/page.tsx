@@ -142,7 +142,7 @@ export default function OwnerQaPage() {
       <div className="space-y-4">
         <div className="grid grid-cols-3 gap-2" aria-label="QA requests">
           {tabs.map(({ id, icon: Icon, label }) => (
-            <button key={id} aria-pressed={tab === id} onClick={() => change(id)}
+            <button key={id} disabled={busy} aria-pressed={tab === id} onClick={() => change(id)}
               className={'rounded-admin-lg border bg-admin-bg-surface p-3 text-left sm:p-4 ' + (tab === id ? 'border-admin-primary ring-1 ring-admin-primary' : 'border-admin-border')}>
               <span className="flex items-center gap-2 text-xs font-medium sm:text-sm"><Icon className="hidden sm:block" size={16} />{label}</span>
               <span className="mt-1 block text-2xl font-semibold tabular-nums">{list?.counts[id] ?? '—'}</span>
@@ -157,7 +157,7 @@ export default function OwnerQaPage() {
         <section className="divide-y divide-admin-border overflow-hidden rounded-admin-lg border border-admin-border bg-admin-bg-surface">
           <div className="flex flex-wrap items-center gap-3 p-3">
             <label className="relative min-w-40 flex-1"><Search className="absolute left-3 top-3" size={15}/>
-              <input aria-label="Search requests" type="search" maxLength={150} value={query} onChange={e => change(tab, e.target.value)}
+              <input aria-label="Search requests" type="search" disabled={busy} maxLength={150} value={query} onChange={e => change(tab, e.target.value)}
                 className={field + ' w-full pl-9'} placeholder="Search requests or status" /></label>
             <Button variant="outline" aria-label="Refresh" onClick={() => { setError(''); reload(); }}><RefreshCw size={15} /></Button>
           </div>
@@ -172,7 +172,7 @@ export default function OwnerQaPage() {
           </div>}
           {list?.rows.map(r => (
             <div key={r.id} className="flex items-center gap-3 px-3 py-3 hover:bg-admin-bg-canvas">
-              {pending && <input type="checkbox" aria-label={'Select ' + r.title} checked={selected.includes(r.id)}
+              {pending && <input type="checkbox" disabled={busy} aria-label={'Select ' + r.title} checked={selected.includes(r.id)}
                 onChange={() => setSelected(ids => ids.includes(r.id) ? ids.filter(x => x !== r.id) : [...ids, r.id])} />}
               <button onClick={() => open(r.id)} className="min-w-0 flex-1 space-y-1 text-left text-sm">
                 <span className="block break-words font-semibold">{r.title}</span>
@@ -196,7 +196,8 @@ export default function OwnerQaPage() {
       </div>
       <Modal open={creating} title="New QA request" onClose={() => setCreating(false)}>
         <form className="space-y-4" onSubmit={e => { e.preventDefault(); void perform(async () => {
-          await apiClient.post(qa, { instructions: text }); setText(''); setCreating(false); change('pending'); reload();
+          await apiClient.request(qa, { method: 'POST', body: JSON.stringify({ instructions: text }) }, { json: true, maxRetries: 0 });
+          setText(''); setCreating(false); change('pending'); reload();
         }); }}>
           <label className="block text-sm">What should we check?
             <textarea className={field + ' mt-2 block w-full'} rows={5} required maxLength={6000} value={text}
@@ -210,7 +211,8 @@ export default function OwnerQaPage() {
         {detail && <div className="space-y-4"><Report data={detail} open={open} />{alert}
           {detail.state === 'pending' && actions(detail.id)}
           {detail.ended && <Button disabled={busy} onClick={() => void perform(async () => {
-            await apiClient.post(qa + '/' + detail.id + '/rerun', {}); setDetail(undefined); change('pending'); reload();
+            await apiClient.request(qa + '/' + detail.id + '/rerun', { method: 'POST', body: '{}' }, { json: true, maxRetries: 0 });
+            setDetail(undefined); change('pending'); reload();
           })}>Request rerun</Button>}
         </div>}
       </Modal>

@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { classifyInputs } from '../scripts/deploy/release-manifest.mjs';
 
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 }).trim();
 const env = process.env;
@@ -29,7 +30,7 @@ const changes = [];
 for (const sha of ancestors.reverse()) {
   if (known.has(sha)) continue;
   const files = git('diff', '--name-only', '--no-renames', sha + '^', sha).split('\n')
-    .filter(f => relevant.test(f) && !/\.md$/i.test(f));
+    .filter(f => (relevant.test(f) || Object.values(classifyInputs([f])).some(Boolean)) && !/\.md$/i.test(f));
   const msg = git('show', '-s', '--format=%B', sha);
   const notes = msg.split('\n').filter(s => /^QA(?:-Role|-Expected)?:\s*\S/i.test(s));
   if (!files.length && !notes.length) continue;
