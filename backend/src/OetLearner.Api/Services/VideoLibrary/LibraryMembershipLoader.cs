@@ -6,8 +6,8 @@ namespace OetLearner.Api.Services.VideoLibrary;
 
 /// <summary>
 /// Learner-side read of <see cref="LibraryMembership"/>: the ids of the items another library has added to the libraries a
-/// learner holds (their package scopes that are <see cref="VideoVisibilityScopes.LibraryScopes"/>). Medicine learners hold no
-/// library scope, so for them this is an empty set and no query runs.
+/// learner holds (their package scopes that are <see cref="VideoVisibilityScopes.MembershipScopes"/>: the nine independent libraries, and
+/// Medicine, Nursing and Pharmacy for items an admin shared in on 16 Dec 2026). A learner holding none of them gets an empty set and no query runs.
 /// </summary>
 public static class LibraryMembershipLoader
 {
@@ -24,12 +24,12 @@ public static class LibraryMembershipLoader
         return ids.ToHashSet(StringComparer.Ordinal);
     }
 
-    /// <summary>The library scopes (FULL_PHYSIOTHERAPY ...) among a learner's package scopes, upper-cased as stored.</summary>
+    /// <summary>The membership scopes (FULL_PHYSIOTHERAPY, FULL_MEDICINE ...) among a learner's package scopes, upper-cased as stored.</summary>
     public static List<string> HeldLibraries(IReadOnlySet<string>? packageScopes)
     {
         var held = new List<string>();
         if (packageScopes is null) return held;
-        foreach (var scope in VideoVisibilityScopes.LibraryScopes)
+        foreach (var scope in VideoVisibilityScopes.MembershipScopes)
         {
             if (packageScopes.Contains(scope)) held.Add(scope.ToUpperInvariant());
         }

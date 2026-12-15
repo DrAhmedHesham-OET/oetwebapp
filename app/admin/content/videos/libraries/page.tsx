@@ -67,6 +67,8 @@ const TABS: Array<{ id: Tab; label: string }> = [
   { id: 'materials', label: 'Materials' },
 ];
 
+const CORE_SCOPES = ['FULL_MEDICINE', 'FULL_NURSING', 'FULL_PHARMACY'];
+
 const SOURCE_OPTIONS = [
   { value: 'FULL_MEDICINE', label: 'Medicine: Full Course' },
   { value: 'FULL_NURSING', label: 'Nursing: Full Course' },
@@ -473,6 +475,7 @@ function SeveralPanel({
   setToast: SetToast;
 }) {
   const [allProfessions, setAllProfessions] = useState(false);
+  const [allIndependent, setAllIndependent] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
   const [action, setAction] = useState<SeveralAction>('add');
   const [kind, setKind] = useState<'collection' | 'video'>('collection');
@@ -488,8 +491,15 @@ function SeveralPanel({
   const [copyPreview, setCopyPreview] = useState<LibraryMultiResult<LibraryCopyResult> | null>(null);
 
   const anyScope = libraries[0]?.scope ?? '';
-  const targets = allProfessions ? libraries.map((l) => l.scope) : picked;
-  const target = allProfessions ? { allProfessions: true } : { scopes: picked };
+  // Medicine, Nursing and Pharmacy are libraries a shared item can be added to, but only the other nine are independent libraries.
+  const independent = libraries.filter((l) => !CORE_SCOPES.includes(l.scope));
+  const everything = allProfessions || allIndependent;
+  const targets = allProfessions ? libraries.map((l) => l.scope) : allIndependent ? independent.map((l) => l.scope) : picked;
+  const target = allProfessions
+    ? { allProfessions: true }
+    : allIndependent
+      ? { allIndependentLibraries: true }
+      : { scopes: picked };
 
   // Collections are all listed once; videos are searched by title and accumulate so two can be picked for a replace.
   useEffect(() => {
@@ -571,9 +581,11 @@ function SeveralPanel({
     <Card>
       <CardContent className="space-y-4 p-4">
         <p className="text-sm text-admin-fg-muted">
-          Share, remove or replace one collection or video in several profession libraries in one step, or in every library
-          with &ldquo;All professions&rdquo;. Items are added by id, so nothing is uploaded twice. Each library is changed and
-          recorded separately, and every step can be repeated safely.
+          Share, remove or replace one collection or video in several profession libraries in one step. &ldquo;All professions&rdquo;
+          covers all 12 OET professions; &ldquo;All independent libraries&rdquo; covers the nine independent libraries only
+          (Physiotherapy and the eight Modified Allied Health professions). Items are added by id, so nothing is uploaded twice.
+          Each library is changed and recorded separately, and every step can be repeated safely. A library that already holds a
+          video itself is left as it is.
         </p>
 
         <fieldset className="space-y-2">
@@ -584,18 +596,31 @@ function SeveralPanel({
               checked={allProfessions}
               onChange={(e) => {
                 setAllProfessions(e.target.checked);
+                if (e.target.checked) setAllIndependent(false);
                 clearResults();
               }}
             />
-            All professions ({libraries.length} libraries)
+            All professions (all {libraries.length} OET professions)
+          </label>
+          <label className="flex items-center gap-2 text-sm font-semibold text-admin-fg-strong">
+            <input
+              type="checkbox"
+              checked={allIndependent}
+              disabled={allProfessions}
+              onChange={(e) => {
+                setAllIndependent(e.target.checked);
+                clearResults();
+              }}
+            />
+            All independent libraries ({independent.length} libraries)
           </label>
           <div className="grid gap-1 sm:grid-cols-2 lg:grid-cols-3">
             {libraries.map((l) => (
               <label key={l.scope} className="flex items-center gap-2 text-sm text-admin-fg">
                 <input
                   type="checkbox"
-                  disabled={allProfessions}
-                  checked={allProfessions || picked.includes(l.scope)}
+                  disabled={everything}
+                  checked={allProfessions || (allIndependent && !CORE_SCOPES.includes(l.scope)) || picked.includes(l.scope)}
                   onChange={(e) => {
                     setPicked((prev) => (e.target.checked ? [...prev, l.scope] : prev.filter((x) => x !== l.scope)));
                     clearResults();
@@ -741,7 +766,7 @@ function SeveralPanel({
           <AlertDialogHeader>
             <AlertDialogTitle>Apply to {targets.length} librar{targets.length === 1 ? 'y' : 'ies'}?</AlertDialogTitle>
             <AlertDialogDescription>
-              Learners of {allProfessions ? 'every profession library' : 'the chosen professions'} see the change straight away.
+              Learners of {allProfessions ? 'all 12 professions' : allIndependent ? 'the nine independent libraries' : 'the chosen professions'} see the change straight away.
               Nothing is changed in the item&apos;s home library, and it can be undone from this tab.
             </AlertDialogDescription>
           </AlertDialogHeader>

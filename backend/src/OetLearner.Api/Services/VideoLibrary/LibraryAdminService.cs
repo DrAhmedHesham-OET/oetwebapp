@@ -31,13 +31,16 @@ public sealed record LibraryMultiCopyRequest(
     string[]? CollectionIds,
     string[]? ExcludeCollectionIds,
     string[]? MaterialFolderIds,
-    bool? DryRun);
+    bool? DryRun,
+    bool? AllIndependentLibraries = null);
 
 public sealed record LibraryMultiItemRequest(
-    string[]? Scopes, bool? AllProfessions, string? Kind, string? ItemId, bool? IncludeContents);
+    string[]? Scopes, bool? AllProfessions, string? Kind, string? ItemId, bool? IncludeContents,
+    bool? AllIndependentLibraries = null);
 
 public sealed record LibraryMultiReplaceRequest(
-    string[]? Scopes, bool? AllProfessions, string? Kind, string? RemoveItemId, string? AddItemId, bool? IncludeContents);
+    string[]? Scopes, bool? AllProfessions, string? Kind, string? RemoveItemId, string? AddItemId, bool? IncludeContents,
+    bool? AllIndependentLibraries = null);
 
 public sealed record LibraryMultiLine<T>(string Scope, string Label, T Result);
 
@@ -120,6 +123,10 @@ public sealed class LibraryAdminService(LearnerDbContext db)
             [VideoVisibilityScopes.FullRadiography] = ("Radiography", "radiography"),
             [VideoVisibilityScopes.FullSpeechPathology] = ("Speech Pathology", "speech-pathology"),
             [VideoVisibilityScopes.FullVeterinary] = ("Veterinary Science", "veterinary"),
+            // The three core professions can hold shared items too (16 Dec 2026): "All professions" is all twelve.
+            [VideoVisibilityScopes.FullMedicine] = ("Medicine", "medicine"),
+            [VideoVisibilityScopes.FullNursing] = ("Nursing", "nursing"),
+            [VideoVisibilityScopes.FullPharmacy] = ("Pharmacy", "pharmacy"),
         };
 
     public static string RequireLibrary(string? scope)
@@ -133,11 +140,15 @@ public sealed class LibraryAdminService(LearnerDbContext db)
         return s;
     }
 
-    /// <summary>The libraries a multi-library request targets: every independent library for "All professions", otherwise the
-    /// named scopes (each validated, duplicates dropped). At least one is required.</summary>
-    internal static List<string> ResolveTargets(string[]? scopes, bool? allProfessions)
+    /// <summary>The libraries a multi-library request targets: all twelve professions for "All professions", the nine independent
+    /// libraries for "All independent libraries", otherwise the named scopes (each validated, duplicates dropped). At least one is required.</summary>
+    internal static List<string> ResolveTargets(string[]? scopes, bool? allProfessions, bool? allIndependentLibraries = null)
     {
         if (allProfessions == true) return Libraries.Keys.Select(k => k.ToUpperInvariant()).ToList();
+        if (allIndependentLibraries == true)
+        {
+            return Libraries.Keys.Where(VideoVisibilityScopes.IsLibraryScope).Select(k => k.ToUpperInvariant()).ToList();
+        }
         var named = (scopes ?? []).Where(x => !string.IsNullOrWhiteSpace(x)).Select(RequireLibrary)
             .Distinct(StringComparer.Ordinal).ToList();
         if (named.Count == 0)
@@ -573,8 +584,11 @@ public sealed class LibraryAdminService(LearnerDbContext db)
         string adminId, string adminName, LibraryMultiCopyRequest request, CancellationToken ct)
     {
         var lines = new List<LibraryMultiLine<LibraryCopyResult>>();
-        foreach (var scope in ResolveTargets(request.Scopes, request.AllProfessions))
+        var source = (request.SourceScope ?? VideoVisibilityScopes.FullMedicine).Trim().ToUpperInvariant();
+        foreach (var scope in ResolveTargets(request.Scopes, request.AllProfessions, request.AllIndependentLibraries))
         {
+            // A library never copies from itself: its own videos are already native to it.
+            if (string.Equals(scope, source, StringComparison.Ordinal)) continue;
             var one = new LibraryCopyRequest(
                 request.SourceScope, request.Subtest, request.CollectionIds, request.ExcludeCollectionIds,
                 request.MaterialFolderIds, request.DryRun);
@@ -587,10 +601,11 @@ public sealed class LibraryAdminService(LearnerDbContext db)
         string adminId, string adminName, LibraryMultiItemRequest request, CancellationToken ct)
     {
         var lines = new List<LibraryMultiLine<LibraryItemResult>>();
-        foreach (var scope in ResolveTargets(request.Scopes, request.AllProfessions))
+        foreach (var scope in ResolveTargets(request.Scopes, request.AllProfessions, request.AllIndependentLibraries))
         {
             var one = new LibraryItemRequest(request.Kind, request.ItemId, request.IncludeContents);
-            lines.Add(new(scope, Libraries[scope].Label, await AddItemAsync(adminId, adminName, scope, one, ct)));
+            lines.Add(new(scope, Libraries[scope].Label, await NativeAwareAsync(request.Kind, request.ItemId,
+                () => AddItemAsync(adminId, adminName, scope, one, ct))));
         }
         return new(lines);
     }
@@ -599,10 +614,11 @@ public sealed class LibraryAdminService(LearnerDbContext db)
         string adminId, string adminName, LibraryMultiItemRequest request, CancellationToken ct)
     {
         var lines = new List<LibraryMultiLine<LibraryItemResult>>();
-        foreach (var scope in ResolveTargets(request.Scopes, request.AllProfessions))
+        foreach (var scope in ResolveTargets(request.Scopes, request.AllProfessions, request.AllIndependentLibraries))
         {
             var one = new LibraryItemRequest(request.Kind, request.ItemId, request.IncludeContents);
-            lines.Add(new(scope, Libraries[scope].Label, await RemoveItemAsync(adminId, adminName, scope, one, ct)));
+            lines.Add(new(scope, Libraries[scope].Label, await NativeAwareAsync(request.Kind, request.ItemId,
+                () => RemoveItemAsync(adminId, adminName, scope, one, ct))));
         }
         return new(lines);
     }
@@ -612,7 +628,7 @@ public sealed class LibraryAdminService(LearnerDbContext db)
     public async Task<LibraryMultiResult<LibraryItemResult>> ReplaceItemManyAsync(
         string adminId, string adminName, LibraryMultiReplaceRequest request, CancellationToken ct)
     {
-        var targets = ResolveTargets(request.Scopes, request.AllProfessions);
+        var targets = ResolveTargets(request.Scopes, request.AllProfessions, request.AllIndependentLibraries);
         var kind = NormaliseKind(request.Kind);
         var removeId = RequireItemId(request.RemoveItemId);
         var addId = RequireItemId(request.AddItemId);
@@ -624,7 +640,13 @@ public sealed class LibraryAdminService(LearnerDbContext db)
         var lines = new List<LibraryMultiLine<LibraryItemResult>>();
         foreach (var scope in targets)
         {
-            // Validates both items for this library before anything changes in it (native items are refused).
+            // A library that already holds either item natively has nothing to replace: it keeps both as they are.
+            if (await IsNativeItemAsync(scope, kind, removeId, ct) || await IsNativeItemAsync(scope, kind, addId, ct))
+            {
+                lines.Add(new(scope, Libraries[scope].Label, new LibraryItemResult(kind, addId, true, false, 0)));
+                continue;
+            }
+            // Validates both items for this library before anything changes in it.
             await RequireItemAsync(scope, kind, removeId, ct);
             await RequireItemAsync(scope, kind, addId, ct);
             var removed = await RemoveItemAsync(adminId, adminName, scope,
@@ -634,6 +656,29 @@ public sealed class LibraryAdminService(LearnerDbContext db)
                 new LibraryItemResult(kind, addId, true, removed.Changed || added.Changed, added.VideosAffected)));
         }
         return new(lines);
+    }
+
+    /// <summary>For the several-library operations: a library that already holds the video natively (a Medicine video, in the Medicine
+    /// library) has nothing to add or remove, so it answers "included, unchanged" instead of failing the whole batch.</summary>
+    private static async Task<LibraryItemResult> NativeAwareAsync(
+        string? kind, string? itemId, Func<Task<LibraryItemResult>> run)
+    {
+        try
+        {
+            return await run();
+        }
+        catch (ApiException ex) when (ex.Code == "library_item_native")
+        {
+            return new LibraryItemResult(NormaliseKind(kind), itemId!.Trim(), true, false, 0);
+        }
+    }
+
+    private async Task<bool> IsNativeItemAsync(string library, string kind, string itemId, CancellationToken ct)
+    {
+        if (kind != LibraryMembership.KindVideo) return false;
+        var scope = await db.LibraryVideos.AsNoTracking()
+            .Where(v => v.Id == itemId).Select(v => v.VisibilityScope).FirstOrDefaultAsync(ct);
+        return IsNative(scope, library);
     }
 
     private static string RequireItemId(string? itemId)

@@ -70,6 +70,23 @@ public static class VideoVisibilityScopes
         FullSpeechPathology, FullVeterinary,
     };
 
+    /// <summary>The core professions whose own scope can also HOLD shared items (16 Dec 2026, "All Professions" = all twelve): Medicine,
+    /// Nursing and Pharmacy. They are not independent libraries (their videos stay plan-scoped, and a Medicine crash package never reads
+    /// FULL_MEDICINE), so a native video of theirs is not locked to them; only items an admin shares in are membership rows.</summary>
+    public static readonly IReadOnlySet<string> CoreMembershipScopes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        FullMedicine, FullNursing, FullPharmacy,
+    };
+
+    /// <summary>Every scope a LibraryMemberships row may target: the nine independent libraries plus Medicine, Nursing and Pharmacy.</summary>
+    public static readonly IReadOnlySet<string> MembershipScopes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        FullPhysiotherapy,
+        FullDentistry, FullDietetics, FullOccupationalTherapy, FullOptometry, FullPodiatry, FullRadiography,
+        FullSpeechPathology, FullVeterinary,
+        FullMedicine, FullNursing, FullPharmacy,
+    };
+
     /// <summary>True for any independent library scope (Physiotherapy or one of the eight Modified Allied Health libraries).</summary>
     public static bool IsLibraryScope(string? scope)
         => !string.IsNullOrWhiteSpace(scope) && LibraryScopes.Contains(scope.Trim());

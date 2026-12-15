@@ -51,3 +51,12 @@ Video tags accept all twelve professions (`CourseContentMatrix.VideoTargetProfes
   happened to include their profession (the 13 Dec tag sync skipped videos already tagged `medicine`).
 - Not tested by CI (owner QA). Live acceptance matrix: one harness learner per profession, one entitled / expired /
   different-profession direct-link check each.
+
+## Update 16 Dec 2026: "All professions" is all twelve
+
+Owner decision: **All professions** covers all 12 OET professions, and there is a separate **All independent libraries** option for the nine independent libraries (Physiotherapy plus the eight Modified Allied Health professions).
+
+- Medicine, Nursing and Pharmacy can now receive shared items as `LibraryMemberships` rows (`VideoVisibilityScopes.MembershipScopes`). They are still not independent libraries: their own videos stay plan-scoped, a Medicine crash package never reads `FULL_MEDICINE`, and `IsLibraryScope` (the native lock) is unchanged.
+- A learner who holds a membership scope (their package scopes) sees the member items exactly like native ones; subscription, subtest and per-user gates still apply. Nothing existing is removed, so subscriptions and access are preserved.
+- The several-library operations (`/multi/...`) accept `allProfessions` (12 libraries) or `allIndependentLibraries` (9). A library that already holds a video natively (a Medicine video in the Medicine library) answers "unchanged" instead of failing the batch, and a copy skips the library it copies from.
+- Admin: Admin > Content > Videos > Independent video libraries > Several professions has both checkboxes.

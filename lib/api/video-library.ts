@@ -859,13 +859,15 @@ export function adminRemoveLibraryItem(
   return apiClient.delete<LibraryItemResult>(`${LIBRARIES}/${encodeURIComponent(scope)}/items?${query.toString()}`);
 }
 
-// Several profession libraries at once (15 Dec 2026, profession-level video access). Name the libraries in `scopes`, or set
-// `allProfessions` for every independent library (Physiotherapy plus the eight Modified Allied Health professions). Each library is
-// processed and audited on its own; every step is idempotent, so a failed run can simply be repeated.
+// Several profession libraries at once (15 Dec 2026, profession-level video access). Name the libraries in `scopes`, set
+// `allProfessions` for all twelve OET professions (Medicine, Nursing and Pharmacy too), or `allIndependentLibraries` for the nine
+// independent libraries (Physiotherapy plus the eight Modified Allied Health professions). Each library is processed and audited on
+// its own; every step is idempotent, so a failed run can simply be repeated.
 
 export interface LibraryMultiTarget {
   scopes?: string[];
   allProfessions?: boolean;
+  allIndependentLibraries?: boolean;
 }
 
 export interface LibraryMultiResult<T> {
