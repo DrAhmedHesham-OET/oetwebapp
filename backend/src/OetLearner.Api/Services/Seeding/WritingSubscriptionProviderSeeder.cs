@@ -55,6 +55,9 @@ public static class WritingSubscriptionProviderDefaults
     // GPT-6.1 Sol was the previous default (and gpt-6-sol before it).
     public const string CodexModel = "gpt-6.3-astra";
     public const string CodexReasoningEffort = "medium";
+    // Same notional token rates the existing Codex rows use; the route-benchmark cost baseline refuses a zero price.
+    public const decimal CodexPricePer1kPromptTokens = 0.002m;
+    public const decimal CodexPricePer1kCompletionTokens = 0.008m;
     public const string PreviousCodexModel = "gpt-6.1-sol";
     public const string LegacyCodexModel = "gpt-6-sol";
 
@@ -166,8 +169,8 @@ public static class WritingSubscriptionProviderSeeder
                 EncryptedApiKey = WritingSubscriptionProviderDefaults.MarkerKey,
                 ApiKeyHint = "codex-chatgpt",
                 AllowedModelsCsv = WritingSubscriptionProviderDefaults.CodexModel,
-                PricePer1kPromptTokens = 0m,
-                PricePer1kCompletionTokens = 0m,
+                PricePer1kPromptTokens = WritingSubscriptionProviderDefaults.CodexPricePer1kPromptTokens,
+                PricePer1kCompletionTokens = WritingSubscriptionProviderDefaults.CodexPricePer1kCompletionTokens,
                 RetryCount = 1,
                 CircuitBreakerThreshold = 5,
                 CircuitBreakerWindowSeconds = 60,
@@ -204,7 +207,11 @@ public static class WritingSubscriptionProviderSeeder
             if (await db.AiProviders.AnyAsync(p => p.Code == code, ct)) continue;
             var accountRow = AccountRow(code, name, baseUrl, dialect, model, hint);
             if (dialect == AiProviderDialect.OpenAiCompatible)
+            {
                 accountRow.ReasoningEffort = WritingSubscriptionProviderDefaults.CodexReasoningEffort;
+                accountRow.PricePer1kPromptTokens = WritingSubscriptionProviderDefaults.CodexPricePer1kPromptTokens;
+                accountRow.PricePer1kCompletionTokens = WritingSubscriptionProviderDefaults.CodexPricePer1kCompletionTokens;
+            }
             db.AiProviders.Add(accountRow);
             inserted++;
         }
@@ -233,6 +240,16 @@ public static class WritingSubscriptionProviderSeeder
                 || string.Equals(row.ReasoningEffort, "high", StringComparison.OrdinalIgnoreCase))
             {
                 row.ReasoningEffort = WritingSubscriptionProviderDefaults.CodexReasoningEffort;
+                changed = true;
+            }
+            if (row.PricePer1kPromptTokens <= 0m)
+            {
+                row.PricePer1kPromptTokens = WritingSubscriptionProviderDefaults.CodexPricePer1kPromptTokens;
+                changed = true;
+            }
+            if (row.PricePer1kCompletionTokens <= 0m)
+            {
+                row.PricePer1kCompletionTokens = WritingSubscriptionProviderDefaults.CodexPricePer1kCompletionTokens;
                 changed = true;
             }
             row.UpdatedAt = DateTimeOffset.UtcNow;

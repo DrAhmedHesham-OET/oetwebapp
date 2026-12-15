@@ -25,8 +25,22 @@ Shipped in `4499e8dcd` (Build images `49477526851`, Deploy production `494784900
   `10002`, signed in as Dr Hager to workspace **OET with Dr Ahmed Hesham**. `codex login status` returns
   `Logged in using ChatGPT`; the OAuth credential is stored only in the seat's own volume `oet_writing_codex_home_4`
   and the Codex CLI refreshes it. The provider row `writing-codex-sub-4` is Active, its admin **Test** returned `ok`
-  on 15 Dec 2026 13:03, and it is an enabled hop in **Writing reviewer** and **Speaking reviewer**
-  (model `gpt-6.3-astra`, attempts 2, 420 seconds per attempt; saved from the AI Pipelines page with an audit reason).
+  on 15 Dec 2026 13:03, and at the 15 Dec 2026 21:5x local update it is an **enabled** hop in both
+  **Writing reviewer v5** and **Speaking reviewer v5** (model `gpt-6.3-astra`, attempts 2; Writing 420 s, Speaking 240 s
+  except seat 4 420 s; saved from the AI Pipelines page with an audit reason).
+- **Codex GPT-6.3 Astra benchmarks (all passed, 15 Dec 2026):**
+  - `writing.grade.review`: seat 1 `6787dec9e6f24c0a9969fd332506a3e9`, seat 2 `cb16f480c42a4a838581906ac64eb5a6`,
+    seat 3 `98b9df4c02b247d1a86cfb1962d75dd5`, seat 4 `94c57cb6cf894ad682a5f8a321fd9c17`.
+  - `speaking.grade.review`: seat 1 `d288982dda764ec7a1a18e57ebba6785`, seat 2 `3a8f312b4cea4d5eaf625b511fd96ce3`,
+    seat 3 `3fdcbc1024724a6cbf299481fdb4c9d9`, seat 4 `cab14b6fcd1c4beb81c36b6a5eeb6585`.
+  - Seat 4's notional rates were set to the same `0.002 / 0.008` per 1k prompt/completion tokens as seats 1–3; the
+    seeder now self-heals zero Codex prices and includes these rates for a new seat so the benchmark cost baseline
+    does not refuse it.
+  - Two benchmark blockers fixed on the way: the frontend benchmark request used the shared 30 s timeout and was
+    aborting medium-reasoning runs before the server could record them (`7fdcfcaef`, now 900 s, no retry); and the
+    sidecar base image shipped Codex CLI 0.160.0, which answered `model_not_found` for Astra (`04d4a479b` / `12fc0df17`
+    pin `@openai/codex@0.177.3`). The Writing and Speaking reviewer plans were saved only after all eight runs passed,
+    with each hop's benchmark run id filled in.
 - **Owner decision 15 Dec 2026 — Codex model default:** all four Codex logins default to **GPT-6.3 Astra**
   (`gpt-6.3-astra`) at **Medium** reasoning (`model_reasoning_effort=medium`) everywhere: sidecar defaults and
   production `writing-ai.env`, provider rows and their self-heal, pipeline defaults, tunables
