@@ -3746,7 +3746,7 @@ async function profGenerate() {
       check(`PG-${name}`, `job ${job?.id} ${job?.status}; estimate ${usd(result.estimate?.totalUsd)}`, job?.id ? 'INFO' : 'BLOCKED');
     });
   };
-  for (const profession of wanted) await ask(profession, '/writing/generate-now', { profession, letterType: 'LT-RR', brief: NEW_BRIEFS[profession] });
+  for (const profession of wanted) await ask(profession, '/writing/generate-now', { profession, letterType: 'LT-RR', brief: NEW_BRIEFS[profession], itemSpendCapUsd: 8 });
   if (only.includes('speaking')) await ask('speaking-Medicine', '/speaking/generate-now', { profession: 'Medicine', idea: 'A routine outpatient follow-up where the patient is worried about starting a new blood pressure medicine.' });
   await waitJobs(started, out);
   await claudeUse('PG9');
