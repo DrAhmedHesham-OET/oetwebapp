@@ -87,7 +87,7 @@ public sealed class ListeningSessionService
             // legacy rows that never had them); preserve both values on
             // refresh/reconnect so the authoritative deadline cannot move.
             attempt.WindowStartedAt ??= _clock.GetUtcNow();
-            attempt.WindowDurationMs ??= await ComputeWindowMsAsync(attempt.PaperId, nav.State, policy, mode, ct);
+            attempt.WindowDurationMs ??= await ComputeWindowMsAsync(attempt.PaperId, nav, policy, mode, _clock.GetUtcNow(), ct);
             await _db.SaveChangesAsync(ct);
         }
 
@@ -595,11 +595,24 @@ public sealed class ListeningSessionService
     /// double-counts entitlement.
     /// </summary>
     private async Task<int> ComputeWindowMsAsync(
-        string paperId, string state,
-        EffectiveListeningPolicy p, IListeningModePolicy mode, CancellationToken ct)
+        string paperId, NavigationState nav,
+        EffectiveListeningPolicy p, IListeningModePolicy mode, DateTimeOffset now, CancellationToken ct)
     {
-        var sequence = await _sequences.GetAsync(paperId, ct)
-                       ?? _sequences.DeriveFromPolicy(p, mode);
+        var state = nav.State;
+        var authored = await _sequences.GetAsync(paperId, ct);
+        var sequence = authored ?? _sequences.DeriveFromPolicy(p, mode);
+
+        // Option B (owner, 16 Dec 2026): in a strict exam, the checking time after a section's audio is the section clock minus what the
+        // audio already used, so a paper with a longer or shorter recording gets the right time. Attempts that began before this (no
+        // anchor), authored sequences and an admin switch-off keep the fixed windows.
+        if (authored is null && mode.OneWayLocks && nav.SectionOpenedAt is { } opened
+            && Tunables.ListeningReviewFromSectionClock.Value
+            && SectionClockSeconds(state) is { } clockSeconds)
+        {
+            var clockMs = ApplyExtraTime(p, clockSeconds * 1000);
+            var usedMs = (long)Math.Max(0, (now - opened).TotalMilliseconds);
+            return (int)Math.Clamp(clockMs - usedMs, 0, clockMs);
+        }
 
         // The matching sequence item's duration is the base (pre extra-time)
         // window. If a hand-edited sequence somehow lacks the state, fall back
@@ -609,6 +622,16 @@ public sealed class ListeningSessionService
 
         return ApplyExtraTime(p, baseMs);
     }
+
+    /// <summary>The section clock of a timed section's checking state (null for any other state).</summary>
+    internal static int? SectionClockSeconds(string state) => state switch
+    {
+        ListeningFsmTransitions.A1Review => Tunables.ListeningSectionClockSecondsA1.Value,
+        ListeningFsmTransitions.A2Review => Tunables.ListeningSectionClockSecondsA2.Value,
+        ListeningFsmTransitions.C1Review => Tunables.ListeningSectionClockSecondsC1.Value,
+        ListeningFsmTransitions.C2Review => Tunables.ListeningSectionClockSecondsC2.Value,
+        _ => null,
+    };
 
     /// <summary>Extra-time entitlement multiplier — byte-identical to the
     /// legacy inline <c>Apply</c> in the old <c>ComputeWindowMs</c>.</summary>
@@ -622,9 +645,13 @@ public sealed class ListeningSessionService
         EffectiveListeningPolicy policy, IListeningModePolicy mode,
         DateTimeOffset now, CancellationToken ct)
     {
+        // The section clock starts when its audio does: stamp it on entering a timed audio state, keep it through the checking state.
+        if (nav.State is ListeningFsmTransitions.A1Audio or ListeningFsmTransitions.A2Audio
+            or ListeningFsmTransitions.C1Audio or ListeningFsmTransitions.C2Audio)
+            nav = nav with { SectionOpenedAt = now };
         attempt.NavigationStateJson = JsonSerializer.Serialize(nav);
         attempt.WindowStartedAt = now;
-        attempt.WindowDurationMs = await ComputeWindowMsAsync(attempt.PaperId, nav.State, policy, mode, ct);
+        attempt.WindowDurationMs = await ComputeWindowMsAsync(attempt.PaperId, nav, policy, mode, now, ct);
         attempt.LastActivityAt = now;
         await _db.SaveChangesAsync(ct);
     }
@@ -736,7 +763,8 @@ public sealed class ListeningSessionService
 
 // DTOs
 
-public sealed record NavigationState(string State, string[] Locks);
+/// <summary>The one-way exam position. <c>SectionOpenedAt</c> is when the current timed section's audio started (null for attempts that began before the checking time followed the audio length).</summary>
+public sealed record NavigationState(string State, string[] Locks, DateTimeOffset? SectionOpenedAt = null);
 
 public sealed record AdvanceCommand(string ToState, string? ConfirmToken);
 

@@ -356,6 +356,32 @@ public static partial class Tunables
         "Provider max_tokens request parameter for a Listening Q&A answer.",
         700, 64, 16000, "tokens");
 
+    // Checking time = the section clock minus the audio actually played (owner decision 16 Dec 2026, Option B).
+    public static readonly Tunable<bool> ListeningReviewFromSectionClock = Bool(
+        "listening.review_from_section_clock", AreaListening, "Checking time follows each paper's audio length",
+        "When on, a strict exam section's checking time is the section clock minus the time already used since its audio started, so a paper with longer or shorter audio gets the right checking time. When off, or for an attempt that began before this was switched on, or for a paper with an authored sequence, the fixed checking windows on the Listening policy page apply.",
+        true);
+
+    public static readonly Tunable<int> ListeningSectionClockSecondsA1 = Int(
+        "listening.section_clock_seconds_a1", AreaListening, "Part A1 section clock",
+        "Total time for Part A1 (audio plus checking). Official clock 8:00. Default 480.",
+        480, 60, 3600, "seconds");
+
+    public static readonly Tunable<int> ListeningSectionClockSecondsA2 = Int(
+        "listening.section_clock_seconds_a2", AreaListening, "Part A2 section clock",
+        "Total time for Part A2 (audio plus checking). Official clock 8:00. Default 480.",
+        480, 60, 3600, "seconds");
+
+    public static readonly Tunable<int> ListeningSectionClockSecondsC1 = Int(
+        "listening.section_clock_seconds_c1", AreaListening, "Part C1 section clock",
+        "Total time for Part C1 (audio plus checking). Official clock 10:00. Default 600.",
+        600, 60, 3600, "seconds");
+
+    public static readonly Tunable<int> ListeningSectionClockSecondsC2 = Int(
+        "listening.section_clock_seconds_c2", AreaListening, "Part C2 section clock",
+        "Total time for Part C2 (audio plus checking). Official clock 10:00. Default 600.",
+        600, 60, 3600, "seconds");
+
     // attempt limits
     public static readonly Tunable<int> ListeningAnnotationsMaxKb = Int(
         "listening.annotations_max_kb", AreaListening, "Notes size per attempt",
