@@ -294,6 +294,7 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
   tab('ai', '/admin/ai-providers', 'Providers', 'AI providers', 'keys models test connection'),
   tab('ai', '/admin/ai/routing', 'Routing', 'AI routing', 'feature routes ubag evaluation eval config auto selection tool grants who serves which feature'),
   tab('ai', '/admin/ai-pipelines', 'Pipelines', 'AI pipelines', 'order grading fallback claude max codex gemini'),
+  more('ai', '/admin/ai-pipelines/openai-pool', 'OpenAI funding pool', 'openai credits grants codex seats paid fallback alerts'),
   tab('ai', '/admin/ai/sami', 'Sami', 'Sami', 'assistant chatbot learning companion model provider threads access quality gaps navigation intents knowledge sources live response run'),
   tab('ai', '/admin/voice-design', 'Voice', 'Voice design'),
   more('ai', '/admin/ai-providers/typesafe', 'TypeSafe / Jev'),

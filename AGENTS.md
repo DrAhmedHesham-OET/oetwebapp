@@ -526,10 +526,10 @@ other agent, host or user, and the primary-VPS rule above stands: **the primary 
 
 The owner runs multiple Claude Max accounts and multiple ChatGPT Business Codex accounts
 (`oet-writing-claude`, `oet-writing-claude-2`, `oet-writing-codex`, `oet-writing-codex-2`,
-`oet-writing-codex-3`, each with its own credential volume). **The Claude Max pool is TWO accounts**
+`oet-writing-codex-3`, `oet-writing-codex-4`, each with its own credential volume). **The Claude Max pool is TWO accounts**
 (primary + slot 2; the former slot 3 was removed from the compose project on 2026-10-09 and its seeded
 provider row deleted — `WritingSubscriptionProviderDefaults.ClaudeGroupCodes` is the truth, and the
-Codex pool is three). When one account's quota is nearly spent — default 95 % of its rolling 5-hour
+Codex pool is four). When one account's quota is nearly spent — default 95 % of its rolling 5-hour
 or weekly window, an owner-configured estimate per account — work moves automatically to another
 account **of the same subscription class** (another Claude Max account for Max work, another ChatGPT
 Business account for Codex work) and back when that window resets.

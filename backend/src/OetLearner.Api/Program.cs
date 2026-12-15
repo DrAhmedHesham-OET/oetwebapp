@@ -1343,6 +1343,8 @@ OetLearner.Api.Services.Speaking.LiveVoiceProviderProbe.Register(builder.Service
 builder.Services.AddSingleton<OetLearner.Api.Services.Speaking.LiveVoiceAdvisoryQueue>();
 builder.Services.AddScoped<OetLearner.Api.Services.Speaking.LiveVoiceContentReadinessService>();
 builder.Services.AddScoped<OetLearner.Api.Services.Speaking.IOpenAiFundingPool, OetLearner.Api.Services.Speaking.OpenAiFundingPool>();
+builder.Services.AddScoped<OetLearner.Api.Services.AiPipeline.IOpenAiPoolRegistry, OetLearner.Api.Services.AiPipeline.OpenAiPoolRegistry>();
+builder.Services.AddScoped<OetLearner.Api.Services.AiPipeline.IOpenAiPoolAlerts, OetLearner.Api.Services.AiPipeline.OpenAiPoolAlerts>();
 builder.Services.AddScoped<OetLearner.Api.Services.Speaking.LiveVoiceService>();
 // Admin-only preview of the four live-patient voices (owner listening check before approving them).
 builder.Services.AddScoped<OetLearner.Api.Services.Speaking.LiveVoicePreviewService>();
@@ -2178,6 +2180,7 @@ builder.Services.AddHttpClient(OetLearner.Api.Services.AiPipeline.AnthropicCredi
 builder.Services.AddScoped<OetLearner.Api.Services.AiPipeline.IAnthropicCreditProbe,
     OetLearner.Api.Services.AiPipeline.AnthropicCreditProbe>();
 builder.Services.AddHostedService<OetLearner.Api.Services.AiPipeline.LiveVoiceRoutingRefresher>();
+builder.Services.AddHostedService<OetLearner.Api.Services.AiPipeline.OpenAiPoolAlertWorker>();
 // Owner-authored scheduled order changes (e.g. "Claude Max first from 25 Oct 2026"): applied automatically when due.
 builder.Services.AddHostedService<OetLearner.Api.Services.AiPipeline.AiPipelineScheduleWorker>();
 // Route-approval benchmark: executes the learner-route corpus through the real registry-backed
@@ -3650,6 +3653,7 @@ app.MapAdminLaunchReadinessEndpoints();
 app.MapAiUsageAdminEndpoints();
 app.MapEmbeddingUsageAdminEndpoints();
 app.MapAiPipelineAdminEndpoints();
+app.MapOpenAiPoolAdminEndpoints();
 app.MapAiCostReportAdminEndpoints();
 app.MapAiOperationsAdminEndpoints();
 app.MapAdminOpsSnapshotEndpoints();

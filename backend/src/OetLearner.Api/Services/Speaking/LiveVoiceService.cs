@@ -44,7 +44,8 @@ public sealed class LiveVoiceService(
     TimeProvider clock,
     ILogger<LiveVoiceService> logger,
     SpeakingSimulationV11AudioCaptureService audioCapture,
-    IOpenAiFundingPool fundingPool) : ILiveVoiceProviderSessionCloser
+    IOpenAiFundingPool fundingPool,
+    OetLearner.Api.Services.AiPipeline.IOpenAiPoolAlerts? poolAlerts = null) : ILiveVoiceProviderSessionCloser
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     // SpeakingPatientTurns.Role is varchar(16): "live_voice_session" (18) made every
@@ -235,7 +236,8 @@ public sealed class LiveVoiceService(
                     funding.Label, funding.Hint, rejection.CredentialRefused ? "key refused" : "credit exhausted or model unavailable");
             }
         }
-        if (funding is null && fundingPool.Enabled)
+        var paidFallbackUsed = funding is null && fundingPool.Enabled;
+        if (paidFallbackUsed)
         {
             funding = fundingPool.Configured(liveVoice.OpenAiApiKey);
         }
@@ -267,6 +269,8 @@ public sealed class LiveVoiceService(
             rejected,
             mintEcho.Model,
             mintEcho.Voice);
+        if (paidFallbackUsed && poolAlerts is not null)
+            await poolAlerts.NotePaidFallbackAsync("speaking.live_voice", ct);
         await NoteSessionCreatedAsync(LiveVoiceProviders.OpenAi, ct);
 
         return new LiveVoiceOpenAiOfferResponse(

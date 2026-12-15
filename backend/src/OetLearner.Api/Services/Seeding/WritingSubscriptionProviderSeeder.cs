@@ -62,19 +62,22 @@ public static class WritingSubscriptionProviderDefaults
     public const string CodexCode3 = "writing-codex-sub-3";
     public const string CodexName3 = "Writing Codex account 3 (ChatGPT Business subscription)";
     public const string CodexBaseUrl3 = "http://oet-writing-codex-3:8080";
+    public const string CodexCode4 = "writing-codex-sub-4";
+    public const string CodexName4 = "Writing Codex account 4 (ChatGPT Business subscription)";
+    public const string CodexBaseUrl4 = "http://oet-writing-codex-4:8080";
 
     /// <summary>The Claude Max subscription accounts, primary first. The pool rotates inside this
     /// group only; the Max class is never skipped (owner directive 2026-10-10).</summary>
     public static readonly IReadOnlyList<string> ClaudeGroupCodes = [ClaudeCode, ClaudeCode2];
 
     /// <summary>The Codex / ChatGPT Business subscription accounts, primary first.</summary>
-    public static readonly IReadOnlyList<string> CodexGroupCodes = [CodexCode, CodexCode2, CodexCode3];
+    public static readonly IReadOnlyList<string> CodexGroupCodes = [CodexCode, CodexCode2, CodexCode3, CodexCode4];
 
     /// <summary>Hosts that must appear in OET_INTERNAL_AI_HOSTS for these rows'
     /// plain-HTTP internal base URLs to pass the SSRF guard.</summary>
     public const string RequiredInternalHosts =
         "oet-writing-claude,oet-writing-claude-2," +
-        "oet-writing-codex,oet-writing-codex-2,oet-writing-codex-3";
+        "oet-writing-codex,oet-writing-codex-2,oet-writing-codex-3,oet-writing-codex-4";
 
     /// <summary>Literal stored in <c>AiProvider.EncryptedApiKey</c> of the keyless subscription
     /// sidecar rows. It is NOT Data Protection ciphertext and not a secret: the sidecars ignore
@@ -189,6 +192,9 @@ public static class WritingSubscriptionProviderSeeder
                      (WritingSubscriptionProviderDefaults.CodexCode3, WritingSubscriptionProviderDefaults.CodexName3,
                          WritingSubscriptionProviderDefaults.CodexBaseUrl3, AiProviderDialect.OpenAiCompatible,
                          WritingSubscriptionProviderDefaults.CodexModel, "codex-chatgpt-3"),
+                     (WritingSubscriptionProviderDefaults.CodexCode4, WritingSubscriptionProviderDefaults.CodexName4,
+                         WritingSubscriptionProviderDefaults.CodexBaseUrl4, AiProviderDialect.OpenAiCompatible,
+                         WritingSubscriptionProviderDefaults.CodexModel, "codex-chatgpt-4"),
                  })
         {
             if (await db.AiProviders.AnyAsync(p => p.Code == code, ct)) continue;

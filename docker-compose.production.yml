@@ -198,7 +198,7 @@ x-learner-api-slot: &learner-api-slot
     # call fails. Three Claude Max accounts and three ChatGPT Business accounts (owner directive
     # 2026-10-10) — the runtime rotates between them per engine group.
     UBAG_OET_PAT: ${UBAG_OET_PAT:-}
-    OET_INTERNAL_AI_HOSTS: ${OET_INTERNAL_AI_HOSTS:-ubag-vps-gateway-1,oet-writing-claude,oet-writing-claude-2,oet-writing-claude-3,oet-writing-codex,oet-writing-codex-2,oet-writing-codex-3}
+    OET_INTERNAL_AI_HOSTS: ${OET_INTERNAL_AI_HOSTS:-ubag-vps-gateway-1,oet-writing-claude,oet-writing-claude-2,oet-writing-claude-3,oet-writing-codex,oet-writing-codex-2,oet-writing-codex-3,oet-writing-codex-4}
     # Speaking grading (owner directive 2026-09-30): pin the Claude Max subscription sidecar
     # first, fall back to the default route (Anthropic API) when that call fails. The
     # `writing-claude-sub` provider row must be active for the pin to take effect. Note the

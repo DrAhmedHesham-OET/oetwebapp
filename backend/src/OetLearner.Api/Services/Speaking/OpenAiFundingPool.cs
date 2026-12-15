@@ -43,7 +43,8 @@ public interface IOpenAiFundingPool
 public sealed class OpenAiFundingPool(
     IAiProviderAccountRegistry accounts,
     LearnerDbContext db,
-    IDataProtectionProvider dataProtection) : IOpenAiFundingPool
+    IDataProtectionProvider dataProtection,
+    OetLearner.Api.Services.AiPipeline.IOpenAiPoolRegistry? poolRegistry = null) : IOpenAiFundingPool
 {
     /// <summary>Code of the seeded container row. It is never routed to: it only owns the accounts.</summary>
     public const string ProviderCode = "openai-funding";
@@ -58,7 +59,16 @@ public sealed class OpenAiFundingPool(
         if (!Enabled) return null;
         try
         {
-            var slot = await accounts.PickAndReserveAsync(ProviderCode, skipAccountIds, ct);
+            // Expiry-first order: accounts with an active grant whose expiry is nearest come before the rest;
+            // inside one account's grants the grant editor already orders by expiry. Accounts without grants keep
+            // their saved priority after the credited accounts, and the configured paid key stays the caller's last resort.
+            IReadOnlyList<string>? order = null;
+            if (poolRegistry is not null)
+            {
+                try { order = await poolRegistry.GetOrderedApiAccountIdsAsync(ct); }
+                catch (Exception ex) when (ex is not OperationCanceledException) { order = null; }
+            }
+            var slot = await accounts.PickAndReserveAsync(ProviderCode, skipAccountIds, ct, order);
             return slot is null ? null : new OpenAiFundingKey(slot.AccountId, slot.Label, Hint(slot.ApiKey), slot.ApiKey);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

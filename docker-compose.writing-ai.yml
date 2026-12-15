@@ -97,7 +97,7 @@ services:
       # Reach the vendor through the shared egress allowlist proxy.
       HTTPS_PROXY: ${WRITING_EGRESS_PROXY:-}
       HTTP_PROXY: ${WRITING_EGRESS_PROXY:-}
-      NO_PROXY: oet-writing-claude,oet-writing-claude-2,oet-writing-codex,oet-writing-codex-2,oet-writing-codex-3,localhost,127.0.0.1
+      NO_PROXY: oet-writing-claude,oet-writing-claude-2,oet-writing-codex,oet-writing-codex-2,oet-writing-codex-3,oet-writing-codex-4,localhost,127.0.0.1
     volumes:
       # Shared with oet-agent-console: the dedicated Max 5x credential home.
       - oet_agent_home:/home/agent
@@ -129,7 +129,7 @@ services:
       WRITING_CLAUDE_5H_TOKEN_CAP: ${WRITING_CLAUDE_2_5H_TOKEN_CAP:-0}
       HTTPS_PROXY: ${WRITING_EGRESS_PROXY:-}
       HTTP_PROXY: ${WRITING_EGRESS_PROXY:-}
-      NO_PROXY: oet-writing-claude,oet-writing-claude-2,oet-writing-codex,oet-writing-codex-2,oet-writing-codex-3,localhost,127.0.0.1
+      NO_PROXY: oet-writing-claude,oet-writing-claude-2,oet-writing-codex,oet-writing-codex-2,oet-writing-codex-3,oet-writing-codex-4,localhost,127.0.0.1
     volumes:
       # Own credential home: a DIFFERENT Max account than the primary sidecar.
       - oet_writing_claude_home_2:/home/agent
@@ -159,7 +159,7 @@ services:
       WRITING_CODEX_5H_TOKEN_CAP: ${WRITING_CODEX_5H_TOKEN_CAP:-0}
       HTTPS_PROXY: ${WRITING_EGRESS_PROXY:-}
       HTTP_PROXY: ${WRITING_EGRESS_PROXY:-}
-      NO_PROXY: oet-writing-claude,oet-writing-claude-2,oet-writing-codex,oet-writing-codex-2,oet-writing-codex-3,localhost,127.0.0.1
+      NO_PROXY: oet-writing-claude,oet-writing-claude-2,oet-writing-codex,oet-writing-codex-2,oet-writing-codex-3,oet-writing-codex-4,localhost,127.0.0.1
     volumes:
       # Primary Codex credential home (NOT shared with the agent console — see
       # header). One-time device-code login on first deploy.
@@ -189,7 +189,7 @@ services:
       WRITING_CODEX_5H_TOKEN_CAP: ${WRITING_CODEX_2_5H_TOKEN_CAP:-0}
       HTTPS_PROXY: ${WRITING_EGRESS_PROXY:-}
       HTTP_PROXY: ${WRITING_EGRESS_PROXY:-}
-      NO_PROXY: oet-writing-claude,oet-writing-claude-2,oet-writing-codex,oet-writing-codex-2,oet-writing-codex-3,localhost,127.0.0.1
+      NO_PROXY: oet-writing-claude,oet-writing-claude-2,oet-writing-codex,oet-writing-codex-2,oet-writing-codex-3,oet-writing-codex-4,localhost,127.0.0.1
     volumes:
       # Own credential home: a SECOND ChatGPT Business account.
       - oet_writing_codex_home_2:/home/agent
@@ -218,11 +218,40 @@ services:
       WRITING_CODEX_5H_TOKEN_CAP: ${WRITING_CODEX_3_5H_TOKEN_CAP:-0}
       HTTPS_PROXY: ${WRITING_EGRESS_PROXY:-}
       HTTP_PROXY: ${WRITING_EGRESS_PROXY:-}
-      NO_PROXY: oet-writing-claude,oet-writing-claude-2,oet-writing-codex,oet-writing-codex-2,oet-writing-codex-3,localhost,127.0.0.1
+      NO_PROXY: oet-writing-claude,oet-writing-claude-2,oet-writing-codex,oet-writing-codex-2,oet-writing-codex-3,oet-writing-codex-4,localhost,127.0.0.1
     volumes:
       # Own credential home: a THIRD ChatGPT Business account.
       - oet_writing_codex_home_3:/home/agent
       - writing_codex_tmp_3:/tmp
+    networks:
+      - oet_writing_net
+      - oet_agent_net
+      - oet_agent_ctl
+
+  writing-codex-4:
+    <<: *sidecar-hardening
+    image: ${WRITING_CODEX_4_IMAGE:?Set WRITING_CODEX_4_IMAGE in writing-ai.env}
+    container_name: oet-writing-codex-4
+    hostname: oet-writing-codex-4
+    environment:
+      <<: *lane-env
+      WRITING_CLI_TIMEOUT_MS: ${WRITING_CODEX_CLI_TIMEOUT_MS:-900000}
+      NODE_ENV: production
+      TZ: UTC
+      PORT: "8080"
+      CODEX_HOME: /home/agent/.codex
+      WRITING_CODEX_MODEL: ${WRITING_CODEX_4_MODEL:-gpt-6.1-sol}
+      WRITING_CODEX_EFFORT: ${WRITING_CODEX_4_EFFORT:-high}
+      WRITING_CODEX_WEEKLY_TOKEN_CAP: ${WRITING_CODEX_4_WEEKLY_TOKEN_CAP:-0}
+      WRITING_CODEX_5H_TOKEN_CAP: ${WRITING_CODEX_4_5H_TOKEN_CAP:-0}
+      HTTPS_PROXY: ${WRITING_EGRESS_PROXY:-}
+      HTTP_PROXY: ${WRITING_EGRESS_PROXY:-}
+      NO_PROXY: oet-writing-claude,oet-writing-claude-2,oet-writing-codex,oet-writing-codex-2,oet-writing-codex-3,oet-writing-codex-4,localhost,127.0.0.1
+    volumes:
+      # Own credential home: a FOURTH ChatGPT Business account. Paste its own Codex access token in Admin;
+      # no stored device-code login is required.
+      - oet_writing_codex_home_4:/home/agent
+      - writing_codex_tmp_4:/tmp
     networks:
       - oet_writing_net
       - oet_agent_net
@@ -259,8 +288,11 @@ volumes:
     name: oet_writing_codex_home_2
   oet_writing_codex_home_3:
     name: oet_writing_codex_home_3
+  oet_writing_codex_home_4:
+    name: oet_writing_codex_home_4
   writing_claude_tmp:
   writing_claude_tmp_2:
   writing_codex_tmp:
   writing_codex_tmp_2:
   writing_codex_tmp_3:
+  writing_codex_tmp_4:

@@ -128,6 +128,7 @@ export const adminRoutePermissionMap: Record<string, string[]> = {
   '/admin/agent-console/history': [AdminPermission.SystemAdmin],
   '/admin/agent-console/:param': [AdminPermission.SystemAdmin],
   '/admin/ai-pipelines': [AdminPermission.AiConfig],
+  '/admin/ai-pipelines/openai-pool': [AdminPermission.AiConfig],
   '/admin/writing-ai': [AdminPermission.AiConfig],
   '/admin/audit-logs': [AdminPermission.AuditLogs],
   '/admin/documentation-center': [AdminPermission.SystemAdmin],

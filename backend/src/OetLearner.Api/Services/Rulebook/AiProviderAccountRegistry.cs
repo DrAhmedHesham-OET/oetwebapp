@@ -68,7 +68,8 @@ public interface IAiProviderAccountRegistry
     Task<AiProviderAccountSlot?> PickAndReserveAsync(
         string providerCode,
         IReadOnlyCollection<string>? skipAccountIds,
-        CancellationToken ct);
+        CancellationToken ct,
+        IReadOnlyList<string>? preferredAccountOrder = null);
 
     /// <summary>Mark the outcome of the call. For
     /// <see cref="AiProviderAccountOutcome.RateLimited"/> and
@@ -98,7 +99,8 @@ public sealed class AiProviderAccountRegistry(
     public async Task<AiProviderAccountSlot?> PickAndReserveAsync(
         string providerCode,
         IReadOnlyCollection<string>? skipAccountIds,
-        CancellationToken ct)
+        CancellationToken ct,
+        IReadOnlyList<string>? preferredAccountOrder = null)
     {
         if (string.IsNullOrWhiteSpace(providerCode)) return null;
         var code = providerCode.Trim().ToLowerInvariant();
@@ -123,15 +125,27 @@ public sealed class AiProviderAccountRegistry(
             .Where(a => a.ProviderId == provider.Id && a.IsActive)
             .OrderBy(a => a.Priority)
             .ThenBy(a => a.RequestsUsedThisMonth)
-            .Select(a => new { a.Id, a.ExhaustedUntil, a.MonthlyRequestCap, a.RequestsUsedThisMonth })
+            .Select(a => new { a.Id, a.Priority, a.ExhaustedUntil, a.MonthlyRequestCap, a.RequestsUsedThisMonth })
             .ToListAsync(ct);
 
-        var candidates = raw
+        var eligible = raw
             .Where(a => (a.ExhaustedUntil is null || a.ExhaustedUntil < now)
                      && (!a.MonthlyRequestCap.HasValue
                          || a.RequestsUsedThisMonth < a.MonthlyRequestCap.Value))
-            .Select(a => new { a.Id })
             .ToList();
+        if (preferredAccountOrder is { Count: > 0 })
+        {
+            var ranks = preferredAccountOrder
+                .Select((id, index) => (id, index))
+                .GroupBy(x => x.id, StringComparer.Ordinal)
+                .ToDictionary(g => g.Key, g => g.First().index, StringComparer.Ordinal);
+            eligible = eligible
+                .OrderBy(a => ranks.TryGetValue(a.Id, out var rank) ? rank : int.MaxValue)
+                .ThenBy(a => a.Priority)
+                .ThenBy(a => a.RequestsUsedThisMonth)
+                .ToList();
+        }
+        var candidates = eligible.Select(a => new { a.Id }).ToList();
 
         foreach (var c in candidates)
         {
