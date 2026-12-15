@@ -687,6 +687,9 @@ function OrderDetail({ detail, busy, clickIds, onResend, onInvoice, onClickIds, 
         <Field label="Payment confirmed">{when(row.paidAt)}</Field>
         <Field label="Source">{row.sourceLabel}</Field>
         <Field label="Campaign">{row.campaign ?? (row.attributionStatus === 'missing' ? 'Not recorded' : row.attributionStatus === 'landing_only' ? 'Arrived without campaign parameters' : 'None')}</Field>
+        <Field label="UTM source / medium">{[row.utmSource, row.utmMedium].filter(Boolean).join(' / ') || 'None'}</Field>
+        <Field label="Ad click id">{row.clickIdType ? row.clickIdType.toUpperCase() : 'None'}</Field>
+        <Field label="Landing page">{row.landingPath ?? 'Not recorded'}</Field>
         <Field label="Registration e-mail">{EMAIL_STATUS[row.registrationEmail] ?? row.registrationEmail}{row.registrationEmailAt ? ` (${when(row.registrationEmailAt)})` : ''}</Field>
         <Field label="Google Analytics purchase">
           {ANALYTICS_STATUS[row.analytics.ga4] ?? row.analytics.ga4}{row.analytics.ga4Note ? ` - ${row.analytics.ga4Note}` : ''}

@@ -849,6 +849,8 @@ export interface LandingOrderRowDto {
   utmSource: string | null;
   utmMedium: string | null;
   hasClickId: boolean;
+  clickIdType: string | null;
+  landingPath: string | null;
   attributionStatus: 'present' | 'landing_only' | 'missing' | string;
   proofId: string | null;
   proofStatus: string | null;

@@ -20,7 +20,7 @@ const FIRST_TOUCH_DAYS = 90;
 const ROOT_DOMAIN = 'oetwithdrhesham.co.uk';
 const VALUE_MAX = 120;
 
-const CAMPAIGN_PARAMS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_id', 'gclid', 'gbraid', 'wbraid'] as const;
+const CAMPAIGN_PARAMS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_id', 'gclid', 'gbraid', 'wbraid', 'fbclid', 'ttclid'] as const;
 type CampaignParam = (typeof CAMPAIGN_PARAMS)[number];
 
 type FirstTouch = Partial<Record<CampaignParam, string>> & { landing?: string; referrer?: string; seen?: string };
@@ -119,6 +119,8 @@ export function withOrderAttribution(base: AdsAttribution): AdsAttribution {
       if (first.gclid) out.first_gclid = first.gclid;
       if (first.gbraid) out.first_gbraid = first.gbraid;
       if (first.wbraid) out.first_wbraid = first.wbraid;
+      if (first.fbclid) out.first_fbclid = first.fbclid;
+      if (first.ttclid) out.first_ttclid = first.ttclid;
       if (first.landing) out.first_landing = first.landing;
       if (first.referrer) out.first_referrer = first.referrer;
       if (first.seen) out.first_seen = first.seen;

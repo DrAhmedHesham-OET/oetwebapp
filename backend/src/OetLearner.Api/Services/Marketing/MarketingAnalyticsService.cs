@@ -516,7 +516,7 @@ public sealed class MarketingAnalyticsService(LearnerDbContext db, TimeProvider 
                         k.Value.First is { } a ? Day(a) : "n/a", k.Value.Last is { } b ? Day(b) : "n/a", NotConnected])
                     .ToList();
                 var t = Table(info, ["utm_source", "utm_medium", "utm_campaign", "utm_content", "registrations", "paid_orders", "first_registration", "last_registration", "click_ids"], rows);
-                t.Notes.Add("First-touch model: the campaign tags saved when the account was created. Paid orders are credited to the buyer's first-touch campaign. Meta click ids (fbclid, fbc, fbp) are not captured yet.");
+                t.Notes.Add("First-touch model: the campaign tags saved when the account was created. Paid orders are credited to the buyer's first-touch campaign. Registrations do not store ad click ids; checkout orders do (fbclid, ttclid, gclid), see the landing-order ledger.");
                 return t;
             }
 

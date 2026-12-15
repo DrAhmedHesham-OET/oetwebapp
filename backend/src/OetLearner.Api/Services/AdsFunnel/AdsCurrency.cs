@@ -212,12 +212,12 @@ public static class AdsAttribution
         // and the ORIGINAL acquisition kept apart from the checkout attribution above. All stored on the order before the gateway.
         "utm_id", "ga_client_id", "ga_session_id", "consent_analytics", "consent_marketing",
         "first_utm_source", "first_utm_medium", "first_utm_campaign", "first_utm_id", "first_landing", "first_referrer", "first_seen",
-        "first_gclid", "first_gbraid", "first_wbraid",
+        "first_gclid", "first_gbraid", "first_wbraid", "first_fbclid", "first_ttclid",
     ];
 
     private static readonly HashSet<string> ClickIdKeys = new(StringComparer.Ordinal)
     {
-        "fbclid", "gclid", "ttclid", "wbraid", "gbraid", "msclkid", "first_gclid", "first_gbraid", "first_wbraid",
+        "fbclid", "gclid", "ttclid", "wbraid", "gbraid", "msclkid", "first_gclid", "first_gbraid", "first_wbraid", "first_fbclid", "first_ttclid",
     };
 
     public static Dictionary<string, string> Clean(IReadOnlyDictionary<string, string?>? attribution)

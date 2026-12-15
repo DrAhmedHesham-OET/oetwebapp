@@ -61,6 +61,8 @@ public sealed record LandingOrderRow(
     string? UtmSource,
     string? UtmMedium,
     bool HasClickId,
+    string? ClickIdType,
+    string? LandingPath,
     string AttributionStatus,
     string? ProofId,
     string? ProofStatus,
@@ -455,6 +457,10 @@ public sealed class LandingOrderLedgerService(
             attribution.TryGetValue("utm_medium", out var utmMedium);
             var hasClickId = new[] { "gclid", "gbraid", "wbraid", "fbclid", "ttclid", "msclkid" }.Any(attribution.ContainsKey);
             var attributed = !string.IsNullOrWhiteSpace(campaign) || !string.IsNullOrWhiteSpace(utmSource) || hasClickId;
+            // The kind of click id only (never its value), so the ledger shows which ad platform sent the visit.
+            var clickIdType = new[] { "gclid", "gbraid", "wbraid", "fbclid", "ttclid", "msclkid" }.FirstOrDefault(attribution.ContainsKey);
+            attribution.TryGetValue("landingPath", out var landingPath);
+            if (string.IsNullOrWhiteSpace(landingPath)) attribution.TryGetValue("first_landing", out landingPath);
 
             string product;
             IReadOnlyList<string> items;
@@ -531,6 +537,8 @@ public sealed class LandingOrderLedgerService(
                 utmSource,
                 utmMedium,
                 hasClickId,
+                clickIdType,
+                landingPath,
                 // "landing_only": the order has a recorded landing page but no campaign parameter or click id, i.e. the visitor genuinely arrived without one.
                 // "missing": nothing was recorded at all (never had a campaign is then not distinguishable from lost).
                 attributed ? "present" : (attribution.ContainsKey("landingPath") || attribution.ContainsKey("first_landing") ? "landing_only" : "missing"),
@@ -737,7 +745,7 @@ public sealed class LandingOrderLedgerService(
         var sb = new System.Text.StringBuilder();
         sb.AppendLine(string.Join(',', new[]
         {
-            "Order ID", "Created (UTC)", "Paid (UTC)", "Source", "Campaign", "UTM source", "UTM medium", "Attribution", "Customer", "Email",
+            "Order ID", "Created (UTC)", "Paid (UTC)", "Source", "Campaign", "UTM source", "UTM medium", "Click id type", "Landing page", "Attribution", "Customer", "Email",
             "Account", "Profession", "Exam format", "Product", "Coupon", "Amount", "Currency", "Payable amount", "Payable currency", "Method",
             "Gateway reference", "Payment status", "Fulfilment status", "Refunded", "Duplicate payments", "Receipt", "Invoice",
             "Registration e-mail", "Admin notified", "GA4", "Meta", "TikTok", "Test account",
@@ -746,7 +754,7 @@ public sealed class LandingOrderLedgerService(
         {
             sb.AppendLine(string.Join(',', new[]
             {
-                r.OrderId, Utc(r.CreatedAt), r.PaidAt is { } p ? Utc(p) : "", r.SourceLabel, r.Campaign ?? "", r.UtmSource ?? "", r.UtmMedium ?? "", r.AttributionStatus,
+                r.OrderId, Utc(r.CreatedAt), r.PaidAt is { } p ? Utc(p) : "", r.SourceLabel, r.Campaign ?? "", r.UtmSource ?? "", r.UtmMedium ?? "", r.ClickIdType ?? "", r.LandingPath ?? "", r.AttributionStatus,
                 r.CustomerName, r.CustomerEmail, r.AccountStatus, r.Profession ?? "", r.ExamFormat ?? "", r.Product, r.CouponCode ?? "",
                 r.Amount.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture), r.Currency,
                 r.PayableAmount?.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) ?? "", r.PayableCurrency ?? "", r.Method,

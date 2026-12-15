@@ -250,6 +250,8 @@ export interface AdsAttribution {
   first_gclid?: string | null;
   first_gbraid?: string | null;
   first_wbraid?: string | null;
+  first_fbclid?: string | null;
+  first_ttclid?: string | null;
 }
 
 export interface AdsCheckoutContext {
