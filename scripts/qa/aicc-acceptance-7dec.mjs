@@ -1594,6 +1594,23 @@ async function factoryMax() {
     return;
   }
 
+  // Owner's popup answer, 15 Dec 2026 ("Use ChatGPT"): the Gemini project is at its monthly spend cap, so the ChatGPT Business accounts take
+  // Gemini's reviewer roles for these reviews. "gemini:<bundleId>" puts the previous reviewers back.
+  if (mode === 'chatgpt' || mode === 'gemini') {
+    const swap = (c) => (c?.provider === 'gemini-text' ? { ...c, provider: 'writing-codex-sub-2', model: 'gpt-6.1-sol', fallback: { provider: 'writing-codex-sub-3', model: 'gpt-6.1-sol' } }
+      : c?.fallback?.provider === 'gemini-text' ? { ...c, fallback: { provider: 'writing-codex-sub-2', model: 'gpt-6.1-sol' } } : c);
+    const source = mode === 'gemini' ? await factoryBundle(args[0]) : bundle;
+    const nextPolicy = JSON.parse(source.reviewPolicyJson || '{}');
+    if (mode === 'chatgpt') nextPolicy.reviewers = Object.fromEntries(Object.entries(nextPolicy.reviewers ?? {}).map(([role, c]) => [role, swap(c)]));
+    const id = await useBundle(source, mode === 'chatgpt' ? 'ChatGPT as third reviewer (Gemini at its monthly cap, 15 Dec 2026)' : 'Restored: Gemini as third reviewer (15 Dec 2026)',
+      { ...JSON.parse(source.modelConfigJson || '{}'), reviewerSwap: `${mode} 15 Dec 2026` }, nextPolicy, "Owner's answer, 15 Dec 2026: use ChatGPT while the Gemini project is at its monthly spending cap.", pointer.environment);
+    const after = await factoryPointer();
+    const live = JSON.parse((await factoryBundle(after.pointer.bundleId)).reviewPolicyJson || '{}').reviewers ?? {};
+    out.after = { bundleId: after.pointer.bundleId, previousBundleId: pointer.bundleId, reviewers: live };
+    check('FM4', `previous bundle ${pointer.bundleId}; live bundle ${after.pointer.bundleId}: ${Object.entries(live).map(([r, c]) => `${r}=${c.provider}`).join(', ')}`, after.pointer.bundleId === id);
+    return;
+  }
+
   if (mode === 'restore') {
     const [originalId, lists, timeoutStored] = args;
     await setTunable(CALL_TIMEOUT_KEY, timeoutStored ?? '');
