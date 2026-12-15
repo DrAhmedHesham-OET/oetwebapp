@@ -622,10 +622,28 @@ export async function main() {
         candidate_expected_question_status: q0.question_status, candidate_expected_candidate_visibility: q0.visibility,
         candidate_old_guard_not_authoritative: fields(q0.key), target: fields(TARGET_KEY),
       }];
+      // 16 Dec 2026 (owner decision 1): the apply also carries answer options and the explanation. One multiple-choice question of the
+      // copy gets one changed option text and a new explanation; the rollback must bring both back.
+      const parseList = (raw) => { try { const v = JSON.parse(raw ?? '[]'); return Array.isArray(v) && v.every((x) => typeof x === 'string') ? v : null; } catch { return null; } };
+      const mcq = exp.json?.questions?.find((q) => q.question_id !== changed.id && /^MultipleChoice/.test(q.type) && (parseList(q.raw_options_json)?.length ?? 0) >= 3);
+      const MCQ_EXPLANATION = 'RRH rehearsal explanation.';
+      const mcqOptions = mcq ? parseList(mcq.raw_options_json) : null;
+      if (mcq) {
+        const base = { stem: mcq.stem, type: mcq.type, key: mcq.key, variants: mcq.variants ?? [], points: mcq.points };
+        rows.push({
+          question_id: mcq.question_id, paper_id: testPaper, question_number: mcq.question_number, bucket: 'approved',
+          expected_revision_from_v1_not_verified: mcq.revision_id, candidate_expected_paper_status: mcq.paper_status,
+          candidate_expected_question_status: mcq.question_status, candidate_expected_candidate_visibility: mcq.visibility,
+          candidate_old_guard_not_authoritative: { ...base, options: mcqOptions, explanation: mcq.explanation ?? '' },
+          target: { ...base, options: mcqOptions.map((o, i) => (i === 0 ? `${o} RRH` : o)), explanation: MCQ_EXPLANATION },
+        });
+      } else {
+        skip('G12', 'options and explanation change on a multiple-choice question of the copy', 'the copy has no multiple-choice question with three or more text options');
+      }
       const apply = (extra) => adm(() => admin.post('/v1/admin/reading/correction-apply', { rows, package_version: 'RRH-REHEARSAL', paper_ids: [testPaper], ...extra }));
       const prev = await apply({ preview: true });
       const planHash = prev.json?.plan_hash ?? null;
-      check('G2', 'apply preview: one question planned, nothing applied', prev.ok && prev.json?.mode === 'preview' && prev.json?.applied === false && prev.json?.questions_planned === 1 && Boolean(planHash),
+      check('G2', 'apply preview: every posted question planned, nothing applied', prev.ok && prev.json?.mode === 'preview' && prev.json?.applied === false && prev.json?.questions_planned === rows.length && Boolean(planHash),
         prev.ok ? `planned=${prev.json?.questions_planned}; summary=${JSON.stringify(prev.json?.summary ?? null).slice(0, 600)}; note=${String(prev.json?.note ?? '').slice(0, 300)}` : prev.err);
       const noConfirm = await apply({ preview: false, expected_plan_hash: planHash });
       check('G3', 'apply is refused without the typed confirmation', !noConfirm.ok && /confirmation_required/.test(noConfirm.err ?? ''), noConfirm.err ?? 'was accepted');
@@ -652,6 +670,14 @@ export async function main() {
       const after = await adm(() => admin.post('/v1/admin/reading/revision-export', { paperIds: [testPaper], format: 'rpa_v2' }));
       const q1 = after.json?.questions?.find((q) => q.question_id === changed.id);
       check('G6', 'the stored key is the corrected one and the revision moved', q1?.key === TARGET_KEY && q1?.revision_id === out?.revision_after, `revision=${q1?.revision_id === out?.revision_after}`);
+      if (mcq) {
+        const mq = q1 && after.json?.questions?.find((q) => q.question_id === mcq.question_id);
+        const nowOptions = parseList(mq?.raw_options_json);
+        check('G12', 'apply: the multiple-choice question has its new option text and its new explanation, and its key is unchanged',
+          Boolean(nowOptions) && nowOptions.length === mcqOptions.length && nowOptions[0] === `${mcqOptions[0]} RRH` && nowOptions.slice(1).every((o, i) => o === mcqOptions[i + 1])
+            && mq?.explanation === MCQ_EXPLANATION && mq?.key === mcq.key && mq?.stem === mcq.stem && mq?.points === mcq.points,
+          `optionsOk=${Boolean(nowOptions)} explanationOk=${mq?.explanation === MCQ_EXPLANATION} keyKept=${mq?.key === mcq.key}`);
+      }
       const again = await apply({ preview: true });
       check('G7', 'a second preview finds nothing left to change (idempotent)', again.ok && again.json?.questions_planned === 0, `planned=${again.json?.questions_planned}`);
       if (out?.backup_id) {
@@ -665,6 +691,13 @@ export async function main() {
         const back = await adm(() => admin.post('/v1/admin/reading/revision-export', { paperIds: [testPaper], format: 'rpa_v2' }));
         const q2 = back.json?.questions?.find((q) => q.question_id === changed.id);
         check('G11', 'the stored key is back to its value before the apply', q2?.key === q0.key, `restored=${q2?.key === q0.key}`);
+        if (mcq) {
+          const mq2 = back.json?.questions?.find((q) => q.question_id === mcq.question_id);
+          const restored = parseList(mq2?.raw_options_json);
+          check('G13', 'rollback: the options and the explanation of the multiple-choice question are back to their values before the apply',
+            Boolean(restored) && restored.length === mcqOptions.length && restored.every((o, i) => o === mcqOptions[i]) && (mq2?.explanation ?? '') === (mcq.explanation ?? ''),
+            `optionsRestored=${Boolean(restored) && restored.every((o, i) => o === mcqOptions[i])} explanationRestored=${(mq2?.explanation ?? '') === (mcq.explanation ?? '')}`);
+        }
         const late = await rb({ preview: false, reason: 'rehearsal late rollback', confirm: 'ROLL BACK READING CORRECTIONS' });
         check('G2-10b', 'the same backup is refused once a later revision exists', !late.ok && /reading_rollback_paper_republished/.test(late.err ?? ''), late.err ?? 'was accepted');
         for (const lane of finished) {

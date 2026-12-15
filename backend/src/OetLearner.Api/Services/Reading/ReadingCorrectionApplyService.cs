@@ -119,7 +119,15 @@ public sealed class ReadingCorrectionApplyService(
         string AfterStem,
         string AfterType,
         string AfterCorrectAnswerJson,
-        string? AfterAcceptedSynonymsJson);
+        string? AfterAcceptedSynonymsJson,
+        // 16 Dec 2026: options and explanation. Restored only when the apply changed them, so a backup written before this existed
+        // (these stay at their defaults) rolls back exactly as it always did.
+        bool OptionsChanged = false,
+        string? OptionsJson = null,
+        string? AfterOptionsJson = null,
+        bool ExplanationChanged = false,
+        string? Explanation = null,
+        string? AfterExplanation = null);
 
     internal sealed record Backup(
         int SchemaVersion,
@@ -294,7 +302,11 @@ public sealed class ReadingCorrectionApplyService(
                     || !string.Equals(q.QuestionType.ToString(), beforeFields.Type, StringComparison.Ordinal)
                     || !string.Equals(q.CorrectAnswerJson ?? "\"\"", item.RawKeyJsonBefore, StringComparison.Ordinal)
                     || !string.Equals(q.AcceptedSynonymsJson, item.RawVariantsJsonBefore, StringComparison.Ordinal)
-                    || q.Points != beforeFields.Points)
+                    || q.Points != beforeFields.Points
+                    || (item.ChangedFields.Contains("options")
+                        && !ReadingCorrectionDryRunService.OptionsEqual(ReadingCorrectionDryRunService.ParseOptions(q.OptionsJson), beforeFields.Options))
+                    || (item.ChangedFields.Contains("explanation")
+                        && !string.Equals(q.ExplanationMarkdown ?? string.Empty, beforeFields.Explanation ?? string.Empty, StringComparison.Ordinal)))
                 {
                     return Refused("row_changed_since_preview: " + item.QuestionId, before);
                 }
@@ -303,6 +315,10 @@ public sealed class ReadingCorrectionApplyService(
                 var oldType = q.QuestionType.ToString();
                 var oldKey = q.CorrectAnswerJson ?? "\"\"";
                 var oldVariants = q.AcceptedSynonymsJson;
+                var oldOptions = q.OptionsJson;
+                var oldExplanation = q.ExplanationMarkdown;
+                var optionsChanged = item.ChangedFields.Contains("options");
+                var explanationChanged = item.ChangedFields.Contains("explanation");
 
                 if (item.ChangedFields.Contains("stem")) q.Stem = afterFields.Stem ?? string.Empty;
                 if (item.ChangedFields.Contains("type"))
@@ -325,11 +341,31 @@ public sealed class ReadingCorrectionApplyService(
                     var target = afterFields.Variants ?? [];
                     q.AcceptedSynonymsJson = target.Count == 0 && oldVariants is null ? null : JsonSerializer.Serialize(target);
                 }
+                if (optionsChanged)
+                {
+                    // Only a stored list of texts is rewritten, to a list of the same length when per-option distractor notes exist.
+                    if (ReadingCorrectionDryRunService.ParseOptions(oldOptions) is not { } oldList)
+                        return Refused("options_shape_not_text_list: " + item.QuestionId, before);
+                    var newList = afterFields.Options ?? [];
+                    var newJson = JsonSerializer.Serialize(newList);
+                    if (newJson.Length > 4096) return Refused("options_too_long: " + item.QuestionId, before);
+                    if (newList.Count != oldList.Count && HasDistractorNotes(q.OptionDistractorsJson))
+                        return Refused("options_count_would_desync_distractor_notes: " + item.QuestionId, before);
+                    q.OptionsJson = newJson;
+                }
+                if (explanationChanged)
+                {
+                    var text = afterFields.Explanation ?? string.Empty;
+                    if (text.Length > 4096) return Refused("explanation_too_long: " + item.QuestionId, before);
+                    q.ExplanationMarkdown = text.Length == 0 ? null : text;
+                }
                 q.UpdatedAt = now;
 
                 backupQuestions.Add(new BackupQuestion(
                     q.Id, oldStem, oldType, oldKey, oldVariants, q.Points,
-                    q.Stem, q.QuestionType.ToString(), q.CorrectAnswerJson ?? "\"\"", q.AcceptedSynonymsJson));
+                    q.Stem, q.QuestionType.ToString(), q.CorrectAnswerJson ?? "\"\"", q.AcceptedSynonymsJson,
+                    optionsChanged, optionsChanged ? oldOptions : null, optionsChanged ? q.OptionsJson : null,
+                    explanationChanged, explanationChanged ? oldExplanation : null, explanationChanged ? q.ExplanationMarkdown : null));
             }
 
             // 3. The immutable backup: written once, never updated by this code.
@@ -424,7 +460,9 @@ public sealed class ReadingCorrectionApplyService(
             if (!string.Equals(q.Stem, b.AfterStem, StringComparison.Ordinal)
                 || !string.Equals(q.QuestionType.ToString(), b.AfterType, StringComparison.Ordinal)
                 || !string.Equals(q.CorrectAnswerJson ?? "\"\"", b.AfterCorrectAnswerJson, StringComparison.Ordinal)
-                || !string.Equals(q.AcceptedSynonymsJson, b.AfterAcceptedSynonymsJson, StringComparison.Ordinal))
+                || !string.Equals(q.AcceptedSynonymsJson, b.AfterAcceptedSynonymsJson, StringComparison.Ordinal)
+                || (b.OptionsChanged && !string.Equals(q.OptionsJson, b.AfterOptionsJson, StringComparison.Ordinal))
+                || (b.ExplanationChanged && !string.Equals(q.ExplanationMarkdown, b.AfterExplanation, StringComparison.Ordinal)))
             {
                 throw new InvalidOperationException("reading_rollback_row_changed_since_apply: " + b.Id + " was edited after the apply; nothing was changed.");
             }
@@ -454,6 +492,8 @@ public sealed class ReadingCorrectionApplyService(
                 q.QuestionType = Enum.Parse<ReadingQuestionType>(b.Type, ignoreCase: false);
                 q.CorrectAnswerJson = b.CorrectAnswerJson;
                 q.AcceptedSynonymsJson = b.AcceptedSynonymsJson;
+                if (b.OptionsChanged) q.OptionsJson = b.OptionsJson ?? "[]";
+                if (b.ExplanationChanged) q.ExplanationMarkdown = b.Explanation;
                 q.UpdatedAt = now;
             }
 
@@ -507,6 +547,26 @@ public sealed class ReadingCorrectionApplyService(
     private static bool IsRehearsalTitle(string? title)
         => title is not null && title.StartsWith(RehearsalTitlePrefix, StringComparison.Ordinal);
 
+    private static bool HasDistractorNotes(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return false;
+        try
+        {
+            using var doc = JsonDocument.Parse(raw);
+            return doc.RootElement.ValueKind switch
+            {
+                JsonValueKind.Array => doc.RootElement.GetArrayLength() > 0,
+                JsonValueKind.Object => doc.RootElement.EnumerateObject().Any(),
+                JsonValueKind.Null => false,
+                _ => true,
+            };
+        }
+        catch (JsonException)
+        {
+            return true;
+        }
+    }
+
     private static bool IsJsonString(string raw)
     {
         try
@@ -540,6 +600,8 @@ public sealed class ReadingCorrectionApplyService(
                 after = i.After,
                 keyBefore = i.RawKeyJsonBefore,
                 variantsBefore = i.RawVariantsJsonBefore,
+                optionsBefore = i.Before?.Options,
+                explanationBefore = i.Before?.Explanation,
             })
             .ToList();
         var text = packageVersion + "\n" + JsonSerializer.Serialize(canonical, Json);

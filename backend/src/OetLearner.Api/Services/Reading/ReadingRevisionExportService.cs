@@ -88,7 +88,8 @@ public sealed record ReadingRevisionExportQuestion(
     string KeyRaw,
     string? VariantsRaw,
     bool CaseSensitive,
-    string RowSha256);
+    string RowSha256,
+    string? ExplanationMarkdown = null);
 
 public sealed record ReadingRevisionExportPaperRevision(
     string PaperId,
@@ -157,7 +158,9 @@ public sealed record RpaExportV2Question(
     IReadOnlyList<string>? Variants,
     string? RawVariantsJson,
     int Points,
-    string? Evidence);
+    string? Evidence,
+    string? RawOptionsJson = null,
+    string? Explanation = null);
 
 public sealed class ReadingRevisionExportService(
     LearnerDbContext db,
@@ -285,7 +288,8 @@ public sealed class ReadingRevisionExportService(
                 q.CorrectAnswerJson ?? "\"\"",
                 q.AcceptedSynonymsJson,
                 q.CaseSensitive,
-                rowHash));
+                rowHash,
+                q.ExplanationMarkdown));
         }
         var questionIdsNotFound = wanted is null
             ? new List<string>()
@@ -341,7 +345,9 @@ public sealed class ReadingRevisionExportService(
                         e.VariantsRaw is null ? null : e.Variants,
                         e.VariantsRaw,
                         e.Points,
-                        e.Evidence))
+                        e.Evidence,
+                        e.OptionsJson,
+                        e.ExplanationMarkdown))
                     .ToList());
         }
         else

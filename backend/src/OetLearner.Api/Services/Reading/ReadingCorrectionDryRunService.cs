@@ -49,7 +49,11 @@ public sealed record ReadingCorrectionFields(
     [property: JsonPropertyName("type")] string? Type,
     [property: JsonPropertyName("key")] string? Key,
     [property: JsonPropertyName("variants")] IReadOnlyList<string>? Variants,
-    [property: JsonPropertyName("points")] int Points);
+    [property: JsonPropertyName("points")] int Points,
+    // 16 Dec 2026 (owner decision 1): the answer options and the explanation. Both are optional: a row that does not carry them
+    // neither guards nor changes them, so every earlier package keeps working exactly as before.
+    [property: JsonPropertyName("options")] IReadOnlyList<string>? Options = null,
+    [property: JsonPropertyName("explanation")] string? Explanation = null);
 
 public sealed record ReadingCorrectionDryRunResult(
     string Format,
@@ -218,7 +222,8 @@ public sealed class ReadingCorrectionDryRunService(
             reasons.Add("question_status_mismatch");
 
         // SQL NULL variants equal []; every other field compares exactly (ordered, no split, no trim).
-        var current = new ReadingCorrectionFields(q.Stem, q.Type, q.Key, q.Variants ?? [], q.Points);
+        var current = new ReadingCorrectionFields(
+            q.Stem, q.Type, q.Key, q.Variants ?? [], q.Points, ParseOptions(q.RawOptionsJson), q.Explanation);
         foreach (var f in Diff(current, r.OldGuard))
             reasons.Add("old_value_differs: " + f);
 
@@ -243,6 +248,34 @@ public sealed class ReadingCorrectionDryRunService(
         if (!string.Equals(a.Key, b.Key, StringComparison.Ordinal)) d.Add("key");
         if (!(a.Variants ?? []).SequenceEqual(b.Variants ?? [], StringComparer.Ordinal)) d.Add("variants");
         if (a.Points != b.Points) d.Add("points");
+        // Only when the row carries them. An options list that is not a plain list of texts (a stored object, say) never equals one.
+        if (b.Options is not null && !OptionsEqual(a.Options, b.Options)) d.Add("options");
+        if (b.Explanation is not null && !string.Equals(a.Explanation ?? string.Empty, b.Explanation, StringComparison.Ordinal)) d.Add("explanation");
         return d;
     }
+
+    /// <summary>The stored options when they are a JSON array of texts; otherwise null (never guessed at).</summary>
+    internal static IReadOnlyList<string>? ParseOptions(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return [];
+        try
+        {
+            using var doc = JsonDocument.Parse(raw);
+            if (doc.RootElement.ValueKind != JsonValueKind.Array) return null;
+            var list = new List<string>();
+            foreach (var item in doc.RootElement.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.String) return null;
+                list.Add(item.GetString() ?? string.Empty);
+            }
+            return list;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    internal static bool OptionsEqual(IReadOnlyList<string>? a, IReadOnlyList<string>? b)
+        => a is not null && b is not null && a.SequenceEqual(b, StringComparer.Ordinal);
 }
