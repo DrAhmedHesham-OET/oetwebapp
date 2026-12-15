@@ -54,6 +54,7 @@
 // the evidence file, encrypted for the person who dispatched the run (QA_EVIDENCE_PUBLIC_KEY). The inhaler sentences to change come
 // from the temporary secret QA_INHALER_EDITS (JSON [{ "old": ..., "next": ... }]), deleted after the run, never from the repository.
 //   QA_PHASE=inventory node scripts/qa/aicc-acceptance-7dec.mjs
+import { gunzipSync } from 'node:zlib';
 import { createCipheriv, createDecipheriv, createHash, publicEncrypt, randomBytes, constants } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -3880,7 +3881,9 @@ async function profFix() {
     return;
   }
   let edits = {};
-  try { edits = JSON.parse(process.env.QA_VERSION_EDITS || '{}') ?? {}; } catch { edits = {}; }
+  // A large set of edits is stored gzipped ("gz:<base64>"), because one GitHub secret holds 48 KB.
+  const raw = process.env.QA_VERSION_EDITS || '{}';
+  try { edits = JSON.parse(raw.startsWith('gz:') ? gunzipSync(Buffer.from(raw.slice(3), 'base64')).toString('utf8') : raw) ?? {}; } catch { edits = {}; }
   const out = (report.data.profFix = {});
   const made = [];
   for (const [versionId, ops] of Object.entries(edits)) {
