@@ -530,7 +530,7 @@ The owner runs multiple Claude Max accounts and multiple ChatGPT Business Codex 
 (`oet-writing-claude`, `oet-writing-claude-2`, `oet-writing-codex`, `oet-writing-codex-2`,
 `oet-writing-codex-3`, `oet-writing-codex-4`, each with its own credential volume). **The Claude Max pool is ONE account since 16 Dec 2026** (owner: one Max account only;
 `ClaudeGroupCodes = [writing-claude-sub]`, slot 2 `writing-claude-sub-2` is retired via `ai.retired_provider_codes`, its row and sidecar
-kept; formerly primary + slot 2; the former slot 3 was removed from the compose project on 2026-10-09 and its seeded
+kept; its sidecar container `oet-writing-claude-2` is STOPPED by the Writing AI rollout since 16 Dec 2026 on the owner's word, definition behind compose profile `retired`, credential volume kept; formerly primary + slot 2; the former slot 3 was removed from the compose project on 2026-10-09 and its seeded
 provider row deleted — `WritingSubscriptionProviderDefaults.ClaudeGroupCodes` is the truth, and the
 Codex pool is four). When one account's quota is nearly spent — default 95 % of its rolling 5-hour
 or weekly window, an owner-configured estimate per account — work moves automatically to another

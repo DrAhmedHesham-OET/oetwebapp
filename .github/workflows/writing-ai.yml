@@ -158,8 +158,9 @@ jobs:
           # One container per subscription account (owner directive 2026-10-10; Claude pool
           # trimmed to two on 2026-10-09). All accounts of one engine run the SAME image tag;
           # only the credential volume and quota caps differ.
-          services=(writing-claude writing-claude-2 writing-codex writing-codex-2 writing-codex-3 writing-codex-4)
-          image_env=(WRITING_CLAUDE_IMAGE WRITING_CLAUDE_2_IMAGE WRITING_CODEX_IMAGE WRITING_CODEX_2_IMAGE WRITING_CODEX_3_IMAGE WRITING_CODEX_4_IMAGE)
+          # writing-claude-2 is retired (owner 16 Dec 2026, one Claude Max account only): not rolled out, stopped below.
+          services=(writing-claude writing-codex writing-codex-2 writing-codex-3 writing-codex-4)
+          image_env=(WRITING_CLAUDE_IMAGE WRITING_CODEX_IMAGE WRITING_CODEX_2_IMAGE WRITING_CODEX_3_IMAGE WRITING_CODEX_4_IMAGE)
           for i in "${!services[@]}"; do
             case "${services[$i]}" in
               writing-claude*) export "${image_env[$i]}=$WRITING_CLAUDE_IMAGE" ;;
@@ -182,6 +183,10 @@ jobs:
             compose up -d --no-build --no-deps --wait --wait-timeout 120 "${services[@]}" || true
             exit 1
           fi
+
+          # Stop the retired second Claude Max sidecar. `stop` only: the container, its credential volume and the provider
+          # record are kept (never `rm`, never `down -v`), and `unless-stopped` keeps it stopped across restarts.
+          docker stop oet-writing-claude-2 >/dev/null 2>&1 || true
 
           # Every account must now run exactly the image this SHA built.
           for i in "${!services[@]}"; do

@@ -111,9 +111,14 @@ services:
       # API-facing control network: oet-api resolves the sidecar hostnames here.
       - oet_agent_ctl
 
+  # RETIRED 16 Dec 2026 (owner: "Yes, stop the second Max container"; one Claude Max account only). Behind a profile that is never
+  # enabled, so `compose up` neither creates nor recreates it, and the rollout stops the running container. The definition, its
+  # credential volume (oet_writing_claude_home_2) and the provider record stay, so it can be started again on the owner's word:
+  #   docker compose ... --profile retired up -d writing-claude-2   (and re-add it to the rollout services in writing-ai.yml).
   writing-claude-2:
     <<: *sidecar-hardening
-    image: ${WRITING_CLAUDE_2_IMAGE:?Set WRITING_CLAUDE_2_IMAGE in writing-ai.env}
+    profiles: ["retired"]
+    image: ${WRITING_CLAUDE_2_IMAGE:-retired-not-deployed}
     container_name: oet-writing-claude-2
     hostname: oet-writing-claude-2
     environment:
