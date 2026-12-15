@@ -20,14 +20,26 @@ Shipped in `4499e8dcd` (Build images `49477526851`, Deploy production `494784900
   then the configured paid key. A future earlier-expiring grant re-sorts automatically.
 - **Codex seats:** `writing-codex-sub` (Faisal/sales, token `…OSUo`), `writing-codex-sub-2`
   (drahmedhesham222, token `…Eq8c`), `writing-codex-sub-3` (Support, token `…ulTE`) are active and serving;
-  **`writing-codex-sub-4` (Dr Hager) is deployed and inactive** pending a token.
-- **Seat 4 blocker (OpenAI side):** creating a token as Dr Hager returns HTTP 403 from
+  **`writing-codex-sub-4` (Dr Hager) is active and serving through its own stored OAuth login**, not an access token.
+- **Seat 4 OAuth login completed 15 Dec 2026:** `codex login --device-auth` was run in `oet-writing-codex-4` as user
+  `10002`, signed in as Dr Hager to workspace **OET with Dr Ahmed Hesham**. `codex login status` returns
+  `Logged in using ChatGPT`; the OAuth credential is stored only in the seat's own volume `oet_writing_codex_home_4`
+  and the Codex CLI refreshes it. The provider row `writing-codex-sub-4` is Active, its admin **Test** returned `ok`
+  on 15 Dec 2026 13:03, and it is an enabled hop in **Writing reviewer** and **Speaking reviewer**
+  (model `gpt-6.1-sol`, attempts 2, 420 seconds per attempt; saved from the AI Pipelines page with an audit reason).
+- **Seat 4 setup fixes (needed for the OAuth-login route):** the new named volume was root-owned, so the host ran
+  `chown -R 10002:10002 /var/lib/docker/volumes/oet_writing_codex_home_4/_data`; the host's
+  `/opt/oetwebapp/.env.production` `OET_INTERNAL_AI_HOSTS` was extended with `oet-writing-codex-4` (backup
+  `.env.production.bak-openai-pool`) and production deploy run `49492440925` recreated the API containers with the
+  new allowlist. Without the host entry, the admin Edit form refuses the internal `http://oet-writing-codex-4:8080`
+  BaseUrl and the API cannot reach the seat. A future fifth seat needs the same host allowlist entry and volume
+  ownership fix before it can be activated.
+- **Access token creation for Dr Hager:** OpenAI still answers HTTP 403 from
   `POST https://chatgpt.com/backend-api/wham/auth-credentials/workspace-bound` with
-  `{"detail":{"message":"Access token creation is temporarily disabled", ...}}`. The workspace setting
-  “Allow users to create personal access tokens” is ON and the ChatGPT session was refreshed; retry later when
-  OpenAI re-enables creation, paste the token in the seat-4 panel, Verify now, then enable the provider row and
-  add it as an enabled reviewer hop. Do not use Faisal's spare `main2` token as a fourth seat: it belongs to the
-  same account already used by seat 1 and gives no extra quota.
+  `{"detail":{"message":"Access token creation is temporarily disabled", ...}}`. This is a provider-side temporary
+  disable; the stored OAuth login above does not depend on it. If a token is issued later it can be pasted as a
+  rotate/override, but it is not required. Do not use Faisal's spare `main2` token as a fourth seat: it belongs to
+  the same account already used by seat 1 and gives no extra quota.
 - **Alerts:** quota-reset and paid-fallback alerts enabled; single recipient `mindreader420123@gmail.com`.
 - **Token rotation:** the three existing seat tokens were exposed in chat on 15 Dec 2026. Rotate them at
   `chatgpt.com/admin/access-tokens`, then Replace token + Verify now on each seat card. Never paste a token into
@@ -53,7 +65,7 @@ The live-voice switch remains `speaking.openai_funding_pool_enabled`; the pool p
 
 ## Codex seats
 
-Four dedicated Codex accounts are seeded (`writing-codex-sub` through `writing-codex-sub-4`), each with its own container and credential volume in `docker-compose.writing-ai.yml`. The fourth is seeded inactive.
+Four dedicated Codex accounts are seeded (`writing-codex-sub` through `writing-codex-sub-4`), each with its own container and credential volume in `docker-compose.writing-ai.yml`. The fourth is seeded inactive and is now active through its own stored device-code OAuth login; no access token is required for it to serve. Do not copy `auth.json` between volumes.
 
 - Paste and verify each seat's own access token from `chatgpt.com/admin/access-tokens` on the pool page (or AI Pipelines → Subscription accounts).
 - Enable the provider row and keep the seat as an enabled hop for the reviewer stage in AI Pipelines.
@@ -71,6 +83,6 @@ All alerts are e-mail only and go to the single address in `openai.pool.reset_al
 ## Honest limits
 
 - No balance or usage API exists for OpenAI consumer/credit accounts; amounts on the page are recorded grants, not provider-verified live balances.
-- Codex access tokens expire and are replaced manually; automatic OAuth refresh is not implemented in this repository.
+- Codex access tokens expire and are replaced manually. Stored device-code OAuth logins in a sidecar's own volume are refreshed by the Codex CLI itself; this repository does not exchange OAuth refresh tokens.
 - The live-voice key pool uses expiry-first accounts. The `openai-audio` audio-judge row still uses the configured shared OpenAI key unless an admin pastes a key on that row.
 - Adding a fifth or later Codex seat still needs another seeded provider slot/sidecar; the pool page does not create containers.

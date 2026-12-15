@@ -85,10 +85,11 @@ export function CodexAccessTokenPanel({
   const current = local && local.at >= stamp(fromProps) ? local.status : fromProps;
   const remember = (res: Pick<CodexAccessTokenResponse, 'status'>) => setLocal({ status: res.status, at: Date.now() });
 
-  // Seat 4 has its own sidecar with no device-code login: an absent token means the seat cannot serve, not "stored login".
+  // Seat 4 has its own dedicated sidecar: without a pasted token it can still serve through that sidecar's own
+  // stored ChatGPT device-code login, which the Codex CLI refreshes. It never falls back to another seat's login.
   const tokenOnly = providerCode.toLowerCase().endsWith('-4');
   const badge = current.state === 'none' && tokenOnly
-    ? { variant: 'warning' as const, label: () => 'No token — token required' }
+    ? { variant: 'warning' as const, label: () => 'No access token — stored login allowed' }
     : STATE_BADGE[current.state];
 
   async function save() {
@@ -164,13 +165,13 @@ export function CodexAccessTokenPanel({
 
   async function remove() {
     if (!window.confirm(tokenOnly
-      ? 'Remove the saved access token? This seat stops serving until another token is pasted.'
+      ? 'Remove the saved access token? The seat goes back to its own sidecar stored login (if logged in).'
       : 'Remove the saved access token? This account goes back to its stored device-code login.')) return;
     setBusy('remove');
     try {
       remember(await removeCodexAccessToken(providerCode));
       toast.success(tokenOnly
-        ? 'Access token removed. This seat is inactive until another token is added.'
+        ? 'Access token removed. This seat uses its own sidecar stored login when logged in.'
         : 'Access token removed. The stored login serves this account again.');
       await onChanged();
     } catch (err) {
@@ -227,7 +228,7 @@ export function CodexAccessTokenPanel({
       {!current.hasToken && (
         <p className="text-2xs text-admin-fg-muted">
           {tokenOnly
-            ? 'This seat has no stored device-code login and stays inactive until its own access token is pasted and verified.'
+            ? 'This seat has its own dedicated sidecar. It serves through that sidecar’s stored ChatGPT device-code login (refreshed by Codex CLI), or through an access token pasted here. It never falls back to another seat’s login.'
             : 'This account uses its stored device-code login. Paste an access token to use that instead; the login stays as the fallback.'}
         </p>
       )}

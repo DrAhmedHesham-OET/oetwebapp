@@ -59,7 +59,7 @@ grade per letter.
 | ChatGPT Business (primary) | `oet-writing-codex` | `oet_writing_codex_home` (**dedicated, not shared**) | The agent console's `/etc/codex/requirements.toml` forces `approval_policy=UnlessTrusted`, which hangs headless `codex exec`; the sidecars run `--ignore-user-config` so each can use its own login. |
 | ChatGPT Business account 2 | `oet-writing-codex-2` | `oet_writing_codex_home_2` (**own**) | One-time `codex login --device-auth` as the second business account. |
 | ChatGPT Business account 3 | `oet-writing-codex-3` | `oet_writing_codex_home_3` (**own**) | Same as account 2. |
-| ChatGPT Business account 4 | `oet-writing-codex-4` | `oet_writing_codex_home_4` (**own**) | Added 15 Dec 2026 for the OpenAI funding pool; seeded inactive until a Dr Hager access token is pasted and verified (OpenAI token creation was temporarily disabled at setup time). |
+| ChatGPT Business account 4 | `oet-writing-codex-4` | `oet_writing_codex_home_4` (**own**) | Added 15 Dec 2026 for the OpenAI funding pool. Active through its own stored OAuth login (Dr Hager, device-code sign-in completed 15 Dec 2026); its volume must be owned by uid 10002 and `oet-writing-codex-4` must be in `OET_INTERNAL_AI_HOSTS`. |
 
 **Why no API keys:** consumer Claude/ChatGPT subscriptions include no API access
 (verified 21 Sep 2026 benchmark §4.2). The sidecars run the vendor CLIs headless
