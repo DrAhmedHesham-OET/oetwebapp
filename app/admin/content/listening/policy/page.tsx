@@ -109,6 +109,42 @@ function NumericField({
   );
 }
 
+/**
+ * A policy window stored in milliseconds, edited in whole seconds. An empty
+ * box means "no override" (null) so the row keeps falling back to the built-in
+ * default, which is different from an explicit 0 ("no window").
+ */
+function SecondsField({
+  label,
+  valueMs,
+  onChangeMs,
+  description,
+}: {
+  label: string;
+  valueMs: number | null | undefined;
+  onChangeMs: (v: number | null | undefined) => void;
+  description?: string;
+}) {
+  return (
+    <div className="space-y-1">
+      <Label className="text-sm font-medium text-admin-fg-strong">{label}</Label>
+      {description && <p className="text-xs text-admin-fg-muted">{description}</p>}
+      <Input
+        type="number"
+        min={0}
+        step={1}
+        inputMode="numeric"
+        placeholder="built-in default"
+        value={valueMs == null ? '' : String(Math.round(valueMs / 1000))}
+        onChange={(e) => {
+          const raw = e.target.value.trim();
+          onChangeMs(raw === '' ? null : Math.max(0, Math.round(Number(raw))) * 1000);
+        }}
+      />
+    </div>
+  );
+}
+
 function TextField({
   label,
   value,
@@ -292,6 +328,38 @@ export default function ListeningPolicyPage() {
             <TextField label="On expiry policy" value={policy.onExpirySubmitPolicy} onChange={field('onExpirySubmitPolicy')} description="auto_submit_graded | abandon | warn_only" />
             <TextField label="Countdown warnings (JSON array, seconds)" value={policy.countdownWarningsJson} onChange={field('countdownWarningsJson')} description='e.g. [300,60,15]' />
           </div>
+        </SectionCard>
+
+        {/* §2b Section windows — the per-section pre-audio reading and post-audio
+            checking windows of the V2 Listening exam flow. These columns existed
+            on the policy row and in the API but had no admin control, so the
+            effective Listening timing could not be read or changed without a
+            deploy. Owner brief 11 Dec 2026 ("Exam timer visibility & Listening
+            review windows"). */}
+        <SectionCard title="§2b Listening section windows">
+          <p className="text-xs text-admin-fg-muted">
+            Reading window = the seconds before a section&rsquo;s audio starts. Review window = the seconds a learner may keep
+            editing that section&rsquo;s answers after its audio ends. Leave a box empty to keep the built-in default;
+            enter 0 for no window, which advances the section as soon as the audio finishes. Changes apply to new
+            attempts within 15 seconds; an attempt already in progress keeps the window it started with.
+          </p>
+          <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <SecondsField label="Part A1 — reading window (s)" valueMs={policy.previewWindowMsA1} onChangeMs={field('previewWindowMsA1')} />
+            <SecondsField label="Part A2 — reading window (s)" valueMs={policy.previewWindowMsA2} onChangeMs={field('previewWindowMsA2')} />
+            <SecondsField label="Part C1 — reading window (s)" valueMs={policy.previewWindowMsC1} onChangeMs={field('previewWindowMsC1')} />
+            <SecondsField label="Part C2 — reading window (s)" valueMs={policy.previewWindowMsC2} onChangeMs={field('previewWindowMsC2')} />
+            <SecondsField label="Part A1 — review window (s)" valueMs={policy.reviewWindowMsA1} onChangeMs={field('reviewWindowMsA1')} />
+            <SecondsField label="Part A2 — review window (s)" valueMs={policy.reviewWindowMsA2} onChangeMs={field('reviewWindowMsA2')} />
+            <SecondsField label="Part C1 — review window (s)" valueMs={policy.reviewWindowMsC1} onChangeMs={field('reviewWindowMsC1')} />
+            <SecondsField label="Part C2 — review window, computer (s)" valueMs={policy.reviewWindowMsC2FinalCbt} onChangeMs={field('reviewWindowMsC2FinalCbt')} />
+            <SecondsField label="Part C2 — review window, paper (s)" valueMs={policy.reviewWindowMsC2FinalPaper} onChangeMs={field('reviewWindowMsC2FinalPaper')} />
+            <SecondsField label="Between-section transition (s)" valueMs={policy.betweenSectionTransitionMs} onChangeMs={field('betweenSectionTransitionMs')} />
+            <SecondsField label="Part B question window (s)" valueMs={policy.partBQuestionWindowMs} onChangeMs={field('partBQuestionWindowMs')} />
+          </div>
+          <p className="mt-3 text-xs text-admin-fg-muted">
+            Part B has no post-audio review window in the current exam flow: its six extracts run forward-only and the
+            section advances straight to Part C. Adding one is a flow change, not a setting.
+          </p>
         </SectionCard>
 
         {/* §3 Audio Replay */}

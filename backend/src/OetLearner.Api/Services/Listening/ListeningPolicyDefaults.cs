@@ -24,17 +24,36 @@ namespace OetLearner.Api.Services.Listening;
 internal static class ListeningPolicyDefaults
 {
     // R05 — Preview window (caller silence period before audio starts).
-    public const int PreviewMsA1 = 30_000;
-    public const int PreviewMsA2 = 30_000;
-    public const int PreviewMsC1 = 90_000;
-    public const int PreviewMsC2 = 60_000;
+    //
+    // OFFICIAL TIMING 13 Dec 2026: the official computer-based delivery has no
+    // pre-audio reading window in any section. The audio starts the moment the
+    // section opens (measured on both official sample tests, Medicine 11 Dec
+    // and Nursing 12 Dec 2026). Every preview window is therefore 0.
+    public const int PreviewMsA1 = 0;
+    public const int PreviewMsA2 = 0;
+    public const int PreviewMsC1 = 0;
+    public const int PreviewMsC2 = 0;
 
     // R05 — Review window (final answer-edit period inside the section
     // before locking the section per R06.1).
-    public const int ReviewMsA1 = 75_000;
-    public const int ReviewMsA2 = 75_000;
-    public const int ReviewMsC1 = 30_000;
-    public const int ReviewMsC2FinalCbt = 120_000;
+    //
+    // OFFICIAL TIMING 13 Dec 2026, measured on the official computer-based
+    // sample tests (Medicine 11 Dec, Nursing 12 Dec 2026, same recordings).
+    // Each section runs its own clock, its audio starts at once, and the
+    // candidate keeps the remainder of that clock to check answers:
+    //   A1: 8:00 clock - 5:06 audio = 2:54 -> 174_000
+    //   A2: 8:00 clock - 4:19 audio = 3:41 -> 221_000
+    //   C1: 10:00 clock - 6:51 audio = 3:10 -> 189_000
+    //   C2: 10:00 clock - 6:16 audio = 3:44 -> 224_000
+    // These are measured remainders, not a grant added on top of the clock.
+    // Part B has no post-audio review window in the official delivery (it runs
+    // question by question), so it keeps PartBQuestionWindowMs only.
+    public const int ReviewMsA1 = 174_000;
+    public const int ReviewMsA2 = 221_000;
+    public const int ReviewMsC1 = 189_000;
+    public const int ReviewMsC2FinalCbt = 224_000;
+    // Paper mode is disabled for Listening (ListeningModePolicyResolver throws
+    // for it), so this column is unused at runtime and left as it was.
     public const int ReviewMsC2FinalPaper = 120_000;
 
     // R06 — Inter-section transition window (cool-down + intro audio cue).

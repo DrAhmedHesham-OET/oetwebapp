@@ -55,7 +55,9 @@ public interface IListeningModePolicy
     /// </summary>
     bool FullscreenEnforced { get; }
 
-    /// <summary>Legacy review-window contract. Always null for computer-based modes.</summary>
+    /// <summary>Legacy all-parts review window. 0 disables it; null falls back
+    /// to the C-2 review window. Every mode now returns 0, because the checking
+    /// time is the remainder of the C-2 section clock.</summary>
     int? FinalReviewAllPartsMs { get; }
 }
 
@@ -73,7 +75,11 @@ internal sealed record CbtModePolicy : IListeningModePolicy
     public bool RequiresTechReadiness => true;
     public bool AnnotationsPersistOnAdvance => true;
     public bool FullscreenEnforced => false;
-    public int? FinalReviewAllPartsMs => null;
+    // Official timing 13 Dec 2026: the C-2 checking time is the remainder of
+    // the section clock (ListeningPolicyDefaults.ReviewMsC2FinalCbt, 3:44
+    // measured). Zero here so the legacy all-parts final-review state adds
+    // nothing on top of it, and the attempt ends when that remainder runs out.
+    public int? FinalReviewAllPartsMs => 0;
 }
 
 internal sealed record OetHomeModePolicy : IListeningModePolicy
@@ -92,7 +98,9 @@ internal sealed record OetHomeModePolicy : IListeningModePolicy
     // The specification makes fullscreen a guidance signal unless the owner
     // explicitly approves a dedicated exam-rehearsal mode.
     public bool FullscreenEnforced => false;
-    public int? FinalReviewAllPartsMs => null;
+    // Same as CBT: the C-2 checking time is the section remainder, and the
+    // legacy all-parts final window adds nothing on top of it.
+    public int? FinalReviewAllPartsMs => 0;
 }
 
 internal sealed record LearningModePolicy : IListeningModePolicy
@@ -113,7 +121,9 @@ internal sealed record LearningModePolicy : IListeningModePolicy
     public bool RequiresTechReadiness => false;
     public bool AnnotationsPersistOnAdvance => true;
     public bool FullscreenEnforced => false;
-    public int? FinalReviewAllPartsMs => null;
+    // No all-parts window either: the C-2 checking time already comes from the
+    // section remainder, and the null fallback would add it a second time.
+    public int? FinalReviewAllPartsMs => 0;
 }
 
 internal sealed record DiagnosticModePolicy : IListeningModePolicy
@@ -130,7 +140,8 @@ internal sealed record DiagnosticModePolicy : IListeningModePolicy
     public bool RequiresTechReadiness => false;
     public bool AnnotationsPersistOnAdvance => false;
     public bool FullscreenEnforced => false;
-    public int? FinalReviewAllPartsMs => null;
+    // Same as Learning: the C-2 remainder is the only checking time.
+    public int? FinalReviewAllPartsMs => 0;
 }
 
 /// <summary>
