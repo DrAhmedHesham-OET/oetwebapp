@@ -26,7 +26,13 @@ Shipped in `4499e8dcd` (Build images `49477526851`, Deploy production `494784900
   `Logged in using ChatGPT`; the OAuth credential is stored only in the seat's own volume `oet_writing_codex_home_4`
   and the Codex CLI refreshes it. The provider row `writing-codex-sub-4` is Active, its admin **Test** returned `ok`
   on 15 Dec 2026 13:03, and it is an enabled hop in **Writing reviewer** and **Speaking reviewer**
-  (model `gpt-6.1-sol`, attempts 2, 420 seconds per attempt; saved from the AI Pipelines page with an audit reason).
+  (model `gpt-6.3-astra`, attempts 2, 420 seconds per attempt; saved from the AI Pipelines page with an audit reason).
+- **Owner decision 15 Dec 2026 — Codex model default:** all four Codex logins default to **GPT-6.3 Astra**
+  (`gpt-6.3-astra`) at **Medium** reasoning (`model_reasoning_effort=medium`) everywhere: sidecar defaults and
+  production `writing-ai.env`, provider rows and their self-heal, pipeline defaults, tunables
+  `writing.codex_model` / `writing.review_codex_model`, and every enabled Codex hop in the Writing and Speaking
+  reviewer plans. The Codex sidecar honours the backend's per-call `reasoning_effort` (falling back to Medium);
+  credential probes stay at low reasoning.
 - **Seat 4 setup fixes (needed for the OAuth-login route):** the new named volume was root-owned, so the host ran
   `chown -R 10002:10002 /var/lib/docker/volumes/oet_writing_codex_home_4/_data`; the host's
   `/opt/oetwebapp/.env.production` `OET_INTERNAL_AI_HOSTS` was extended with `oet-writing-codex-4` (backup

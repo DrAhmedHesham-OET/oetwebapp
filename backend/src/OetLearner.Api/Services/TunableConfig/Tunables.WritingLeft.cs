@@ -107,7 +107,7 @@ public static partial class Tunables
     public static readonly Tunable<string> WritingLeftCodexModel = Text(
         "writing.codex_model", AreaWritingLeft, "Codex model for Writing and Speaking review",
         "Model id requested on the Codex subscription route (the Writing reviewer and the Codex fallback hop).",
-        "gpt-6.1-sol");
+        "gpt-6.3-astra");
 
     // Crons and caches
 

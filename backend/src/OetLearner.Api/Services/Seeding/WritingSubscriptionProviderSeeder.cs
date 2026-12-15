@@ -51,8 +51,11 @@ public static class WritingSubscriptionProviderDefaults
     public const string CodexCode = "writing-codex-sub";
     public const string CodexName = "Writing Codex (subscription fallback)";
     public const string CodexBaseUrl = "http://oet-writing-codex:8080";
-    // Owner decision 2 Oct 2026: GPT-6.1 Sol High replaces gpt-6-sol.
-    public const string CodexModel = "gpt-6.1-sol";
+    // Owner decision 15 Dec 2026: GPT-6.3 Astra at Medium reasoning is the default for every Codex seat.
+    // GPT-6.1 Sol was the previous default (and gpt-6-sol before it).
+    public const string CodexModel = "gpt-6.3-astra";
+    public const string CodexReasoningEffort = "medium";
+    public const string PreviousCodexModel = "gpt-6.1-sol";
     public const string LegacyCodexModel = "gpt-6-sol";
 
     // Extra ChatGPT Business (Codex) accounts.
@@ -159,6 +162,7 @@ public static class WritingSubscriptionProviderSeeder
                 Category = AiProviderCategory.TextChat,
                 BaseUrl = WritingSubscriptionProviderDefaults.CodexBaseUrl,
                 DefaultModel = WritingSubscriptionProviderDefaults.CodexModel,
+                ReasoningEffort = WritingSubscriptionProviderDefaults.CodexReasoningEffort,
                 EncryptedApiKey = WritingSubscriptionProviderDefaults.MarkerKey,
                 ApiKeyHint = "codex-chatgpt",
                 AllowedModelsCsv = WritingSubscriptionProviderDefaults.CodexModel,
@@ -198,19 +202,40 @@ public static class WritingSubscriptionProviderSeeder
                  })
         {
             if (await db.AiProviders.AnyAsync(p => p.Code == code, ct)) continue;
-            db.AiProviders.Add(AccountRow(code, name, baseUrl, dialect, model, hint));
+            var accountRow = AccountRow(code, name, baseUrl, dialect, model, hint);
+            if (dialect == AiProviderDialect.OpenAiCompatible)
+                accountRow.ReasoningEffort = WritingSubscriptionProviderDefaults.CodexReasoningEffort;
+            db.AiProviders.Add(accountRow);
             inserted++;
         }
 
-        var codex = await db.AiProviders.FirstOrDefaultAsync(
-            p => p.Code == WritingSubscriptionProviderDefaults.CodexCode
-                && p.DefaultModel == WritingSubscriptionProviderDefaults.LegacyCodexModel, ct);
-        if (codex is not null)
+        // Owner decision 15 Dec 2026: every Codex row moves to GPT-6.3 Astra at Medium when it still sits on the
+        // previous default (gpt-6.1-sol) or the legacy gpt-6-sol, and when no effort was chosen or it was the old
+        // high default. A deliberately chosen different model / effort is left alone.
+        var oldCodexModels = new[]
         {
-            codex.DefaultModel = WritingSubscriptionProviderDefaults.CodexModel;
-            if (codex.AllowedModelsCsv == WritingSubscriptionProviderDefaults.LegacyCodexModel)
-                codex.AllowedModelsCsv = WritingSubscriptionProviderDefaults.CodexModel;
-            changed = true;
+            WritingSubscriptionProviderDefaults.LegacyCodexModel,
+            WritingSubscriptionProviderDefaults.PreviousCodexModel,
+        };
+        var codexRows = await db.AiProviders
+            .Where(p => WritingSubscriptionProviderDefaults.CodexGroupCodes.Contains(p.Code))
+            .ToListAsync(ct);
+        foreach (var row in codexRows)
+        {
+            var oldModel = oldCodexModels.Contains(row.DefaultModel, StringComparer.OrdinalIgnoreCase);
+            if (oldModel) { row.DefaultModel = WritingSubscriptionProviderDefaults.CodexModel; changed = true; }
+            if (oldCodexModels.Contains(row.AllowedModelsCsv, StringComparer.OrdinalIgnoreCase))
+            {
+                row.AllowedModelsCsv = WritingSubscriptionProviderDefaults.CodexModel;
+                changed = true;
+            }
+            if (string.IsNullOrWhiteSpace(row.ReasoningEffort)
+                || string.Equals(row.ReasoningEffort, "high", StringComparison.OrdinalIgnoreCase))
+            {
+                row.ReasoningEffort = WritingSubscriptionProviderDefaults.CodexReasoningEffort;
+                changed = true;
+            }
+            row.UpdatedAt = DateTimeOffset.UtcNow;
         }
 
         // The owner upgraded the Claude Max subscription to 20x (2026-10-29): relabel rows seeded as "5x".

@@ -29,9 +29,10 @@ env:
   # versions. Since the repository transfer there is no agent-console image under the new owner. Bump deliberately.
   CLAUDE_BASE_IMAGE: ghcr.io/jerryboganda/oetwebapp-writing-claude:28953de912b20ae90d3b5a4d105694ec1ffd0a7b
   CODEX_BASE_IMAGE: ghcr.io/jerryboganda/oetwebapp-writing-codex:28953de912b20ae90d3b5a4d105694ec1ffd0a7b
-  # Sidecar default Codex model (owner 2026-10-02: GPT-6.1 Sol High). The backend always sends the
-  # model; this is the fallback default, set in writing-ai.env by the deploy step below.
-  WRITING_CODEX_MODEL: gpt-6.1-sol
+  # Sidecar default Codex model (owner 15 Dec 2026: GPT-6.3 Astra Medium for every Codex seat). The backend
+  # always sends the model; this is the fallback default, set in writing-ai.env by the deploy step below.
+  WRITING_CODEX_MODEL: gpt-6.3-astra
+  WRITING_CODEX_EFFORT: medium
 
 jobs:
   build:
@@ -91,7 +92,7 @@ jobs:
         run: >-
           docker run --rm --network none --entrypoint codex "$CODEX_IMAGE"
           exec --skip-git-repo-check --ignore-user-config --json --model "$WRITING_CODEX_MODEL"
-          -c 'model_reasoning_effort="high"' -c 'approval_policy="never"'
+          -c 'model_reasoning_effort="medium"' -c 'approval_policy="never"'
           -c 'sandbox_mode="read-only"' - --help
       # /home/agent is a writable named volume in production and must not exist in the image
       # (agent-console/Dockerfile), so a tmpfs stands in for it. Same check as writing-sidecars-test.yml.
@@ -146,7 +147,7 @@ jobs:
           ssh "${ssh_opts[@]}" "$target" "umask 077; mkdir -p '$REMOTE_DIR/registry'; cat > '$REMOTE_COMPOSE'; chmod 600 '$REMOTE_COMPOSE'" < docker-compose.writing-ai.yml
           printf '%s\n' "$GHCR_TOKEN" | ssh "${ssh_opts[@]}" "$target" "docker --config '$REMOTE_DIR/registry' login ghcr.io -u '$GHCR_USER' --password-stdin"
           ssh "${ssh_opts[@]}" "$target" \
-            "WRITING_CLAUDE_IMAGE='$CLAUDE_IMAGE' WRITING_CODEX_IMAGE='$CODEX_IMAGE' WRITING_CODEX_MODEL='$WRITING_CODEX_MODEL' WRITING_COMPOSE_FILE='$REMOTE_COMPOSE' DOCKER_CONFIG='$REMOTE_DIR/registry' bash -s" <<'DEPLOY'
+            "WRITING_CLAUDE_IMAGE='$CLAUDE_IMAGE' WRITING_CODEX_IMAGE='$CODEX_IMAGE' WRITING_CODEX_MODEL='$WRITING_CODEX_MODEL' WRITING_CODEX_EFFORT='$WRITING_CODEX_EFFORT' WRITING_COMPOSE_FILE='$REMOTE_COMPOSE' DOCKER_CONFIG='$REMOTE_DIR/registry' bash -s" <<'DEPLOY'
           set -euo pipefail
           env_file="/opt/oetwebapp/.deploy/writing-ai.env"
           test -s "$env_file"
@@ -190,7 +191,12 @@ jobs:
           for i in "${!services[@]}"; do
             printf '%s\n' "${image_env[$i]}=${!image_env[$i]}"
           done > /tmp/writing-images.env
-          for setting in "WRITING_CODEX_MODEL=$WRITING_CODEX_MODEL" $(cat /tmp/writing-images.env); do
+          for setting in \
+            "WRITING_CODEX_MODEL=$WRITING_CODEX_MODEL" "WRITING_CODEX_EFFORT=$WRITING_CODEX_EFFORT" \
+            "WRITING_CODEX_2_MODEL=$WRITING_CODEX_MODEL" "WRITING_CODEX_2_EFFORT=$WRITING_CODEX_EFFORT" \
+            "WRITING_CODEX_3_MODEL=$WRITING_CODEX_MODEL" "WRITING_CODEX_3_EFFORT=$WRITING_CODEX_EFFORT" \
+            "WRITING_CODEX_4_MODEL=$WRITING_CODEX_MODEL" "WRITING_CODEX_4_EFFORT=$WRITING_CODEX_EFFORT" \
+            $(cat /tmp/writing-images.env); do
             key="${setting%%=*}"
             if grep -q "^${key}=" "$env_file"; then
               sed -i "s#^${key}=.*#${setting}#" "$env_file"

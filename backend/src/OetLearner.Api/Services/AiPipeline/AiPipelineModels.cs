@@ -171,7 +171,7 @@ public static class AiPipelineDefaults
     public const string ZaiProvider = "z-ai";
 
     public const string ClaudeModel = "claude-opus-5-5";
-    public const string CodexModel = "gpt-6.1-sol";
+    public const string CodexModel = "gpt-6.3-astra";
 
     /// <summary>The Gemini model the platform already calls with the owner's key (pronunciation scoring).</summary>
     public const string GeminiModel = "gemini-3.5-flash";

@@ -27,9 +27,11 @@ import {
   runCli,
 } from '../shared/engine.mjs';
 
-// Owner 2026-10-02: GPT-6.1 Sol High. The backend always sends the model; this is only the default.
-const MODEL = process.env.WRITING_CODEX_MODEL || 'gpt-6.1-sol';
-const EFFORT = (process.env.WRITING_CODEX_EFFORT || 'high').toLowerCase();
+// Owner 15 Dec 2026: GPT-6.3 Astra at Medium reasoning is the default for every Codex seat.
+// The backend always sends the model; this is only the fallback used by admin credential checks.
+const MODEL = process.env.WRITING_CODEX_MODEL || 'gpt-6.3-astra';
+const EFFORT = (process.env.WRITING_CODEX_EFFORT || 'medium').toLowerCase();
+const ALLOWED_EFFORTS = new Set(['low', 'medium', 'high', 'xhigh', 'max']);
 const TIMEOUT_MS = Number(process.env.WRITING_CLI_TIMEOUT_MS || 300000);
 const mutex = new Mutex();
 // This container is ONE ChatGPT Business account (owner directive 2026-10-10): its own credential
@@ -104,7 +106,10 @@ async function complete(body, { signal, lane, accessToken = null, probe = false 
   return mutex.run(async () => {
     const model = typeof body.model === 'string' && body.model ? body.model : MODEL;
     const prompt = buildPrompt(body);
-    const effort = probe ? 'low' : EFFORT;
+    // The backend pins each row's effort (default medium for every Codex seat). Honour that value; fall back to
+    // the container's default for callers that omit it. Credential probes stay cheap at low.
+    const requestedEffort = typeof body.reasoning_effort === 'string' ? body.reasoning_effort.trim().toLowerCase() : '';
+    const effort = probe ? 'low' : (ALLOWED_EFFORTS.has(requestedEffort) ? requestedEffort : EFFORT);
     // Validated live 2026-09-29 against codex-cli 0.157.1. `--ignore-user-config`
     // escapes the agent-console's /etc/codex/requirements.toml (which forces
     // approval_policy=UnlessTrusted and would hang headless `exec`); we then set a

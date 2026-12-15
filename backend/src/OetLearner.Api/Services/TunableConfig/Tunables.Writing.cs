@@ -164,7 +164,7 @@ public static partial class Tunables
     public static readonly Tunable<string> WritingReviewCodexModelFallback = Text(
         "writing.review_codex_model", AreaWriting, "Reviewer Codex model (fallback)",
         "Model id used for a reviewer Codex step that names no model of its own. The saved reviewer order still wins when it names a model.",
-        "gpt-6.1-sol");
+        "gpt-6.3-astra");
 
     public static readonly Tunable<string> WritingReviewApiModelFallback = Text(
         "writing.review_api_model", AreaWriting, "Reviewer API model (fallback)",
