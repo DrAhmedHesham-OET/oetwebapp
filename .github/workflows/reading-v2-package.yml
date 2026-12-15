@@ -1,0 +1,64 @@
+name: reading-v2-package
+
+# Owner decision 1 of 16 Dec 2026 ("You have my approval to proceed with the isolated testing and all necessary corrections. Please
+# provide the final test evidence before production publication"): evidence for the Reading V2 package, with NO production publication.
+# phase=preview is read-only on the real papers (a guarded-apply PREVIEW, audit rows only). phase=rehearse applies the package rows to
+# hidden "[RRH TEST v2 ...]" copies of the real papers and rolls them back (the guarded apply refuses anything that is not such a copy
+# while the owner's written G4 approval is not recorded). The package rows arrive in the temporary secret QA_V2_ROWS and are deleted
+# after the runs. Manual dispatch only: never add a push, pull_request or schedule trigger.
+on:
+  workflow_dispatch:
+    inputs:
+      phase:
+        description: 'preview = read-only staged-versus-current diff of the real papers; rehearse = apply and roll back on hidden test copies'
+        required: true
+        type: choice
+        options:
+          - preview
+          - rehearse
+        default: preview
+      paper_indexes:
+        description: 'rehearse only: a slice of the package papers, for example 0-11 (blank = all)'
+        required: false
+        default: ''
+      exempt_disposable_accounts:
+        description: 'yes = exempt each disposable test learner from the device-verification step for the marking check (a security setting: only with the owner approval); no = the marking check is reported not verified'
+        required: false
+        type: choice
+        options:
+          - 'no'
+          - 'yes'
+        default: 'no'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: writing-qa-admin-singleton
+  cancel-in-progress: false
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - name: Reading V2 package evidence
+        env:
+          PHASE: ${{ github.event.inputs.phase }}
+          PAPER_INDEXES: ${{ github.event.inputs.paper_indexes }}
+          V2_EXEMPT_DISPOSABLE: ${{ github.event.inputs.exempt_disposable_accounts }}
+          QA_V2_ROWS: ${{ secrets.QA_V2_ROWS }}
+          OET_ADMIN_EMAIL: ${{ secrets.OET_ADMIN_EMAIL }}
+          OET_ADMIN_PASSWORD: ${{ secrets.OET_ADMIN_PASSWORD }}
+        run: node scripts/qa/reading-v2-package.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reading-v2-package-results
+          path: reading-v2-package-results.json
+          retention-days: 1
+          if-no-files-found: ignore
