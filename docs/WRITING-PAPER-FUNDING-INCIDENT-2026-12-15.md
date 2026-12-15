@@ -20,7 +20,7 @@ Source: `OET_Paper_Based_Writing_Urgent_Fix_for_Faisal_15_Dec_2026.pdf`. Status 
 
 ## Known limits
 
-- A learner can start a new attempt while an `assessment_failed` attempt still holds a credit (the status is not a resume status), so a second hold is taken until the first is retried or closed.
+- Starting the same task again while its `assessment_failed` attempt still holds a credit returns that attempt (Retry continues it free; an admin close releases the hold), so no second credit is reserved. A different task starts normally.
 - An admin requeue of an `unable` attempt after its hold was released falls back to the grade-time reservation.
 - A free-tier learner whose free quota was used up between start and submit now gets a 402 at submit; pages are kept.
 

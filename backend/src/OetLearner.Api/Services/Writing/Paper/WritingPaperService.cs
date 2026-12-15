@@ -168,6 +168,17 @@ public sealed class WritingPaperService(
             }
         }
 
+        // A letter for this task whose assessment stopped still holds its own credit: starting a new attempt would reserve a second one.
+        // The learner is taken back to that letter instead, where the status says what happened and Retry continues it for free.
+        var stalled = await db.WritingPaperAttempts
+            .Where(a => a.UserId == userId && a.ScenarioId == scenarioId && a.Status == WritingPaperStatuses.AssessmentFailed)
+            .OrderByDescending(a => a.CreatedAt)
+            .FirstOrDefaultAsync(ct);
+        if (stalled is not null && await WritingPaperFunding.HasLiveHoldAsync(db, stalled.Id, ct))
+        {
+            return await BuildResponseAsync(stalled, settings, now, ct);
+        }
+
         var funding = await EnsureEntitledAsync(userId, scenarioId, scenario.Profession, ct);
 
         var attempt = new WritingPaperAttempt
