@@ -3982,6 +3982,28 @@ async function ownerFixes() {
   });
 }
 
+// task-access (owner's acceptance brief of 15 Dec 2026, "student access"): a disposable learner of the task's own profession opens each
+// newly published task. No submission, no credit, no model call; the learner is purged with the others.
+async function taskAccess() {
+  const out = (report.data.taskAccess = {});
+  for (const versionId of String(VERSION_ID ?? '').split('+').filter(Boolean)) {
+    await section(`TA ${versionId.slice(0, 8)}`, async () => {
+      const plan = await admin.get(`${AICC}/writing/versions/${versionId}/publish-plan`);
+      const profession = String(plan.profession ?? '').toLowerCase();
+      const learner = await qaLearner(`access-${profession}`, profession);
+      const list = await learner.call('GET', '/v1/writing/scenarios?pageSize=100');
+      const view = await learner.call('GET', `/v1/writing/scenarios/${plan.scenarioId}`);
+      const model = await admin.get(`/v1/admin/writing/tasks/${plan.scenarioId}/model-answer`);
+      const lines = answerLines(model?.modelAnswerText ?? model?.text ?? model?.answer?.modelAnswerText ?? '');
+      const shown = lines.filter((l) => flatText(JSON.stringify(view.json ?? {})).includes(l)).length;
+      const listed = JSON.stringify(list.json ?? {}).includes(plan.scenarioId);
+      out[versionId] = { profession, taskId: plan.scenarioId, list: list.status, listed, view: view.status, answerSentences: lines.length, shown };
+      check('TA1', `${profession}: the new task is in the learner's list: ${listed} (HTTP ${list.status}); opens HTTP ${view.status}; Model Answer sentences shown before submission: ${shown} of ${lines.length}`,
+        listed && view.ok && lines.length > 0 && shown === 0);
+    });
+  }
+}
+
 const PHASES = {
   'final-checks': finalChecks,
   'prof-generate': profGenerate,
@@ -4038,6 +4060,7 @@ const PHASES = {
   'mic-evidence': micEvidence,
   'live-voice-telemetry': liveVoiceTelemetry,
   'pharmacy-stimulus': pharmacyStimulus,
+  'task-access': taskAccess,
 };
 
 async function main() {

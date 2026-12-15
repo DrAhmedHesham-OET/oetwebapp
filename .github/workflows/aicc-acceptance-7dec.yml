@@ -41,6 +41,7 @@ on:
           - mic-evidence
           - live-voice-telemetry
           - pharmacy-stimulus
+          - task-access
           - paper-qa-account
           - paper-compare
           - pharmacy-learner
