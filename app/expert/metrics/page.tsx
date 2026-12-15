@@ -2,9 +2,10 @@
 
 import { useEffect, useState } from 'react';
 import { BarChart, Bar, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from '@/components/charts/dynamic-recharts';
-import { AlertTriangle, CheckCircle, Clock, Sparkles, TrendingUp } from 'lucide-react';
+import { AlertTriangle, BarChart3, CheckCircle, Clock, TrendingUp } from 'lucide-react';
 import { AsyncStateWrapper } from '@/components/state/async-state-wrapper';
 import { Card, CardContent } from '@/components/ui/card';
+import { EmptyState } from '@/components/ui/empty-error';
 import { Select } from '@/components/ui/form-controls';
 import {
   ExpertRouteFreshnessBadge,
@@ -52,6 +53,8 @@ export default function PerformanceMetricsPage() {
     return () => { cancelled = true; };
   }, [dateRange, retryKey]);
 
+  const completedInRange = completionData.reduce((total, day) => total + day.count, 0);
+
   const dateRangeOptions = [
     { value: '7', label: 'Last 7 Days' },
     { value: '30', label: 'Last 30 Days' },
@@ -59,20 +62,14 @@ export default function PerformanceMetricsPage() {
   ];
 
   return (
-    <ExpertRouteWorkspace role="main" aria-label="Performance Metrics">
+    <ExpertRouteWorkspace>
       <AsyncStateWrapper status={pageStatus} onRetry={() => setRetryKey((k) => k + 1)} errorMessage={errorMessage ?? undefined}>
         <div className="space-y-6">
           <ExpertRouteHero
-            eyebrow="Performance Metrics"
-            icon={Sparkles}
+            icon={BarChart3}
             accent="primary"
-            title="Dashboard signals"
-            description="Historical performance evidence for throughput, SLA discipline, rework rate, and calibration quality is kept in the same visual language as the learner workspace."
-            highlights={[
-              { icon: TrendingUp, label: 'Completed', value: String(metrics?.totalReviewsCompleted ?? '-') },
-              { icon: Clock, label: 'SLA compliance', value: `${metrics?.averageSlaCompliance ?? '-'}%` },
-              { icon: CheckCircle, label: 'Alignment', value: `${metrics?.averageCalibrationAlignment ?? '-'}%` },
-            ]}
+            title="Performance metrics"
+            description="Throughput, SLA compliance, rework rate and calibration alignment for the selected window."
             aside={(
               <div className="space-y-3">
                 <ExpertRouteFreshnessBadge value={generatedAt} />
@@ -92,7 +89,7 @@ export default function PerformanceMetricsPage() {
             <ExpertRouteSectionHeader
               eyebrow="Performance Signals"
               title="Operational metrics"
-              description="Use learner-style summary cards to scan throughput, SLA discipline, and calibration quality."
+              description="Totals and averages for the selected window."
             />
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
               <ExpertRouteSummaryCard
@@ -143,24 +140,32 @@ export default function PerformanceMetricsPage() {
             <ExpertRouteSectionHeader
               eyebrow="Trend View"
               title={`Reviews completed in the last ${dateRange} days`}
-              description="A simple chart keeps the recent throughput trend visible without changing the underlying metrics model."
+              description="Reviews you completed each day in the selected window."
             />
             <Card>
               <CardContent className="p-5">
-                <div className="h-[240px] w-full min-w-0 sm:h-[280px] lg:h-[320px]" role="img" aria-label="Reviews completed bar chart">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={completionData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }} aria-label="Reviews completed bar chart">
-                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f3f4f6" />
-                      <XAxis dataKey="day" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#526072' }} dy={10} />
-                      <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#526072' }} />
-                      <Tooltip
-                        cursor={{ fill: '#f7f5ef' }}
-                        contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
-                      />
-                      <Bar dataKey="count" fill="#7c3aed" radius={[4, 4, 0, 0]} maxBarSize={40} />
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
+                {completedInRange === 0 ? (
+                  <EmptyState
+                    icon={<BarChart3 className="h-6 w-6" aria-hidden="true" />}
+                    title="No completed reviews in this window"
+                    description="Completed reviews will appear here by day."
+                  />
+                ) : (
+                  <div className="h-[240px] w-full min-w-0 sm:h-[280px] lg:h-[320px]" role="img" aria-label={`Reviews completed per day, last ${dateRange} days: ${completedInRange} in total.`}>
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={completionData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--color-border)" />
+                        <XAxis dataKey="day" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: 'var(--color-muted)' }} dy={10} />
+                        <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: 'var(--color-muted)' }} />
+                        <Tooltip
+                          cursor={{ fill: 'var(--color-background-light)' }}
+                          contentStyle={{ borderRadius: '8px', border: '1px solid var(--color-border)', backgroundColor: 'var(--color-surface)', color: 'var(--color-navy)' }}
+                        />
+                        <Bar dataKey="count" name="Reviews completed" fill="var(--color-primary)" radius={[4, 4, 0, 0]} maxBarSize={40} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                )}
               </CardContent>
             </Card>
           </section>

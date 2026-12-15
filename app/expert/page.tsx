@@ -3,18 +3,18 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  ArrowRight,
   CalendarClock,
   CheckCircle2,
   Clock3,
   FilePenLine,
   GraduationCap,
   Inbox,
+  LayoutDashboard,
   ShieldAlert,
-  Sparkles,
   Users,
 } from 'lucide-react';
-import { LearnerPageHero, LearnerSurfaceCard, LearnerSurfaceSectionHeader } from '@/components/domain/learner-surface';
+import { LearnerSurfaceCard } from '@/components/domain/learner-surface';
+import { ExpertRouteHero, ExpertRouteSectionHeader } from '@/components/domain/expert-route-surface';
 import { AsyncStateWrapper } from '@/components/state/async-state-wrapper';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -105,7 +105,7 @@ function ExpertActivityRow({
         <div className="space-y-1">
           <p className="text-sm font-bold text-navy">{title}</p>
           {description ? <p className="text-sm text-muted">{description}</p> : null}
-          <p className="text-xs text-muted/80">{formatDateTime(timestamp)}</p>
+          <p className="text-xs text-muted">{formatDateTime(timestamp)}</p>
         </div>
         {onOpen ? (
           <Button variant="ghost" size="sm" onClick={onOpen}>
@@ -117,12 +117,11 @@ function ExpertActivityRow({
   );
 }
 
-function EmptyDraftState({ actionLabel, onAction }: { actionLabel: string; onAction: () => void }) {
+function EmptyDraftState() {
   return (
     <EmptyState
       title="No saved drafts to resume"
       description="New draft workspaces will appear here after the first save."
-      action={{ label: actionLabel, onClick: onAction }}
     />
   );
 }
@@ -216,17 +215,16 @@ export default function ExpertDashboardPage() {
                 Set up your profile, qualifications, schedule, and rates so learners can find you and book sessions.
               </InlineAlert>
             )}
-            <LearnerPageHero
-              eyebrow="Current Focus"
-              icon={Sparkles}
+            <ExpertRouteHero
+              icon={LayoutDashboard}
               accent="primary"
-              title="Keep owned reviews and exam signals in view"
-              description="Use the dashboard to decide the next action, check readiness evidence, and move without guesswork."
+              title="Dashboard"
+              description="Your assigned reviews, saved drafts and today's schedule."
               highlights={heroHighlights}
               aside={(
                 <div className="space-y-4 rounded-2xl border border-border bg-background-light p-4 shadow-sm">
                   <div>
-                    <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">Quick Actions</p>
+                    <p className="eyebrow text-muted">Quick Actions</p>
                     <p className="mt-1 text-sm text-muted">Jump straight into the highest-priority expert workflows.</p>
                   </div>
                   <div className="space-y-2">
@@ -263,15 +261,10 @@ export default function ExpertDashboardPage() {
             )}
 
             <section className="space-y-4">
-              <LearnerSurfaceSectionHeader
+              <ExpertRouteSectionHeader
                 eyebrow="Expert workflow"
-                title="Resume what is already in motion"
-                description="Same visual rhythm as the learner dashboard, tuned for tutor review work."
-                action={(
-                  <Button variant="ghost" size="sm" onClick={() => router.push('/expert/queue')}>
-                    View Queue <ArrowRight className="h-4 w-4" />
-                  </Button>
-                )}
+                title="In progress"
+                description="Saved drafts and today's schedule."
               />
 
               <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
@@ -280,29 +273,18 @@ export default function ExpertDashboardPage() {
                     kind: 'task',
                     sourceType: 'backend_summary',
                     eyebrow: 'Recommended Next',
-                    eyebrowIcon: Sparkles,
+                    eyebrowIcon: FilePenLine,
                     accent: 'primary',
                     title: 'Work to Resume',
-                    description: 'Jump back into a saved draft or an owned review without going through the full queue.',
+                    description: 'Jump back into a saved draft without going through the full queue.',
                     metaItems: [
                       { icon: FilePenLine, label: `${dashboard.savedDraftCount} saved drafts` },
-                      { icon: Inbox, label: `${dashboard.activeAssignedReviews} assigned reviews` },
-                      { icon: GraduationCap, label: `${dashboard.calibrationDueCount} calibration due` },
                     ],
-                    primaryAction: {
-                      label: 'Open Review Queue',
-                      href: '/expert/queue',
-                    },
-                    secondaryAction: {
-                      label: 'Open Assigned Queue',
-                      href: '/expert/queue?assignment=assigned',
-                      variant: 'outline',
-                    },
                   }}
                 >
                   <div className="space-y-3">
                     {dashboard.resumeDrafts.length === 0 ? (
-                      <EmptyDraftState actionLabel="Open Review Queue" onAction={() => router.push('/expert/queue')} />
+                      <EmptyDraftState />
                     ) : (
                       dashboard.resumeDrafts.map((review) => (
                         <ExpertReviewRow
@@ -342,19 +324,19 @@ export default function ExpertDashboardPage() {
                 >
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div className="rounded-xl bg-background-light p-3">
-                      <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">Availability</p>
+                      <p className="tile-label text-muted">Availability</p>
                       <p className="mt-2 text-sm font-semibold text-navy">{availabilityHint}</p>
                     </div>
                     <div className="rounded-xl bg-background-light p-3">
-                      <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">Turnaround</p>
+                      <p className="tile-label text-muted">Turnaround</p>
                       <p className="mt-2 text-lg font-semibold text-navy">{dashboard.metrics.averageTurnaroundHours}h</p>
                     </div>
                     <div className="rounded-xl bg-background-light p-3">
-                      <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">Calibration alignment</p>
+                      <p className="tile-label text-muted">Calibration alignment</p>
                       <p className="mt-2 text-lg font-semibold text-navy">{dashboard.metrics.averageCalibrationAlignment}%</p>
                     </div>
                     <div className="rounded-xl bg-background-light p-3">
-                      <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">SLA compliance</p>
+                      <p className="tile-label text-muted">SLA compliance</p>
                       <p className="mt-2 text-lg font-semibold text-navy">{dashboard.metrics.averageSlaCompliance}%</p>
                     </div>
                   </div>
@@ -363,15 +345,10 @@ export default function ExpertDashboardPage() {
             </section>
 
             <section className="space-y-4">
-              <LearnerSurfaceSectionHeader
+              <ExpertRouteSectionHeader
                 eyebrow="Signals"
-                title="Queue and activity stay visible together"
-                description="Expert work is easier to scan when queue health and recent actions are presented in the same rhythm."
-                action={(
-                  <Button variant="ghost" size="sm" onClick={() => router.push('/expert/learners')}>
-                    View Learners <ArrowRight className="h-4 w-4" />
-                  </Button>
-                )}
+                title="Queue and activity"
+                description="Your assigned reviews and recent actions."
               />
 
               <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
@@ -388,18 +365,11 @@ export default function ExpertDashboardPage() {
                       ? `${dashboard.overdueAssignedReviews} overdue`
                       : 'On track',
                     metaItems: [
-                      { icon: ShieldAlert, label: `${dashboard.overdueAssignedReviews} overdue / at risk` },
                       { icon: CheckCircle2, label: `${dashboard.metrics.totalReviewsCompleted} completed` },
-                      { icon: GraduationCap, label: `${dashboard.calibrationDueCount} calibration due` },
                     ],
                     primaryAction: {
                       label: 'Open Assigned Queue',
                       href: '/expert/queue?assignment=assigned',
-                    },
-                    secondaryAction: {
-                      label: 'Open Queue',
-                      href: '/expert/queue',
-                      variant: 'outline',
                     },
                   }}
                 >
@@ -408,7 +378,6 @@ export default function ExpertDashboardPage() {
                       <EmptyState
                         title="No assigned reviews"
                         description="Claim a queued review to start your next tutor workspace."
-                        action={{ label: 'Open Queue', onClick: () => router.push('/expert/queue') }}
                       />
                     ) : (
                       dashboard.assignedReviews.map((review) => (
@@ -430,20 +399,10 @@ export default function ExpertDashboardPage() {
                     eyebrowIcon: CheckCircle2,
                     accent: 'slate',
                     title: 'Recent Activity',
-                    description: 'Audit-backed expert actions from the latest operational window.',
-                    metaItems: [
-                      { icon: Clock3, label: `Generated ${formatDateTime(dashboard.generatedAt)}` },
-                      { icon: CheckCircle2, label: `${dashboard.metrics.totalReviewsCompleted} reviews completed` },
-                      { icon: Users, label: `${dashboard.assignedLearnerCount} learners in scope` },
-                    ],
+                    description: 'Your latest recorded actions.',
                     primaryAction: {
                       label: 'Assigned Learners',
                       href: '/expert/learners',
-                    },
-                    secondaryAction: {
-                      label: 'Open Queue',
-                      href: '/expert/queue',
-                      variant: 'outline',
                     },
                   }}
                 >
@@ -473,11 +432,7 @@ export default function ExpertDashboardPage() {
               <InlineAlert variant="warning" title="Immediate SLA attention recommended">
                 {dashboard.overdueAssignedReviews} review{dashboard.overdueAssignedReviews === 1 ? '' : 's'} in your ownership set are already overdue. Resume those first before claiming new work from the shared queue.
               </InlineAlert>
-            ) : (
-              <InlineAlert variant="success" title="Operational status is healthy">
-                No owned reviews are currently overdue. You can use the queue to pick up additional work when ready.
-              </InlineAlert>
-            )}
+            ) : null}
         </div>
       ) : null}
     </AsyncStateWrapper>

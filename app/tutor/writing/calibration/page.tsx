@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Gauge, Award, AlertTriangle } from 'lucide-react';
+import { Gauge, Award } from 'lucide-react';
 import { TutorRouteHero, TutorRouteWorkspace } from '@/components/domain/tutor-route-surface';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -55,7 +55,7 @@ export default function TutorWritingCalibrationPage() {
         <CardContent>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <p className="text-xs font-bold uppercase tracking-wider text-muted">Agreement coefficient</p>
+              <p className="eyebrow text-muted">Agreement coefficient</p>
               <p className="text-4xl font-extrabold text-navy tabular-nums">{pct === null ? 'N/A' : `${pct}%`}</p>
               {data?.lastCalibratedAt ? <p className="mt-1 text-xs text-muted">Last calibrated: {new Date(data.lastCalibratedAt).toLocaleString()}</p> : null}
             </div>
@@ -67,14 +67,9 @@ export default function TutorWritingCalibrationPage() {
           </div>
 
           {data?.requiresRecalibration ? (
-            <div className="mt-4 rounded-xl border border-amber-300/70 bg-amber-50/60 p-3 text-sm text-amber-900">
-              <p className="flex items-start gap-2">
-                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>
-                  Your reviews diverge from the gold-standard more than the threshold. New queue claims are paused until you complete a calibration test.
-                </span>
-              </p>
-            </div>
+            <InlineAlert variant="warning" live="polite" className="mt-4">
+              Your reviews diverge from the gold-standard more than the threshold. New queue claims are paused until you complete a calibration test.
+            </InlineAlert>
           ) : null}
 
           <div className="mt-4 flex flex-wrap items-center justify-end gap-2">

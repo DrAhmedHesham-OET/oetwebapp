@@ -636,7 +636,7 @@ export default function SpeakingReviewWorkspace() {
   );
 
   return (
-    <div className="min-h-[var(--app-viewport-height,100dvh)] flex flex-col lg:flex-row bg-background-light">
+    <div className="flex-1 flex flex-col lg:flex-row bg-background-light">
       {toast && <Toast variant={toast.variant} message={toast.message} onClose={() => setToast(null)} />}
 
       <AsyncStateWrapper
@@ -724,10 +724,10 @@ export default function SpeakingReviewWorkspace() {
                     )}
 
                     {lineComments.map((comment) => (
-                      <div key={comment.id} className="ml-4 mt-1 p-2 bg-amber-50 border border-amber-200 rounded text-sm flex justify-between items-start gap-3 dark:bg-amber-950/40 dark:border-amber-800/60">
+                      <div key={comment.id} className="ml-4 mt-1 p-2 bg-warning/10 border border-warning/30 rounded text-sm flex justify-between items-start gap-3">
                         <p className="text-navy">{comment.text}</p>
                         {!workspaceMeta?.isReadOnly && (
-                          <button type="button" onClick={() => { setTimestampComments((current) => current.filter((item) => item.id !== comment.id)); setIsDirty(true); }} className="text-muted hover:text-danger-strong text-xs shrink-0" aria-label="Remove comment">&times;</button>
+                          <button type="button" onClick={() => { setTimestampComments((current) => current.filter((item) => item.id !== comment.id)); setIsDirty(true); }} className="touch-expand inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-muted hover:text-danger-strong text-xs" aria-label="Remove comment"><span aria-hidden="true">&times;</span></button>
                         )}
                       </div>
                     ))}
@@ -752,7 +752,7 @@ export default function SpeakingReviewWorkspace() {
 
                   {(reviewDetail.roleCard.warmUpQuestions?.length ?? 0) > 0 ? (
                     <div className="rounded-2xl border border-border bg-background-light p-4">
-                      <p className="text-xs font-black uppercase tracking-widest text-muted">Warm-up questions</p>
+                      <p className="eyebrow text-muted">Warm-up questions</p>
                       <ul className="mt-3 space-y-2 text-sm text-navy">
                         {reviewDetail.roleCard.warmUpQuestions?.map((question, index) => (
                           <li key={`${question}-${index}`}><span className="font-bold text-primary">{index + 1}.</span> {question}</li>
@@ -762,18 +762,18 @@ export default function SpeakingReviewWorkspace() {
                   ) : null}
 
                   {reviewDetail.roleCard.interlocutorCard ? (
-                    <div className="rounded-2xl border border-warning/30 bg-amber-50 p-4">
+                    <div className="rounded-2xl border border-warning/30 bg-warning/10 p-4">
                       <div className="flex items-center justify-between gap-3">
                         <p className="text-sm font-black text-navy">Hidden interlocutor card</p>
                         <Badge variant="warning">Tutor only</Badge>
                       </div>
-                      <p className="mt-2 text-xs leading-relaxed text-warning-strong/80">
+                      <p className="mt-2 text-xs leading-relaxed text-warning-strong">
                         This card is intentionally hidden from learner task endpoints and is used only for expert/tutor context.
                       </p>
                       <div className="mt-4 space-y-3 text-sm text-navy">
                         {String((reviewDetail.roleCard.interlocutorCard as Record<string, unknown>).patientProfile ?? (reviewDetail.roleCard.interlocutorCard as Record<string, unknown>).background ?? (reviewDetail.roleCard.interlocutorCard as Record<string, unknown>).hiddenInformation ?? '').trim() ? (
                           <div>
-                            <p className="text-xs font-bold uppercase tracking-widest text-muted">Patient profile</p>
+                            <p className="eyebrow text-muted">Patient profile</p>
                             <p className="mt-1 leading-relaxed">
                               {String((reviewDetail.roleCard.interlocutorCard as Record<string, unknown>).patientProfile ?? (reviewDetail.roleCard.interlocutorCard as Record<string, unknown>).background ?? (reviewDetail.roleCard.interlocutorCard as Record<string, unknown>).hiddenInformation)}
                             </p>
@@ -781,7 +781,7 @@ export default function SpeakingReviewWorkspace() {
                         ) : null}
                         {stringList((reviewDetail.roleCard.interlocutorCard as Record<string, unknown>).cuePrompts ?? (reviewDetail.roleCard.interlocutorCard as Record<string, unknown>).prompts ?? (reviewDetail.roleCard.interlocutorCard as Record<string, unknown>).objectives).length > 0 ? (
                           <div>
-                            <p className="text-xs font-bold uppercase tracking-widest text-muted">Cue prompts</p>
+                            <p className="eyebrow text-muted">Cue prompts</p>
                             <ul className="mt-2 space-y-2">
                               {stringList((reviewDetail.roleCard.interlocutorCard as Record<string, unknown>).cuePrompts ?? (reviewDetail.roleCard.interlocutorCard as Record<string, unknown>).prompts ?? (reviewDetail.roleCard.interlocutorCard as Record<string, unknown>).objectives).map((prompt, index) => (
                                 <li key={`${prompt}-${index}`}><span className="font-bold text-primary">{index + 1}.</span> {prompt}</li>
@@ -791,7 +791,7 @@ export default function SpeakingReviewWorkspace() {
                         ) : null}
                         {String((reviewDetail.roleCard.interlocutorCard as Record<string, unknown>).privateNotes ?? '').trim() ? (
                           <div>
-                            <p className="text-xs font-bold uppercase tracking-widest text-muted">Private notes</p>
+                            <p className="eyebrow text-muted">Private notes</p>
                             <p className="mt-1 leading-relaxed">{String((reviewDetail.roleCard.interlocutorCard as Record<string, unknown>).privateNotes)}</p>
                           </div>
                         ) : null}
@@ -808,12 +808,12 @@ export default function SpeakingReviewWorkspace() {
               ) : (
                 <div className="space-y-3" role="list" aria-label="AI-detected flags">
                   {reviewDetail.aiFlags.map((flag) => (
-                    <div key={flag.id} className={`p-3 border rounded-md ${flag.severity === 'warning' ? 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-200' : 'border-blue-200 bg-blue-50 text-blue-900 dark:border-blue-800/60 dark:bg-blue-950/40 dark:text-blue-200'}`} role="listitem">
-                      <div className={`flex items-center gap-2 font-semibold text-sm mb-1 ${flag.severity === 'warning' ? 'text-amber-800 dark:text-amber-300' : 'text-blue-800 dark:text-blue-300'}`}>
+                    <div key={flag.id} className={`p-3 border rounded-md ${flag.severity === 'warning' ? 'border-warning/30 bg-warning/10 text-navy' : 'border-info/30 bg-info/10 text-navy'}`} role="listitem">
+                      <div className={`flex items-center gap-2 font-semibold text-sm mb-1 ${flag.severity === 'warning' ? 'text-warning-strong' : 'text-info'}`}>
                         <Flag className="w-4 h-4" aria-hidden="true" /> {flag.type}
                       </div>
                       <p className="text-xs">{flag.message}</p>
-                      <Button variant="outline" size="sm" className="mt-2 h-7 text-xs" onClick={() => handleTranscriptClick(flag.timestampStart)} aria-label={`Go to ${flag.timestampStart.toFixed(1)} seconds`}>
+                      <Button variant="outline" size="sm" className="mt-2 text-xs" onClick={() => handleTranscriptClick(flag.timestampStart)} aria-label={`Go to ${flag.timestampStart.toFixed(1)} seconds`}>
                         Go to {flag.timestampStart.toFixed(1)}s
                       </Button>
                     </div>
@@ -825,7 +825,7 @@ export default function SpeakingReviewWorkspace() {
         </div>
 
         <div className="w-full lg:w-[520px] flex flex-col bg-surface">
-          <div className="p-4 border-b border-border flex justify-between items-center bg-surface shrink-0" role="banner">
+          <div className="p-4 border-b border-border flex justify-between items-center bg-surface shrink-0">
             <div>
               <h2 className="font-semibold text-navy">Review Rubric</h2>
               <p className="text-xs text-muted">ID: {reviewRequestId}</p>
@@ -914,7 +914,7 @@ export default function SpeakingReviewWorkspace() {
                     Record spoken feedback for the candidate. Notes save automatically when you stop recording.
                   </p>
                   {isRecording && recordingStartedAt && (
-                    <p className="mt-2 inline-flex items-center gap-2 rounded-full bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700">
+                    <p className="mt-2 inline-flex items-center gap-2 rounded-full bg-danger/10 px-2.5 py-1 text-xs font-semibold text-danger-strong">
                       <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-danger" aria-hidden="true" />
                       Recording...
                     </p>
@@ -972,7 +972,7 @@ export default function SpeakingReviewWorkspace() {
                               type="button"
                               onClick={() => void handleDeleteVoiceNote(note.id)}
                               disabled={deletingVoiceNoteId === note.id}
-                              className="inline-flex items-center gap-1 rounded-md border border-border bg-surface px-2 py-1 text-2xs font-semibold text-danger-strong hover:border-danger hover:bg-danger/5 disabled:opacity-50"
+                              className="touch-expand inline-flex items-center gap-1 rounded-md border border-border bg-surface px-2 py-1 text-2xs font-semibold text-danger-strong hover:border-danger hover:bg-danger/5 disabled:opacity-50"
                               aria-label={`Delete voice note ${note.fileName}`}
                             >
                               <Trash2 className="h-3 w-3" /> {deletingVoiceNoteId === note.id ? 'Deleting...' : 'Delete'}
@@ -1011,10 +1011,10 @@ export default function SpeakingReviewWorkspace() {
           </div>
 
           {showReworkPrompt && (
-            <div className="px-4 pb-4 bg-amber-50 border-t border-amber-200">
-              <p className="text-sm font-semibold text-amber-800 my-2">Request Rework</p>
+            <div className="px-4 pb-4 bg-warning/10 border-t border-warning/30">
+              <p className="text-sm font-semibold text-warning-strong my-2">Request Rework</p>
               <textarea
-                className="w-full text-sm border border-amber-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-amber-400/30 bg-surface"
+                className="w-full text-sm border border-warning/40 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-warning/30 bg-surface text-navy"
                 rows={2}
                 placeholder="Reason for rework..."
                 value={reworkReason}

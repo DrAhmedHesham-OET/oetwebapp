@@ -266,7 +266,7 @@ export function VoiceNoteRecorder({
             disabled={!canRecord}
             aria-label={`Record voice note for ${criterionCode}`}
           >
-            <Mic className="h-3.5 w-3.5" /> Record
+            <Mic className="h-3.5 w-3.5" aria-hidden="true" /> Record
           </Button>
         )}
 
@@ -278,7 +278,7 @@ export function VoiceNoteRecorder({
             onClick={handleStopRecording}
             aria-label="Stop recording"
           >
-            <Square className="h-3.5 w-3.5" /> Stop
+            <Square className="h-3.5 w-3.5" aria-hidden="true" /> Stop
           </Button>
         )}
 
@@ -291,7 +291,7 @@ export function VoiceNoteRecorder({
               onClick={() => void handleUpload()}
               aria-label="Upload voice note"
             >
-              <Upload className="h-3.5 w-3.5" /> {existingVoiceNoteUrl ? 'Replace' : 'Upload'}
+              <Upload className="h-3.5 w-3.5" aria-hidden="true" /> {existingVoiceNoteUrl ? 'Replace' : 'Upload'}
             </Button>
             <Button
               type="button"
@@ -301,7 +301,7 @@ export function VoiceNoteRecorder({
               disabled={!canRecord}
               aria-label="Re-record voice note"
             >
-              <RotateCcw className="h-3.5 w-3.5" /> Re-record
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" /> Re-record
             </Button>
           </>
         )}
@@ -314,7 +314,7 @@ export function VoiceNoteRecorder({
 
         {state === 'uploaded' && (
           <>
-            <span className="inline-flex items-center gap-1 rounded-full bg-green-50 px-2 py-1 text-2xs font-semibold text-green-700">
+            <span className="inline-flex items-center gap-1 rounded-full bg-success/10 px-2 py-1 text-2xs font-semibold text-success-strong">
               Uploaded
             </span>
             <Button
@@ -323,9 +323,9 @@ export function VoiceNoteRecorder({
               variant="outline"
               onClick={handleReRecord}
               disabled={!canRecord}
-              aria-label="Record a new note (replaces previous)"
+              aria-label="New note, replaces previous"
             >
-              <RotateCcw className="h-3.5 w-3.5" /> New
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" /> New
             </Button>
           </>
         )}
@@ -339,7 +339,7 @@ export function VoiceNoteRecorder({
               onClick={() => { setState('idle'); setErrorMessage(null); }}
               aria-label="Dismiss error and retry"
             >
-              <RotateCcw className="h-3.5 w-3.5" /> Retry
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" /> Retry
             </Button>
           </>
         )}
@@ -349,8 +349,8 @@ export function VoiceNoteRecorder({
         )}
 
         {state === 'recording' && (
-          <span className="inline-flex items-center gap-1 text-2xs font-semibold text-red-600" aria-live="polite">
-            <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-red-500" aria-hidden="true" /> Recording
+          <span className="inline-flex items-center gap-1 text-2xs font-semibold text-danger-strong" aria-live="polite">
+            <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-danger" aria-hidden="true" /> Recording
           </span>
         )}
       </div>
@@ -366,7 +366,7 @@ export function VoiceNoteRecorder({
       )}
 
       {errorMessage && (
-        <p className="text-2xs font-medium text-red-600" role="alert">{errorMessage}</p>
+        <p className="text-2xs font-medium text-danger-strong" role="alert">{errorMessage}</p>
       )}
     </div>
   );
@@ -377,7 +377,7 @@ export function VoiceNoteRecorder({
         <summary className="cursor-pointer select-none text-xs font-semibold text-navy">
           <span className="inline-flex items-center gap-1">
             <Play className="h-3 w-3" aria-hidden="true" /> Voice note
-            {state === 'uploaded' ? <span className="ml-1 inline-block h-1.5 w-1.5 rounded-full bg-green-500" aria-label="uploaded" /> : null}
+            {state === 'uploaded' ? <><span className="ml-1 inline-block h-1.5 w-1.5 rounded-full bg-success" aria-hidden="true" /><span className="sr-only">Uploaded</span></> : null}
           </span>
         </summary>
         <div className="mt-2">{body}</div>

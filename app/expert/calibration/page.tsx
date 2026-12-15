@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { AlertTriangle, CheckCircle, Clock, GraduationCap, Inbox, MessageSquare, Settings, Sparkles } from 'lucide-react';
+import { AlertTriangle, CheckCircle, Clock, GraduationCap, Inbox, MessageSquare, Settings } from 'lucide-react';
 import { AsyncStateWrapper } from '@/components/state/async-state-wrapper';
 import { InlineAlert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -164,7 +164,7 @@ export default function CalibrationCenterPage() {
   ];
 
   return (
-    <ExpertRouteWorkspace role="main" aria-label="Calibration center">
+    <ExpertRouteWorkspace>
       <AsyncStateWrapper
         status={pageStatus}
         onRetry={() => {
@@ -178,10 +178,10 @@ export default function CalibrationCenterPage() {
         <div className="space-y-6">
           <ExpertRouteHero
             eyebrow="Benchmark Review Ops"
-            icon={Sparkles}
+            icon={GraduationCap}
             accent="primary"
             title="Calibration"
-            description="Benchmark cases open in a learner-style workspace with exemplar artifacts, rubric rationale, and alignment evidence instead of the older inline scorer."
+            description="Score benchmark cases against their rubric and see how closely you align."
             highlights={[
               { icon: CheckCircle, label: 'Alignment', value: `${alignmentPct}%` },
               { icon: Clock, label: 'Open cases', value: String(openCount) },
@@ -229,7 +229,7 @@ export default function CalibrationCenterPage() {
             <ExpertRouteSectionHeader
               eyebrow="Calibration Cases"
               title="Open benchmark workspaces"
-              description="Use learner-style cards and a decision-first table to inspect exemplar materials and submit criterion-level scores."
+              description="Open a case to review its materials and submit criterion scores."
             />
             <Card className="space-y-4">
               <CardContent className="space-y-4 p-5">

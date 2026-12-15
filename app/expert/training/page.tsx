@@ -243,7 +243,7 @@ export default function ExpertInterlocutorTrainingPage() {
   const otherModules = modules.filter((m) => !knownStages.includes(String(m.stage)));
 
   return (
-    <ExpertRouteWorkspace role="main" aria-label="Interlocutor Training">
+    <ExpertRouteWorkspace>
       <AsyncStateWrapper
         status={pageStatus}
         onRetry={() => setRetryKey((k) => k + 1)}

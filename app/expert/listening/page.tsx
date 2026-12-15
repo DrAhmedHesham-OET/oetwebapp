@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { InlineAlert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Tabs, type Tab } from '@/components/ui/tabs';
 import { isApiError } from '@/lib/api';
 import { getListeningExpertAttempts, getListeningExpertMyReviews } from '@/lib/expert-listening-api';
 import type { ListeningExpertAttemptSummary, ListeningExpertMyReviewSummary } from '@/lib/types/expert';
@@ -14,6 +15,11 @@ import type { ListeningExpertAttemptSummary, ListeningExpertMyReviewSummary } fr
 const PAGE_SIZE = 20;
 
 type ListeningTab = 'attempts' | 'my-reviews';
+
+const LISTENING_TABS: Tab[] = [
+  { id: 'attempts', label: 'Attempts' },
+  { id: 'my-reviews', label: 'My reviews' },
+];
 
 export default function ExpertListeningAttemptsPage() {
   const router = useRouter();
@@ -112,26 +118,13 @@ export default function ExpertListeningAttemptsPage() {
       </div>
 
       {/* Tabs */}
-      <div className="flex gap-2" role="tablist" aria-label="Listening review views">
-        <Button
-          size="sm"
-          variant={tab === 'attempts' ? 'primary' : 'outline'}
-          role="tab"
-          aria-selected={tab === 'attempts'}
-          onClick={() => switchTab('attempts')}
-        >
-          Attempts
-        </Button>
-        <Button
-          size="sm"
-          variant={tab === 'my-reviews' ? 'primary' : 'outline'}
-          role="tab"
-          aria-selected={tab === 'my-reviews'}
-          onClick={() => switchTab('my-reviews')}
-        >
-          My reviews
-        </Button>
-      </div>
+      <Tabs
+        tabs={LISTENING_TABS}
+        activeTab={tab}
+        onChange={(id) => switchTab(id as ListeningTab)}
+        ariaLabel="Listening review views"
+        scrollable={false}
+      />
 
       {error && (
         <InlineAlert
@@ -143,7 +136,12 @@ export default function ExpertListeningAttemptsPage() {
       )}
 
       {/* Table */}
-      <div className="overflow-x-auto rounded-2xl border border-border bg-surface shadow-sm">
+      <div
+        role="tabpanel"
+        id={`tabpanel-${tab}`}
+        aria-labelledby={`tab-${tab}`}
+        className="overflow-x-auto rounded-2xl border border-border bg-surface shadow-sm"
+      >
         {tab === 'attempts' ? (
         <table className="w-full text-sm">
           <thead>

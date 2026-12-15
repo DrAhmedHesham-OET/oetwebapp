@@ -1,6 +1,6 @@
 'use client';
 
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from '@/components/charts/dynamic-recharts';
+import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from '@/components/charts/dynamic-recharts';
 
 import type { TutorEarningsLine } from '@/lib/api';
 import { Card } from '@/components/ui/card';
@@ -59,20 +59,27 @@ export function EarningsChart({ lines }: EarningsChartProps) {
     );
   }
 
+  const summary = data
+    .map((d) => `${d.label}: gross $${d.gross.toFixed(2)}, net $${d.net.toFixed(2)}`)
+    .join('; ');
+
+  // Colours come from the CSS tokens so the chart follows the light and dark themes.
   return (
     <Card padding="none" className="p-4">
-      <div style={{ width: '100%', height: 280 }}>
+      <div role="img" aria-label={`Monthly earnings, last 6 months. ${summary}.`} style={{ width: '100%', height: 280 }}>
         <ResponsiveContainer>
           <BarChart data={data} margin={{ top: 8, right: 12, bottom: 8, left: 8 }}>
-            <CartesianGrid strokeDasharray="3 3" stroke="rgba(148, 163, 184, 0.25)" />
-            <XAxis dataKey="label" tick={{ fontSize: 12 }} stroke="rgba(100, 116, 139, 0.7)" />
-            <YAxis tick={{ fontSize: 12 }} stroke="rgba(100, 116, 139, 0.7)" tickFormatter={(v) => `$${v}`} />
+            <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" />
+            <XAxis dataKey="label" tick={{ fontSize: 12, fill: 'var(--color-muted)' }} stroke="var(--color-border)" />
+            <YAxis tick={{ fontSize: 12, fill: 'var(--color-muted)' }} stroke="var(--color-border)" tickFormatter={(v) => `$${v}`} />
             <Tooltip
               formatter={(value) => `$${Number(value).toFixed(2)}`}
-              contentStyle={{ borderRadius: 12, borderColor: 'rgba(148, 163, 184, 0.3)' }}
+              contentStyle={{ borderRadius: 12, borderColor: 'var(--color-border)', backgroundColor: 'var(--color-surface)', color: 'var(--color-navy)' }}
+              cursor={{ fill: 'var(--color-background-light)' }}
             />
-            <Bar dataKey="gross" fill="#a78bfa" name="Gross (USD)" radius={[4, 4, 0, 0]} />
-            <Bar dataKey="net" fill="#7c3aed" name="Net (USD)" radius={[4, 4, 0, 0]} />
+            <Legend wrapperStyle={{ fontSize: 12, color: 'var(--color-muted)' }} />
+            <Bar dataKey="gross" fill="var(--color-info)" name="Gross (USD)" radius={[4, 4, 0, 0]} />
+            <Bar dataKey="net" fill="var(--color-primary)" name="Net (USD)" radius={[4, 4, 0, 0]} />
           </BarChart>
         </ResponsiveContainer>
       </div>

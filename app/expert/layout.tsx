@@ -3,19 +3,19 @@
 import { useMemo } from 'react';
 import { AppShell, ExpertDashboardShell, type MobileMenuSection } from '@/components/layout';
 import type { NavGroup, NavItem } from '@/components/layout/sidebar';
-import { LayoutDashboard, Inbox, CheckCircle, BarChart3, CalendarClock, CalendarCheck, Users, Mic, Rocket, MessageSquare, DollarSign, Headphones, Video, ClipboardList, BookOpen, AudioLines, Scale, Gauge, StickyNote, BookMarked, MessagesSquare, GraduationCap, ClipboardCheck } from 'lucide-react';
+import { LayoutDashboard, Inbox, CheckCircle, BarChart3, CalendarClock, CalendarCheck, Users, Mic, ListChecks, MessageSquare, DollarSign, Headphones, Video, ClipboardList, BookOpen, AudioLines, Scale, Gauge, StickyNote, BookMarked, MessagesSquare, GraduationCap, ClipboardCheck } from 'lucide-react';
 import { usePathname } from 'next/navigation';
 import { useExpertAuth } from '@/lib/hooks/use-expert-auth';
 
 const expertNavItems: NavItem[] = [
-  { href: '/expert', label: 'Dashboard', icon: <LayoutDashboard className="w-5 h-5" />, matchPrefix: '/expert', exact: true },
-  { href: '/expert/queue', label: 'Review Queue', icon: <Inbox className="w-5 h-5" />, matchPrefix: '/expert/queue', exact: true },
-  { href: '/expert/queue/assigned', label: 'Writing Reviews', icon: <ClipboardList className="w-5 h-5" />, matchPrefix: '/expert/queue/assigned' },
-  { href: '/expert/listening', label: 'Listening Reviews', icon: <Headphones className="w-5 h-5" />, matchPrefix: '/expert/listening' },
+  { href: '/expert', label: 'Dashboard', mobileLabel: 'Home', icon: <LayoutDashboard className="w-5 h-5" />, matchPrefix: '/expert', exact: true },
+  { href: '/expert/queue', label: 'Review Queue', mobileLabel: 'Queue', icon: <Inbox className="w-5 h-5" />, matchPrefix: '/expert/queue', exact: true },
+  { href: '/expert/queue/assigned', label: 'Writing Reviews', mobileLabel: 'Write', icon: <ClipboardList className="w-5 h-5" />, matchPrefix: '/expert/queue/assigned' },
+  { href: '/expert/listening', label: 'Listening Reviews', mobileLabel: 'Listen', icon: <Headphones className="w-5 h-5" />, matchPrefix: '/expert/listening' },
   { href: '/expert/calibration', label: 'Calibration', icon: <CheckCircle className="w-5 h-5" />, matchPrefix: '/expert/calibration' },
   { href: '/expert/metrics', label: 'Metrics', icon: <BarChart3 className="w-5 h-5" />, matchPrefix: '/expert/metrics' },
   { href: '/expert/schedule', label: 'Schedule', icon: <CalendarClock className="w-5 h-5" />, matchPrefix: '/expert/schedule' },
-  { href: '/expert/live-classes', label: 'Live Classes', icon: <Video className="w-5 h-5" />, matchPrefix: '/expert/live-classes' },
+  { href: '/expert/live-classes', label: 'Live Classes', mobileLabel: 'Live', icon: <Video className="w-5 h-5" />, matchPrefix: '/expert/live-classes' },
   { href: '/expert/learners', label: 'Learners', icon: <Users className="w-5 h-5" />, matchPrefix: '/expert/learners' },
   { href: '/expert/private-speaking', label: 'Private Speaking', icon: <Mic className="w-5 h-5" />, matchPrefix: '/expert/private-speaking' },
   { href: '/expert/messages', label: 'Messages', icon: <MessageSquare className="w-5 h-5" />, matchPrefix: '/expert/messages' },
@@ -40,7 +40,8 @@ const expertToolsNavItems: NavItem[] = [
 const onboardingNavItem: NavItem = {
   href: '/expert/onboarding',
   label: 'Onboarding',
-  icon: <Rocket className="w-5 h-5" />,
+  mobileLabel: 'Setup',
+  icon: <ListChecks className="w-5 h-5" />,
   matchPrefix: '/expert/onboarding',
 };
 
@@ -203,7 +204,8 @@ function ExpertLayoutContent({ children }: { children: React.ReactNode }) {
   const mobileNavItems = useMemo(() => {
     const base = [expertNavItems[0], expertNavItems[1], expertNavItems[2], expertNavItems[3], expertNavItems[7]];
     if (!showOnboarding) return base;
-    return [expertNavItems[0], onboardingNavItem, ...base.slice(1)];
+    // At most five tabs: onboarding takes the Live Classes slot until it is complete.
+    return [expertNavItems[0], onboardingNavItem, ...base.slice(1, 4)];
   }, [showOnboarding]);
 
   const mobileMenuSections: MobileMenuSection[] = useMemo(() => {

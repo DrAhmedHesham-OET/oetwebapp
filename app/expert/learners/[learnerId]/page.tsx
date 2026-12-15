@@ -2,17 +2,15 @@
 
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { ArrowLeft, History, Sparkles, Target, Users } from 'lucide-react';
+import { ArrowLeft, History, Target, UserRound, Users } from 'lucide-react';
 import { AsyncStateWrapper } from '@/components/state/async-state-wrapper';
 import { Badge } from '@/components/ui/badge';
 import { InlineAlert } from '@/components/ui/alert';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import {
-  ExpertRouteFreshnessBadge,
   ExpertRouteHero,
   ExpertRouteSectionHeader,
-  ExpertRouteSummaryCard,
   ExpertRouteWorkspace,
 } from '@/components/domain/expert-route-surface';
 import { fetchExpertLearnerReviewContext, fetchLearnerProfile, isApiError } from '@/lib/api';
@@ -60,7 +58,7 @@ export default function AssignedLearnerPage() {
   }, [learnerId, reloadToken]);
 
   return (
-    <ExpertRouteWorkspace role="main" aria-label="Learner Profile">
+    <ExpertRouteWorkspace>
       <div className="space-y-4">
         <Button variant="ghost" className="w-fit pl-0 text-muted" onClick={() => router.back()} aria-label="Go back">
           <ArrowLeft className="mr-2 h-4 w-4" /> Back
@@ -71,10 +69,10 @@ export default function AssignedLearnerPage() {
             <div className="space-y-6">
               <ExpertRouteHero
                 eyebrow="Learner Profile"
-                icon={Sparkles}
+                icon={UserRound}
                 accent="primary"
                 title={learner.name}
-                description="Learner context is shown only to support the reviews assigned to you. Use it for review decisions only and do not share it outside the console."
+                description="Goal, review scope and history for a learner in your assigned reviews."
                 highlights={[
                   { icon: Target, label: 'Target score', value: String(learner.goalScore) },
                   { icon: Users, label: 'Scope', value: context ? `${context.reviewsInScope} review${context.reviewsInScope === 1 ? '' : 's'}` : 'Loading...' },
@@ -82,7 +80,6 @@ export default function AssignedLearnerPage() {
                 ]}
                 aside={(
                   <div className="space-y-3">
-                    <ExpertRouteFreshnessBadge value={learner.joinedAt} />
                     <div className="flex flex-wrap gap-2">
                       <Badge variant="info" className="capitalize px-3 py-1 text-sm">{learner.profession}</Badge>
                       {learner.visibilityScope ? <Badge variant="default">{learner.visibilityScope.replace(/_/g, ' ')}</Badge> : null}
@@ -96,35 +93,11 @@ export default function AssignedLearnerPage() {
                 Learner context is shown only to support the reviews assigned to you. Use it for review decisions only and do not share it outside the console.
               </InlineAlert>
 
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-                <ExpertRouteSummaryCard
-                  label="Goal & Context"
-                  value={String(learner.goalScore)}
-                  hint={learner.examDate ? `Exam date ${learner.examDate.split('T')[0]}` : 'Exam date not set'}
-                  accent="primary"
-                  icon={Target}
-                />
-                <ExpertRouteSummaryCard
-                  label="Review Scope"
-                  value={context ? `${context.reviewsInScope}` : '-'}
-                  hint={context ? 'Expert-linked review(s) in scope.' : 'Loading scope...'}
-                  accent="navy"
-                  icon={Users}
-                />
-                <ExpertRouteSummaryCard
-                  label="Platform History"
-                  value={learner.totalReviews}
-                  hint={`${learner.attemptsCount} submission${learner.attemptsCount === 1 ? '' : 's'} recorded.`}
-                  accent="emerald"
-                  icon={History}
-                />
-              </div>
-
               <section className="space-y-4">
                 <ExpertRouteSectionHeader
                   eyebrow="Profile Overview"
                   title="Learner context"
-                  description="Goal, review scope, and platform history shown in the same surface rhythm as the learner dashboard."
+                  description="Goal, review scope and platform history."
                 />
                 <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
                   <Card className="border-border shadow-sm">
@@ -173,10 +146,10 @@ export default function AssignedLearnerPage() {
                 <ExpertRouteSectionHeader
                   eyebrow="Performance Evidence"
                   title="Sub-test performance"
-                  description="The table below keeps the learner's latest outcomes visible while preserving the original review evidence."
+                  description="Latest score, grade and attempt count for each sub-test."
                 />
                 <Card className="overflow-hidden border-border shadow-sm">
-                  <CardContent className="p-0">
+                  <CardContent className="overflow-x-auto p-0">
                     <table className="w-full text-sm" aria-label="Sub-test performance scores">
                       <thead className="border-b border-border bg-background-light">
                         <tr>

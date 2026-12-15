@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { ArrowLeft, CalendarClock, CircleCheck, ListChecks, MessageCircleQuestion, NotebookPen, Sparkles, Target, TriangleAlert } from 'lucide-react';
+import { ArrowLeft, CalendarClock, CircleCheck, ListChecks, MessageCircleQuestion, NotebookPen, Target, TriangleAlert } from 'lucide-react';
 import { AsyncStateWrapper } from '@/components/state/async-state-wrapper';
 import { Badge } from '@/components/ui/badge';
 import { InlineAlert } from '@/components/ui/alert';
@@ -73,7 +73,7 @@ export default function TutorSessionBriefPage() {
   }, [sessionId, reloadToken]);
 
   return (
-    <ExpertRouteWorkspace role="main" aria-label="Session brief">
+    <ExpertRouteWorkspace>
       <div className="space-y-4">
         <Button variant="ghost" className="w-fit pl-0 text-muted" onClick={() => router.push('/expert/sessions')} aria-label="Back to sessions">
           <ArrowLeft className="mr-2 h-4 w-4" /> Sessions
@@ -84,7 +84,7 @@ export default function TutorSessionBriefPage() {
             <div className="space-y-6">
               <ExpertRouteHero
                 eyebrow="Pre-Session Brief"
-                icon={Sparkles}
+                icon={CalendarClock}
                 accent="primary"
                 title={learner?.name ?? `Learner ${brief.learner.userId.slice(0, 8)}`}
                 description={`${formatSessionTime(brief.scheduledAt)} · ${brief.durationMinutes} min${brief.subtestFocus ? ` · ${brief.subtestFocus.replace(/_/g, ' ')} focus` : ''}. Everything below is read-only evidence assembled for this session.`}
@@ -94,7 +94,7 @@ export default function TutorSessionBriefPage() {
                   {
                     icon: CircleCheck,
                     label: 'Plan adherence',
-                    value: brief.adherence?.completionPercent != null ? `${Math.round(brief.adherence.completionPercent)}%` : '—',
+                    value: brief.adherence?.completionPercent != null ? `${Math.round(brief.adherence.completionPercent)}%` : 'Not recorded',
                   },
                 ]}
                 aside={(
@@ -122,7 +122,7 @@ export default function TutorSessionBriefPage() {
                 />
                 <ExpertRouteSummaryCard
                   label="Plan Adherence"
-                  value={brief.adherence?.completionPercent != null ? `${Math.round(brief.adherence.completionPercent)}%` : '—'}
+                  value={brief.adherence?.completionPercent != null ? `${Math.round(brief.adherence.completionPercent)}%` : 'Not recorded'}
                   hint={
                     brief.adherence
                       ? `${brief.adherence.itemsCompleted} of ${brief.adherence.itemsDue} plan items completed in the last ${brief.adherence.windowDays} days.`
@@ -149,7 +149,7 @@ export default function TutorSessionBriefPage() {
                 {brief.recommendedFocus.length === 0 ? (
                   <Card className="border-border shadow-sm">
                     <CardContent className="p-4">
-                      <p className="text-sm italic text-muted">No focus recommendation yet — the evidence projection has not flagged a priority for this learner.</p>
+                      <p className="text-sm italic text-muted">No focus recommendation yet. No priority has been flagged for this learner.</p>
                     </CardContent>
                   </Card>
                 ) : (
@@ -173,7 +173,7 @@ export default function TutorSessionBriefPage() {
                   description="Weakest patterns first, with the evidence count behind each one."
                 />
                 <Card className="overflow-hidden border-border shadow-sm">
-                  <CardContent className="p-0">
+                  <CardContent className="overflow-x-auto p-0">
                     <table className="w-full text-sm" aria-label="Top weaknesses">
                       <thead className="border-b border-border bg-background-light">
                         <tr>
@@ -190,7 +190,7 @@ export default function TutorSessionBriefPage() {
                             <td className="p-3 font-medium capitalize text-navy">{weakness.subtest.replace(/_/g, ' ')}</td>
                             <td className="p-3 capitalize">{weakness.category.replace(/_/g, ' ')}</td>
                             <td className="p-3">{weakness.pattern}</td>
-                            <td className="p-3 text-right tabular-nums">{Number.isFinite(weakness.masteryScore) ? weakness.masteryScore.toFixed(2) : '—'}</td>
+                            <td className="p-3 text-right tabular-nums">{Number.isFinite(weakness.masteryScore) ? weakness.masteryScore.toFixed(2) : 'Not scored'}</td>
                             <td className="p-3 text-right tabular-nums">{weakness.evidenceCount}</td>
                           </tr>
                         ))}
@@ -210,10 +210,10 @@ export default function TutorSessionBriefPage() {
                   <ExpertRouteSectionHeader
                     eyebrow="Practice Evidence"
                     title="Recent scores"
-                    description="The latest recorded outcomes feeding the projection."
+                    description="The latest recorded scores for this learner."
                   />
                   <Card className="overflow-hidden border-border shadow-sm">
-                    <CardContent className="p-0">
+                    <CardContent className="overflow-x-auto p-0">
                       <table className="w-full text-sm" aria-label="Recent scores">
                         <thead className="border-b border-border bg-background-light">
                           <tr>

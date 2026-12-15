@@ -1,10 +1,12 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Users, DollarSign, UserCheck, Clock } from 'lucide-react';
+import { Users, PoundSterling, UserCheck, Clock } from 'lucide-react';
 import { fetchSponsorDashboard, isApiError, type SponsorDashboardData } from '@/lib/api';
 import { ErrorState } from '@/components/ui/empty-error';
 import { StatCard } from '@/components/ui/stat-card';
+
+const NOT_AVAILABLE = 'Not available';
 
 export default function SponsorDashboardPage() {
   const [data, setData] = useState<SponsorDashboardData | null>(null);
@@ -78,33 +80,27 @@ export default function SponsorDashboardPage() {
       <div className="grid gap-2 grid-cols-2 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
           label="Learners Sponsored"
-          value={data?.learnersSponsored ?? 0}
+          value={data?.learnersSponsored ?? NOT_AVAILABLE}
           icon={<Users />}
           tone="info"
         />
         <StatCard
           label="Active Sponsorships"
-          value={data?.activeSponsorships ?? 0}
+          value={data?.activeSponsorships ?? NOT_AVAILABLE}
           icon={<UserCheck />}
           tone="success"
         />
         <StatCard
           label="Pending Invites"
-          value={data?.pendingSponsorships ?? 0}
+          value={data?.pendingSponsorships ?? NOT_AVAILABLE}
           icon={<Clock />}
           tone="warning"
         />
         <StatCard
           label="Total Spend"
-          value={`£${(data?.totalSpend ?? 0).toFixed(0)}`}
-          icon={<DollarSign />}
+          value={typeof data?.totalSpend === 'number' ? `£${data.totalSpend.toFixed(0)}` : NOT_AVAILABLE}
+          icon={<PoundSterling />}
         />
-      </div>
-
-      {/* Success rate and avg score require backend analytics — not yet available */}
-      <div className="rounded-2xl border border-dashed border-border p-6 text-center">
-        <p className="text-sm font-medium text-muted">Coming soon</p>
-        <p className="mt-1 text-xs text-muted">Success rate and average score analytics are under development.</p>
       </div>
     </div>
   );

@@ -16,7 +16,7 @@ import { WritingReviewQueue } from '@/components/domain/writing/writing-review-q
  */
 export default function ExpertWritingQueuePage() {
   return (
-    <ExpertRouteWorkspace role="main" aria-label="Writing reviews">
+    <ExpertRouteWorkspace>
       <ExpertRouteHero
         eyebrow="Expert queue"
         icon={ClipboardList}

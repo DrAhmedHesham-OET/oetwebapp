@@ -95,7 +95,7 @@ export default function SpeakingModerationQueuePage() {
         render: (row) => (
           <div className="flex flex-col">
             <span className="font-mono text-xs text-muted">{row.sessionId}</span>
-            <span className="text-sm">{row.professionId || '—'}</span>
+            <span className="text-sm">{row.professionId || 'Not set'}</span>
           </div>
         ),
       },
@@ -105,9 +105,9 @@ export default function SpeakingModerationQueuePage() {
         render: (row) => (
           <div className="flex items-center gap-2">
             {row.needsSecondMark ? (
-              <Users className="h-4 w-4 text-amber-500" aria-hidden />
+              <Users className="h-4 w-4 text-warning-strong" aria-hidden />
             ) : (
-              <Scale className="h-4 w-4 text-rose-500" aria-hidden />
+              <Scale className="h-4 w-4 text-danger-strong" aria-hidden />
             )}
             <Badge variant={row.needsModeration ? 'danger' : 'warning'}>
               {moderationStatusLabel(row.status)}
@@ -121,7 +121,7 @@ export default function SpeakingModerationQueuePage() {
         className: 'text-right tabular-nums',
         render: (row) =>
           row.variancePoints == null ? (
-            <span className="text-muted">—</span>
+            <span className="text-muted">Not recorded</span>
           ) : (
             <span className="font-medium">{row.variancePoints} pts</span>
           ),

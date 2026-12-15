@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { ArrowLeft, CheckCircle2, FileText, GraduationCap, MessageSquare, Sparkles } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, FileText, GraduationCap, MessageSquare } from 'lucide-react';
 import { AsyncStateWrapper } from '@/components/state/async-state-wrapper';
 import { InlineAlert, Toast } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -174,7 +174,7 @@ export default function CalibrationCaseWorkspacePage() {
   };
 
   return (
-    <ExpertRouteWorkspace role="main" aria-label="Calibration case workspace">
+    <ExpertRouteWorkspace>
       {toast ? <Toast variant={toast.variant} message={toast.message} onClose={() => setToast(null)} /> : null}
 
       <div className="space-y-4">
@@ -191,10 +191,10 @@ export default function CalibrationCaseWorkspacePage() {
             <div className="space-y-6">
               <ExpertRouteHero
                 eyebrow="Benchmark Workspace"
-                icon={Sparkles}
+                icon={GraduationCap}
                 accent="primary"
                 title={detail.title}
-                description="Inspect exemplar artifacts, compare against benchmark rubric logic, and submit criterion-level scoring in a learner-style workspace."
+                description="Review the case materials, compare them with the benchmark rubric and submit your criterion scores."
                 highlights={[
                   { icon: FileText, label: 'Artifacts', value: String(detail.artifacts.length) },
                   { icon: GraduationCap, label: 'Rubric criteria', value: String(detail.benchmarkRubric.length) },
@@ -395,7 +395,7 @@ export default function CalibrationCaseWorkspacePage() {
                                     <div className="flex items-center gap-2 text-xs">
                                       <span className="rounded-full bg-background-light px-2 py-1 tabular-nums text-muted">Benchmark {entry.benchmarkScore}</span>
                                       <span className="rounded-full bg-info/10 px-2 py-1 tabular-nums text-info">You {submitted ?? '-'}</span>
-                                      {gap !== null ? <span className="rounded-full bg-amber-50 px-2 py-1 tabular-nums text-amber-700 dark:bg-amber-950 dark:text-amber-300">Gap {gap}</span> : null}
+                                      {gap !== null ? <span className="rounded-full bg-warning/10 px-2 py-1 tabular-nums text-warning-strong">Gap {gap}</span> : null}
                                     </div>
                                   </div>
                                 </div>

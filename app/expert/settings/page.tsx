@@ -139,17 +139,17 @@ export default function ExpertSettingsPage() {
   const mfaEnabled = Boolean(user?.isAuthenticatorEnabled);
 
   return (
-    <ExpertRouteWorkspace role="main" aria-label="Expert Settings">
+    <ExpertRouteWorkspace>
       <ExpertRouteHero
         eyebrow="Expert Settings"
         icon={Settings2}
         accent="primary"
-        title="Keep your tutor account tuned"
-        description="Notification delivery, appearance, and account security for the expert console. Profile, qualifications, rates, and availability live in their own workspaces below."
+        title="Settings"
+        description="Notifications, appearance and account security. Profile, qualifications, rates and availability have their own pages, linked below."
         highlights={[
           { icon: Bell, label: 'Notifications', value: 'Shared account' },
           { icon: ShieldCheck, label: 'MFA', value: mfaEnabled ? 'Enabled' : 'Not enabled' },
-          { icon: CalendarClock, label: 'Timezone', value: expert?.timezone ?? '-' },
+          { icon: CalendarClock, label: 'Timezone', value: expert?.timezone ?? 'Not set' },
         ]}
       />
 
@@ -157,7 +157,7 @@ export default function ExpertSettingsPage() {
         <ExpertRouteSectionHeader
           eyebrow="Delivery"
           title="Notification preferences"
-          description="Channels, quiet hours, and per-event overrides are stored once per account and apply across the learner, expert, and admin shells."
+          description="Channels, quiet hours and per-event settings are saved once for your account and apply everywhere you sign in."
         />
         <NotificationPreferencesPanel
           title="Notification Preferences"
@@ -178,7 +178,7 @@ export default function ExpertSettingsPage() {
         <ExpertRouteSectionHeader
           eyebrow="Account"
           title="Security, profile & availability"
-          description="Deep links into the dedicated workspaces that own these records."
+          description="Open the pages where these are managed."
         />
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
           <LinkCard

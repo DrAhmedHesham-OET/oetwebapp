@@ -142,8 +142,8 @@ export default function SpeakingModerationCasePage() {
         variant: 'success',
         message:
           next.status === 'finalized'
-            ? 'Marks agreed within threshold — final score reconciled automatically.'
-            : 'Second mark submitted. Marks diverged — escalated to senior moderation.',
+            ? 'Marks agreed within threshold. Final score reconciled automatically.'
+            : 'Second mark submitted. Marks diverged and were escalated to senior moderation.',
       });
     } catch (err) {
       setToast({
@@ -228,7 +228,7 @@ export default function SpeakingModerationCasePage() {
           {moderation?.variancePoints != null && (
             <p className="text-sm text-muted">
               Variance between markers: <span className="font-medium">{moderation.variancePoints} scaled points</span>
-              {moderation.varianceReason ? ` — ${moderation.varianceReason}` : ''}
+              {moderation.varianceReason ? ` (${moderation.varianceReason})` : ''}
             </p>
           )}
         </header>

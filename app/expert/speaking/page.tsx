@@ -1,13 +1,15 @@
 'use client';
 
 import Link from 'next/link';
-import { BarChart3, ClipboardList, Eye } from 'lucide-react';
+import { BarChart3, ClipboardList, Mic } from 'lucide-react';
 import { Card } from '@/components/ui/card';
+import { ExpertRouteHero, ExpertRouteWorkspace } from '@/components/domain/expert-route-surface';
 
 type HubCard = {
   href: string;
   title: string;
   description: string;
+  linkLabel: string;
   icon: React.ReactNode;
 };
 
@@ -15,35 +17,28 @@ const hubCards: HubCard[] = [
   {
     href: '/expert/speaking/queue',
     title: 'Review queue',
-    description: 'Pick up submitted Speaking sessions that are ready for expert review.',
-    icon: <ClipboardList className="h-5 w-5 text-primary" />,
-  },
-  {
-    href: '/expert/speaking/queue',
-    title: 'Assess sessions',
-    description: 'Claim a session from the queue to open its scoring workspace.',
-    icon: <Eye className="h-5 w-5 text-primary" />,
+    description: 'Pick up submitted Speaking sessions and claim one to open its scoring workspace.',
+    linkLabel: 'Open review queue',
+    icon: <ClipboardList className="h-5 w-5 text-primary" aria-hidden="true" />,
   },
   {
     href: '/expert/speaking/moderation',
     title: 'Moderation',
     description: 'Resolve double-marked Speaking sessions and request reattempts when needed.',
-    icon: <BarChart3 className="h-5 w-5 text-primary" />,
+    linkLabel: 'Open moderation',
+    icon: <BarChart3 className="h-5 w-5 text-primary" aria-hidden="true" />,
   },
 ];
 
 export default function ExpertSpeakingPage() {
   return (
-    <div className="space-y-6">
-      <header className="space-y-2">
-        <p className="text-xs font-semibold uppercase tracking-widest text-primary">Expert speaking portal</p>
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-navy">Speaking workflow hub</h1>
-          <p className="mt-1 max-w-3xl text-sm text-muted">
-            Move from queue to assessment to moderation in one place. Live rooms are entered from their session, not from here.
-          </p>
-        </div>
-      </header>
+    <ExpertRouteWorkspace>
+      <ExpertRouteHero
+        eyebrow="Expert speaking portal"
+        title="Speaking workflow hub"
+        description="Move from queue to assessment to moderation in one place. Live rooms are entered from their session, not from here."
+        icon={Mic}
+      />
 
       <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {hubCards.map((card) => (
@@ -56,11 +51,11 @@ export default function ExpertSpeakingPage() {
                 <h2 className="text-base font-semibold text-navy">{card.title}</h2>
                 <p className="mt-2 text-sm leading-relaxed text-muted">{card.description}</p>
               </div>
-              <span className="text-sm font-semibold text-primary">Open section →</span>
+              <span className="text-sm font-semibold text-primary">{card.linkLabel} <span aria-hidden="true">→</span></span>
             </Link>
           </Card>
         ))}
       </section>
-    </div>
+    </ExpertRouteWorkspace>
   );
 }

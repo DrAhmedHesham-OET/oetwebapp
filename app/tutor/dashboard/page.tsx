@@ -5,8 +5,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { CalendarClock, CalendarPlus, LayoutDashboard, Users, Video, DollarSign } from 'lucide-react';
 
 import { TutorRouteHero, TutorRouteSectionHeader, TutorRouteWorkspace } from '@/components/domain/tutor-route-surface';
-import { InlineAlert } from '@/components/ui/alert';
-import { Button, buttonClassName } from '@/components/ui/button';
+import { buttonClassName } from '@/components/ui/button';
+import { ErrorState } from '@/components/ui/empty-error';
 import { Skeleton } from '@/components/ui/skeleton';
 import { DashboardCards } from '@/components/tutor/DashboardCards';
 import {
@@ -44,6 +44,7 @@ export default function TutorDashboardPage() {
   const [earnings, setEarnings] = useState<TutorEarnings | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
@@ -53,15 +54,13 @@ export default function TutorDashboardPage() {
 
   useEffect(() => {
     let cancelled = false;
-    // `loading` already initialises to true, and this effect runs once on mount, so setting
-    // it here was a synchronous setState in an effect body — a wasted render and an eslint
-    // error (react-hooks/set-state-in-effect). The flags below still clear it when the fetch
-    // settles. If this effect ever gains dependencies, restore an explicit reset through a
-    // ref-guarded path rather than a bare setState in the body.
+    // No setState in this body (react-hooks/set-state-in-effect): `loading` starts true and
+    // `retry` resets it in the click handler before bumping `reloadKey`.
     Promise.all([
       fetchTutorClasses().catch((err: unknown) => {
         throw err instanceof Error ? err : new Error('Could not load classes.');
       }),
+      // A failed earnings request leaves `earnings` null, so the card says "Not available", never $0.
       fetchTutorEarnings().catch(() => null),
     ])
       .then(([list, e]) => {
@@ -78,11 +77,24 @@ export default function TutorDashboardPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [reloadKey]);
+
+  const retry = () => {
+    setError(null);
+    setLoading(true);
+    setReloadKey((key) => key + 1);
+  };
 
   const allSessions = useMemo(() => sessions(classes), [classes]);
   const nextSession = useMemo(
     () => allSessions.find(({ session }) => new Date(session.scheduledStartAt).getTime() > now && session.status !== 'Cancelled'),
+    [allSessions, now],
+  );
+  const upcomingSessions = useMemo(
+    () => allSessions.filter(({ session }) => {
+      const startsAt = new Date(session.scheduledStartAt).getTime();
+      return startsAt > now && startsAt < now + 7 * 24 * 60 * 60 * 1000;
+    }),
     [allSessions, now],
   );
 
@@ -91,7 +103,7 @@ export default function TutorDashboardPage() {
     .filter(({ session }) => withinThisWeek(session.scheduledStartAt))
     .reduce((total, { session }) => total + session.enrolledCount, 0);
 
-  const totalNet = earnings?.netUsd ?? 0;
+  const totalNet = typeof earnings?.netUsd === 'number' ? earnings.netUsd : null;
 
   return (
     <TutorRouteWorkspace>
@@ -102,15 +114,8 @@ export default function TutorDashboardPage() {
       />
 
       {error ? (
-        <InlineAlert variant="warning" className="flex items-center justify-between gap-3">
-          <span>{error}</span>
-          <Button type="button" variant="ghost" size="sm" onClick={() => setError(null)}>
-            Dismiss
-          </Button>
-        </InlineAlert>
-      ) : null}
-
-      {loading ? (
+        <ErrorState title="Dashboard could not be loaded" message={error} onRetry={retry} />
+      ) : loading ? (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <Skeleton className="h-28 rounded-2xl" />
           <Skeleton className="h-28 rounded-2xl" />
@@ -130,8 +135,7 @@ export default function TutorDashboardPage() {
 
       <section className="space-y-4">
         <TutorRouteSectionHeader
-          eyebrow="Quick actions"
-          title="What would you like to do?"
+          title="Quick actions"
           description="Schedule a new class, manage existing sessions, update availability, or review earnings."
         />
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -166,11 +170,12 @@ export default function TutorDashboardPage() {
         </div>
       </section>
 
+      {error ? null : (
       <section className="space-y-4">
         <TutorRouteSectionHeader
           eyebrow="This week"
           title="Upcoming sessions"
-          description="Sessions scheduled in the next 7 days. Click a class to manage it."
+          description="Sessions scheduled in the next 7 days. Select a session to manage its class."
           icon={Video}
         />
         {loading ? (
@@ -178,22 +183,25 @@ export default function TutorDashboardPage() {
             <Skeleton className="h-24 rounded-2xl" />
             <Skeleton className="h-24 rounded-2xl" />
           </div>
-        ) : allSessions.length === 0 ? (
+        ) : upcomingSessions.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-border bg-surface p-10 text-center">
-            <Video className="mx-auto mb-3 h-8 w-8 text-muted/50" />
-            <p className="text-sm font-medium text-navy">No classes scheduled yet.</p>
-            <p className="mt-1 text-sm text-muted">Create your first live class to start teaching.</p>
+            <Video className="mx-auto mb-3 h-8 w-8 text-muted" aria-hidden="true" />
+            <p className="text-sm font-medium text-navy">
+              {allSessions.length === 0 ? 'No classes scheduled yet.' : 'No sessions in the next 7 days.'}
+            </p>
+            <p className="mt-1 text-sm text-muted">
+              {allSessions.length === 0 ? 'Create your first live class to start teaching.' : 'Schedule a class to add a session this week.'}
+            </p>
             <Link
               href="/tutor/classes/new"
               className={buttonClassName({ variant: 'primary', size: 'sm' }) + ' mt-4 inline-flex'}
             >
-              <CalendarPlus className="h-4 w-4" /> Schedule class
+              <CalendarPlus className="h-4 w-4" aria-hidden="true" /> Schedule class
             </Link>
           </div>
         ) : (
           <div className="space-y-3">
-            {allSessions
-              .filter(({ session }) => new Date(session.scheduledStartAt).getTime() > now)
+            {upcomingSessions
               .slice(0, 5)
               .map(({ classItem, session }) => (
                 <Link
@@ -224,6 +232,7 @@ export default function TutorDashboardPage() {
           </div>
         )}
       </section>
+      )}
     </TutorRouteWorkspace>
   );
 }

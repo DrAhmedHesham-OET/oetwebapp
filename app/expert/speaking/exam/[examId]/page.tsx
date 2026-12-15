@@ -36,10 +36,10 @@ const POLL_INTERVAL_MS = 3_000;
 
 const PHASE_LABEL: Record<string, string> = {
   intro: 'Introduction (unscored)',
-  prep_a: 'Card A — preparation',
-  active_a: 'Card A — discussion',
-  prep_b: 'Card B — preparation',
-  active_b: 'Card B — discussion',
+  prep_a: 'Card A: preparation',
+  active_a: 'Card A: discussion',
+  prep_b: 'Card B: preparation',
+  active_b: 'Card B: discussion',
   completed: 'Completed',
   cancelled: 'Cancelled',
   expired: 'Expired',
@@ -163,7 +163,7 @@ export default function ExpertSpeakingExamPage() {
     );
   }
   if (error && !view) {
-    return <div className="mx-auto max-w-lg px-4 py-12 text-center text-sm text-rose-700">{error}</div>;
+    return <div className="mx-auto max-w-lg px-4 py-12 text-center text-sm text-danger-strong" role="alert">{error}</div>;
   }
   if (!view) return null;
 
@@ -184,9 +184,9 @@ export default function ExpertSpeakingExamPage() {
         ) : null}
       </header>
 
-      <p className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+      <p className="mb-4 rounded-lg bg-warning/10 px-3 py-2 text-sm text-warning-strong">
         You are the patient. Play the card the candidate is currently on. The phases advance
-        automatically — Card B opens after Card A&apos;s 8 minutes.
+        automatically. Card B opens after Card A&apos;s 8 minutes.
       </p>
 
       {!consentAccepted ? (
@@ -197,7 +197,7 @@ export default function ExpertSpeakingExamPage() {
       ) : null}
 
       {roomError ? (
-        <p className="mb-4 rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 text-sm text-rose-700" role="alert">
+        <p className="mb-4 rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger-strong" role="alert">
           {roomError}
         </p>
       ) : room && tokenInfo && consentAccepted ? (
@@ -236,7 +236,7 @@ export default function ExpertSpeakingExamPage() {
             key={c.cardNumber}
             className={cn(
               'rounded-xl p-1 transition',
-              (c.cardNumber === activeCard) ? 'ring-2 ring-amber-400' : 'opacity-80',
+              (c.cardNumber === activeCard) ? 'ring-2 ring-warning' : 'opacity-80',
             )}
           >
             <div className="mb-1 flex items-center gap-2 px-2 text-xs font-semibold uppercase tracking-wide text-muted">

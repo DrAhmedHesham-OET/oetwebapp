@@ -76,10 +76,10 @@ function ScoreOverrideSection({
   const [open, setOpen] = useState(false);
 
   return (
-    <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50">
+    <div className="mt-4 rounded-xl border border-warning/30 bg-warning/10">
       <button
         type="button"
-        className="flex w-full items-center justify-between gap-2 px-4 py-3 text-sm font-semibold text-amber-800"
+        className="flex w-full items-center justify-between gap-2 px-4 py-3 text-sm font-semibold text-warning-strong"
         onClick={() => setOpen((prev) => !prev)}
         aria-expanded={open}
       >
@@ -95,7 +95,7 @@ function ScoreOverrideSection({
           <div>
             <label
               htmlFor="score-override"
-              className="mb-1 block text-xs font-medium text-amber-900"
+              className="mb-1 block text-xs font-medium text-warning-strong"
             >
               Raw score override (0 – {maxRaw})
             </label>
@@ -170,10 +170,10 @@ function RecommendedAreasInput({
             <button
               type="button"
               onClick={() => remove(tag)}
-              className="ml-0.5 text-primary/60 hover:text-danger-strong"
-              aria-label={`Remove ${tag}`}
+              className="touch-expand ml-0.5 inline-flex h-5 w-5 items-center justify-center rounded-full text-primary hover:text-danger-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              aria-label={`Remove ${tag.replace(/_/g, ' ')}`}
             >
-              &times;
+              <span aria-hidden="true">&times;</span>
             </button>
           </span>
         ))}
@@ -225,7 +225,7 @@ function MetadataCard({
 }) {
   return (
     <Card padding="none" className="p-5">
-      <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">
+      <h2 className="eyebrow text-muted">
         Attempt
       </h2>
       <p className="mt-2 text-lg font-bold text-navy">
@@ -247,7 +247,7 @@ function MetadataCard({
           className="mt-3 rounded-xl border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning-strong"
           data-testid="listening-expert-admin-review-warning"
         >
-          <p className="font-bold uppercase tracking-widest">Admin review required</p>
+          <p className="font-bold">Admin review required</p>
           <p className="mt-1">
             Automated scoring is not authoritative for {bundle.invalidCount ?? 0} invalid answer(s).
           </p>
@@ -313,8 +313,8 @@ function PartANotesReview({
 }) {
   return (
     <section className="space-y-3">
-      <h3 className="text-xs font-bold uppercase tracking-widest text-muted">
-        Part A — candidate answers in context
+      <h3 className="eyebrow text-muted">
+        Part A: candidate answers in context
       </h3>
       {notes.map((note) => {
         const partAnswers = answers
@@ -325,7 +325,7 @@ function PartANotesReview({
         for (const a of partAnswers) filled[String(a.questionNumber)] = a.userAnswer ?? '';
         return (
           <div key={note.partCode} className="rounded-xl border border-border bg-surface p-4">
-            <p className="mb-2 text-xs font-bold uppercase tracking-widest text-muted">{note.partCode}</p>
+            <p className="tile-label mb-2 text-muted">{note.partCode}</p>
             <PartANotesDocument
               partLabel={`Part ${note.partCode}`}
               notesBody={note.notesBody}
@@ -373,14 +373,14 @@ function QuestionCard({
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <span className="text-xs font-bold uppercase tracking-widest text-muted">
+            <span className="tile-label text-muted">
               Q{item.questionNumber}
             </span>
             <Badge
               variant={item.isInvalid ? 'warning' : item.isCorrect ? 'success' : 'danger'}
               className="text-3xs"
             >
-              {item.isInvalid ? 'Invalid — review' : item.isCorrect ? 'Correct' : 'Incorrect'}
+              {item.isInvalid ? 'Invalid, needs review' : item.isCorrect ? 'Correct' : 'Incorrect'}
             </Badge>
           </div>
           <p className="mt-1 text-sm font-medium text-navy line-clamp-2">
@@ -403,7 +403,7 @@ function QuestionCard({
 
           {/* WORK-STREAM 7a — distractor taxonomy + Part C speaker-attitude */}
           {item.isInvalid && (
-            <p className="mt-2 text-xs font-bold uppercase tracking-widest text-warning-strong">
+            <p className="mt-2 text-xs font-semibold text-warning-strong">
               This answer is held for administrator review; automated correctness is unavailable.
             </p>
           )}
@@ -660,7 +660,7 @@ export default function ListeningReviewWorkspacePage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-background-light p-6">
+      <div className="p-6">
         <div className="mx-auto grid max-w-7xl gap-6 lg:grid-cols-[280px_1fr_360px]">
           <Skeleton className="h-64 rounded-2xl" />
           <div className="space-y-4">
@@ -699,7 +699,7 @@ export default function ListeningReviewWorkspacePage() {
   );
 
   return (
-    <div className="min-h-screen bg-background-light">
+    <div>
       {toast && (
         <Toast
           variant={toast.variant}
@@ -753,7 +753,7 @@ export default function ListeningReviewWorkspacePage() {
         </aside>
 
         {/* Center — question list */}
-        <main className="space-y-6">
+        <div className="space-y-6">
           {bundle.partANotes && bundle.partANotes.length > 0 && (
             <PartANotesReview notes={bundle.partANotes} answers={bundle.answers} />
           )}
@@ -761,7 +761,7 @@ export default function ListeningReviewWorkspacePage() {
             const items = grouped.get(part) ?? [];
             return (
               <section key={part}>
-                <h3 className="mb-3 text-xs font-bold uppercase tracking-widest text-muted">
+                <h3 className="eyebrow mb-3 text-muted">
                   {PART_LABELS[part] ?? `Part ${part}`}
                 </h3>
                 <div className="space-y-3">
@@ -786,7 +786,7 @@ export default function ListeningReviewWorkspacePage() {
               </section>
             );
           })}
-        </main>
+        </div>
 
         {/* Right — feedback panel */}
         <aside className="space-y-4">

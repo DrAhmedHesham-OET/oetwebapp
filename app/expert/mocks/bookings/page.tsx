@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { CalendarClock, CheckCircle2, ClipboardList, Sparkles, Video } from 'lucide-react';
+import { CalendarClock, CheckCircle2, ClipboardList, Video } from 'lucide-react';
 import {
   ExpertRouteHero,
   ExpertRouteSectionHeader,
@@ -50,7 +50,7 @@ export default function ExpertMockBookingsPage() {
         ? new Date(upcoming[0].scheduledStartAt).toLocaleString(undefined, {
             weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
           })
-        : '—',
+        : 'None scheduled',
     };
   }, [items]);
 
@@ -61,7 +61,7 @@ export default function ExpertMockBookingsPage() {
           eyebrow="Mocks V2"
           title="Mock session bookings"
           description="Your scheduled mock sessions. Candidate cards are visible to learners; interlocutor cards and live-room controls are tutor-only."
-          icon={Sparkles}
+          icon={CalendarClock}
           accent="primary"
           highlights={[
             { icon: ClipboardList, label: 'Scheduled', value: String(scheduledCount) },
@@ -75,7 +75,7 @@ export default function ExpertMockBookingsPage() {
           <ExpertRouteSectionHeader
             eyebrow="Live mocks"
             title="Scheduled mock sessions"
-            description="Open the canonical realtime LiveKit room for the tutor-controlled Speaking exam."
+            description="Open the live room for each scheduled Speaking exam."
             action={<CalendarClock className="h-5 w-5 text-muted" aria-hidden="true" />}
           />
 

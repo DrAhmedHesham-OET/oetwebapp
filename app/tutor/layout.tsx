@@ -17,11 +17,11 @@ import type { NavItem } from '@/components/layout/sidebar';
 import { useExpertAuth } from '@/lib/hooks/use-expert-auth';
 
 const tutorNavItems: NavItem[] = [
-  { href: '/tutor/dashboard', label: 'Dashboard', icon: <LayoutDashboard className="w-5 h-5" />, matchPrefix: '/tutor/dashboard' },
-  { href: '/tutor/classes', label: 'Classes', icon: <Video className="w-5 h-5" />, matchPrefix: '/tutor/classes' },
-  { href: '/tutor/writing/queue', label: 'Writing Queue', icon: <ClipboardList className="w-5 h-5" />, matchPrefix: '/tutor/writing/queue' },
-  { href: '/tutor/writing/calibration', label: 'Writing Calibration', icon: <Gauge className="w-5 h-5" />, matchPrefix: '/tutor/writing/calibration' },
-  { href: '/tutor/availability', label: 'Availability', icon: <CalendarClock className="w-5 h-5" />, matchPrefix: '/tutor/availability' },
+  { href: '/tutor/dashboard', label: 'Dashboard', mobileLabel: 'Home', icon: <LayoutDashboard className="w-5 h-5" />, matchPrefix: '/tutor/dashboard' },
+  { href: '/tutor/classes', label: 'Classes', mobileLabel: 'Class', icon: <Video className="w-5 h-5" />, matchPrefix: '/tutor/classes' },
+  { href: '/tutor/writing/queue', label: 'Writing Queue', mobileLabel: 'Queue', icon: <ClipboardList className="w-5 h-5" />, matchPrefix: '/tutor/writing/queue' },
+  { href: '/tutor/writing/calibration', label: 'Writing Calibration', mobileLabel: 'Calib', icon: <Gauge className="w-5 h-5" />, matchPrefix: '/tutor/writing/calibration' },
+  { href: '/tutor/availability', label: 'Availability', mobileLabel: 'Hours', icon: <CalendarClock className="w-5 h-5" />, matchPrefix: '/tutor/availability' },
   { href: '/tutor/earnings', label: 'Earnings', icon: <DollarSign className="w-5 h-5" />, matchPrefix: '/tutor/earnings' },
   { href: '/tutor/profile', label: 'Profile', icon: <User className="w-5 h-5" />, matchPrefix: '/tutor/profile' },
 ];

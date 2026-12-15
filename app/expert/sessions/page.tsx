@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { CalendarClock, ClipboardList, ListChecks, Sparkles, TriangleAlert } from 'lucide-react';
+import { CalendarClock, ClipboardList, ListChecks, TriangleAlert } from 'lucide-react';
 import { AsyncStateWrapper } from '@/components/state/async-state-wrapper';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -30,9 +30,9 @@ type StateFilter = {
 };
 
 const STATE_FILTERS: StateFilter[] = [
-  { id: 'live', label: 'Live & upcoming', hint: 'booked, confirmed, in progress — soonest first', state: '' },
-  { id: 'completed', label: 'Completed', hint: 'finished sessions — most recent first', state: 'completed' },
-  { id: 'cancelled', label: 'Cancelled / no-show', hint: 'cancelled or missed sessions', state: 'cancelled,no_show' },
+  { id: 'live', label: 'Live & upcoming', hint: 'Booked, confirmed or in progress, soonest first', state: '' },
+  { id: 'completed', label: 'Completed', hint: 'Finished sessions, most recent first', state: 'completed' },
+  { id: 'cancelled', label: 'Cancelled / no-show', hint: 'Cancelled or missed sessions', state: 'cancelled,no_show' },
 ];
 
 const STATE_ACCENTS: Record<string, LearnerSurfaceAccent> = {
@@ -101,7 +101,7 @@ export default function TutorSessionsIndexPage() {
   );
 
   return (
-    <ExpertRouteWorkspace role="main" aria-label="Tutor sessions">
+    <ExpertRouteWorkspace>
       <AsyncStateWrapper
         status={status === 'empty' ? 'success' : status}
         onRetry={() => setReloadToken((current) => current + 1)}
@@ -117,7 +117,7 @@ export default function TutorSessionsIndexPage() {
         <div className="space-y-6">
           <ExpertRouteHero
             eyebrow="Companion Tutor Worklist"
-            icon={Sparkles}
+            icon={CalendarClock}
             accent="primary"
             title="Sessions"
             description="Open a session to read the pre-session brief: weak sub-tests, recommended focus, recent scores, plan adherence, and open handoffs. All evidence is read-only."
@@ -154,12 +154,12 @@ export default function TutorSessionsIndexPage() {
                   <span>{filter.hint}</span>
                   <span>
                     {data
-                      ? `Scope: ${data.scope === 'all' ? 'all sessions (admin)' : 'assigned to you'} · ${data.items.length} session${data.items.length === 1 ? '' : 's'}${data.truncated ? ' (more exist — narrow the state filter)' : ''}`
+                      ? `Scope: ${data.scope === 'all' ? 'all sessions (admin)' : 'assigned to you'} · ${data.items.length} session${data.items.length === 1 ? '' : 's'}${data.truncated ? ' (more exist, narrow the state filter)' : ''}`
                       : 'Loading session scope.'}
                   </span>
                 </div>
                 {data?.truncated ? (
-                  <p className="flex items-center gap-2 text-xs text-amber-600">
+                  <p className="flex items-center gap-2 text-xs text-warning-strong">
                     <TriangleAlert className="h-4 w-4" aria-hidden="true" />
                     Showing the first 100 sessions for this filter. Use a state filter to see the rest.
                   </p>
@@ -172,7 +172,7 @@ export default function TutorSessionsIndexPage() {
             <ExpertRouteSectionHeader
               eyebrow="Session List"
               title="Open a session brief"
-              description="Each card links to the pre-session brief built from the shared companion evidence projection."
+              description="Each card opens the pre-session brief for that learner."
             />
 
             <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">

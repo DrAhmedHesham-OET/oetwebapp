@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, Clock3, Search, Sparkles, Users } from 'lucide-react';
+import { CheckCircle2, Clock3, Search, Users } from 'lucide-react';
 import { AsyncStateWrapper } from '@/components/state/async-state-wrapper';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -90,7 +90,7 @@ export default function LearnersIndexPage() {
   const activeCount = directory?.items.filter((learner) => learner.lastReviewState === 'active').length ?? 0;
 
   return (
-    <ExpertRouteWorkspace role="main" aria-label="Assigned learners">
+    <ExpertRouteWorkspace>
       <AsyncStateWrapper
         status={status === 'empty' ? 'success' : status}
         onRetry={() => setReloadToken((current) => current + 1)}
@@ -106,7 +106,7 @@ export default function LearnersIndexPage() {
         <div className="space-y-6">
           <ExpertRouteHero
             eyebrow="Privacy-scoped Directory"
-            icon={Sparkles}
+            icon={Users}
             accent="primary"
             title="Assigned Learners"
             description="Browse only the learners connected to your current or historical tutor reviews. Search by learner, profession, sub-test context, or review-state relevance."
@@ -128,7 +128,7 @@ export default function LearnersIndexPage() {
               <CardContent className="space-y-4 p-5">
                 <div className="grid grid-cols-1 gap-3 md:grid-cols-[1.2fr_0.7fr_0.7fr_0.8fr]">
                   <label className="relative block">
-                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden="true" />
                     <input
                       value={search}
                       onChange={(event) => {
@@ -136,6 +136,7 @@ export default function LearnersIndexPage() {
                         setPage(1);
                       }}
                       placeholder="Search learner or review id"
+                      aria-label="Search learners"
                       className="w-full rounded-xl border border-border bg-surface py-2.5 pl-9 pr-3 text-sm outline-none transition focus:border-primary/40 focus:ring-2 focus:ring-primary/20"
                     />
                   </label>

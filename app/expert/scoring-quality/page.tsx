@@ -145,11 +145,11 @@ export default function ScoringQualityPage() {
                   <CardContent className="pt-4">
                     <ResponsiveContainer width="100%" height={280}>
                       <BarChart data={data.scoringDistribution}>
-                        <CartesianGrid strokeDasharray="3 3" />
+                        <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" />
                         <XAxis dataKey="criterion" fontSize={12} />
                         <YAxis domain={[0, 6]} />
                         <Tooltip />
-                        <Bar dataKey="mean" fill="#7c3aed" name="Mean Score" radius={[4, 4, 0, 0]} />
+                        <Bar dataKey="mean" fill="var(--color-primary)" name="Mean Score" radius={[4, 4, 0, 0]} />
                       </BarChart>
                     </ResponsiveContainer>
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mt-4">
@@ -172,15 +172,20 @@ export default function ScoringQualityPage() {
                 <ExpertRouteSectionHeader title="Calibration Trend Over Time" />
                 <Card className="mb-6">
                   <CardContent className="pt-4">
+                    <div
+                      role="img"
+                      aria-label={`Average calibration score over time, ${data.calibrationTrend.length} points, from ${data.calibrationTrend[0].averageScore} on ${new Date(data.calibrationTrend[0].date).toLocaleDateString()} to ${data.calibrationTrend[data.calibrationTrend.length - 1].averageScore} on ${new Date(data.calibrationTrend[data.calibrationTrend.length - 1].date).toLocaleDateString()}.`}
+                    >
                     <ResponsiveContainer width="100%" height={220}>
                       <LineChart data={data.calibrationTrend}>
-                        <CartesianGrid strokeDasharray="3 3" />
+                        <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" />
                         <XAxis dataKey="date" tickFormatter={(v: string) => new Date(v).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} fontSize={11} />
                         <YAxis domain={[0, 6]} />
                         <Tooltip labelFormatter={(v) => new Date(String(v)).toLocaleDateString()} />
-                        <Line type="monotone" dataKey="averageScore" stroke="#7c3aed" strokeWidth={2} dot={false} />
+                        <Line type="monotone" dataKey="averageScore" stroke="var(--color-primary)" strokeWidth={2} dot={false} />
                       </LineChart>
                     </ResponsiveContainer>
+                    </div>
                   </CardContent>
                 </Card>
               </>
@@ -217,7 +222,7 @@ export default function ScoringQualityPage() {
       <div className="mt-6">
         <ExpertRouteSectionHeader
           title="Scoring Consistency"
-          description="How closely your marking tracks the gold-standard calibration set and the AI marker. All-time figures for your account — not affected by the window above."
+          description="How closely your marking tracks the gold-standard calibration set and the AI marker. All-time figures for your account, not affected by the window above."
         />
         <div className="mt-4">
           <AsyncStateWrapper
@@ -267,7 +272,7 @@ export default function ScoringQualityPage() {
                   />
                 </div>
                 <p className="text-xs text-muted mt-3">
-                  Errors are mean absolute differences averaged across the nine Speaking criteria — lower means your scoring sits closer to the reference.
+                  Errors are mean absolute differences averaged across the nine Speaking criteria. Lower means your scoring sits closer to the reference.
                 </p>
               </>
             )}

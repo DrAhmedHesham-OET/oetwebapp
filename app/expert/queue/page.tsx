@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { Clock3, Inbox, RefreshCw, Search, Sparkles, Unlock, Users, ClipboardList } from 'lucide-react';
+import { Clock3, Inbox, RefreshCw, Search, Unlock, Users, ClipboardList } from 'lucide-react';
 import { AsyncStateWrapper } from '@/components/state/async-state-wrapper';
 import { InlineAlert, Toast } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -21,6 +21,7 @@ import {
 import { WritingReviewQueue } from '@/components/domain/writing/writing-review-queue';
 import { claimReview, fetchExpertQueueFilterMetadata, fetchReviewQueue, fetchTutorWritingQueue, isApiError, releaseReview } from '@/lib/api';
 import { Pagination } from '@/components/ui/pagination';
+import { Tabs } from '@/components/ui/tabs';
 import { analytics } from '@/lib/analytics';
 import { type ExpertQueueFilterMetadata, type ReviewRequest } from '@/lib/types/expert';
 
@@ -362,19 +363,19 @@ export default function ReviewQueuePage() {
   ];
 
   return (
-    <ExpertRouteWorkspace role="main" aria-label="Review Queue">
+    <ExpertRouteWorkspace>
       {toast ? <Toast variant={toast.variant} message={toast.message} onClose={() => setToast(null)} /> : null}
 
       <div className="space-y-6">
         <ExpertRouteHero
           eyebrow="Queue Operations"
-          icon={Sparkles}
+          icon={Inbox}
           accent="primary"
           title="Review queue"
-          description="Claim, release, and prioritize pending learner submissions from a learner-style workspace that keeps the next decision in view."
+          description="Claim, release and prioritise pending learner submissions."
           highlights={[
             { icon: Inbox, label: 'Speaking queue items', value: String(totalCount) },
-            { icon: ClipboardList, label: 'Writing pending', value: writingCount !== null ? String(writingCount) : '—' },
+            { icon: ClipboardList, label: 'Writing pending', value: writingCount !== null ? String(writingCount) : 'Not available' },
             { icon: Users, label: 'Assigned / claimed', value: String(assignedCount) },
             { icon: Clock3, label: 'Overdue in view', value: String(overdueCount) },
           ]}
@@ -421,7 +422,7 @@ export default function ReviewQueuePage() {
           />
           <ExpertRouteSummaryCard
             label="Writing Reviews Pending"
-            value={writingCount !== null ? writingCount : '—'}
+            value={writingCount !== null ? writingCount : 'Not available'}
             hint="Writing submissions awaiting marking."
             accent={writingCount && writingCount > 0 ? 'emerald' : 'navy'}
             icon={ClipboardList}
@@ -443,47 +444,26 @@ export default function ReviewQueuePage() {
         </div>
 
         {/* Subtest selection tabs */}
-        <div className="flex border-b border-border gap-2" role="tablist" aria-label="Queue subtest selection">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'speaking'}
-            onClick={() => {
-              setActiveTab('speaking');
-              const params = new URLSearchParams(searchParams?.toString() ?? '');
-              params.delete('tab');
-              const q = params.toString();
-              router.replace(q ? `${pathname}?${q}` : pathname, { scroll: false });
-            }}
-            className={`flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-bold transition-colors ${
-              activeTab === 'speaking'
-                ? 'border-primary text-navy dark:text-foreground'
-                : 'border-transparent text-muted hover:text-navy dark:hover:text-foreground'
-            }`}
-          >
-            <Inbox className="h-4 w-4" /> Speaking Reviews ({totalCount})
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'writing'}
-            onClick={() => {
-              setActiveTab('writing');
-              const params = new URLSearchParams(searchParams?.toString() ?? '');
-              params.set('tab', 'writing');
-              const q = params.toString();
-              router.replace(q ? `${pathname}?${q}` : pathname, { scroll: false });
-            }}
-            className={`flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-bold transition-colors ${
-              activeTab === 'writing'
-                ? 'border-primary text-navy dark:text-foreground'
-                : 'border-transparent text-muted hover:text-navy dark:hover:text-foreground'
-            }`}
-          >
-            <ClipboardList className="h-4 w-4" /> Writing Reviews {writingCount !== null ? `(${writingCount})` : ''}
-          </button>
-        </div>
+        <Tabs
+          tabs={[
+            { id: 'speaking', label: 'Speaking Reviews', icon: <Inbox className="h-4 w-4" aria-hidden="true" />, count: totalCount },
+            { id: 'writing', label: 'Writing Reviews', icon: <ClipboardList className="h-4 w-4" aria-hidden="true" />, count: writingCount ?? undefined },
+          ]}
+          activeTab={activeTab}
+          onChange={(id) => {
+            const next = id === 'writing' ? 'writing' : 'speaking';
+            setActiveTab(next);
+            const params = new URLSearchParams(searchParams?.toString() ?? '');
+            if (next === 'writing') params.set('tab', 'writing');
+            else params.delete('tab');
+            const q = params.toString();
+            router.replace(q ? `${pathname}?${q}` : pathname, { scroll: false });
+          }}
+          ariaLabel="Queue subtest selection"
+          scrollable={false}
+        />
 
+        <div role="tabpanel" id={`tabpanel-${activeTab}`} aria-labelledby={`tab-${activeTab}`} className="space-y-6">
         {activeTab === 'writing' ? (
           <WritingReviewQueue reviewHrefBase="/expert/review/writing" initialStatus="" />
         ) : (
@@ -501,7 +481,7 @@ export default function ReviewQueuePage() {
             <section className="space-y-4">
               <ExpertRouteSectionHeader
                 eyebrow="Queue Controls"
-                title="Find the right work fast"
+                title="Filters"
                 description="Search by review ID or learner name, then narrow the queue with scoped filters."
                 action={hasActiveFilters ? <Button variant="ghost" size="sm" onClick={clearFilters}>Clear filters</Button> : null}
               />
@@ -598,6 +578,7 @@ export default function ReviewQueuePage() {
             </section>
           </>
         )}
+        </div>
       </div>
     </ExpertRouteWorkspace>
   );

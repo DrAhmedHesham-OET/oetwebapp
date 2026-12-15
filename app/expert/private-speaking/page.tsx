@@ -9,6 +9,7 @@ import { Calendar, Clock, Video, Star, Plus, Trash2, Pencil, X, Link2, Unlink, D
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Badge, type BadgeProps } from '@/components/ui/badge';
+import { Tabs } from '@/components/ui/tabs';
 import {
   type PrivateSpeakingCalendarStatus,
   fetchExpertPrivateSpeakingProfile,
@@ -465,7 +466,7 @@ export default function ExpertPrivateSpeakingPage() {
             ) : null}
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <span className={`text-xs px-2.5 py-1 rounded-full ${profile.isActive ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300' : 'bg-background-light text-muted'}`}>
+            <span className={`text-xs px-2.5 py-1 rounded-full ${profile.isActive ? 'bg-success/10 text-success-strong' : 'bg-background-light text-muted'}`}>
               {profile.isActive ? 'Active' : 'Inactive'}
             </span>
             {calendarStatus?.connected ? (
@@ -482,20 +483,20 @@ export default function ExpertPrivateSpeakingPage() {
       </Card>
 
       {/* Tabs */}
-      <div className="flex gap-1 border-b border-border">
-        {(['sessions', 'availability'] as ExpertTab[]).map(t => (
-          <button key={t} type="button" onClick={() => setTab(t)} aria-pressed={tab === t}
-            className={`px-4 py-2.5 text-sm font-medium border-b-2 transition-colors capitalize ${
-              tab === t ? 'border-primary text-primary' : 'border-transparent text-muted hover:text-navy'
-            }`}>
-            {t === 'sessions' ? 'My Sessions' : 'Availability'}
-          </button>
-        ))}
-      </div>
+      <Tabs
+        tabs={[
+          { id: 'sessions', label: 'My Sessions' },
+          { id: 'availability', label: 'Availability' },
+        ]}
+        activeTab={tab}
+        onChange={(id) => setTab(id as ExpertTab)}
+        ariaLabel="Private speaking views"
+        scrollable={false}
+      />
 
       {/* ── Sessions Tab ────────────────────────────── */}
       {tab === 'sessions' && (
-        <div className="space-y-6">
+        <div role="tabpanel" id="tabpanel-sessions" aria-labelledby="tab-sessions" className="space-y-6">
           <ExpertRouteSectionHeader title="Upcoming Sessions" icon={Calendar} />
           {upcomingSessions.length === 0 ? (
             <p className="text-sm text-muted text-center py-6">No upcoming sessions.</p>
@@ -581,8 +582,8 @@ export default function ExpertPrivateSpeakingPage() {
                           <StatusBadge status={session.status} />
                           {session.professionTrack && <Badge variant="default">{session.professionTrack}</Badge>}
                           {session.learnerRating != null && (
-                            <span className="text-xs text-amber-500">
-                              {'★'.repeat(session.learnerRating)}{'☆'.repeat(5 - session.learnerRating)}
+                            <span className="text-xs text-warning-strong" role="img" aria-label={`Rated ${session.learnerRating} of 5`}>
+                              <span aria-hidden="true">{'★'.repeat(session.learnerRating)}{'☆'.repeat(5 - session.learnerRating)}</span>
                             </span>
                           )}
                         </div>
@@ -605,7 +606,7 @@ export default function ExpertPrivateSpeakingPage() {
 
       {/* ── Availability Tab ────────────────────────── */}
       {tab === 'availability' && (
-        <div className="space-y-4">
+        <div role="tabpanel" id="tabpanel-availability" aria-labelledby="tab-availability" className="space-y-4">
           <ExpertRouteSectionHeader title="Weekly Availability Rules" icon={Clock} />
 
           {availability.length === 0 && (

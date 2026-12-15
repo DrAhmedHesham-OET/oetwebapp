@@ -2,10 +2,30 @@
 
 import { useEffect, useState } from 'react';
 import { CreditCard, Building2, Users } from 'lucide-react';
-import { fetchSponsorBilling, isApiError, type SponsorBillingData } from '@/lib/api';
+import { fetchSponsorBilling, isApiError, type SponsorBillingData, type SponsorInvoice } from '@/lib/api';
 import { Card } from '@/components/ui/card';
+import { DataTable, type Column } from '@/components/ui/data-table';
 import { ErrorState } from '@/components/ui/empty-error';
 import { StatCard } from '@/components/ui/stat-card';
+
+const NOT_AVAILABLE = 'Not available';
+
+function formatPounds(value: number | null | undefined): string {
+  return typeof value === 'number' ? `£${value.toFixed(2)}` : NOT_AVAILABLE;
+}
+
+const invoiceColumns: Column<SponsorInvoice>[] = [
+  { key: 'date', header: 'Date', render: (invoice) => new Date(invoice.createdAt).toLocaleDateString() },
+  { key: 'learner', header: 'Learner', render: (invoice) => invoice.learnerEmail },
+  { key: 'product', header: 'Product', render: (invoice) => invoice.productType ?? 'Not recorded', hideOnMobile: true },
+  {
+    key: 'amount',
+    header: 'Amount',
+    className: 'tabular-nums',
+    render: (invoice) => `${invoice.amount.toFixed(2)} ${invoice.currency}`,
+  },
+  { key: 'status', header: 'Status', render: (invoice) => invoice.status },
+];
 
 export default function SponsorBillingPage() {
   const [data, setData] = useState<SponsorBillingData | null>(null);
@@ -79,50 +99,52 @@ export default function SponsorBillingPage() {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <StatCard
           label="Active Sponsorships"
-          value={data?.totalSponsorships ?? 0}
+          value={data?.totalSponsorships ?? NOT_AVAILABLE}
           icon={<Users />}
           tone="info"
         />
         <StatCard
           label="This Month"
-          value={`£${(data?.currentMonthSpend ?? 0).toFixed(2)}`}
+          value={formatPounds(data?.currentMonthSpend)}
           icon={<CreditCard />}
           tone="warning"
         />
         <StatCard
           label="Total Spend"
-          value={`£${(data?.totalSpend ?? 0).toFixed(2)}`}
+          value={formatPounds(data?.totalSpend)}
           icon={<Building2 />}
         />
       </div>
 
-      {/* Billing cycle */}
       <Card padding="lg">
         <h2 className="text-lg font-bold text-navy mb-4">Billing Details</h2>
         <dl className="grid gap-4 sm:grid-cols-2">
           <div>
             <dt className="text-sm font-medium text-muted">Billing Cycle</dt>
-            <dd className="mt-1 text-sm text-navy capitalize">{data?.billingCycle ?? 'monthly'}</dd>
+            <dd className="mt-1 text-sm text-navy capitalize">{data?.billingCycle || NOT_AVAILABLE}</dd>
           </div>
           <div>
             <dt className="text-sm font-medium text-muted">Account</dt>
-            <dd className="mt-1 text-sm text-navy">{data?.sponsorName ?? 'N/A'}</dd>
+            <dd className="mt-1 text-sm text-navy">{data?.sponsorName || NOT_AVAILABLE}</dd>
           </div>
         </dl>
       </Card>
 
-      {/* Invoices */}
-      <Card padding="lg">
-        <h2 className="text-lg font-bold text-navy mb-4">Invoices</h2>
+      <section aria-labelledby="sponsor-invoices-heading" className="space-y-3">
+        <h2 id="sponsor-invoices-heading" className="text-lg font-bold text-navy">Invoices</h2>
         {(data?.invoices?.length ?? 0) === 0 ? (
-          <p className="text-sm text-muted">No invoices yet. Invoices will appear here once billing is active.</p>
+          <Card padding="lg">
+            <p className="text-sm text-muted">No invoices yet. Invoices will appear here once billing is active.</p>
+          </Card>
         ) : (
-          <div className="rounded-2xl border border-dashed border-border p-6 text-center">
-            <p className="text-sm font-medium text-muted">Coming soon</p>
-            <p className="mt-1 text-xs text-muted">Invoice display is under development. {data?.invoices?.length} invoice{(data?.invoices?.length ?? 0) !== 1 ? 's' : ''} on file.</p>
-          </div>
+          <DataTable
+            aria-label="Invoices"
+            columns={invoiceColumns}
+            data={data?.invoices ?? []}
+            keyExtractor={(invoice) => invoice.id}
+          />
         )}
-      </Card>
+      </section>
     </div>
   );
 }

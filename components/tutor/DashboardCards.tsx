@@ -10,7 +10,8 @@ export interface DashboardCardsProps {
   hoursToNext: number | null;
   weekClasses: number;
   weekEnrollments: number;
-  netUsd: number;
+  /** `null` when earnings could not be loaded; never shown as $0. */
+  netUsd: number | null;
 }
 
 function nextLabel(hours: number | null, startsAt: string | null) {
@@ -55,10 +56,10 @@ export function DashboardCards({
       />
       <StatCard
         label="Net earnings"
-        value={`$${netUsd.toFixed(0)}`}
-        hint="Lifetime, after platform share."
+        value={netUsd === null ? 'Not available' : `$${netUsd.toFixed(0)}`}
+        hint={netUsd === null ? 'Earnings could not be loaded. Open Earnings to try again.' : 'Lifetime, after platform share.'}
         icon={<DollarSign className="h-3.5 w-3.5" />}
-        tone="default"
+        tone={netUsd === null ? 'danger' : 'default'}
       />
     </div>
   );

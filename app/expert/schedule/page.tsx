@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, Ban, CalendarClock, Clock, Globe2, Plus, Sparkles, ShieldCheck, Trash2 } from 'lucide-react';
+import { AlertTriangle, Ban, CalendarClock, Clock, Globe2, Plus, ShieldCheck, Trash2 } from 'lucide-react';
 import { AsyncStateWrapper } from '@/components/state/async-state-wrapper';
 import { Toast } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -172,17 +172,17 @@ export default function SchedulePage() {
   }, [schedule]);
 
   return (
-    <ExpertRouteWorkspace role="main" aria-label="Schedule Management">
+    <ExpertRouteWorkspace>
       {toast ? <Toast variant={toast.variant} message={toast.message} onClose={() => setToast(null)} /> : null}
 
       <AsyncStateWrapper status={pageStatus} onRetry={() => setReloadToken((current) => current + 1)} errorMessage={errorMessage ?? undefined}>
         <div className="space-y-6">
           <ExpertRouteHero
             eyebrow="Availability"
-            icon={Sparkles}
+            icon={CalendarClock}
             accent="primary"
             title="Schedule / Availability"
-            description="Manage your regular review working hours and the timezone used for SLA calculations from a learner-style workspace."
+            description="Set your regular review working hours and the timezone used for SLA calculations."
             highlights={[
               { icon: Globe2, label: 'Timezone', value: schedule?.timezone ?? 'UTC' },
               { icon: CalendarClock, label: 'Active days', value: String(activeDays) },
@@ -277,9 +277,9 @@ export default function SchedulePage() {
                 }) : null}
 
                 {Object.keys(validationErrors).length > 0 ? (
-                  <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+                  <div className="rounded-2xl border border-warning/30 bg-warning/10 p-4 text-sm text-warning-strong" role="alert">
                     <div className="flex items-start gap-3">
-                      <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" />
+                      <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
                       <p>Fix the highlighted day ranges before saving your availability.</p>
                     </div>
                   </div>
@@ -385,7 +385,7 @@ export default function SchedulePage() {
                           {exception.isBlocked ? (
                             <Ban className="h-5 w-5 text-danger-strong shrink-0" />
                           ) : (
-                            <Clock className="h-5 w-5 text-amber-500 shrink-0" />
+                            <Clock className="h-5 w-5 text-warning-strong shrink-0" aria-hidden="true" />
                           )}
                           <div>
                             <p className="text-sm font-medium text-navy">

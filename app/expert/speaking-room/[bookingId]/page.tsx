@@ -35,7 +35,7 @@ export default function ExpertSpeakingLiveRoomRedirectPage() {
         <ExpertRouteHero
           eyebrow="Tutor · LiveKit"
           title="Opening live Speaking room"
-          description="This booking now uses the canonical realtime LiveKit tutor room and tutor-only role-player view."
+          description="Opening the live room for this booking, with the tutor-only role-player view."
           icon={Mic}
           accent="navy"
         />

@@ -60,7 +60,7 @@ export default function TutorClassesPage() {
     <TutorRouteWorkspace>
       <TutorRouteHero
         title="My Classes"
-        description="Every class you own. Click a row to manage sessions, view attendance, or edit details."
+        description="Every class you own. Open a class title to manage sessions, view attendance, or edit details."
         icon={Video}
       />
 
@@ -124,7 +124,7 @@ export default function TutorClassesPage() {
               {filtered.map((item) => {
                 const next = nextSessionDate(item);
                 return (
-                  <tr key={item.id} className="hover:bg-background-light">
+                  <tr key={item.id}>
                     <td className="px-4 py-3">
                       <Link href={`/tutor/classes/${item.id}`} className="font-medium text-navy hover:text-primary">
                         {item.title}

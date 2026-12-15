@@ -5,8 +5,7 @@ import { DollarSign } from 'lucide-react';
 
 import { TutorRouteHero, TutorRouteSectionHeader, TutorRouteWorkspace } from '@/components/domain/tutor-route-surface';
 import { EarningsChart } from '@/components/tutor/EarningsChart';
-import { InlineAlert } from '@/components/ui/alert';
-import { Button } from '@/components/ui/button';
+import { ErrorState } from '@/components/ui/empty-error';
 import { Skeleton } from '@/components/ui/skeleton';
 import { StatCard } from '@/components/ui/stat-card';
 import { fetchTutorEarnings, type TutorEarnings } from '@/lib/api';
@@ -23,10 +22,10 @@ export default function TutorEarningsPage() {
   const [data, setData] = useState<TutorEarnings | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
     // Last 6 months window for the chart.
     const to = new Date();
     const from = new Date(to.getFullYear(), to.getMonth() - 6, 1);
@@ -43,7 +42,13 @@ export default function TutorEarningsPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [reloadKey]);
+
+  const retry = () => {
+    setError(null);
+    setLoading(true);
+    setReloadKey((key) => key + 1);
+  };
 
   const perClass = useMemo(() => {
     const map = new Map<string, { title: string; sessions: number; gross: number; net: number }>();
@@ -74,15 +79,8 @@ export default function TutorEarningsPage() {
       />
 
       {error ? (
-        <InlineAlert variant="warning" className="flex items-center justify-between gap-3">
-          <span>{error}</span>
-          <Button type="button" variant="ghost" size="sm" onClick={() => setError(null)}>
-            Dismiss
-          </Button>
-        </InlineAlert>
-      ) : null}
-
-      {loading ? (
+        <ErrorState title="Earnings could not be loaded" message={error} onRetry={retry} />
+      ) : loading ? (
         <div className="grid gap-3 sm:grid-cols-3">
           <Skeleton className="h-24 rounded-2xl" />
           <Skeleton className="h-24 rounded-2xl" />

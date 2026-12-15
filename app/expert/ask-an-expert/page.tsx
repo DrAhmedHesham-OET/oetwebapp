@@ -75,7 +75,7 @@ export default function AskAnExpertPage() {
   };
 
   return (
-    <div className="min-h-screen bg-background">
+    <div>
       <div className="max-w-4xl mx-auto px-4 py-8 space-y-6">
         <div className="flex items-center justify-between">
           <div>
@@ -114,14 +114,14 @@ export default function AskAnExpertPage() {
             {/* Unanswered first */}
             {[...data.threads].sort((a, b) => (a.hasExpertAnswer === b.hasExpertAnswer ? 0 : a.hasExpertAnswer ? 1 : -1)).map(thread => (
               <MotionItem key={thread.id}>
-                <Card className={`p-4 ${!thread.hasExpertAnswer ? 'border-amber-300 dark:border-amber-700 bg-amber-50/50 dark:bg-amber-900/10' : ''}`}>
+                <Card className={`p-4 ${!thread.hasExpertAnswer ? 'border-warning/40 bg-warning/5' : ''}`}>
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex-1">
                       <div className="flex items-center gap-2 mb-1">
                         {thread.hasExpertAnswer ? (
                           <Badge variant="default" className="gap-1"><CheckCircle2 className="w-3 h-3" /> Answered</Badge>
                         ) : (
-                          <Badge variant="outline" className="gap-1 border-amber-500 text-amber-700 dark:text-amber-400"><Clock className="w-3 h-3" /> Needs Answer</Badge>
+                          <Badge variant="warning" className="gap-1"><Clock className="w-3 h-3" aria-hidden="true" /> Needs Answer</Badge>
                         )}
                         <span className="text-xs text-muted">{thread.replyCount} replies · {thread.viewCount} views</span>
                       </div>

@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
+import { ExpertRouteHero, ExpertRouteWorkspace } from '@/components/domain/expert-route-surface';
 import { analytics } from '@/lib/analytics';
 import { apiClient, isApiError } from '@/lib/api';
 
@@ -53,12 +54,12 @@ export default function QueuePriorityPage() {
   }, [load]);
 
   return (
-    <div className="min-h-screen bg-background">
-      <div className="max-w-4xl mx-auto px-4 py-8">
-        <div className="mb-8">
-          <h1 className="text-2xl font-bold text-navy">Review Queue: Priority View</h1>
-          <p className="text-muted mt-1">See why each review is prioritized and triage accordingly.</p>
-        </div>
+    <ExpertRouteWorkspace>
+        <ExpertRouteHero
+          title="Review Queue: Priority View"
+          description="See why each review is prioritised and triage accordingly."
+          icon={AlertTriangle}
+        />
 
         {loading ? (
           <div className="space-y-3">{Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-24 rounded-xl" />)}</div>
@@ -103,7 +104,7 @@ export default function QueuePriorityPage() {
                           <Icon className={`w-5 h-5 mt-0.5 flex-shrink-0 ${cfg.color}`} />
                           <div className="flex-1">
                             <div className="flex items-center gap-2 flex-wrap">
-                              <Badge variant={item.priority === 'critical' ? 'danger' : item.priority === 'high' ? 'default' : 'outline'} className="uppercase text-3xs">{item.priority}</Badge>
+                              <Badge variant={item.priority === 'critical' ? 'danger' : item.priority === 'high' ? 'default' : 'outline'} className="text-3xs capitalize">{item.priority}</Badge>
                               <span className="text-sm font-medium capitalize">{item.subtestCode}</span>
                               {item.isResubmission && <Badge variant="outline" className="text-3xs">Re-submission</Badge>}
                               {item.turnaround === 'express' && <Badge className="text-3xs bg-lavender text-primary dark:bg-primary/20 dark:text-primary">Express</Badge>}
@@ -127,7 +128,6 @@ export default function QueuePriorityPage() {
             </div>
           </MotionSection>
         )}
-      </div>
-    </div>
+    </ExpertRouteWorkspace>
   );
 }
