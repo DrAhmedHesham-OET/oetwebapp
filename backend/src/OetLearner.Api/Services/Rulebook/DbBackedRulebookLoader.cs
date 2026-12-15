@@ -109,7 +109,7 @@ public sealed class DbBackedRulebookLoader : IRulebookLoader
     public JsonElement GetAssessmentCriteria(RuleKind kind)
         => _jsonInner.GetAssessmentCriteria(kind);
 
-    // ── DB → OetRulebook projection ──────────────────────────────────
+    // DB → OetRulebook projection
 
     private OetRulebook? TryBuildFromDb(RuleKind kind, ExamProfession profession)
     {

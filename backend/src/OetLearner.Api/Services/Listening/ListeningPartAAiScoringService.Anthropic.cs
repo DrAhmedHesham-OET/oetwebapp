@@ -9,7 +9,6 @@ using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Listening;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Listening Part A advisory review - Anthropic transport half.
 //
 // Split out of ListeningPartAAiScoringService.cs so both halves stay under the
@@ -17,7 +16,6 @@ namespace OetLearner.Api.Services.Listening;
 // This half owns provider resolution, the forced-tool request, HTTP outcome
 // classification and response parsing. It never writes to the database and
 // never persists a raw provider body.
-// ═════════════════════════════════════════════════════════════════════════════
 
 public sealed partial class ListeningPartAAiScoringService
 {
@@ -25,7 +23,7 @@ public sealed partial class ListeningPartAAiScoringService
     private const string DefaultModel = CoreAiProviderSeeder.AnthropicDefaultModel;
     private const string ToolName = "emit_part_a_verdicts";
 
-    // ── Claude call (forced tool) ───────────────────────────────────────────────
+    // Claude call (forced tool)
 
     private sealed record Provider(string BaseUrl, string Model, string ApiKey, AiProvider Row);
 

@@ -87,7 +87,7 @@ public sealed class BillingCatalogService : IBillingCatalogService
         await _db.SaveChangesAsync(ct);
     }
 
-    // ── Admin product editor ────────────────────────────────────────────────
+    // Admin product editor
 
     private const string StatusActive = "active";
     private const string StatusDraft = "draft";

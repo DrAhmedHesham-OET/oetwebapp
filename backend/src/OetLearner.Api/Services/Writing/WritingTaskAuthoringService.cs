@@ -491,7 +491,7 @@ public sealed class WritingTaskAuthoringService(LearnerDbContext db, ILogger<Wri
         return (items, total);
     }
 
-    // ----- bulk workflow actions (parity with ContentPaperService.BulkAsync) -----
+    // bulk workflow actions (parity with ContentPaperService.BulkAsync)
 
     private static readonly string[] SupportedBulkActions = ["publish", "archive", "delete", "force-delete"];
     private static int BulkErrorCap => Tunables.WritingLeftBulkErrorCap.Value;
@@ -641,7 +641,7 @@ public sealed class WritingTaskAuthoringService(LearnerDbContext db, ILogger<Wri
         return BulkItemOutcome.Succeeded;
     }
 
-    // ----- mapping helpers -----
+    // mapping helpers
 
     private void ApplyUpsert(WritingScenario scenario, WritingTaskUpsertDto request)
     {
@@ -745,7 +745,7 @@ public sealed class WritingTaskAuthoringService(LearnerDbContext db, ILogger<Wri
         };
     }
 
-    // ----- validation (spec §3/§19.2/§22 + canonical-input publishing gate) -----
+    // validation (spec §3/§19.2/§22 + canonical-input publishing gate)
 
     /// <summary>
     /// Production-readiness gate for candidate publication. A task is
@@ -971,7 +971,7 @@ public sealed class WritingTaskAuthoringService(LearnerDbContext db, ILogger<Wri
         Message = message,
     };
 
-    // ----- import / export (spec §18) -----
+    // import / export (spec §18)
 
     private static WritingTaskUpsertDto MapImportToUpsert(WritingTaskImportJson import)
     {
@@ -1114,7 +1114,7 @@ public sealed class WritingTaskAuthoringService(LearnerDbContext db, ILogger<Wri
         };
     }
 
-    // ----- json (de)serialization for the scenario's stored columns -----
+    // json (de)serialization for the scenario's stored columns
 
     private static string SerializeFixedInstructions(List<string>? instructions)
     {
@@ -1149,7 +1149,7 @@ public sealed class WritingTaskAuthoringService(LearnerDbContext db, ILogger<Wri
     }
 }
 
-// ===== DTOs (mirror lib/writing/types.ts; camelCase via ASP.NET web defaults) =====
+// DTOs (mirror lib/writing/types.ts; camelCase via ASP.NET web defaults)
 
 public sealed record WritingTaskDto
 {
@@ -1253,7 +1253,7 @@ public sealed record WritingTaskPreparationStatusDto
     public List<string> BlockingCodes { get; init; } = new();
 }
 
-// ----- import/export JSON shape (spec §18; mirrors WritingTaskImportJson) -----
+// import/export JSON shape (spec §18; mirrors WritingTaskImportJson)
 
 // Mirrors lib/writing/types.ts WritingTaskImportJson (spec §18 envelope).
 public sealed record WritingTaskImportJson

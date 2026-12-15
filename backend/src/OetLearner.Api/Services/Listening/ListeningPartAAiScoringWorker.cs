@@ -5,7 +5,6 @@ using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Listening;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // ListeningPartAAiScoringWorker.
 //
 // Polls for SUBMITTED attempts that still have Part A short-answer answers
@@ -21,7 +20,6 @@ namespace OetLearner.Api.Services.Listening;
 // Always registered (AiCostBearingHostedServiceRegistration); the loop does nothing until the admin tunable
 // listening.parta_ai_scoring_enabled (Admin > Settings > All backend tunables, default off) is switched on,
 // so the AI marking is an explicit opt-in and never runs in tests/CI.
-// ═════════════════════════════════════════════════════════════════════════════
 
 public sealed class ListeningPartAAiScoringWorker(
     IServiceProvider services,

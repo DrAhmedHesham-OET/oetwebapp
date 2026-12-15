@@ -230,7 +230,7 @@ builder.Services.AddSignalR(options =>
 builder.Services.AddSingleton<IWebPushDispatcher, WebPushDispatcher>();
 builder.Services.AddHttpClient<IMobilePushDispatcher, MobilePushDispatcher>();
 
-// ── Placement test: native General English Placement Assessment engine ──
+// Placement test: native General English Placement Assessment engine
 // The engine (formerly the private GEPA service) now runs inside this API:
 // item bank, adaptive routing, scoring, recordings and result reports. There is
 // no separate service, base URL or service token any more (GEPA_ENGINE_BASE_URL
@@ -649,7 +649,7 @@ builder.Services.AddRateLimiter(options =>
         });
     });
 
-    // ─── Writing Module V2 rate-limit policies (spec §27.21) ──────────────
+    // Writing Module V2 rate-limit policies (spec §27.21)
     // The free vs paid distinction is driven by the `subscription_tier` JWT
     // claim (see the "writing-submissions" policy below): paid learners get the
     // higher budget, everyone else the free budget. Endpoints attach one policy;
@@ -1496,7 +1496,7 @@ builder.Services.AddScoped<
 // TTS background job worker — W4: registered on ai-worker / API drain-on only.
 builder.Services.AddScoped<OetLearner.Api.Services.Listening.IListeningCurriculumService, OetLearner.Api.Services.Listening.ListeningCurriculumService>();
 builder.Services.AddScoped<OetLearner.Api.Services.Listening.IListeningPathwayService, OetLearner.Api.Services.Listening.ListeningPathwayService>();
-// ── Listening V2 — strategy + FSM + version-pinned grading + pathway + classes ──
+// Listening V2 — strategy + FSM + version-pinned grading + pathway + classes
 builder.Services.AddSingleton<OetLearner.Api.Services.Listening.ListeningModePolicyResolver>();
 builder.Services.AddSingleton<OetLearner.Api.Services.Listening.ListeningConfirmTokenService>();
 // WS4 — admin sequence builder. Consumed by ListeningSessionService for
@@ -1815,7 +1815,7 @@ builder.Services.AddScoped<OetLearner.Api.Services.AdsFunnel.AdsLandingService>(
 builder.Services.AddScoped<WalletService>();
 builder.Services.AddScoped<EngagementService>();
 
-// ── Billing V2 — Stripe catalog, cart, checkout, subscription ──
+// Billing V2 — Stripe catalog, cart, checkout, subscription
 builder.Services.AddSingleton<OetLearner.Api.Services.Billing.IStripeService, OetLearner.Api.Services.Billing.StripeService>();
 builder.Services.AddScoped<OetLearner.Api.Services.Billing.IBillingCatalogService, OetLearner.Api.Services.Billing.BillingCatalogService>();
 builder.Services.AddScoped<OetLearner.Api.Services.Billing.IFulfillmentService, OetLearner.Api.Services.Billing.FulfillmentService>();
@@ -1829,12 +1829,12 @@ builder.Services.AddScoped<OetLearner.Api.Services.Billing.ISubscriptionService,
 builder.Services.AddScoped<OetLearner.Api.Services.Billing.IPromoCodeService, OetLearner.Api.Services.Billing.PromoCodeService>();
 builder.Services.AddHostedService<BackgroundJobProcessor>();
 
-// ── Phase 1 new services ──
+// Phase 1 new services
 builder.Services.AddScoped<GamificationService>();
 builder.Services.AddSingleton<ISpacedRepetitionScheduler, Sm2Scheduler>();
 builder.Services.AddScoped<SpacedRepetitionService>();
 
-// ── Study planner engine (May 2026 overhaul) ──
+// Study planner engine (May 2026 overhaul)
 builder.Services.AddScoped<OetLearner.Api.Services.Planner.IStudyPlanEntitlementResolver,
     OetLearner.Api.Services.Planner.StudyPlanEntitlementResolver>();
 builder.Services.AddScoped<OetLearner.Api.Services.Planner.StudyPlanTemplateSelector>();
@@ -1883,18 +1883,18 @@ builder.Services.AddScoped<OetLearner.Api.Services.VoiceDesign.IVoiceDesignRegen
     OetLearner.Api.Services.VoiceDesign.VoiceDesignRegenerationService>();
 builder.Services.AddScoped<AdaptiveDifficultyService>();
 
-// ── Phase 2 new services ──
+// Phase 2 new services
 builder.Services.AddScoped<PredictionService>();
 builder.Services.AddScoped<ScoringService>();
 builder.Services.AddScoped<ContentGenerationService>();
 builder.Services.AddScoped<ConversationService>();
 
-// ── Multi-Exam Scoring (Feature 11) ──
+// Multi-Exam Scoring (Feature 11)
 // Services/Scoring/* and Services/ExamSession/* are committed but not wired;
 // wiring or deleting them is an owner decision (multi-exam is not live).
 builder.Services.AddScoped<OetLearner.Api.Services.IPteScoring, OetLearner.Api.Services.PteScoring>();
 
-// ── Conversation subsystem ────────────────────────────────────────────────
+// Conversation subsystem
 builder.Services.Configure<OetLearner.Api.Configuration.ConversationOptions>(
     builder.Configuration.GetSection(OetLearner.Api.Configuration.ConversationOptions.SectionName));
 foreach (var name in new[]
@@ -1966,7 +1966,7 @@ builder.Services.Configure<OetLearner.Api.Configuration.ExpertAutoAssignmentOpti
     builder.Configuration.GetSection(OetLearner.Api.Configuration.ExpertAutoAssignmentOptions.SectionName));
 builder.Services.AddScoped<MarketplaceService>();
 
-// ── Pronunciation subsystem (Phase 2+) ───────────────────────────────────
+// Pronunciation subsystem (Phase 2+)
 builder.Services.Configure<OetLearner.Api.Configuration.PronunciationOptions>(
     builder.Configuration.GetSection(OetLearner.Api.Configuration.PronunciationOptions.SectionName));
 builder.Services.AddHttpClient("PronunciationAzureClient", c =>
@@ -2430,7 +2430,7 @@ builder.Services.AddScoped<OetLearner.Api.Services.Seeding.MockSampleSeeder>();
 builder.Services.AddHostedService<OetLearner.Api.Services.Reading.ReadingAttemptExpireWorker>();
 builder.Services.AddHostedService<OetLearner.Api.Services.Listening.ListeningAttemptExpireWorker>();
 builder.Services.AddHostedService<OetLearner.Api.Services.Content.AdminUploadCleanupWorker>();
-// ── AI gateway composition (W2 of the AI cost/reliability remediation) ──
+// AI gateway composition (W2 of the AI cost/reliability remediation)
 // The concrete AiGatewayService is registered ONCE and exposed as
 // IAiGatewayCoreExecutor. IAiGatewayService — the interface ~40 call sites
 // already inject — resolves to CoordinatedAiGatewayService, which opens a
@@ -2444,7 +2444,7 @@ builder.Services.AddScoped<OetLearner.Api.Services.Rulebook.IAiGatewayCoreExecut
 builder.Services.AddScoped<OetLearner.Api.Services.Rulebook.IAiGatewayService,
     OetLearner.Api.Services.Ai.CoordinatedAiGatewayService>();
 
-// ── Writing Module V2 prompt templates (OET_WRITING_MODULE_PATHWAY.md §12+§13) ──
+// Writing Module V2 prompt templates (OET_WRITING_MODULE_PATHWAY.md §12+§13)
 // Singleton registry so the 10 templates (coach, rewrite, scenario.generate,
 // exemplar.embed, appeal, canon.detect, drill.grade, outline, paraphrase, ask)
 // resolve consistently across every Writing V2 service. The registrar runs
@@ -2458,7 +2458,7 @@ builder.Services.AddSingleton<OetLearner.Api.Services.Rulebook.IWritingPromptTem
     return registry;
 });
 
-// ── Phase 5 — AI Tool Calling ──
+// Phase 5 — AI Tool Calling
 // All AI-tool services are Scoped so the registry, invoker, and executors
 // share the per-request LearnerDbContext. The grant cache remains process-
 // wide because IMemoryCache is a Singleton — InvalidateFeature() therefore
@@ -2556,7 +2556,7 @@ builder.Services.AddScoped<OetLearner.Api.Services.AiTools.IAiToolExecutor,
 builder.Services.AddScoped<OetLearner.Api.Services.AiTools.IAiToolExecutor,
     OetLearner.Api.Services.AiTools.Tools.CompanionCreateStudyPlanTool>();
 
-// ── SAMI Wave 1: memory spine, Error DNA, journeys, availability, next-best-action ──
+// SAMI Wave 1: memory spine, Error DNA, journeys, availability, next-best-action
 builder.Services.AddScoped<OetLearner.Api.Services.Companion.ICompanionMemoryService,
     OetLearner.Api.Services.Companion.CompanionMemoryService>();
 builder.Services.AddScoped<OetLearner.Api.Services.Companion.IErrorDnaService,
@@ -2742,7 +2742,7 @@ builder.Services.AddScoped<OetLearner.Api.Services.FreePractice.IFreeTrialServic
 builder.Services.AddScoped<OetLearner.Api.Services.FreePractice.FreeTrialAdminService>();
 builder.Services.AddHostedService<OetLearner.Api.Services.FreePractice.FreeTrialSweepWorker>();
 
-// ── Writing Module V2 services and crons (OET_WRITING_MODULE_PATHWAY.md §WS5) ──
+// Writing Module V2 services and crons (OET_WRITING_MODULE_PATHWAY.md §WS5)
 // Config root bound from appsettings.json:Writing.* — feature flags,
 // daily caps, cron toggles, OCR provider keys.
 builder.Services.Configure<OetLearner.Api.Services.Writing.Configuration.WritingV2Options>(
@@ -2952,7 +2952,7 @@ builder.Services.AddHttpClient("writing-ocr-gcv");
 // 8 hosted crons — gated by Writing:CronsEnabled (default true) inside
 // WritingCronBase. W4 registers them only on ai-worker / API drain-on.
 
-// ── Private Speaking Sessions ──
+// Private Speaking Sessions
 builder.Services.Configure<ZoomOptions>(builder.Configuration.GetSection("Zoom"));
 builder.Services.AddHttpClient("ZoomApi");
 builder.Services.AddHttpClient("ZoomAuth");
@@ -2988,7 +2988,7 @@ OetLearner.Api.Services.RemoteJobs.RemoteJobsServiceCollectionExtensions.AddRemo
 
 var app = builder.Build();
 
-// ── Dev-only one-off: emit the full EF model CREATE script and exit. ──
+// Dev-only one-off: emit the full EF model CREATE script and exit.
 // Usage: dotnet run -- --emit-create-script <outputPath>
 // Used to rebuild a fresh local dev database from the current model when the
 // migration chain has accumulated drift (tables present in the model snapshot
@@ -3044,7 +3044,7 @@ await using (var migrationScope = app.Services.CreateAsyncScope())
     }
 }
 
-// ── Production safety gate: forbid UploadScanner:Provider=noop in production. ──
+// Production safety gate: forbid UploadScanner:Provider=noop in production.
 // Rationale: a no-op scanner accepts every byte; if production accidentally
 // boots with it (misconfiguration, missing env var, container swap), learner
 // content uploads can carry malware into storage. Better to refuse to start
@@ -3083,7 +3083,7 @@ await using (var migrationScope = app.Services.CreateAsyncScope())
     }
 }
 
-// ── Storage persistence guard ─────────────────────────────────────────────────
+// Storage persistence guard
 // If running inside a container (DOTNET_RUNNING_IN_CONTAINER=true) and the
 // storage root is the default relative "App_Data/storage", files will be lost
 // on container rebuild. Fail-fast in Production; warn loudly in Development.
@@ -3262,7 +3262,7 @@ app.UseExceptionHandler(handler =>
             return;
         }
 
-        // ── W2 AI control plane (incident INC-2026-CLAUDE-01) ──────────────────
+        // W2 AI control plane (incident INC-2026-CLAUDE-01)
         // These are deliberate, truthful refusals from the AI coordinator —
         // never server faults. Without an explicit branch they fell through to
         // the generic 500 below, which both lied to the caller and alerted as a
@@ -3730,7 +3730,7 @@ app.MapMaterialsAdminEndpoints();
 app.MapMaterialsLearnerEndpoints();
 app.MapRealContentFolderImportEndpoints();
 
-// ── Phase 1 new endpoints ──
+// Phase 1 new endpoints
 app.MapGamificationEndpoints();
 app.MapReviewItemEndpoints();
 app.MapVocabularyEndpoints();
@@ -3740,17 +3740,17 @@ app.MapRemediationEndpoints();
 app.MapRecallSetTagsEndpoints();
 app.MapAdaptiveEndpoints();
 
-// ── Phase 2 new endpoints ──
+// Phase 2 new endpoints
 app.MapPredictionEndpoints();
 
-// ── Phase 3 new endpoints ──
+// Phase 3 new endpoints
 app.MapLearningContentEndpoints();
 app.MapCommunityEndpoints();
 app.MapPlacementEndpoints();
 app.MapPeerReviewEndpoints();
 app.MapSocialEndpoints();
 
-// ── Phase 2 new endpoints ──
+// Phase 2 new endpoints
 app.MapConversationEndpoints();
 app.MapPronunciationEndpoints();
 app.MapWritingCoachEndpoints();
@@ -3759,12 +3759,12 @@ app.MapSpeakingPdfEndpoints();
 app.MapDocumentationCenterAdminEndpoints();
 app.MapMarketplaceEndpoints();
 
-// ── Sponsor Dashboard ──
+// Sponsor Dashboard
 // Always mapped; the launch gate is the admin tunable `security.sponsor_portal_enabled`, enforced by the early middleware above
 // (disabled = 404 before authentication, exactly like the old "route not mapped" behaviour), so it needs no restart.
 app.MapSponsorEndpoints();
 
-// ── Private Speaking Sessions ──
+// Private Speaking Sessions
 app.MapPrivateSpeakingEndpoints();
 app.MapSpeakingAliasEndpoints();
 app.MapLiveClassEndpoints();
@@ -3775,7 +3775,7 @@ app.MapSpeakingGraderCalibrationEndpoints();
 app.MapSpeakingReviewAuditEndpoints();
 app.MapSpeakingAudioProbeEndpoints();
 
-// ── OET Speaking module (Phase 1+ role-play cards, sessions, compliance) ──
+// OET Speaking module (Phase 1+ role-play cards, sessions, compliance)
 app.MapAdminSpeakingContentEndpoints();
 app.MapSpeakingSimulationV11GovernanceEndpoints();
 app.MapLearnerSpeakingRolePlayCardEndpoints();
@@ -3805,14 +3805,14 @@ app.MapSpeakingAnalyticsEndpoints();
 app.MapInterlocutorTrainingEndpoints();
 app.MapSpeakingCoursePathwayEndpoints();
 
-// ── Rulebook + Writing linter + Speaking auditor + Grounded AI gateway ──
+// Rulebook + Writing linter + Speaking auditor + Grounded AI gateway
 app.MapRulebookEndpoints();
 app.MapRulebookAdminEndpoints();
 
-// ── Media Management ──
+// Media Management
 app.MapMediaEndpoints();
 
-// ── Device Pairing (H13 scaffold) ──
+// Device Pairing (H13 scaffold)
 app.MapDevicePairingEndpoints();
 
 // "HubConnect" caps negotiate/connect frequency per account — SignalR hubs have no
@@ -3840,7 +3840,7 @@ app.MapHub<OetLearner.Api.Hubs.OwnerAgentHub>("/v1/owner-agent/hub", options =>
     .RequireAuthorization(OwnerAgentPolicies.Unlocked)
     .RequireRateLimiting(OwnerAgentPolicies.HubRateLimit);
 
-// ── Remote-worker boundary (OET-RWP/1) ──────────────────────────────────────
+// Remote-worker boundary (OET-RWP/1)
 // Job plane (per-node token), service plane (fleet credential) and owner break-glass. Mapped only on PostgreSQL and never on the
 // ai-worker, so a SQLite host has no route and the claim/CAS SQL has nowhere to run.
 if (remoteJobsPostgres)

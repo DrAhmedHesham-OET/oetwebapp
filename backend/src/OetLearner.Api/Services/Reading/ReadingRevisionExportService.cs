@@ -116,7 +116,7 @@ public sealed record ReadingRevisionExportAttemptCount(
     bool Held,
     int Count);
 
-// ── RPA_REVISION_AWARE_EXPORT_V2 (input of stage_guarded_plan.py, package RPA-2026-12-09-v2) ─────────────────────────
+// RPA_REVISION_AWARE_EXPORT_V2 (input of stage_guarded_plan.py, package RPA-2026-12-09-v2)
 
 public sealed record RpaExportV2(
     RpaExportV2Context Context,

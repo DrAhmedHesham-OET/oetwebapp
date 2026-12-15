@@ -9,9 +9,7 @@ namespace OetLearner.Api.Services;
 
 public static partial class SeedData
 {
-    // ────────────────────────────────────────────────────────────────────
     // AI Usage Management seed data. See docs/AI-USAGE-POLICY.md.
-    // ────────────────────────────────────────────────────────────────────
 
     private static void SeedAiQuotaPlans(LearnerDbContext db)
     {

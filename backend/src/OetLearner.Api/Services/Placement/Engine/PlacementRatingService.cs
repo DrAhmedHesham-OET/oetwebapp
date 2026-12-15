@@ -14,7 +14,6 @@ using OetLearner.Api.Services.Speaking;
 
 namespace OetLearner.Api.Services.Placement.Engine;
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Automated rating of a placement Speaking recording and Writing text.
 //
 // Port of the original engine's rater client (server/src/ai/client.rs, prompts.rs,
@@ -48,7 +47,6 @@ namespace OetLearner.Api.Services.Placement.Engine;
 //     escapes this class; every provider problem becomes a held retry.
 //   * The rubric (seed/rubrics.json speaking.descriptors / writing.descriptors) is
 //     embedded below as constants and sent with every call.
-// ─────────────────────────────────────────────────────────────────────────────
 
 public sealed class PlacementRatingService(
     IAiProviderRegistry registry,
@@ -190,7 +188,7 @@ public sealed class PlacementRatingService(
         OetLearner.Api.Services.TunableConfig.Tunables.PlacementProviderGate.Value,
         OetLearner.Api.Services.TunableConfig.Tunables.PlacementProviderGate.Value);
 
-    // ── Public contract ──────────────────────────────────────────────────────
+    // Public contract
 
     public async Task<PlacementProductiveRating> RateSpeakingAsync(PlacementSpeakingRatingRequest request, CancellationToken ct)
     {
@@ -260,7 +258,7 @@ public sealed class PlacementRatingService(
         return availability;
     }
 
-    // ── Speaking ─────────────────────────────────────────────────────────────
+    // Speaking
 
     private async Task<PlacementProductiveRating> RateSpeakingCoreAsync(
         PlacementSpeakingRatingRequest request, CancellationToken ct, bool allowFallback = true)
@@ -646,7 +644,7 @@ public sealed class PlacementRatingService(
         || message.Contains("could not be started", StringComparison.OrdinalIgnoreCase)
         || message.Contains("timed out", StringComparison.OrdinalIgnoreCase);
 
-    // ── Admin live check ─────────────────────────────────────────────────────
+    // Admin live check
 
     private const string LiveCheckWritingPrompt = "Write a short email to a friend about what you did last weekend.";
     private const string LiveCheckWritingText =
@@ -1337,7 +1335,7 @@ public sealed class PlacementRatingService(
             : $"{label} came back unusable ({rating.UnusableReason ?? "unknown"}).";
     }
 
-    // ── Writing ──────────────────────────────────────────────────────────────
+    // Writing
 
     private async Task<PlacementProductiveRating> RateWritingCoreAsync(
         PlacementWritingRatingRequest request, CancellationToken ct, bool allowFallback = true)
@@ -1449,7 +1447,7 @@ public sealed class PlacementRatingService(
             allowFallback);
     }
 
-    // ── Effort comparison (owner order 2026-10-23: high vs extra high vs max, DeepSeek V4.1 Flash and MiMo V2.6 Flash) ──
+    // Effort comparison (owner order 2026-10-23: high vs extra high vs max, DeepSeek V4.1 Flash and MiMo V2.6 Flash)
 
     private static readonly string[] CompareEfforts = ["high", "xhigh", "max"];
 
@@ -1751,7 +1749,7 @@ public sealed class PlacementRatingService(
         return steps;
     }
 
-    // ── Provider call (direct recorder path) ─────────────────────────────────
+    // Provider call (direct recorder path)
 
     private sealed class ProviderCall
     {
@@ -2075,7 +2073,7 @@ public sealed class PlacementRatingService(
             ct);
     }
 
-    // ── The listening report (Speaking, step 1) ──────────────────────────────
+    // The listening report (Speaking, step 1)
 
     private sealed class ListeningReport
     {
@@ -2197,7 +2195,7 @@ public sealed class PlacementRatingService(
         return sb.ToString();
     }
 
-    // ── Usability gates (deterministic, run before any provider call) ────────
+    // Usability gates (deterministic, run before any provider call)
 
     private sealed class UsabilityGate
     {
@@ -2267,7 +2265,7 @@ public sealed class PlacementRatingService(
         return count;
     }
 
-    // ── Model output: tolerant parse, validate, sanitise ─────────────────────
+    // Model output: tolerant parse, validate, sanitise
 
     private sealed class RatingModelOutput
     {
@@ -2606,7 +2604,7 @@ public sealed class PlacementRatingService(
         return text;
     }
 
-    // ── Rating construction ──────────────────────────────────────────────────
+    // Rating construction
 
     private PlacementProductiveRating BuildRating(
         string sessionId,
@@ -2728,7 +2726,7 @@ public sealed class PlacementRatingService(
         return pending;
     }
 
-    // ── Small helpers ────────────────────────────────────────────────────────
+    // Small helpers
 
     private static string EffectiveRoute(string? route)
     {
@@ -2803,7 +2801,7 @@ public sealed class PlacementRatingService(
         return string.IsNullOrWhiteSpace(value) ? "unspecified" : value.Trim();
     }
 
-    // ── Prompts (system and user text ported verbatim from prompts.rs) ───────
+    // Prompts (system and user text ported verbatim from prompts.rs)
 
     private const string SpeakingSystemPromptTemplate =
         "You are an experienced, calibrated rater of spoken English for a low-stakes placement assessment.\n" +
@@ -2979,7 +2977,7 @@ public sealed class PlacementRatingService(
             "A short, weak or off-topic response is usable: rate every trait (lowest descriptors where it shows no evidence) and add the flag.";
     }
 
-    // ── Embedded rubric (method 2.1.0-beta: six traits per productive skill) ──
+    // Embedded rubric (method 2.1.0-beta: six traits per productive skill)
     // These constants, not seed/rubrics.json (documentation only, still the 2.0.0-beta five-trait
     // text), are what the rater is sent. coherence / cohesion / register were previously scored
     // inside communication / organisation / mechanics_register.
@@ -3077,7 +3075,7 @@ public sealed class PlacementRatingService(
         "  1 = Register ignored or inappropriate\n" +
         "  0 = No usable evidence\n";
 
-    // ── Can-do expectation per band (the same statements the result report uses) ──
+    // Can-do expectation per band (the same statements the result report uses)
 
     private static string SpeakingCanDo(string band)
     {

@@ -23,7 +23,7 @@ public sealed record GatewayOfRecordCorrection(
 
 public partial class LearnerService
 {
-    // ── Gateway of record (owner bug report 9 Dec 2026, docs/BILLING.md section 19) ──
+    // Gateway of record (owner bug report 9 Dec 2026, docs/BILLING.md section 19)
     // A payment is recorded against the gateway that CONFIRMED the money, never the one the buyer clicked first. The decision is
     // the pure PaymentGatewayOfRecord.Decide rule; this file applies it to the webhook path.
 

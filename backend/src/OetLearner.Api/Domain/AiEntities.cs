@@ -221,7 +221,7 @@ public class AiUsageRecord
     // records can exist for users whose accounts were later deleted.
     public ApplicationUserAccount? AuthAccount { get; set; }
 
-    // ── W1 control-plane provenance (schema-only; all nullable, additive) ──
+    // W1 control-plane provenance (schema-only; all nullable, additive)
     // Backfilled by migration 20261103090000_ExtendAiUsageRecordProvenance for
     // historical rows. No call site sets these yet — the gateway keeps
     // recording exactly one AiUsageRecord per call exactly as before; a later
@@ -323,7 +323,7 @@ public static class AiFeatureCodes
     public const string WritingCoachSuggest = "writing.coach.suggest";
     public const string WritingCoachExplain = "writing.coach.explain";
 
-    // ── Writing Module V2 (OET_WRITING_MODULE_PATHWAY.md §12 + §13) ──
+    // Writing Module V2 (OET_WRITING_MODULE_PATHWAY.md §12 + §13)
     // Templates registered in WritingPromptTemplateRegistrar; every call site
     // MUST pass the matching constant via AiGatewayRequest.PromptTemplateId so
     // the AI usage explorer can correlate cost/quality with prompt version.
@@ -406,7 +406,7 @@ public static class AiFeatureCodes
     // Listening Module — learner-facing, post-submit, grounded advisory only.
     public const string ListeningExplanation = "listening.explanation.v1";
 
-    // ── Live Class Recording AI Pipeline (Wave A2) ─────────────────
+    // Live Class Recording AI Pipeline (Wave A2)
     // Platform-only — server-side background processing of class recordings.
     // No learner BYOK key applies: these calls run inside the background-job
     // processor after a class ends, and consume cached system prompts where
@@ -428,7 +428,7 @@ public static class AiFeatureCodes
     /// <summary>Haiku-4.5 next-class recommendation after attendance / post-class email.</summary>
     public const string TutorRecommendation = "tutor.recommendation.v1";
 
-    // ── Direct (non-gateway) AI calls — recorded for traceability ──────────
+    // Direct (non-gateway) AI calls — recorded for traceability
     // These codes are NOT in AiFeatureRouteResolver.KnownFeatureCodes because
     // they are not gateway-routable LLM features: OCR/STT have no chat route
     // and Listening Part A drives Mistral OCR + a forced-tool Claude call
@@ -473,7 +473,7 @@ public static class AiFeatureCodes
     /// <summary>AI Command Centre simulations (simulated candidates and test conversations for Speaking scenarios). Admin-triggered, AdminBatch.</summary>
     public const string AiccSimulate = "admin.aicc.simulate";
 
-    // ── General English Placement (GEPA) — direct rating calls ──────────────
+    // General English Placement (GEPA) — direct rating calls
     // Native placement engine (Services/Placement/Engine/PlacementRatingService). Placement is a
     // General English assessment with NO OET rulebook, so these two are direct calls (never
     // gateway-routed, not in AiFeatureRouteResolver.KnownFeatureCodes), exempt from rulebook
@@ -497,7 +497,7 @@ public static class AiFeatureCodes
     /// missing or failing provider holds the task for the automatic retry, never a fabricated rating.</summary>
     public const string PlacementWritingRate = "placement.writing.rate";
 
-    // ── TypeSafe SystemOne (model "Jev") — direct judgment calls ────────────
+    // TypeSafe SystemOne (model "Jev") — direct judgment calls
     // Typed Choice/Noul/Score judgments (NO text generation) served by
     // Services/Ai/TypeSafe/TypeSafeJudgmentService through IDirectAiCallRecorder.
     // Jev is a judgment layer, never a grader: guard/route/verify/advisory only.
@@ -597,7 +597,7 @@ public static class AiFeatureCodes
     /// quote-support Choice beside the grader's result. Divergence lowers the
     /// confidence band and queues tutor review; never changes a number.</summary>
     public const string JevSpeakingCrosscheck = "jev.speaking.crosscheck";
-    // ── AI Learning Companion (persona "Sami") — Stage 1 ───────────────────
+    // AI Learning Companion (persona "Sami") — Stage 1
     // Learner-facing grounded OET mentor. See docs/ai-learning-companion/.
     // All three are NON-SCORING but PLATFORM-ONLY: the companion reads learner
     // performance history, entitlements and credit state, so a learner-supplied

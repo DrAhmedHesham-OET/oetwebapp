@@ -11,7 +11,7 @@ public sealed record MonitoringAlert(string Code, string Severity, string Title,
     public string Text => $"{Title}: {Detail}";
 }
 
-// ── Paper-Based OCR ────────────────────────────────────────────────────────
+// Paper-Based OCR
 
 public sealed record OcrMonitorStatus(
     bool PaperEnabled,
@@ -85,7 +85,7 @@ public sealed record OcrMonitorReport(
 /// <summary>The three OCR views the daily report carries.</summary>
 public sealed record OcrReportSection(OcrMonitorReport Day, OcrMonitorReport MonthToDate, OcrMonitorReport Cumulative);
 
-// ── Reviewer subscriptions ─────────────────────────────────────────────────
+// Reviewer subscriptions
 
 /// <summary>
 /// One reviewer account. <see cref="EstimatedEquivalentUsd"/> is the INTERNAL estimate of what a subscription review
@@ -150,7 +150,7 @@ public sealed record ReviewerUsageReport(
     IReadOnlyList<ReviewerFallbackLine> Fallbacks,
     IReadOnlyList<MonitoringAlert> Alerts);
 
-// ── Candidate Sami ─────────────────────────────────────────────────────────
+// Candidate Sami
 
 public sealed record SamiModelUsage(
     string ProviderId,

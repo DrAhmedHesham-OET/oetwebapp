@@ -137,7 +137,7 @@ public readonly record struct MedicineVideoAccess(
 /// </summary>
 public static class MedicinePackageVideoPolicy
 {
-    // ── Catalog ProductCategory values (Data/Seeds/oet-2026-catalog.json) ───────────────
+    // Catalog ProductCategory values (Data/Seeds/oet-2026-catalog.json)
 
     private static readonly HashSet<string> FullCrashCategories = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -245,7 +245,7 @@ public static class MedicinePackageVideoPolicy
     public static MedicineVideoAccess Resolve(string? productCategory, string? planCode, string? professionId = null)
         => ResolveOrNeutral(productCategory, planCode, professionId) ?? MedicineVideoAccess.Unrestricted;
 
-    // ── §4 whitelist matching ──────────────────────────────────────────────────────────
+    // §4 whitelist matching
 
     /// <summary>
     /// §4 Writing whitelist: title/path contains "Crash Course" OR "Fast Track", PLUS the two
@@ -357,7 +357,7 @@ public static class MedicinePackageVideoPolicy
         return builder.ToString();
     }
 
-    // ── Subtest resolution ─────────────────────────────────────────────────────────────
+    // Subtest resolution
 
     private static readonly HashSet<string> KnownSubtests = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -387,7 +387,7 @@ public static class MedicinePackageVideoPolicy
         return null;
     }
 
-    // ── §1.1 / §5 profession isolation ─────────────────────────────────────────────────
+    // §1.1 / §5 profession isolation
 
     /// <summary>
     /// These package families are Medicine-only, so a Writing/Speaking video may only appear

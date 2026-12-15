@@ -2,7 +2,6 @@ using System.ComponentModel.DataAnnotations;
 
 namespace OetLearner.Api.Contracts;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Listening Module Pathway — Phase 1 DTOs (Foundation)
 //
 // Covers early flow → audio-check → diagnostic → pathway-generation → results.
@@ -10,7 +9,6 @@ namespace OetLearner.Api.Contracts;
 // naming. Backed by entities in Domain/ListeningPathwayEntities.cs.
 // Question/option projections are LEARNER-SAFE — they never leak correct
 // answers, accepted synonyms, transcripts, or explanation markdown.
-// ═════════════════════════════════════════════════════════════════════════════
 
 /// <summary>Flattened projection of <see cref="Domain.LearnerListeningProfile"/>.</summary>
 public class LearnerListeningProfileResponse
@@ -188,14 +186,12 @@ public sealed record SaveNotesRequest(
     [property: StringLength(64)] string? QuestionId,
     [property: Required, StringLength(4096)] string NoteMarkdown);
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Phase 5 — Mock Test + Analytics Dashboard DTOs (§9, §19).
 //
 // Mirrors the Phase 1 DTO conventions above: PascalCase records, no
 // answer-bearing fields surfaced to the learner client. The 42-question mock
 // reuses ListeningPracticeSession (SessionType="mock") and the existing
 // IListeningLearnerGradingService grader.
-// ═════════════════════════════════════════════════════════════════════════════
 
 /// <summary>Catalog entry for a published mock test template (§9.1).</summary>
 public sealed record MockTemplateDto(

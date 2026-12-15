@@ -4,7 +4,7 @@ namespace OetLearner.Api.Services;
 
 public static partial class SeedData
 {
-    // ── IELTS GENERAL ───────────────────────────────────────────────────
+    // IELTS GENERAL
     private static void AddIeltsLessons(List<GrammarSeedSpec> list)
     {
         list.Add(new GrammarSeedSpec(
@@ -402,7 +402,7 @@ public static partial class SeedData
             }));
     }
 
-    // ── PTE ACADEMIC ────────────────────────────────────────────────────
+    // PTE ACADEMIC
     private static void AddPteLessons(List<GrammarSeedSpec> list)
     {
         list.Add(new GrammarSeedSpec(

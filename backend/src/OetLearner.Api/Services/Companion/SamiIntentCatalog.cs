@@ -90,7 +90,7 @@ public static partial class SamiIntentCatalog
         _ => "J",
     };
 
-    // ── Row builders ─────────────────────────────────────────────────────────
+    // Row builders
     // Positional on purpose: 200 rows read as a table, and a wrong argument is a
     // compile error rather than a silently missing property.
 

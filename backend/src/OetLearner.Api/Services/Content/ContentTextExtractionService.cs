@@ -8,7 +8,6 @@ using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Content;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // PDF text extraction — Slice 7
 //
 // Design: thin IPdfTextExtractor interface so the concrete engine can be
@@ -20,7 +19,6 @@ namespace OetLearner.Api.Services.Content;
 // MIT license, pure C#, no native deps). Adding the package is a separate,
 // opt-in step that needs NuGet access during deploy — flagged in the
 // operator handoff items.
-// ═════════════════════════════════════════════════════════════════════════════
 
 public interface IPdfTextExtractor
 {
@@ -69,9 +67,7 @@ public sealed class NoOpPdfTextExtractor : IPdfTextExtractor
         => Task.FromResult(string.Empty);
 }
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Service + hosted worker
-// ═════════════════════════════════════════════════════════════════════════════
 
 public interface IContentTextExtractionService
 {

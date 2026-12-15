@@ -11,7 +11,6 @@ using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Content;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Bulk Import Service — Slice 5.
 //
 // Admin uploads a ZIP matching the Project Real Content/ folder conventions.
@@ -24,7 +23,6 @@ namespace OetLearner.Api.Services.Content;
 //      (dedup on SHA-256).
 //
 // No DB writes happen in step 1-3. Only step 4.
-// ═════════════════════════════════════════════════════════════════════════════
 
 public interface IContentBulkImportService
 {

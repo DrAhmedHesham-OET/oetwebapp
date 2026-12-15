@@ -226,7 +226,7 @@ public static class JevConversationCrosscheck
         };
     }
 
-    // ── Internals (AskBoxedAsync / Valid01 are shared with JevPronunciationWords) ──
+    // Internals (AskBoxedAsync / Valid01 are shared with JevPronunciationWords)
 
     internal static async Task<(JevJudgmentResult? Result, string? Reason)> AskBoxedAsync(
         ITypeSafeJudgmentService judgments,

@@ -9,7 +9,7 @@ public static partial class Tunables
 {
     private const string AreaSpeaking = "Speaking";
 
-    // ── Grade chain and grading calls (SP-01, SP-07) ──────────────────────────
+    // Grade chain and grading calls (SP-01, SP-07)
 
     public static readonly Tunable<int> SpeakingGradeChainCeilingSeconds = Int(
         "speaking.grade_chain_ceiling_seconds", AreaSpeaking, "Grade chain total time",
@@ -63,7 +63,7 @@ public static partial class Tunables
         "On (default): before a Speaking grade is stored, a coaching weakness or drill that claims one of the reported false findings (valid empathy called robotic, a first-visit introduction demanded after an examination or for a known patient, the order of concerns and recap, \"immunisation\" as jargon, a routine-results question the visit does not need, an unfinished task list when time ran out) is removed. Scores and rationales are never changed, and a stored report is never rewritten. Off: the grader's own feedback is stored as written.",
         true);
 
-    // ── Audio assessment (SP-02) ──────────────────────────────────────────────
+    // Audio assessment (SP-02)
 
     public static readonly Tunable<string> SpeakingAudioModel = Text(
         "speaking.audio_model", AreaSpeaking, "Audio assessment model",
@@ -125,7 +125,7 @@ public static partial class Tunables
         "Time limit for encoding the joined mp3 with ffmpeg before the audio stage reports unavailable.",
         90, 10, 600, "seconds");
 
-    // ── Live voice (SP-03, SP-04) ─────────────────────────────────────────────
+    // Live voice (SP-03, SP-04)
 
     public static readonly Tunable<string> SpeakingLiveOpenAiModel = Text(
         "speaking.live_openai_model", AreaSpeaking, "OpenAI live voice model",
@@ -274,7 +274,7 @@ public static partial class Tunables
         "How often the live voice catalog check repeats when every configured provider is healthy.",
         300, 30, 3600, "seconds");
 
-    // ── Live admission (SP-05) ────────────────────────────────────────────────
+    // Live admission (SP-05)
 
     public static readonly Tunable<int> SpeakingAdmissionWaiterHeartbeatSeconds = Int(
         "speaking.admission_waiter_heartbeat_seconds", AreaSpeaking, "Queue: waiter heartbeat",
@@ -321,7 +321,7 @@ public static partial class Tunables
         "Days an ended admission row is kept before the sweeper purges it.",
         7, 1, 90, "days", configKey: "Speaking:LiveAdmission:RetentionDays");
 
-    // ── Compliance leftovers (SP-06) ──────────────────────────────────────────
+    // Compliance leftovers (SP-06)
 
     public static readonly Tunable<int> SpeakingAudioRetentionDays = Int(
         "speaking.audio_retention_days", AreaSpeaking, "Legacy attempt audio retention",
@@ -356,7 +356,7 @@ public static partial class Tunables
         "Shorter disclaimer shown inside the pre-recording consent banner.",
         "Practice estimate only. This is not an official OET score or result.", configKey: "Speaking:Compliance:ScoreDisclaimerCopy");
 
-    // ── Workers and pipeline timing (SP-08, SP-09) ────────────────────────────
+    // Workers and pipeline timing (SP-08, SP-09)
 
     public static readonly Tunable<int> SpeakingExamSweepSeconds = Int(
         "speaking.exam_sweep_seconds", AreaSpeaking, "Exam auto-advance sweep",
@@ -458,7 +458,7 @@ public static partial class Tunables
         "How long Speaking analytics results are cached.",
         5, 1, 120, "minutes");
 
-    // ── Conversation and realtime limits (SP-12) ──────────────────────────────
+    // Conversation and realtime limits (SP-12)
 
     public static readonly Tunable<int> SpeakingConversationReplyMaxTokens = Int(
         "speaking.conversation_reply_max_tokens", AreaSpeaking, "Conversation reply length",

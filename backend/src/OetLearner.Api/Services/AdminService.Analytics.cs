@@ -295,9 +295,7 @@ public partial class AdminService
         };
     }
 
-    // ════════════════════════════════════════════
     //  Quality Analytics
-    // ════════════════════════════════════════════
 
     public async Task<object> GetQualityAnalyticsAsync(string? timeRange, string? subtest, string? profession, CancellationToken ct)
     {
@@ -459,9 +457,7 @@ public partial class AdminService
         };
     }
 
-    // ═══════════════════════════════════════════════════════════════
     // AE1: Content Usage Analytics Per Item
-    // ═══════════════════════════════════════════════════════════════
 
     public async Task<object> GetContentItemAnalyticsAsync(string contentId, CancellationToken ct)
     {
@@ -516,9 +512,7 @@ public partial class AdminService
         };
     }
 
-    // ═══════════════════════════════════════════════════════════════
     // AE3: SLA Health Check & Alert Triggers
-    // ═══════════════════════════════════════════════════════════════
 
     public async Task<object> CheckSlaHealthAsync(CancellationToken ct)
     {
@@ -602,9 +596,7 @@ public partial class AdminService
         };
     }
 
-    // ═══════════════════════════════════════════════════════════════
     // B2: Review Credit Lifecycle Policy
-    // ═══════════════════════════════════════════════════════════════
 
     public async Task<object> GetCreditLifecyclePolicyAsync(CancellationToken ct)
     {
@@ -655,9 +647,7 @@ public partial class AdminService
         };
     }
 
-    // ═══════════════════════════════════════════════════════════════
     // R1: Learner Cohort Analysis
-    // ═══════════════════════════════════════════════════════════════
 
     public async Task<object> GetLearnerCohortAnalysisAsync(string? groupBy, CancellationToken ct)
     {
@@ -736,9 +726,7 @@ public partial class AdminService
         };
     }
 
-    // ═══════════════════════════════════════════════════════════════
     // R2: Content Effectiveness Metrics
-    // ═══════════════════════════════════════════════════════════════
 
     public async Task<object> GetContentEffectivenessAsync(string? subtestCode, int top, CancellationToken ct)
     {
@@ -783,9 +771,7 @@ public partial class AdminService
         };
     }
 
-    // ═══════════════════════════════════════════════════════════════
     // R3: Expert Efficiency Report
-    // ═══════════════════════════════════════════════════════════════
 
     public async Task<object> GetExpertEfficiencyReportAsync(int days, CancellationToken ct)
     {
@@ -872,9 +858,7 @@ var draftTimeEstimates = drafts.Select(d =>
         };
     }
 
-    // ═══════════════════════════════════════════════════════════════
     // R4: Subscription Health Dashboard
-    // ═══════════════════════════════════════════════════════════════
 
     public async Task<object> GetSubscriptionHealthAsync(CancellationToken ct)
     {

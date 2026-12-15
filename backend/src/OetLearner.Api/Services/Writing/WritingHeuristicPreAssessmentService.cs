@@ -93,7 +93,7 @@ public sealed class WritingHeuristicPreAssessmentService(
         return heuristic;
     }
 
-    // ── Deterministic heuristic ────────────────────────────────────────────────────────────────
+    // Deterministic heuristic
 
     private static WritingPreAssessmentResult BuildHeuristic(WritingPreAssessmentRequest request)
     {
@@ -340,7 +340,7 @@ public sealed class WritingHeuristicPreAssessmentService(
         return "E";
     }
 
-    // ── LLM enrichment (optional; degrades to heuristic) ─────────────────────────────────────────
+    // LLM enrichment (optional; degrades to heuristic)
 
     private static string BuildUserInput(WritingPreAssessmentRequest request, WritingPreAssessmentResult heuristic)
     {
@@ -421,7 +421,7 @@ public sealed class WritingHeuristicPreAssessmentService(
         }
     }
 
-    // ── Shared helpers ───────────────────────────────────────────────────────────────────────────
+    // Shared helpers
 
     private static List<string> Tokenize(string? text)
     {

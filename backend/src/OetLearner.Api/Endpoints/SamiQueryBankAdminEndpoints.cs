@@ -36,7 +36,7 @@ public static class SamiQueryBankAdminEndpoints
             .RequireAuthorization("AdminAiConfig")
             .RequireRateLimiting("PerUser");
 
-        // ── Registry overview: resources, intents, route status, volume ──────
+        // Registry overview: resources, intents, route status, volume
         group.MapGet("/registry", async (
             int? days,
             LearnerDbContext db,
@@ -167,7 +167,7 @@ public static class SamiQueryBankAdminEndpoints
             });
         });
 
-        // ── Volume: by source, outcome and intent ────────────────────────────
+        // Volume: by source, outcome and intent
         group.MapGet("/stats", async (int? days, LearnerDbContext db, CancellationToken ct) =>
         {
             var window = Math.Clamp(days ?? 30, 1, 365);
@@ -215,7 +215,7 @@ public static class SamiQueryBankAdminEndpoints
             });
         });
 
-        // ── Unresolved and low-confidence questions, grouped ─────────────────
+        // Unresolved and low-confidence questions, grouped
         group.MapGet("/unresolved", async (
             int? days,
             int? limit,
@@ -268,7 +268,7 @@ public static class SamiQueryBankAdminEndpoints
             return Results.Ok(new { windowDays = window, items });
         });
 
-        // ── Map a wording to an intent (adds a variant, no deploy) ───────────
+        // Map a wording to an intent (adds a variant, no deploy)
         group.MapPost("/unresolved/map", async (
             SamiMapWordingRequest request,
             HttpContext http,
@@ -315,7 +315,7 @@ public static class SamiQueryBankAdminEndpoints
             return Results.Ok(new { intentId = intent.IntentId, number = intent.Number, added = true });
         });
 
-        // ── Correct a resource's route (propagates immediately) ──────────────
+        // Correct a resource's route (propagates immediately)
         group.MapPut("/resources/{resourceId}/route", async (
             string resourceId,
             SamiRouteOverrideRequest request,
@@ -432,7 +432,7 @@ public static class SamiQueryBankAdminEndpoints
             return Results.Ok(new { resourceId = destination.Id, reverted = rows.Count });
         });
 
-        // ── Wrong-link reports from learners, joined to what Sami resolved ──
+        // Wrong-link reports from learners, joined to what Sami resolved
         group.MapGet("/reports", async (
             string? status,
             int? limit,
@@ -522,7 +522,7 @@ public static class SamiQueryBankAdminEndpoints
             return Results.Ok(new { status = wanted, items });
         });
 
-        // ── Hybrid matching: semantic index status, rebuild, calibration ──────
+        // Hybrid matching: semantic index status, rebuild, calibration
         group.MapGet("/semantic", async (
             ISamiSemanticIndex semantic,
             ICompanionVectorRepair vectors,
@@ -762,7 +762,7 @@ public static class SamiQueryBankAdminEndpoints
         })
         .RequireRateLimiting("PerUserWrite");
 
-        // ── Try a question: the spec's response object, no learner account needed ──
+        // Try a question: the spec's response object, no learner account needed
         group.MapPost("/probe", async (
             SamiProbeRequest request,
             ISamiIntentMatcher matcher,
@@ -974,7 +974,7 @@ public static class SamiQueryBankAdminEndpoints
         })
         .RequireRateLimiting("PerUserWrite");
 
-        // ── Learned wordings: what the embedding / model stages resolved ──────
+        // Learned wordings: what the embedding / model stages resolved
         group.MapGet("/learned", async (
             string? status,
             int? limit,
@@ -1063,7 +1063,7 @@ public static class SamiQueryBankAdminEndpoints
         })
         .RequireRateLimiting("PerUserWrite");
 
-        // ── On-demand regression pack (never CI, no generation model, writes only stamps) ──
+        // On-demand regression pack (never CI, no generation model, writes only stamps)
         group.MapPost("/self-check", async (
             HttpContext http,
             LearnerDbContext db,

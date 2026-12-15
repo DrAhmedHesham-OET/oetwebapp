@@ -112,7 +112,7 @@ public static class BillingRegionEndpoints
         return TypedResults.Ok(new RegionDetectionResponse(d.Region, d.Country, d.Currency, d.Source));
     }
 
-    // ── Admin CRUD ─────────────────────────────────────────────────────
+    // Admin CRUD
 
     private static async Task<Ok<List<RegionPricingDto>>> ListRegionPricings(LearnerDbContext db, [FromQuery] string? targetType, [FromQuery] string? targetId, [FromQuery] string? region, CancellationToken ct)
     {

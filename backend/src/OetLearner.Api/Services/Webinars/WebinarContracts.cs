@@ -356,8 +356,6 @@ public sealed record WebinarReportsSummary(
     double? ShowUpRate,
     IReadOnlyList<WebinarFunnelStep> Funnel);
 
-// ── Public ────────────────────────────────────────────────────────────────
-
 public sealed record WebinarPublicCard(
     string Slug,
     string Title,
@@ -432,7 +430,7 @@ public sealed record WebinarRegisterResult(
 
 public sealed record WebinarResendRequest(string? Email, string? FormToken, string? Website);
 
-// ── Candidate account ─────────────────────────────────────────────────────
+// Candidate account
 
 public sealed record MyWebinarRegistration(
     string Id,

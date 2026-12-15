@@ -245,11 +245,9 @@ public static class SamiText
 
     private static readonly Dictionary<string, string> ConceptByForm = BuildConceptTable();
 
-    // ─────────────────────────────────────────────────────────────────────────
     // Lexicon. Forms are written the way learners write them; Normalize is
     // applied to every form at start-up, so spelling variants (أ إ آ, ة ه, ى ي)
     // need not be listed twice.
-    // ─────────────────────────────────────────────────────────────────────────
 
     private static (string Phrase, string Replacement)[] BuildPhraseTable()
     {
@@ -407,7 +405,7 @@ public static class SamiText
         // live in the phrase table above).
         var groups = new (string Concept, string Forms)[]
         {
-            // ── navigation cues ───────────────────────────────────────────
+            // navigation cues
             ("nav", "where wheres find finding locate location located open opens opening show take go launch link links url click navigate direct reach "
                 + "فين وين اين مكان افتح افتحلي فتح وديني خدني وصلني ورني "
                 + "اعرض اعرضلي اروح روح لاقي الاقي الاقيه الاقيها اجد ابحث رابط لينك "
@@ -425,7 +423,7 @@ public static class SamiText
             ("next", "next following بعده التالي التاليه بعدين بعد"),
             ("back", "back return home رجعني ارجع رجوع الرئيسيه الرئيسية"),
 
-            // ── platform entities ────────────────────────────────────────
+            // platform entities
             ("sami", "sami samy sammy companion chatbot chat bot assistant سامي سامى ساميه مساعد المساعد شات شاتبوت بوت"),
             ("dashboard", "dashboard homepage داشبورد الرئيسيه"),
             ("notification", "notification notifications notify alert alerts bell اشعار اشعارات الاشعارات اشعاراتي نوتيفيكيشن نوتفكيشن"),
@@ -457,7 +455,7 @@ public static class SamiText
             ("14", "fourteen اربعه عشر اربعة عشر"),
             ("30", "thirty ثلاثين تلاتين"),
 
-            // ── subtests ─────────────────────────────────────────────────
+            // subtests
             ("listening", "listening listen listens ليسننج ليستننج ليسينينج لسننج ليسنج لستننج ليسنينج "
                 + "استماع سماع الاستماع ليسنن لسنينج لسننق ليسننق"),
             ("reading", "reading read reads ريدنج ريدينج ريدينق ريدنق قراءه قرايه القراءه قرائه"),
@@ -469,7 +467,7 @@ public static class SamiText
             ("grammar", "grammar grammatical article articles tense tenses preposition prepositions جرامر قواعد القواعد جرامار"),
             ("vocabulary", "vocabulary vocab words word terms term lexis spelling spell misspell مفردات كلمات كلمه المفردات فوكاب تهجئه هجاء"),
 
-            // ── resources ────────────────────────────────────────────────
+            // resources
             ("recall", "recall recalls recalled recalling ريكول ريكولز ريكولات ريكال ريكالز ريكولس ريكوولز ريكوللز ريكالات ريكولل"),
             ("tutorbook", "tutorbook tutorbooks tutors تيوتربوك توتربوك تيوتر توتر تيتور"),
             ("book", "book books booklet كتاب كتب بوك بوكلت الكتاب"),
@@ -502,7 +500,7 @@ public static class SamiText
             ("mistake", "mistake mistakes error errors wrong incorrect غلط غلطات اخطاء خطا اخطائي الغلط الاخطاء غلطاتي"),
             ("feedback", "feedback comment comments review فيدباك ملاحظات الملاحظات تعليق"),
 
-            // ── account and access ──────────────────────────────────────
+            // account and access
             ("login", "login signin logon دخول ادخل ادخله تسجيلالدخول لوجن لوجين اسجلدخول"),
             ("register", "register registration signup enrol enroll enrolment تسجيلجديد رجستر ريجستر اسجل اسجله اشتراكجديد"),
             ("logout", "logout signout خروج لوجاوت"),

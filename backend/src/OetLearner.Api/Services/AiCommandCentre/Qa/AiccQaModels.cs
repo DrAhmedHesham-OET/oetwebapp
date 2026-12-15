@@ -59,7 +59,7 @@ public static class AiccQaVariants
     public const string Corrected = "corrected";
 }
 
-// ── Stored bodies ──────────────────────────────────────────────────────────
+// Stored bodies
 
 /// <summary>One planted defect: what is wrong, how serious it is, and (optionally) where. The lab matches reviewer findings against it.</summary>
 public sealed class AiccQaDefect
@@ -242,7 +242,7 @@ public sealed class AiccQaSamplingBody
     public List<AiccQaSampleItem> Items { get; set; } = [];
 }
 
-// ── Inputs ─────────────────────────────────────────────────────────────────
+// Inputs
 
 public sealed record AiccQaDefectInput(string? Id, string Category, string Severity, string? Anchor, string Description, bool MachineCheckable);
 
@@ -264,7 +264,7 @@ public sealed record AiccQaIncidentInput(
 
 public sealed record AiccQaSamplingRequest(DateTimeOffset From, DateTimeOffset Until, string? Skill, string? Seed, string? Note);
 
-// ── Views ──────────────────────────────────────────────────────────────────
+// Views
 
 public sealed record AiccQaCaseSummary(
     string Id, string Name, string Skill, string? Profession, string AssetType, bool IsClean, bool IsCanary, int DefectCount, int CriticalHighCount,

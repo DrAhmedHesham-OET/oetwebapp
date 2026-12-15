@@ -5,7 +5,6 @@ using OetLearner.Api.Services.Assessment;
 
 namespace OetLearner.Api.Services.Listening;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Listening Module Pathway — Phase 1
 //
 // Deterministic per-question grader for the new pathway flow
@@ -19,7 +18,6 @@ namespace OetLearner.Api.Services.Listening;
 // near-spelling check is diagnostic-only and never awards a mark. Part B/C
 // MCQ uses exact key match. Aggregate scoring rolls up to L1..L8 sub-skill scores
 // (0–10) and 4 accent bucket scores (0–100).
-// ═════════════════════════════════════════════════════════════════════════════
 
 public interface IListeningLearnerGradingService
 {
@@ -238,9 +236,7 @@ public sealed class ListeningLearnerGradingService : IListeningLearnerGradingSer
             SpellingMisses: spellingMisses));
     }
 
-    // ─────────────────────────────────────────────────────────────────────
     // MCQ grader (Part B / Part C) — exact OptionKey match
-    // ─────────────────────────────────────────────────────────────────────
 
     private static GradingResult GradeMcq(ListeningQuestionAttempt attempt, ListeningQuestion question)
     {
@@ -262,9 +258,7 @@ public sealed class ListeningLearnerGradingService : IListeningLearnerGradingSer
             CanonicalAnswer: canonical);
     }
 
-    // ─────────────────────────────────────────────────────────────────────
     // Short-answer grader (Part A) — strict canonical/variant matching
-    // ─────────────────────────────────────────────────────────────────────
 
     private static GradingResult GradeShortAnswer(
         ListeningQuestionAttempt attempt,
@@ -355,10 +349,8 @@ public sealed class ListeningLearnerGradingService : IListeningLearnerGradingSer
         return new GradingResult(false, false, false, TryReadString(question.CorrectAnswerJson));
     }
 
-    // ─────────────────────────────────────────────────────────────────────
     // Normalisation helpers — mirror ListeningGradingService.NormaliseFor
     // for the trim+collapse+case-fold strategy (the Listening V2 default).
-    // ─────────────────────────────────────────────────────────────────────
 
     private static string Normalize(
         string? value,
@@ -441,9 +433,7 @@ public sealed class ListeningLearnerGradingService : IListeningLearnerGradingSer
         return list;
     }
 
-    // ─────────────────────────────────────────────────────────────────────
     // Sub-skill / accent parsing
-    // ─────────────────────────────────────────────────────────────────────
 
     private static IEnumerable<string> ParseSubSkillCodes(string? csv)
     {
@@ -490,11 +480,9 @@ public sealed class ListeningLearnerGradingService : IListeningLearnerGradingSer
         return null;
     }
 
-    // ─────────────────────────────────────────────────────────────────────
     // JSON parsing — tolerant of malformed authoring payloads. We never
     // throw out of the grader for parse errors because that would block
     // grading of the entire session over a single corrupt row.
-    // ─────────────────────────────────────────────────────────────────────
 
     private static string? TryReadString(string? json)
     {
@@ -531,12 +519,10 @@ public sealed class ListeningLearnerGradingService : IListeningLearnerGradingSer
         }
     }
 
-    // ─────────────────────────────────────────────────────────────────────
     // Levenshtein DP — two-row variant with length-difference early exit.
     // We cap input length at 64 chars; longer strings are truncated
     // because real Part A answers fit comfortably in that envelope and
     // the DP table is O(m*n) memory in the worst case.
-    // ─────────────────────────────────────────────────────────────────────
 
     /// <summary>Edit distance between two strings (insertions, deletions,
     /// substitutions; cost 1 each). Truncates to 64 chars to keep the DP

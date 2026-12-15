@@ -23,7 +23,7 @@ namespace OetLearner.Api.Services;
 public partial class LearnerService
 {
 
-    // ── Engagement ──
+    // Engagement
 
     public async Task<object> GetEngagementAsync(string userId, CancellationToken ct)
     {
@@ -56,7 +56,7 @@ public partial class LearnerService
         };
     }
 
-    // ── Exam Family Reference ──
+    // Exam Family Reference
 
     public async Task<object> GetExamFamiliesAsync(CancellationToken ct)
     {
@@ -78,9 +78,7 @@ public partial class LearnerService
         return new { examFamilies = families };
     }
 
-    // ════════════════════════════════════════════
     //  Score Guarantee
-    // ════════════════════════════════════════════
 
     public async Task<object> GetScoreGuaranteeAsync(string userId, CancellationToken ct)
     {
@@ -168,9 +166,7 @@ public partial class LearnerService
         return new { id = pledge.Id, pledgeId = pledge.Id, status = "claim_submitted" };
     }
 
-    // ════════════════════════════════════════════
     //  Score Cross-Reference Calculator
-    // ════════════════════════════════════════════
 
     public Task<object> GetScoreEquivalencesAsync(CancellationToken ct)
     {
@@ -201,9 +197,7 @@ public partial class LearnerService
         return Task.FromResult<object>(new { equivalences, commonRequirements });
     }
 
-    // ════════════════════════════════════════════
     //  Referral Program
-    // ════════════════════════════════════════════
 
     public async Task<object> GetReferralInfoAsync(string userId, CancellationToken ct)
     {
@@ -258,7 +252,7 @@ public partial class LearnerService
         return new { referralCode = code };
     }
 
-    // ── L12: Peer Review Exchange ────────────────────────────
+    // L12: Peer Review Exchange
 
     public async Task<object> GetPeerReviewPoolAsync(string userId, CancellationToken ct)
     {
@@ -368,7 +362,7 @@ public partial class LearnerService
         return new { feedbackId = feedback.Id, status = "completed" };
     }
 
-    // ── Learner Escalation / Dispute ────────────────────────────
+    // Learner Escalation / Dispute
 
     public async Task<object> SubmitEscalationAsync(
         string userId, string submissionId, string reason, string details, CancellationToken ct)

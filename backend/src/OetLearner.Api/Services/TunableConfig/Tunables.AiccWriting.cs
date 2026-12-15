@@ -10,7 +10,7 @@ public static partial class Tunables
 {
     private const string AreaAiccWriting = "AI Command Centre: Writing Factory";
 
-    // ── Cost control ───────────────────────────────────────────────────────
+    // Cost control
 
     public static readonly Tunable<double> AiccWrEstimatedCostPerItemUsd = Decimal(
         "aicc.wr.estimated_cost_per_item_usd", AreaAiccWriting, "Estimated cost of one generated Writing item (US dollars)",
@@ -32,14 +32,14 @@ public static partial class Tunables
         "The estimate averages the cost of Writing generation jobs recorded in the Command Centre ledger over this many days.",
         30, 1, 365, "days");
 
-    // ── Generation behaviour ───────────────────────────────────────────────
+    // Generation behaviour
 
     public static readonly Tunable<IReadOnlyList<string>> AiccWrProfessions = Csv(
         "aicc.wr.professions", AreaAiccWriting, "Professions the Writing Factory may generate for",
         "Profession names (comma separated) the generation and import forms offer. Each must be one the platform rulebooks know. Default: the twelve professions of the QA review (Medicine, Nursing, Pharmacy, Physiotherapy, Dentistry, Radiography, Dietetics, OccupationalTherapy, Optometry, Podiatry, SpeechPathology, Veterinary); add OtherAlliedHealth only if you want it. A profession whose rule pack is not released is still refused when its model answer is checked. A value saved here replaces this default.",
         "Medicine,Nursing,Pharmacy,Physiotherapy,Dentistry,Radiography,Dietetics,OccupationalTherapy,Optometry,Podiatry,SpeechPathology,Veterinary");
 
-    // ── Clinical safety (owner brief 5 Dec 2026, W-02) ────────────────────
+    // Clinical safety (owner brief 5 Dec 2026, W-02)
 
     public static readonly Tunable<IReadOnlyList<string>> AiccWrUrgentProblemTerms = Csv(
         "aicc.wr.urgent_problem_terms", AreaAiccWriting, "Urgent problems that must be referred quickly",
@@ -91,7 +91,7 @@ public static partial class Tunables
         "On = every new asset the Writing Factory creates needs two different Super Admin approvals before it can be staged or published (spec feature F22). Off (the shipped default) = one approval.",
         false);
 
-    // ── Word count convention (shared with candidate grading) ──────────────
+    // Word count convention (shared with candidate grading)
 
     public static readonly Tunable<int> AiccWrWordMin = Int(
         "aicc.wr.word_min", AreaAiccWriting, "Model answer body: lowest word count",
@@ -108,7 +108,7 @@ public static partial class Tunables
         "Outside the band by up to this many words is a medium finding. Further outside than this is a high finding, which blocks the version before any paid review.",
         20, 0, 200, "words");
 
-    // ── House-style checks (generation guidance, never candidate penalties) ─
+    // House-style checks (generation guidance, never candidate penalties)
 
     public static readonly Tunable<int> AiccWrMaxSentenceWords = Int(
         "aicc.wr.max_sentence_words", AreaAiccWriting, "House style: longest sentence",
@@ -135,7 +135,7 @@ public static partial class Tunables
         "American=British pairs (comma separated, for example anemia=anaemia). A model answer that contains the American form gets a medium house-style finding naming the British form. Add or remove pairs as the owner's list grows.",
         "anemia=anaemia,anemic=anaemic,anesthesia=anaesthesia,anesthetic=anaesthetic,edema=oedema,esophagus=oesophagus,esophageal=oesophageal,estrogen=oestrogen,fetus=foetus,fetal=foetal,hemoglobin=haemoglobin,hemorrhage=haemorrhage,hematology=haematology,hematoma=haematoma,diarrhea=diarrhoea,gynecology=gynaecology,gynecologist=gynaecologist,leukemia=leukaemia,ischemia=ischaemia,ischemic=ischaemic,orthopedic=orthopaedic,pediatric=paediatric,pediatrician=paediatrician,tumor=tumour,color=colour,center=centre,behavior=behaviour,favor=favour,labor=labour,counseling=counselling,counselor=counsellor,fiber=fibre,liter=litre,meter=metre,defense=defence,recognize=recognise,organize=organise,stabilize=stabilise,hospitalize=hospitalise,immunization=immunisation,immunize=immunise,minimize=minimise,prioritize=prioritise,summarize=summarise,optimize=optimise,utilize=utilise,sulfa=sulpha,sulfate=sulphate,aluminum=aluminium,acetaminophen=paracetamol,albuterol=salbutamol,epinephrine=adrenaline,norepinephrine=noradrenaline");
 
-    // ── Case notes ─────────────────────────────────────────────────────────
+    // Case notes
 
     public static readonly Tunable<int> AiccWrMinCaseNotes = Int(
         "aicc.wr.min_case_notes", AreaAiccWriting, "Fewest case-note lines",
@@ -157,7 +157,7 @@ public static partial class Tunables
         "A closing request is flagged as a possible repeat of the introduction's request when they share one action (assess, manage, monitor ...) and at least this share of their content words (0.1 to 1), or when they share two actions. This is a review aid, never a candidate rule.",
         0.35, 0.1, 1, "ratio");
 
-    // ── Import and editing ─────────────────────────────────────────────────
+    // Import and editing
 
     public static readonly Tunable<int> AiccWrImportMaxLineChars = Int(
         "aicc.wr.import_max_line_chars", AreaAiccWriting, "Longest imported case-note line",
@@ -219,7 +219,7 @@ public static partial class Tunables
         "The read-only revalidation report of existing approved model answers reads at most this many rows in one run and says so when it stopped early. It never changes or invalidates an answer.",
         5000, 100, 20000, "rows");
 
-    // ── Assess a candidate letter (admin letter test) ───────────────────────
+    // Assess a candidate letter (admin letter test)
 
     public static readonly Tunable<int> AiccWrAssessPollSeconds = Int(
         "aicc.wr.assess_poll_seconds", AreaAiccWriting, "How often the letter-assessment worker looks for a queued test",
@@ -236,7 +236,7 @@ public static partial class Tunables
         "A finished letter test (the pasted letter, the case notes and the result) is deleted automatically after this many days. An administrator can also delete one at any time. Nothing about it is ever stored on a candidate's record.",
         30, 1, 365, "days");
 
-    // ── Letter upload (photos, PDF, Word, text) and letter-type auto-detect ─
+    // Letter upload (photos, PDF, Word, text) and letter-type auto-detect
 
     public static readonly Tunable<int> AiccWrLetterMaxPages = Int(
         "aicc.wr.letter_max_pages", AreaAiccWriting, "Most pages in one uploaded letter or case-note set",
@@ -273,7 +273,7 @@ public static partial class Tunables
         "A letter-only assessment (no case notes) lists at most this many corrections, most serious first. The rest are counted but not listed.",
         40, 5, 200, "corrections");
 
-    // ── Assess a candidate letter: cost shown before the click, shortest letter, second reader ──
+    // Assess a candidate letter: cost shown before the click, shortest letter, second reader
 
     public static readonly Tunable<double> AiccWrReadPageEstimateUsd = Decimal(
         "aicc.wr.read_page_estimate_usd", AreaAiccWriting, "Estimated cost of one page read, shown before the click (US dollars)",
@@ -310,7 +310,7 @@ public static partial class Tunables
         "When the candidate case-notes sheet runs onto a second page, that page must be at least this full (percent of the printable height) at one of the readable sizes (10.5 to 9 pt); otherwise it is a nearly empty final page and, while the layout check is on, the task cannot be published. Default 25 percent; range 0 to 90; 0 = never treat a second page as nearly empty.",
         25, 0, 90, "percent");
 
-    // ── Publish an approved version as a learner Writing Task ──
+    // Publish an approved version as a learner Writing Task
 
     public static readonly Tunable<bool> AiccWrSignOffFromFactory = Bool(
         "aicc.wr.signoff_from_factory", AreaAiccWriting, "Record the website sign-off from the Writing Factory",

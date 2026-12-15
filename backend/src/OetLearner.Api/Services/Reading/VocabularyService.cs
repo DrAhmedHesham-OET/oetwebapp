@@ -9,7 +9,6 @@ using OetLearner.Api.Services.Rulebook;
 
 namespace OetLearner.Api.Services.Reading;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Reading Vocabulary Service — WS4
 //
 // Manages per-learner spaced-repetition vocabulary cards for the Reading
@@ -21,7 +20,6 @@ namespace OetLearner.Api.Services.Reading;
 // Separate from the legacy VocabularyService (Services/VocabularyService.cs)
 // which manages VocabularyTerm entities — this service manages the newer
 // VocabularyWord + LearnerVocabularyItem entities from ReadingPathwayEntities.
-// ═════════════════════════════════════════════════════════════════════════════
 
 public interface IReadingVocabularyService
 {
@@ -68,7 +66,7 @@ public sealed class ReadingVocabularyService(
     private static readonly ConcurrentDictionary<string, Task<VocabularyWord>> Inflight
         = new(StringComparer.Ordinal);
 
-    // ── AddWordAsync ────────────────────────────────────────────────────────
+    // AddWordAsync
 
     public async Task<LearnerVocabularyItem> AddWordAsync(
         string userId, string word, string source, CancellationToken ct)
@@ -101,7 +99,7 @@ public sealed class ReadingVocabularyService(
         return item;
     }
 
-    // ── GetDueForReviewAsync ────────────────────────────────────────────────
+    // GetDueForReviewAsync
 
     public async Task<List<(LearnerVocabularyItem Item, VocabularyWord Word)>> GetDueForReviewAsync(
         string userId, CancellationToken ct)
@@ -128,7 +126,7 @@ public sealed class ReadingVocabularyService(
             .ToList();
     }
 
-    // ── SubmitReviewAsync ───────────────────────────────────────────────────
+    // SubmitReviewAsync
 
     public async Task<LearnerVocabularyItem> SubmitReviewAsync(
         Guid itemId, string userId, int quality, CancellationToken ct)
@@ -171,7 +169,7 @@ public sealed class ReadingVocabularyService(
         return item;
     }
 
-    // ── GetStatsAsync ───────────────────────────────────────────────────────
+    // GetStatsAsync
 
     public async Task<VocabStatsDto> GetStatsAsync(string userId, CancellationToken ct)
     {
@@ -199,7 +197,7 @@ public sealed class ReadingVocabularyService(
             AverageRetention: Math.Round(avgRetention, 2));
     }
 
-    // ── SubscribeToListAsync ────────────────────────────────────────────────
+    // SubscribeToListAsync
 
     public async Task SubscribeToListAsync(string userId, Guid listId, CancellationToken ct)
     {
@@ -265,7 +263,7 @@ public sealed class ReadingVocabularyService(
         }
     }
 
-    // ── EnsureWordExistsAsync ───────────────────────────────────────────────
+    // EnsureWordExistsAsync
 
     public async Task<VocabularyWord> EnsureWordExistsAsync(string word, CancellationToken ct)
     {
@@ -423,7 +421,7 @@ public sealed class ReadingVocabularyService(
     private static bool IsStubDefinition(string definition)
         => definition.Contains("(AI unavailable).", StringComparison.OrdinalIgnoreCase);
 
-    // ── Prompt + parsing helpers ────────────────────────────────────────────
+    // Prompt + parsing helpers
 
     private static string BuildWordCardPrompt(string word)
     {

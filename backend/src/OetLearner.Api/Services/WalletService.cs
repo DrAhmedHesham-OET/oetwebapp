@@ -265,7 +265,7 @@ public class WalletService(
         return transaction;
     }
 
-    // ── Hardening helpers ──────────────────────────────────────────────────
+    // Hardening helpers
 
     private const int MaxMutationAmount = 1_000_000_000; // sanity bound
 

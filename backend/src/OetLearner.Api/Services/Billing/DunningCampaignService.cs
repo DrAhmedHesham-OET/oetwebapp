@@ -199,7 +199,7 @@ public sealed class DunningCampaignService : IDunningCampaignService, IDunningSe
         await _db.SaveChangesAsync(ct);
     }
 
-    // ── IDunningService ──────────────────────────────────────────────────────────────
+    // IDunningService
 
     public async Task OnInvoicePaymentFailedAsync(
         string stripeSubscriptionId, string userId, CancellationToken ct = default)
@@ -280,7 +280,7 @@ public sealed class DunningCampaignService : IDunningCampaignService, IDunningSe
         await _db.SaveChangesAsync(ct);
     }
 
-    // ── Wave A5: smart-retry ladder (T+24h / T+72h / T+168h) ─────────────
+    // Wave A5: smart-retry ladder (T+24h / T+72h / T+168h)
 
     public async Task ScheduleInvoiceRetryAsync(
         string stripeSubscriptionId,

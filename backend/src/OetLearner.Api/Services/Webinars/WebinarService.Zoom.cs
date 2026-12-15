@@ -8,7 +8,7 @@ namespace OetLearner.Api.Services.Webinars;
 /// <summary>Zoom registrants (personal links), approval follow-up, webhooks, attendance evidence and data retention.</summary>
 public sealed partial class WebinarService
 {
-    // ── Registrant provisioning ──────────────────────────────────────────
+    // Registrant provisioning
 
     /// <summary>Registrations waiting for a Zoom registrant (new, retrying, or re-provisioning after a Zoom change).</summary>
     public async Task<int> ProvisionDueAsync(int max, CancellationToken ct)
@@ -240,7 +240,7 @@ public sealed partial class WebinarService
         return await RegistrantViewAsync(registrationId, ct);
     }
 
-    // ── Zoom webhooks (same endpoint as live classes; already signature-checked) ──
+    // Zoom webhooks (same endpoint as live classes; already signature-checked)
 
     public async Task HandleZoomWebhookAsync(string rawBody, CancellationToken ct)
     {
@@ -301,7 +301,7 @@ public sealed partial class WebinarService
         }
     }
 
-    // ── Attendance ───────────────────────────────────────────────────────
+    // Attendance
 
     /// <summary>Webinars whose automatic attendance sync is due.</summary>
     public async Task<int> SyncDueAttendanceAsync(CancellationToken ct)
@@ -623,7 +623,7 @@ public sealed partial class WebinarService
         return await RegistrantViewAsync(registrationId, ct);
     }
 
-    // ── Retention ────────────────────────────────────────────────────────
+    // Retention
 
     /// <summary>Removes personal data of registrations whose webinar ended longer ago than the retention period.</summary>
     public async Task<int> ApplyRetentionAsync(int max, CancellationToken ct)

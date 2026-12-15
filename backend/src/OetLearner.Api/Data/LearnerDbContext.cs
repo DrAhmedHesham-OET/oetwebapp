@@ -1302,7 +1302,7 @@ public partial class LearnerDbContext(DbContextOptions<LearnerDbContext> options
         modelBuilder.Entity<ManualPaymentRequest>().HasIndex(x => x.PaymentTransactionId).IsUnique().HasFilter("\"PaymentTransactionId\" IS NOT NULL");
         modelBuilder.Entity<CheckoutSession>().HasIndex(x => new { x.Gateway, x.GatewayOrderId }).IsUnique().HasFilter("\"GatewayOrderId\" IS NOT NULL");
 
-        // ── Content hierarchy indexes ──
+        // Content hierarchy indexes
         modelBuilder.Entity<ContentProgram>().HasIndex(x => x.Code).IsUnique();
         modelBuilder.Entity<ContentItem>().HasIndex(x => x.InstructionLanguage);
         modelBuilder.Entity<ContentItem>().HasIndex(x => x.SourceProvenance);
@@ -1311,7 +1311,7 @@ public partial class LearnerDbContext(DbContextOptions<LearnerDbContext> options
         modelBuilder.Entity<ContentItem>().HasIndex(x => new { x.IsPreviewEligible, x.Status });
         modelBuilder.Entity<ContentImportBatch>().HasIndex(x => x.CreatedBy);
 
-        // ── Phase 0: Foundation entities ──
+        // Phase 0: Foundation entities
         modelBuilder.Entity<AdminPermissionGrant>().HasIndex(x => new { x.AdminUserId, x.Permission }).IsUnique();
         modelBuilder.Entity<PermissionTemplate>().HasIndex(x => x.Name).IsUnique();
         modelBuilder.Entity<ContentPublishRequest>().HasIndex(x => new { x.ContentItemId, x.Status });
@@ -1320,11 +1320,11 @@ public partial class LearnerDbContext(DbContextOptions<LearnerDbContext> options
         modelBuilder.Entity<ReviewEscalation>().HasIndex(x => new { x.ReviewRequestId, x.Status });
         modelBuilder.Entity<ReviewEscalation>().HasIndex(x => x.SecondReviewerId);
 
-        // ── Learner Escalations ──
+        // Learner Escalations
         modelBuilder.Entity<LearnerEscalation>().HasIndex(x => new { x.UserId, x.Status });
         modelBuilder.Entity<LearnerEscalation>().HasIndex(x => x.SubmissionId);
 
-        // ── Listening AI extraction drafts (gap B7) ──
+        // Listening AI extraction drafts (gap B7)
         // Cascade-delete drafts when the parent ContentPaper is removed so we
         // never leave orphan draft rows behind.
         modelBuilder.Entity<ListeningExtractionDraft>()
@@ -1334,7 +1334,7 @@ public partial class LearnerDbContext(DbContextOptions<LearnerDbContext> options
             .HasPrincipalKey(p => p.Id)
             .OnDelete(DeleteBehavior.Cascade);
 
-        // ── Listening V2 — pathway + teacher classes + attempt notes ──
+        // Listening V2 — pathway + teacher classes + attempt notes
         // Notes follow attempt lifecycle (cascade). Class members follow
         // their class (cascade). Pathway progress NEVER cascades from User
         // (Restrict) — anonymisation worker writes a tombstone instead.
@@ -1344,7 +1344,7 @@ public partial class LearnerDbContext(DbContextOptions<LearnerDbContext> options
             .HasForeignKey(n => n.ListeningAttemptId)
             .OnDelete(DeleteBehavior.Cascade);
 
-        // ── ListeningExpertFeedback — FK to ListeningAttempt (cascade) ──
+        // ListeningExpertFeedback — FK to ListeningAttempt (cascade)
         modelBuilder.Entity<ListeningExpertFeedback>()
             .HasOne(f => f.Attempt)
             .WithMany()
@@ -1581,7 +1581,7 @@ public partial class LearnerDbContext(DbContextOptions<LearnerDbContext> options
         // Native placement engine: session documents (optimistic concurrency) and review flags.
         OnModelCreatingPlacementEngine(modelBuilder);
 
-        // ── SQLite desktop-backend support ──────────────────────────────────
+        // SQLite desktop-backend support
         // The SQLite EF provider cannot translate DateTimeOffset comparisons or
         // ordering, so every background-worker sweep with a timestamp predicate
         // crashed with "could not be translated" when the API runs against the

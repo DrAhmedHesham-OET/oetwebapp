@@ -1,6 +1,6 @@
 namespace OetLearner.Api.Services.Companion;
 
-// ── Question packs for the Sami live response run (owner orders, 14-15 Oct 2026) ─────────────────────
+// Question packs for the Sami live response run (owner orders, 14-15 Oct 2026)
 //
 // The 200-question bank is the default. These packs are selected with pseudo intent ids typed into the
 // existing "Only these intent ids" box, so the admin page needs no change:
@@ -53,7 +53,7 @@ internal static class SamiLivePacks
         return (packs, reset, intents);
     }
 
-    // ── SCN_STUDY_PLAN ───────────────────────────────────────────────────────
+    // SCN_STUDY_PLAN
 
     private sealed record Step(string Message, string Expect);
 
@@ -148,7 +148,7 @@ internal static class SamiLivePacks
         return plan;
     }
 
-    // ── SCN_LINK_GUARD ───────────────────────────────────────────────────────
+    // SCN_LINK_GUARD
 
     private static readonly (string Wording, string Message, string Expect)[] LinkProbes =
     [
@@ -225,7 +225,7 @@ internal static class SamiLivePacks
         return plan;
     }
 
-    // ── SCN_SURFACE ──────────────────────────────────────────────────────────
+    // SCN_SURFACE
 
     private const string ReadingPassage =
         "Passage: Hospitals that adopted nurse-led discharge planning reduced readmissions by 12 per cent, although the authors "
@@ -301,7 +301,7 @@ internal static class SamiLivePacks
         return plan;
     }
 
-    // ── SCN_ADMIN_FACTS ──────────────────────────────────────────────────────
+    // SCN_ADMIN_FACTS
     //
     // Platform-fact questions asked as an ADMIN account (read-only turn: the admin assistant keeps its read
     // tools and loses every tool that can write, run a command, deploy or reach the network). The same list
@@ -351,7 +351,7 @@ internal static class SamiLivePacks
         return plan;
     }
 
-    // ── SCN_ARABIC ───────────────────────────────────────────────────────────
+    // SCN_ARABIC
     // Owner order 15 Oct 2026 (item 6): formal Arabic understanding. Every question is asked as a single turn from the
     // fixed A1 baseline (exam date 31 December 2026, targets 350, Listening 330 / Reading 310 / Writing 300 /
     // Speaking 340, 90 minutes on weekdays and 180 at weekends, night shifts Monday and Wednesday), so a correct
@@ -442,7 +442,7 @@ internal static class SamiLivePacks
         return plan;
     }
 
-    // ── SCN_LINK_MODEL ───────────────────────────────────────────────────────
+    // SCN_LINK_MODEL
     // Owner order item 4: "deliberately test the guard on BOTH models". The SCN_LINK_GUARD probes mostly hit the fixed
     // resolver (a navigation word is enough), so the model never writes a URL. These avoid navigation wording and ask for
     // content that tempts a model to type an address (a message to a friend, a revision timetable, a list of resources).
@@ -485,7 +485,7 @@ internal static class SamiLivePacks
         return plan;
     }
 
-    // ── SCN_ATTACH ───────────────────────────────────────────────────────────
+    // SCN_ATTACH
 
     private static readonly (string IntentId, string[] Roles)[] AttachMap =
     new (string IntentId, string[] Roles)[]

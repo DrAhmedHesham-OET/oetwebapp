@@ -489,7 +489,7 @@ public sealed class AnswerKeyReportService(
             triage);
     }
 
-    // ── Jev triage (annotation only) ─────────────────────────────────────────
+    // Jev triage (annotation only)
 
     /// <summary>
     /// Advisory Jev hints for the pending reports in <paramref name="reports"/>, in one batched call.

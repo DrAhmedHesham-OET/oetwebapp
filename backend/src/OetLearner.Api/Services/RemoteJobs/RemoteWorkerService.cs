@@ -81,7 +81,7 @@ public sealed partial class RemoteWorkerService(
     private const int MaxActiveCredentialsPerNode = 3;
     private const int CanaryPriority = 10;
 
-    // ── registration ─────────────────────────────────────────────────────────
+    // registration
 
     public async Task<RemoteNodeResult> RegisterAsync(
         RemoteRegisterRequestDto request,
@@ -181,7 +181,7 @@ public sealed partial class RemoteWorkerService(
     private async Task<RemoteNodeResult> ExistingAsync(RemoteWorker existing, CancellationToken ct)
         => new(await BuildViewAsync(existing, ct), null, false, null);
 
-    // ── reads ────────────────────────────────────────────────────────────────
+    // reads
 
     public async Task<Dictionary<string, object?>?> GetViewAsync(string nodeId, CancellationToken ct)
     {
@@ -251,7 +251,7 @@ public sealed partial class RemoteWorkerService(
         return result;
     }
 
-    // ── policy ───────────────────────────────────────────────────────────────
+    // policy
 
     public async Task<(long? Revision, RemoteProblemResult? Error)> UpdatePolicyAsync(
         string nodeId,
@@ -394,7 +394,7 @@ public sealed partial class RemoteWorkerService(
         return (revision, null);
     }
 
-    // ── status state machine ─────────────────────────────────────────────────
+    // status state machine
 
     public static readonly IReadOnlySet<string> Actions = new HashSet<string>(StringComparer.Ordinal)
     {
@@ -492,7 +492,7 @@ public sealed partial class RemoteWorkerService(
         return new RemoteNodeResult(await BuildViewAsync(updated, ct), null, false, null);
     }
 
-    // ── tokens ───────────────────────────────────────────────────────────────
+    // tokens
 
     /// <summary>
     /// Mints a new node token. Every OTHER active credential of the node expires at most <c>graceSeconds</c> from now
@@ -557,7 +557,7 @@ public sealed partial class RemoteWorkerService(
         return (new RemoteIssuedToken(token.TokenId, token.Token, expiresAt), null);
     }
 
-    // ── canary ───────────────────────────────────────────────────────────────
+    // canary
 
     /// <summary>
     /// Enqueues the known-answer canary targeted at one node (<c>201 { jobId }</c>). At most one open canary per node
@@ -651,7 +651,7 @@ public sealed partial class RemoteWorkerService(
         return (result.JobId, null);
     }
 
-    // ── node heartbeat ───────────────────────────────────────────────────────
+    // node heartbeat
 
     private const string HeartbeatSql = """
         UPDATE "RemoteWorkers" w SET

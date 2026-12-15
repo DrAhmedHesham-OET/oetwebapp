@@ -20,9 +20,7 @@ namespace OetLearner.Api.Services;
 public partial class AdminService
 {
 
-    // ════════════════════════════════════════════
     //  AI Evaluation Config
-    // ════════════════════════════════════════════
 
     public async Task<object> GetAIConfigListAsync(string? status, CancellationToken ct)
     {
@@ -148,9 +146,7 @@ public partial class AdminService
         return new { id = configId, status = a.Status.ToString().ToLowerInvariant() };
     }
 
-    // ════════════════════════════════════════════
     //  Feature Flags
-    // ════════════════════════════════════════════
 
     public async Task<object> GetFlagListAsync(string? flagType, CancellationToken ct)
     {
@@ -244,9 +240,7 @@ public partial class AdminService
         return new { id = flagId, enabled = f.Enabled };
     }
 
-    // ════════════════════════════════════════════
     //  AI Config Activate  (B4)
-    // ════════════════════════════════════════════
 
     public async Task<object> ActivateAIConfigAsync(string adminId, string adminName, string configId, CancellationToken ct)
     {
@@ -298,9 +292,7 @@ public partial class AdminService
         return new { id = configId, deleted = true };
     }
 
-    // ════════════════════════════════════════════
     //  Flag Activate / Deactivate  (B5)
-    // ════════════════════════════════════════════
 
     public async Task<object> ActivateFlagAsync(string adminId, string adminName, string flagId, CancellationToken ct)
     {

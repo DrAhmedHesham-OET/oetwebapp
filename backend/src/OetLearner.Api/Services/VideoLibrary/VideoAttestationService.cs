@@ -7,7 +7,6 @@ using OetLearner.Api.Services.Settings;
 
 namespace OetLearner.Api.Services.VideoLibrary;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Video playback attestation — MISSION-CRITICAL gate.
 //
 // Native clients (Tauri desktop / Capacitor mobile) use the strongest available
@@ -27,7 +26,6 @@ namespace OetLearner.Api.Services.VideoLibrary;
 //      compare) and verifies via CryptographicOperations.FixedTimeEquals.
 //
 // Every failure is audited (video.playback.attestation_failed) and logged.
-// ═════════════════════════════════════════════════════════════════════════════
 
 public interface IVideoAttestationService
 {
@@ -126,7 +124,7 @@ public sealed class VideoAttestationService(
         }
     }
 
-    // ── Pure helpers (unit-test pinned) ────────────────────────────────────
+    // Pure helpers (unit-test pinned)
 
     /// <summary>
     /// message = "{nonce}|{videoId}|{userId}|{platform}|{keyId}" (UTF-8),
@@ -166,7 +164,7 @@ public sealed class VideoAttestationService(
             .TrimEnd('=');
     }
 
-    // ── Internals ──────────────────────────────────────────────────────────
+    // Internals
 
     private async Task<bool> TryConsumeNonceAsync(string nonce, string userId, string platform, CancellationToken ct)
     {

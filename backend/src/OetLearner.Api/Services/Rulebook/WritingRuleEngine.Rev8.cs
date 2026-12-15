@@ -161,12 +161,10 @@ public sealed partial class WritingRuleEngine
     private static RuleSeverity ModeSeverity(WritingLintInput input, RuleSeverity candidate)
         => input.IsModelAnswer ? RuleSeverity.Critical : candidate;
 
-    // ---------------------------------------------------------------------
     // Patient name forms (Addendum Rev8 §2 "Patient naming rule - exact
     // operational form"): adults = title + surname at the first mention in
     // every body paragraph; children = first name; pronouns afterwards; the
     // full first + last name is never repeated after the Re: line.
-    // ---------------------------------------------------------------------
 
     private sealed record PatientNameForms(string? First, string? Last, string? Title, bool Child)
     {
@@ -456,10 +454,8 @@ public sealed partial class WritingRuleEngine
                 Quote: sentences[aeycIndex]);
     }
 
-    // ---------------------------------------------------------------------
     // Medication syntax (OWN-W-023, R11.2-R11.3) and value-unit spacing
     // (OWN-W-024).
-    // ---------------------------------------------------------------------
 
     private const string DoseUnitPattern = @"mg|mcg|µg|micrograms?|g|IU|units?|mL|ml";
 
@@ -643,14 +639,12 @@ public sealed partial class WritingRuleEngine
                 Quote: s.Lines[s.ReLineIndex.Value].Trim(), FixSuggestion: "DOB:");
     }
 
-    // ---------------------------------------------------------------------
     // Number style (OWN-W-006, owner override superseding G-W-110):
     // descriptive/general numbers as words; digits only for age, dates,
     // vital signs, investigations/lab values, medication doses and clinical
     // measurements. Deliberately targets count/duration/frequency contexts
     // only (never ages, dates, doses, vitals or lab values), which is where a
     // deterministic check is reliable.
-    // ---------------------------------------------------------------------
 
     private static readonly Regex[] DescriptiveNumberRes =
     {
@@ -1058,13 +1052,11 @@ public sealed partial class WritingRuleEngine
         return offset;
     }
 
-    // ---------------------------------------------------------------------
     // Ultimate Final handoff (13 Sep 2026) detectors — the permanent
     // false-READY Garcia regression fixture (§11.5) and the discharge-vs-
     // simple-update clarification (§3.3). A green checkmark never overrides
     // a visible rule breach, so each previously-missed defect class gets a
     // deterministic detector plus an injected-defect regression test.
-    // ---------------------------------------------------------------------
 
     // Re: line must carry the patient's FULL identification (§4.4): adults
     // = title + first + last name; children = first + last with no title.
@@ -1169,13 +1161,11 @@ public sealed partial class WritingRuleEngine
         }
     }
 
-    // ---------------------------------------------------------------------
     // Owner Clarifications Addendum (14 Sep 2026) — OA-01..OA-15. Each
     // detector implements one canonical owner rule; registry rows OA-01..
     // OA-15 live in docs/canonical-rules/OET_AI_Rules_Master.jsonl and the
     // injected-defect regression coverage in
     // WritingRev8RegressionFixtureTests.cs.
-    // ---------------------------------------------------------------------
 
     // OA-01 + OA-04 — introduction purpose. Two deterministic failure modes:
     // (a) the vague hand-off construction the owner banned verbatim ("given
@@ -1678,7 +1668,6 @@ public sealed partial class WritingRuleEngine
         }
     }
 
-    // ---------------------------------------------------------------------
     // FINAL WRITING OWNER CLARIFICATIONS — ADDENDUM TWO (14 Sep 2026),
     // OA2-01..OA2-20. OA2-01 is the governing principle: a validator that
     // reports zero findings while a visible defect survives is itself
@@ -1686,7 +1675,6 @@ public sealed partial class WritingRuleEngine
     // detector plus an injected-defect regression class (R2-01..R2-18 in
     // WritingOwnerAddendumTwoRegressionFixtureTests.cs). Registry rows
     // OA2-01..OA2-20 live in docs/canonical-rules/OET_AI_Rules_Master.jsonl.
-    // ---------------------------------------------------------------------
 
     // OA2-02 / R2-02 — the mirror of discharge_language_unsupported. When the
     // canonical notes prove BOTH admission and discharge/return to ongoing
@@ -2115,13 +2103,11 @@ public sealed partial class WritingRuleEngine
             Quote: reLine.Trim());
     }
 
-    // ---------------------------------------------------------------------
     // Owner Clarifications Round 3 (15 Sep 2026, OA3-01..OA3-05) — the
     // owner's latest overrides as global rules: introduction full-name
     // freedom (implemented in DetectFullNameRepeated), hard patient-name
     // spelling fidelity, DOB priority over age, the canonical "at" result
     // wording, and the dangling treatment modifier.
-    // ---------------------------------------------------------------------
 
     // OA3-02 — patient-name spelling is HARD source fidelity: one missing or
     // extra letter in the patient's first or last name is an error. The
@@ -2440,9 +2426,7 @@ private static string? ReLineSurname(string reLine)
         }
     }
 
-    // ---------------------------------------------------------------------
     // Final Medicine layout/punctuation patch (16 Sep 2026, OA4-01..OA4-03).
-    // ---------------------------------------------------------------------
 
     // OA4-01a — address contract: "/" is never an address separator. The
     // recipient block must carry every source component on its own line so

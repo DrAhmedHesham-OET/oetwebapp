@@ -227,7 +227,7 @@ public sealed class AiccSpVoiceService(
 
     public AiccSpVoiceMapping Map(string gender, int ageFrom, int ageTo) => AiccSpVoiceMapper.Map(gender, ageFrom, ageTo);
 
-    // ── ElevenLabs library, validation and preview (previews and records only: never the live runtime) ──
+    // ElevenLabs library, validation and preview (previews and records only: never the live runtime)
 
     private async Task<ConversationOptions?> ConfiguredOptionsAsync(CancellationToken ct)
     {
@@ -354,7 +354,7 @@ public sealed class AiccSpVoiceService(
         return await PreviewAsync(permission.ElevenLabsVoiceId, scenario.Persona.OpeningLine, actor, ct);
     }
 
-    // ── Presets, licences and consent (documents of kind voice_preset, licensed_voice, consent_record) ──
+    // Presets, licences and consent (documents of kind voice_preset, licensed_voice, consent_record)
 
     public async Task<IReadOnlyList<AiccSpDocView>> ListAsync(string kind, CancellationToken ct)
     {
@@ -564,7 +564,7 @@ public sealed class AiccSpVoiceService(
         }, ct);
     }
 
-    // ── Permission checks used by assignment and by the publication gate ──
+    // Permission checks used by assignment and by the publication gate
 
     public Task<AiccSpPresetPermission> CheckPresetPermittedAsync(string presetId, CancellationToken ct) => AiccSpVoicePermissions.CheckAsync(db, presetId, ct);
 

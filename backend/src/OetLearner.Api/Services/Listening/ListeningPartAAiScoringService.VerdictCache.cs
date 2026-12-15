@@ -8,7 +8,6 @@ using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Listening;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Listening Part A advisory review - verdict cache half (owner programme 2026-10-24).
 //
 // Admin switch ai.listening_parta_verdict_cache.enabled, OFF by default: with it off nothing here
@@ -21,7 +20,6 @@ namespace OetLearner.Api.Services.Listening;
 // were already applied. Only the Anthropic route is cached (the UBAG facade and Jev are not).
 // The stored entry holds verdict and note only: no user id, no attempt id, and the candidate
 // answer itself is not stored, only its hash inside the key.
-// ═════════════════════════════════════════════════════════════════════════════
 
 public sealed partial class ListeningPartAAiScoringService
 {

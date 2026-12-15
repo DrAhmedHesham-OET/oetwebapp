@@ -23,7 +23,7 @@ public static class ContentPapersLearnerEndpoints
             .RequireAuthorization()
             .RequireRateLimiting("PerUser");
 
-        // ── List — filtered by subtest, profession-aware ───────────────────
+        // List — filtered by subtest, profession-aware
         group.MapGet("", async (
             LearnerDbContext db, HttpContext http, CancellationToken ct,
             string? subtest, string? cardType, string? letterType,
@@ -129,7 +129,7 @@ public static class ContentPapersLearnerEndpoints
             return Results.Ok(rows);
         });
 
-        // ── Detail — includes primary assets (with storage keys, never raw paths). ─
+        // Detail — includes primary assets (with storage keys, never raw paths).
         group.MapGet("/{slugOrId}", async (
             string slugOrId,
             LearnerDbContext db,

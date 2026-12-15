@@ -24,7 +24,7 @@ public class WritingTutorReview
 
     public DateTimeOffset CreatedAt { get; set; }
 
-    // ── Double-marking + content-checklist marking (spec §12/§14.4) ────────────
+    // Double-marking + content-checklist marking (spec §12/§14.4)
     // Added by AddWritingExamModuleClosure.
 
     /// <summary>first | second | senior — ordinal of this marker in a double-marking flow.</summary>

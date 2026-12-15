@@ -5,7 +5,6 @@ using OetLearner.Api.Domain;
 
 namespace OetLearner.Api.Services.Listening;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Listening Practice Selection Service — Listening Module Pathway Phase 3 (§8.2)
 //
 // Adaptive Listening question selection for drill / accent_drill / dictation /
@@ -31,7 +30,6 @@ namespace OetLearner.Api.Services.Listening;
 //   • <see cref="ListeningQuestionAttempt.ListeningQuestionId"/> mirrors that.
 //   • <see cref="ListeningMockTemplate.QuestionIdsJson"/> stores an ordered
 //     JSON array of those same string keys (42 entries for full mocks).
-// ═════════════════════════════════════════════════════════════════════════════
 
 /// <summary>Phase 3 listening adaptive practice selection (§8.2). Returns the
 /// ordered question / drill IDs that the practice session orchestrator will
@@ -87,9 +85,7 @@ public sealed class ListeningPracticeSelectionService(LearnerDbContext db)
             ["non_native"] = "en-XX",
         };
 
-    // ═══════════════════════════════════════════════════════════════════════
     // SelectAudioForDrillAsync — spec §8.2 adaptive algorithm
-    // ═══════════════════════════════════════════════════════════════════════
 
     public async Task<IReadOnlyList<string>> SelectAudioForDrillAsync(
         string userId,
@@ -101,7 +97,7 @@ public sealed class ListeningPracticeSelectionService(LearnerDbContext db)
         // ~2 minutes per Listening question on average (audio + reflection).
         var targetCount = Math.Max(3, targetMinutes / 2);
 
-        // ── 1. Current skill score → difficulty band ─────────────────────
+        // 1. Current skill score → difficulty band
         var currentScore = await db.LearnerListeningSkillScores
             .AsNoTracking()
             .Where(s => s.UserId == userId && s.SkillCode == focusSkill)
@@ -116,7 +112,7 @@ public sealed class ListeningPracticeSelectionService(LearnerDbContext db)
         var bandLow = Math.Max(1, centre - 1);
         var bandHigh = Math.Min(5, centre + 1);
 
-        // ── 2. Exclude questions attempted in the last 14 days ───────────
+        // 2. Exclude questions attempted in the last 14 days
         var recentCutoff = DateTimeOffset.UtcNow.AddDays(-SeenRecentlyDays);
         var recentIds = await db.ListeningQuestionAttempts
             .AsNoTracking()
@@ -126,10 +122,10 @@ public sealed class ListeningPracticeSelectionService(LearnerDbContext db)
             .ToListAsync(ct);
         var recentSet = new HashSet<string>(recentIds, StringComparer.OrdinalIgnoreCase);
 
-        // ── 3. Optional accent filter — translate to BCP-47-ish code ─────
+        // 3. Optional accent filter — translate to BCP-47-ish code
         string? accentFilter = ResolveAccentCode(focusAccent);
 
-        // ── 4. Fetch candidate questions (SubSkillTagsCsv contains focus) ─
+        // 4. Fetch candidate questions (SubSkillTagsCsv contains focus)
         // We over-fetch the sub-skill-tag matches client-side because
         // SubSkillTagsCsv is a CSV column — EF can't index-prefix a contains
         // for the comma boundary, so we narrow with EF.Functions.Like first
@@ -150,7 +146,7 @@ public sealed class ListeningPracticeSelectionService(LearnerDbContext db)
             .Select(q => q.Id)
             .ToList();
 
-        // ── 5. Fallback: relax difficulty band, then relax recency ──────
+        // 5. Fallback: relax difficulty band, then relax recency
         if (candidates.Count < targetCount)
         {
             var widerPool = await db.ListeningQuestions
@@ -195,13 +191,11 @@ public sealed class ListeningPracticeSelectionService(LearnerDbContext db)
 
         if (candidates.Count == 0) return [];
 
-        // ── 6. Weighted sampling: 3× previously-wrong, 1.5× weakest-accent ─
+        // 6. Weighted sampling: 3× previously-wrong, 1.5× weakest-accent
         return await WeightedSampleAsync(userId, candidates, focusAccent, targetCount, ct);
     }
 
-    // ═══════════════════════════════════════════════════════════════════════
     // SelectAccentDrillAsync
-    // ═══════════════════════════════════════════════════════════════════════
 
     public async Task<IReadOnlyList<string>> SelectAccentDrillAsync(
         string userId,
@@ -235,9 +229,7 @@ public sealed class ListeningPracticeSelectionService(LearnerDbContext db)
         return await WeightedSampleAsync(userId, pool, accent, targetCount, ct);
     }
 
-    // ═══════════════════════════════════════════════════════════════════════
     // SelectDictationSetAsync
-    // ═══════════════════════════════════════════════════════════════════════
 
     public async Task<IReadOnlyList<Guid>> SelectDictationSetAsync(
         string userId,
@@ -272,9 +264,7 @@ public sealed class ListeningPracticeSelectionService(LearnerDbContext db)
         return pool.Take(targetCount).ToList();
     }
 
-    // ═══════════════════════════════════════════════════════════════════════
     // SelectMockQuestionsAsync
-    // ═══════════════════════════════════════════════════════════════════════
 
     public async Task<IReadOnlyList<string>> SelectMockQuestionsAsync(
         Guid mockTemplateId,
@@ -298,9 +288,7 @@ public sealed class ListeningPracticeSelectionService(LearnerDbContext db)
         }
     }
 
-    // ─────────────────────────────────────────────────────────────────────
     // Weighting + sampling
-    // ─────────────────────────────────────────────────────────────────────
 
     /// <summary>
     /// Builds a weighted bag from <paramref name="candidates"/>:
@@ -378,9 +366,7 @@ public sealed class ListeningPracticeSelectionService(LearnerDbContext db)
         return result;
     }
 
-    // ─────────────────────────────────────────────────────────────────────
     // Helpers
-    // ─────────────────────────────────────────────────────────────────────
 
     /// <summary>Translate either the canonical accent vocabulary
     /// (<c>british / australian / us / non_native</c>) OR a BCP-47-ish code

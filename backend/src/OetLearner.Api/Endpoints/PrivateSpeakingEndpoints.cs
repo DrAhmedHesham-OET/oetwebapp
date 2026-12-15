@@ -12,7 +12,7 @@ public static class PrivateSpeakingEndpoints
 {
     public static IEndpointRouteBuilder MapPrivateSpeakingEndpoints(this IEndpointRouteBuilder app)
     {
-        // ── Learner Routes ──────────────────────────────────────────────
+        // Learner Routes
         var learner = app.MapGroup("/v1/private-speaking").RequireAuthorization("LearnerOnly");
 
         learner.MapGet("/config", async (PrivateSpeakingService svc, CancellationToken ct) =>
@@ -218,7 +218,7 @@ public static class PrivateSpeakingEndpoints
             }
         });
 
-        // ── Expert Routes ───────────────────────────────────────────────
+        // Expert Routes
         var expert = app.MapGroup("/v1/expert/private-speaking").RequireAuthorization("ExpertOnly");
 
         expert.MapGet("/profile", async (
@@ -482,7 +482,7 @@ public static class PrivateSpeakingEndpoints
             return Results.Ok(new { deleted = true });
         });
 
-        // ── Admin Routes ────────────────────────────────────────────────
+        // Admin Routes
         var admin = app.MapGroup("/v1/admin/private-speaking")
             .RequireAuthorization("AdminOnly")
             .RequireRateLimiting("PerUser");
@@ -891,7 +891,7 @@ public static class PrivateSpeakingEndpoints
         return app;
     }
 
-    // ── Response Mappers ────────────────────────────────────────────────
+    // Response Mappers
 
     private static string PresentBookingStatus(PrivateSpeakingBookingStatus status)
         => status is PrivateSpeakingBookingStatus.ZoomPending or PrivateSpeakingBookingStatus.ZoomCreated
@@ -1070,7 +1070,7 @@ public static class PrivateSpeakingEndpoints
     };
 }
 
-// ── Request DTOs ────────────────────────────────────────────────────────
+// Request DTOs
 
 public record CreatePrivateSpeakingBookingRequest(
     // null / omitted / "any" = "Any available tutor" (server assigns the least-loaded tutor).

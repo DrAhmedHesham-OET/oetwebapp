@@ -20,9 +20,7 @@ namespace OetLearner.Api.Services;
 public partial class AdminService
 {
 
-    // ════════════════════════════════════════════
     //  User Ops
-    // ════════════════════════════════════════════
 
     public async Task<object> GetUserListAsync(string? role, string? status, string? search,
         int page, int pageSize, CancellationToken ct)
@@ -210,7 +208,7 @@ public partial class AdminService
                 profession = profileProfessionId,
                 authAccountId = learner.AuthAccountId,
                 createdAt = learner.CreatedAt,
-                // ── Full editable profile (registration data captured at signup) ──
+                // Full editable profile (registration data captured at signup)
                 displayName = learner.DisplayName,
                 firstName = registration?.FirstName,
                 lastName = registration?.LastName,
@@ -276,7 +274,7 @@ public partial class AdminService
                 specialties = JsonSupport.Deserialize(expert.SpecialtiesJson, Array.Empty<string>()),
                 authAccountId = expert.AuthAccountId,
                 createdAt = expert.CreatedAt,
-                // ── Editable profile (tutor) ──
+                // Editable profile (tutor)
                 displayName = expert.DisplayName,
                 timezone = expert.Timezone,
                 security,
@@ -502,7 +500,7 @@ public partial class AdminService
         };
     }
 
-    // ── Manual "Add User" (create with password OR invite) ───────────────────
+    // Manual "Add User" (create with password OR invite)
 
     /// <summary>
     /// Admin manual user creation. When a password is supplied the account is created
@@ -1126,7 +1124,7 @@ public partial class AdminService
             }
         }
 
-        // ── Learner ──
+        // Learner
         var learner = await db.Users.FirstOrDefaultAsync(u => u.Id == userId, ct);
         if (learner is not null)
         {
@@ -1332,7 +1330,7 @@ public partial class AdminService
             return new { id = userId, updated = true, changes };
         }
 
-        // ── Expert / tutor ──
+        // Expert / tutor
         var expert = await db.ExpertUsers.FirstOrDefaultAsync(e => e.Id == userId, ct);
         if (expert is not null)
         {
@@ -2086,9 +2084,7 @@ public partial class AdminService
         return events.Cast<object>().ToList();
     }
 
-    // ══════════════════════════════════════════════════════
     // A6 · Bulk Learner Operations
-    // ══════════════════════════════════════════════════════
 
     public async Task<object> BulkCreditAdjustmentAsync(string actorId, string actorName, string[] userIds, int creditAmount, string reason, CancellationToken ct)
     {

@@ -1,9 +1,7 @@
 namespace OetLearner.Api.Contracts;
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Paper-Based Writing Assessment — learner contract (docs/WRITING-PAPER-BASED.md).
 // Candidate-safe by construction: no vendor names, no model names, no raw OCR confidence.
-// ─────────────────────────────────────────────────────────────────────────────
 
 /// <summary>What the Writing hub needs before a Paper-Based start: is it offered, what does it cost, how many letters remain.</summary>
 public sealed record WritingPaperAvailabilityResponse(
@@ -117,9 +115,7 @@ public sealed record WritingPaperHandoffStateResponse(
     IReadOnlyList<WritingPaperPageResponse> Pages,
     DateTimeOffset ExpiresAt);
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Admin
-// ─────────────────────────────────────────────────────────────────────────────
 
 public sealed record WritingPaperSettingsResponse(
     bool GlobalEnabled,

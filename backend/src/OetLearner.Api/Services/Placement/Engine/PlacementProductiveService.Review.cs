@@ -36,7 +36,7 @@ public sealed partial class PlacementProductiveService
     private static readonly string[] ReadingSubskillKeys = { "detail", "gist", "inference", "cohesion", "synthesis", "stance" };
     private static readonly string[] ListeningSubskillKeys = { "detail", "gist", "inference", "attitude", "discourse", "synthesis" };
 
-    // ── Response viewer ──────────────────────────────────────────────────────
+    // Response viewer
 
     /// <summary>One rating per task the session has rated (Speaking, then Writing),
     /// in the order each task was first rated: the task's newest live rating, else
@@ -256,7 +256,7 @@ public sealed partial class PlacementProductiveService
         return (RecordingContentType(fileName), bytes);
     }
 
-    // ── Rescore ──────────────────────────────────────────────────────────────
+    // Rescore
 
     private static string? DefaultRescoreTask(PlacementSessionState session)
     {
@@ -400,7 +400,7 @@ public sealed partial class PlacementProductiveService
         };
     }
 
-    // ── Retention ────────────────────────────────────────────────────────────
+    // Retention
 
     /// <summary>The per-session retention decision: older than the configured retention period. The behavioural flags a
     /// session carries (technical media, rapid answers ...) never exempt it from retention. An unparseable timestamp never
@@ -529,7 +529,7 @@ public sealed partial class PlacementProductiveService
         return (totalBefore, pruned, recordingsCleared);
     }
 
-    // ── Inventory ────────────────────────────────────────────────────────────
+    // Inventory
 
     /// <summary>An item is operational (would actually be served) unless the boot
     /// audio check excluded its stimulus.</summary>
@@ -811,7 +811,7 @@ public sealed partial class PlacementProductiveService
             "stimuli",
             bank.LsnStimuli.Where(s => !bank.ExcludedStimuli.Contains(s.StimulusId)).Select(s => s.Domain));
 
-        // ── Closure specification section 12: task types, duplicated constructs, repeated topics,
+        // Closure specification section 12: task types, duplicated constructs, repeated topics,
         //    productive alternates and listening-voice coverage. Computed from the metadata the seed
         //    already carries; no content is generated and nothing here changes what is served.
         var readingStimuli = new Dictionary<string, PlacementReadingStimulus>(StringComparer.Ordinal);

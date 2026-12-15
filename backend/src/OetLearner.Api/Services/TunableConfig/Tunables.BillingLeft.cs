@@ -6,7 +6,7 @@ public static partial class Tunables
 {
     private const string AreaBillingLeft = "Billing";
 
-    // ── Retention coupon codes (the code the retention email offers for each recommended action) ──
+    // Retention coupon codes (the code the retention email offers for each recommended action)
     public static readonly Tunable<string> BillingLeftRetentionCouponWinback = Text(
         "billing.retention_coupon_winback", AreaBillingLeft, "Win-back coupon code",
         "Coupon code offered by the retention email 'send win-back coupon' (high churn risk). It must exist as a live coupon in Billing, or the learner cannot redeem it.",
@@ -22,7 +22,7 @@ public static partial class Tunables
         "Coupon code offered by the retention email for a high-risk learner whose payment is failing. It must exist as a live coupon in Billing.",
         "COMEBACK25");
 
-    // ── Manual payments and reconciliation ──────────────────────────────────────
+    // Manual payments and reconciliation
     public static readonly Tunable<int> BillingLeftManualProofMaxMb = Int(
         "billing.manual_proof_max_mb", AreaBillingLeft, "Manual-payment proof size",
         "Largest proof-of-payment file (image or PDF) a learner may upload for a manual payment.",
@@ -33,7 +33,7 @@ public static partial class Tunables
         "Most un-reconciled invoices checked against payment evidence in one reconciliation run.",
         500, 10, 5000, "invoices");
 
-    // ── Churn and usage forecasts ───────────────────────────────────────────────
+    // Churn and usage forecasts
     public static readonly Tunable<int> BillingLeftChurnAiDeclineRecentDays = Int(
         "billing.churn_ai_decline_recent_days", AreaBillingLeft, "Churn: AI-use trend window",
         "Length of the 'recent' period for the churn signal that compares a learner's recent AI practice calls with the period just before it (the earlier period is the same length).",

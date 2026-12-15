@@ -518,17 +518,15 @@ public sealed class CompanionDestinationRegistry(
         return score;
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
     // The catalog. Every path here was checked against the learner route tree
     // (app/**) on 2026-10-13; redirect-only routes are deliberately absent.
     //
     // Immersive players and exam runners are present and marked Immersive, which
     // turns the old exclusion into a confirmation step: the companion says what
     // is about to start and the learner presses the button.
-    // ─────────────────────────────────────────────────────────────────────────
     private static readonly IReadOnlyList<CompanionDestination> Catalog =
     [
-        // ── Practice and exams ────────────────────────────────────────────────
+        // Practice and exams
         new() { Id = "writing.practice", Title = "Writing practice", Path = "/writing", Kind = CompanionDestinationKind.Practice, SubtestCode = "writing", Description = "The Writing hub: write referral letters and get a detailed assessment against the Writing rulebook.", Keywords = "letter referral discharge transfer task" },
         new() { Id = "speaking.practice", Title = "Speaking practice", Path = "/speaking", Kind = CompanionDestinationKind.Practice, SubtestCode = "speaking", Description = "The Speaking hub: role-play cards with feedback on the speaking criteria.", Keywords = "role play roleplay card interlocutor" },
         // The one-to-one private Speaking booking page (learner route app/(learner)/private-speaking). It is a purchase-and-booking surface open to any signed-in learner, so it carries no module or subscription gate.
@@ -554,7 +552,7 @@ public sealed class CompanionDestinationRegistry(
         new() { Id = "listening.dictation", Title = "Listening dictation", Path = "/listening/dictation", Kind = CompanionDestinationKind.Practice, SubtestCode = "listening", Description = "Dictation drills for Part A note completion, numbers and spelling.", Keywords = "dictation spelling note completion type numbers dates" },
         new() { Id = "reading.drills", Title = "Reading practice hub", Path = "/reading/practice", Kind = CompanionDestinationKind.Practice, SubtestCode = "reading", Description = "Untimed Reading practice, one part (A, B or C) at a time.", Keywords = "drill part a b c skim scan practice untimed" },
 
-        // ── Recalls (the vocabulary Recalls module) ──────────────────────────
+        // Recalls (the vocabulary Recalls module)
         // The standalone "Listening Recalls" product (plan code listening-recalls) is
         // tap-to-listen vocabulary drills, delivered through the Recalls module. Its
         // learner surface is /recalls/words. An earlier catalog pointed this id at
@@ -576,7 +574,7 @@ public sealed class CompanionDestinationRegistry(
         new() { Id = "speaking.recalls", Title = "Speaking Recalls", Path = "/learner/tutor-book", Kind = CompanionDestinationKind.Library, SubtestCode = "speaking", RequiresTutorBook = true, SourceOfTruth = "Owner decision 2026-10-13 + TutorBookUnlocked + /learner/tutor-book", FallbackIds = ["listening.recalls"], Description = "There is no separate Speaking Recalls page on the website. The Speaking recalls are inside the Tutor Book of Recalls, which candidates can purchase.", Keywords = "speaking recall recalls tutor book" },
         new() { Id = "tutor.book.purchase", Title = "Get the Tutor Book of Recalls", Path = "/subscriptions?package=tutor-book", Kind = CompanionDestinationKind.Commerce, SourceOfTruth = "lib/catalog-website-packages.ts (tutor-book) + /subscriptions", Description = "The Tutor Book of Recalls (the latest available edition): recall-based exams, model answers, rationales, Listening scripts and the Reading dictionary.", Keywords = "tutor book tutorbook recalls buy purchase get package" },
 
-        // ── Tutor Book ───────────────────────────────────────────────────────
+        // Tutor Book
         // TutorBookUnlocked, NOT IsModuleEnabled — the two are different flags and
         // gating on the wrong one either hides the book from someone who bought it
         // or advertises it to someone who did not. The audio scripts, answers and
@@ -586,7 +584,7 @@ public sealed class CompanionDestinationRegistry(
         new() { Id = "tutor.book.answers", Title = "Tutor Book answers and rationales", Path = "/learner/tutor-book", Kind = CompanionDestinationKind.Library, RequiresTutorBook = true, SourceOfTruth = "TutorBookUnlocked + Reader tab", Description = "The Tutor Book's answers, model answers and rationales, inside the Tutor Book reader.", Keywords = "tutor book answers answer key model rationales justification" },
         new() { Id = "reading.dictionary", Title = "Reading dictionary", Path = "/learner/tutor-book", Kind = CompanionDestinationKind.Library, SubtestCode = "reading", RequiresTutorBook = true, SourceOfTruth = "TutorBookUnlocked + Tutor Book reader (Reading dictionary section)", FallbackIds = ["vocabulary"], Description = "The Reading dictionary (Reading recall vocabulary) is part of the Tutor Book reader.", Keywords = "reading dictionary common words vocabulary glossary tutor book" },
 
-        // ── Learning and planning ────────────────────────────────────────────
+        // Learning and planning
         new() { Id = "companion", Title = "Sami, your learning companion", Path = "/companion", Kind = CompanionDestinationKind.Learning, RequiredFeatureFlag = "ai_learning_companion", Description = "The full-screen Sami conversation, with your previous conversations.", Keywords = "companion chat assistant tutor sami ask" },
         new() { Id = "study.plan", Title = "Study plan", Path = "/study-plan", Kind = CompanionDestinationKind.Learning, Description = "The personalised weekly plan built from the exam date and goals.", Keywords = "schedule weekly timetable" },
         new() { Id = "next.actions", Title = "Next best actions", Path = "/next-actions", Kind = CompanionDestinationKind.Learning, Description = "What to do next, ranked by impact on the score.", Keywords = "recommended todo priority" },
@@ -597,7 +595,7 @@ public sealed class CompanionDestinationRegistry(
         new() { Id = "test.day", Title = "Test day", Path = "/test-day", Kind = CompanionDestinationKind.Learning, Description = "What to expect and prepare on exam day.", Keywords = "exam day checklist venue identification" },
         new() { Id = "onboarding", Title = "Getting started", Path = "/onboarding", Kind = CompanionDestinationKind.Learning, Description = "The setup walkthrough: profession, exam date and goals.", Keywords = "start setup begin first tour walkthrough new" },
 
-        // ── Progress and results ─────────────────────────────────────────────
+        // Progress and results
         new() { Id = "readiness", Title = "Readiness", Path = "/readiness", Kind = CompanionDestinationKind.Progress, Description = "Readiness estimate per subtest against the target grade.", Keywords = "ready score estimate band" },
         new() { Id = "progress", Title = "Progress", Path = "/progress", Kind = CompanionDestinationKind.Progress, Description = "Progress over time across all four subtests.", Keywords = "trend history chart improvement" },
         new() { Id = "predictions", Title = "Predictions", Path = "/predictions", Kind = CompanionDestinationKind.Progress, Description = "Projected performance based on recent attempts.", Keywords = "forecast projection outlook" },
@@ -609,7 +607,7 @@ public sealed class CompanionDestinationRegistry(
         new() { Id = "goals", Title = "Goals", Path = "/goals", Kind = CompanionDestinationKind.Progress, Description = "Exam family, profession, exam date and country.", Keywords = "profession exam date deadline country target" },
         new() { Id = "goals.targets", Title = "Target scores", Path = "/settings/goals", Kind = CompanionDestinationKind.Progress, Description = "Target scores for each subtest.", Keywords = "target score grade goal subtest" },
 
-        // ── Libraries and materials ──────────────────────────────────────────
+        // Libraries and materials
         new() { Id = "materials", Title = "Materials library", Path = "/materials", Kind = CompanionDestinationKind.Library, RequiredModuleKey = ModuleKeys.MaterialsLibrary, RequiresEligibleSubscription = true, Description = "Course materials: downloadable PDFs, worksheets and sample answers.", Keywords = "download worksheet notes book course materials" },
         new() { Id = "videos", Title = "Video library", Path = "/videos", Kind = CompanionDestinationKind.Library, RequiredModuleKey = ModuleKeys.VideoLibrary, RequiredFeatureFlag = "video_library", RequiresEligibleSubscription = true, Description = "Recorded course videos, grouped by subtest (Listening, Reading, Writing, Speaking) and Basic English. Playback is in the mobile and desktop apps.", Keywords = "video lesson lecture watch recording workshop workshops" },
         new() { Id = "live.classes", Title = "Live classes", Path = "/classes", Kind = CompanionDestinationKind.Library, Description = "Scheduled live classes and sessions you can join.", Keywords = "class live session webinar weekly schedule" },
@@ -620,7 +618,7 @@ public sealed class CompanionDestinationRegistry(
         // gated like the Video library (platform flag) plus the Basic English entitlement.
         new() { Id = "basic.english", Title = "Basic English course", Path = "/videos", Kind = CompanionDestinationKind.Library, RequiredFeatureFlag = "video_library", RequiresBasicEnglish = true, RequiresEligibleSubscription = true, SourceOfTruth = "BasicEnglishUnlocked + the Basic English Course collection in the Video library (/videos)", Description = "The Basic English Course is a video collection inside the Video library: open the Video library and choose the Basic English Course card. Available to learners whose package includes it.", Keywords = "general english basic foundation beginner grammar" },
 
-        // ── Account ─────────────────────────────────────────────────────────
+        // Account
         new() { Id = "dashboard", Title = "Dashboard", Path = "/dashboard", Kind = CompanionDestinationKind.Account, Description = "Your home dashboard: today's priorities, active course and exam signals.", Keywords = "home dashboard course active overview today" },
         new() { Id = "account.settings", Title = "Account settings", Path = "/settings", Kind = CompanionDestinationKind.Account, Description = "Profile, goals, study, privacy and accessibility settings.", Keywords = "profile password language notification privacy" },
         new() { Id = "profile.settings", Title = "Profile settings", Path = "/settings/profile", Kind = CompanionDestinationKind.Account, Description = "Your name, contact details and profile.", Keywords = "profile name email update details" },
@@ -632,14 +630,14 @@ public sealed class CompanionDestinationRegistry(
         new() { Id = "password.reset", Title = "Reset your password", Path = "/forgot-password", Kind = CompanionDestinationKind.Account, Description = "Start a password reset: enter your email, confirm the one-time code, choose a new password.", Keywords = "forgot password reset change email code" },
         new() { Id = "get.app", Title = "Get the mobile and desktop apps", Path = "/get-app", Kind = CompanionDestinationKind.Account, Description = "Download the Android, iOS and desktop apps.", Keywords = "app download android ios phone mobile install" },
 
-        // ── Packages, credits and billing ────────────────────────────────────
+        // Packages, credits and billing
         new() { Id = "pricing", Title = "Pricing", Path = "/pricing", Kind = CompanionDestinationKind.Commerce, Description = "Plans, courses and what each one includes.", Keywords = "price cost plan package buy upgrade" },
         new() { Id = "ai.packages", Title = "Choose your OET package", Path = "/ai-packages", Kind = CompanionDestinationKind.Commerce, Description = "Assessment & Exam Prep, Individual Skill and Full Mock packages.", Keywords = "credits top buy more" },
         new() { Id = "subscriptions", Title = "Subscriptions and packages", Path = "/subscriptions", Kind = CompanionDestinationKind.Commerce, Description = "All packages with current prices and access end dates.", Keywords = "subscription renew plan package expiry expires" },
         new() { Id = "course.details", Title = "Your package details", Path = "/marketplace/packages/{planCode}", Kind = CompanionDestinationKind.Commerce, Description = "The description and contents of your own package.", Keywords = "package course details contents included description" },
         new() { Id = "billing", Title = "Billing", Path = "/billing", Kind = CompanionDestinationKind.Commerce, Description = "Invoices, payment methods and receipts.", Keywords = "invoice receipt payment card refund" },
 
-        // ── Support ─────────────────────────────────────────────────────────
+        // Support
         new() { Id = "support", Title = "Support", Path = "/support", Kind = CompanionDestinationKind.Support, Description = "Contact the support team about an account or technical problem.", Keywords = "help contact problem issue ticket email" },
         new() { Id = "escalations", Title = "Escalations", Path = "/escalations", Kind = CompanionDestinationKind.Support, Description = "Raise or track a formal escalation about marking or service.", Keywords = "escalate complaint dispute appeal" },
         new() { Id = "feedback.guide", Title = "Understanding your feedback", Path = "/feedback-guide", Kind = CompanionDestinationKind.Support, Description = "How to read your assessment and tutor feedback reports.", Keywords = "feedback report criteria explain" },

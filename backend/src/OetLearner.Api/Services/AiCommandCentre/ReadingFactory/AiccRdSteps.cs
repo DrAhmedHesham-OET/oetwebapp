@@ -90,7 +90,7 @@ public abstract class AiccRdStepBase(IAiccRdSourceService source, IAiccModelCall
     };
 }
 
-// ── rd.plan: the writer model turns the owner's topic commission into a blueprint a person accepts ─
+// rd.plan: the writer model turns the owner's topic commission into a blueprint a person accepts
 
 public sealed class AiccRdPlanStep(IAiccRdSourceService source, IAiccModelCaller caller, LearnerDbContext db) : AiccRdStepBase(source, caller)
 {
@@ -140,7 +140,7 @@ public sealed class AiccRdPlanStep(IAiccRdSourceService source, IAiccModelCaller
     }
 }
 
-// ── rd.passages: the four texts; the code assigns ids and counts words ─
+// rd.passages: the four texts; the code assigns ids and counts words
 
 public sealed class AiccRdPassagesStep(IAiccRdSourceService source, IAiccModelCaller caller) : AiccRdStepBase(source, caller)
 {
@@ -192,7 +192,7 @@ public sealed class AiccRdPassagesStep(IAiccRdSourceService source, IAiccModelCa
     }
 }
 
-// ── rd.items: the questions, keys and evidence quotes; the code keeps the key ─
+// rd.items: the questions, keys and evidence quotes; the code keeps the key
 
 public sealed class AiccRdItemsStep(IAiccRdSourceService source, IAiccModelCaller caller) : AiccRdStepBase(source, caller)
 {
@@ -239,7 +239,7 @@ public sealed class AiccRdItemsStep(IAiccRdSourceService source, IAiccModelCalle
     }
 }
 
-// ── rd.solve: a different model family answers with no key ─
+// rd.solve: a different model family answers with no key
 
 public sealed class AiccRdSolveStep(IAiccRdSourceService source, IAiccModelCaller caller) : AiccRdStepBase(source, caller)
 {
@@ -267,7 +267,7 @@ public sealed class AiccRdSolveStep(IAiccRdSourceService source, IAiccModelCalle
     }
 }
 
-// ── rd.leak: can an answer be guessed from the question alone? A diagnostic, never proof of a key ─
+// rd.leak: can an answer be guessed from the question alone? A diagnostic, never proof of a key
 
 public sealed class AiccRdLeakStep(IAiccRdSourceService source, IAiccModelCaller caller) : AiccRdStepBase(source, caller)
 {
@@ -300,7 +300,7 @@ public sealed class AiccRdLeakStep(IAiccRdSourceService source, IAiccModelCaller
     }
 }
 
-// ── rd.validate: code only. Builds the paper in the source's shape, judges it and saves a draft version ─
+// rd.validate: code only. Builds the paper in the source's shape, judges it and saves a draft version
 
 public sealed class AiccRdValidateStep(
     IAiccRdSourceService source, IAiccModelCaller caller, LearnerDbContext db, IAiccTransaction tx, IAiccAssetService assets) : AiccRdStepBase(source, caller)

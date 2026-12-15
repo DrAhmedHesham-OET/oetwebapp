@@ -9,7 +9,7 @@ namespace OetLearner.Api.Contracts;
 // field from `InterlocutorScript`. These admin DTOs are the only place
 // that exposes the hidden interlocutor card to a non-test caller.
 
-// ── Role-play card requests ───────────────────────────────────────────────
+// Role-play card requests
 
 /// <summary>Create the candidate-facing role-play card. Wraps a fresh
 /// `ContentItem` row inside the same transaction. Status starts as Draft —
@@ -112,7 +112,7 @@ public record AdminRolePlayCardUpdateRequest(
     // Sentinel "" clears it; null leaves it unchanged.
     string? SourceAttribution = null);
 
-// ── Interlocutor script request ──────────────────────────────────────────
+// Interlocutor script request
 
 /// <summary>Create or update the hidden interlocutor script for a given
 /// role-play card (1:1 by `RolePlayCardId`). The endpoint behaves as
@@ -150,7 +150,7 @@ public record AdminInterlocutorScriptUpsertRequest(
     // only when this is null.
     string[]? PatientTasks = null);
 
-// ── Response shapes ──────────────────────────────────────────────────────
+// Response shapes
 
 /// <summary>Compact row used by the admin list endpoint.</summary>
 public record AdminRolePlayCardSummary(
@@ -263,7 +263,7 @@ public record AdminInterlocutorScriptDetail(
     string? SecondVisitIndicator = null,
     string[]? SecondVisitCarryFacts = null);
 
-// ── Card types (2026-06-11 rebuild) — fully admin-configurable taxonomy ─────
+// Card types (2026-06-11 rebuild) — fully admin-configurable taxonomy
 
 /// <summary>Create/update a hidden speaking card type. Students never see it.</summary>
 public record AdminSpeakingCardTypeUpsertRequest(
@@ -283,7 +283,7 @@ public record AdminSpeakingCardTypeDetail(
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt);
 
-// ── Phase 11 (G.11) — AI-assisted authoring ────────────────────────────────
+// Phase 11 (G.11) — AI-assisted authoring
 
 /// <summary>Single-shot AI draft request for a candidate card + paired
 /// interlocutor script. The admin fills in profession + topic + emotion +
@@ -365,7 +365,7 @@ public record AdminSpeakingDrillAiDraftResponse(
     DateTimeOffset CreatedAt,
     string? Warning);
 
-// ── WS9 (SPK-007) — scanned/text PDF import → structured draft ──────────────
+// WS9 (SPK-007) — scanned/text PDF import → structured draft
 
 /// <summary>One field-presence check in the import builder-validation report.
 /// <c>Required</c> checks that fail are publish blockers; advisory checks are

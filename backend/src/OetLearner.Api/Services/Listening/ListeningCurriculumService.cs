@@ -4,7 +4,6 @@ using OetLearner.Api.Domain;
 
 namespace OetLearner.Api.Services.Listening;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Phase 10 of LISTENING-MODULE-PLAN.md — curriculum metadata.
 //
 // Returns the 12-stage Listening curriculum from the spec (numbers / units /
@@ -12,7 +11,6 @@ namespace OetLearner.Api.Services.Listening;
 // with the learner's progress derived from completed attempts and best
 // scaled score. This is read-only static structure for now; future work
 // will tie each stage to a concrete drill or learning-path entry.
-// ═════════════════════════════════════════════════════════════════════════════
 
 public interface IListeningCurriculumService
 {

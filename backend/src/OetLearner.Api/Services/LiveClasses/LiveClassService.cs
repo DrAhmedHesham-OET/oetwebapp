@@ -805,11 +805,9 @@ public sealed class LiveClassService(
         await ProvisionZoomMeetingAsync(sessionId, ct);
     }
 
-    // -----------------------------------------------------------------
     // Wave A1 — waitlist join/leave, transcript fetch, tutor-owned class
     // mutation. These methods extend the service rather than spawn new
     // ones per plan §11.4 (single LiveClassService owns the class graph).
-    // -----------------------------------------------------------------
 
     public async Task<LiveClassWaitlistEntry> JoinWaitlistAsync(string sessionId, string learnerUserId, CancellationToken ct)
     {
@@ -943,7 +941,7 @@ public sealed class LiveClassService(
             row.DurationSeconds)).ToList();
     }
 
-    // ── Tutor-portal object-level authorization ──────────────────────────
+    // Tutor-portal object-level authorization
     // Tutor routes under /v1/tutor/me/classes/* reuse the admin-surface mutators
     // (Create/Update/Cancel/AddSession), which load by id with NO owner predicate.
     // These helpers scope a tutor's actions to classes they own — keyed on

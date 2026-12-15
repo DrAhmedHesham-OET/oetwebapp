@@ -15,7 +15,6 @@ using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Reading;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Reading Attempt Service — Slice R4
 //
 // Lifecycle:
@@ -28,7 +27,6 @@ namespace OetLearner.Api.Services.Reading;
 //   - Per-paper attempt cap + cooldown enforced at Start.
 //   - Multiple-concurrent-attempts gate enforced at Start.
 //   - Policy snapshotted on the attempt so in-flight state is insulated.
-// ═════════════════════════════════════════════════════════════════════════════
 
 public interface IReadingAttemptService
 {

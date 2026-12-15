@@ -41,7 +41,7 @@ public static class MaterialsAdminEndpoints
             .RequireAuthorization("AdminContentRead")
             .RequireRateLimiting("PerUser");
 
-        // ── Audience Options (plans + cohorts) ──────────────────────────────
+        // Audience Options (plans + cohorts)
         admin.MapGet("/audience-options", async (LearnerDbContext db, CancellationToken ct) =>
         {
             var plans = await db.BillingPlans
@@ -67,7 +67,7 @@ public static class MaterialsAdminEndpoints
             return Results.Ok(new { plans, cohorts, institutions });
         });
 
-        // ── Download audit ───────────────────────────────────────────────────
+        // Download audit
         // On-demand inventory (owner brief 23 Nov 2026, download QA gate): every published file resolves to a stored
         // object of the recorded size; `deep=true` also re-hashes files that have a recorded SHA-256. Read only.
         admin.MapGet("/download-audit", async (
@@ -80,7 +80,7 @@ public static class MaterialsAdminEndpoints
             MaterialDownloadAuditService audit,
             CancellationToken ct) => Results.Ok(await audit.ExpectedCountsAsync(ct)));
 
-        // ── Folder CRUD ──────────────────────────────────────────────────────
+        // Folder CRUD
 
         admin.MapGet("/folders", async (LearnerDbContext db, CancellationToken ct) =>
         {
@@ -365,7 +365,7 @@ public static class MaterialsAdminEndpoints
         })
         .WithAdminWrite("AdminContentWrite");
 
-        // ── Folder Audience ──────────────────────────────────────────────────
+        // Folder Audience
 
         admin.MapPut("/folders/{id}/audience", async (
             string id,
@@ -407,7 +407,7 @@ public static class MaterialsAdminEndpoints
         })
         .WithAdminWrite("AdminContentWrite");
 
-        // ── File CRUD ────────────────────────────────────────────────────────
+        // File CRUD
 
         admin.MapGet("/files", async (
             LearnerDbContext db,
@@ -621,8 +621,6 @@ public static class MaterialsAdminEndpoints
         return app;
     }
 
-    // ── Helpers ──────────────────────────────────────────────────────────────
-
     /// <summary>
     /// Parses a status string (e.g. "Published", case-insensitive) into a
     /// ContentStatus. The DTOs bind Status as a string because ContentStatus
@@ -783,7 +781,7 @@ public static class MaterialsAdminEndpoints
 
 }
 
-// ── DTOs ─────────────────────────────────────────────────────────────────────
+// DTOs
 
 file sealed record CreateFolderDto(
     string? ParentFolderId,

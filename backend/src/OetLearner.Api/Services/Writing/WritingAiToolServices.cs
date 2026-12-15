@@ -7,9 +7,7 @@ using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Writing;
 
-// ============================================================================
 // Rewrite
-// ============================================================================
 
 public sealed record WritingRewriteResult(string OriginalText, string RewrittenText, IReadOnlyList<WritingDiffSegment> Diff);
 
@@ -58,9 +56,7 @@ public sealed class WritingRewriteService(IAiGatewayService aiGateway) : IWritin
     }
 }
 
-// ============================================================================
 // Paraphrase
-// ============================================================================
 
 public sealed record WritingParaphraseAlternative(string Formality, string Text);
 
@@ -129,9 +125,7 @@ public sealed class WritingParaphraseService(IAiGatewayService aiGateway) : IWri
     }
 }
 
-// ============================================================================
 // Ask (multi-turn — state stays client-side)
-// ============================================================================
 
 public sealed record WritingAskMessage(string Role, string Content);
 
@@ -196,9 +190,7 @@ public sealed class WritingAskService(IAiGatewayService aiGateway) : IWritingAsk
     }
 }
 
-// ============================================================================
 // Outline
-// ============================================================================
 
 public sealed record WritingOutlineParagraph(int Paragraph, string Purpose, IReadOnlyList<string> ContentPoints);
 
@@ -299,9 +291,7 @@ public sealed class WritingOutlineService(IAiGatewayService aiGateway, OetLearne
     }
 }
 
-// ============================================================================
 // Scenario generator (admin)
-// ============================================================================
 
 public sealed record WritingScenarioGenerateInternalRequest(string Profession, string LetterType, string? SubDiscipline, string Brief, int Difficulty);
 
@@ -420,9 +410,7 @@ public sealed class WritingScenarioGeneratorService(IAiGatewayService aiGateway,
     }
 }
 
-// ============================================================================
 // Helpers
-// ============================================================================
 
 internal static class WritingTextDiff
 {

@@ -263,7 +263,7 @@ public sealed class AiccWrLetterReader(
         return spans;
     }
 
-    // ── Files ───────────────────────────────────────────────────────────────
+    // Files
 
     /// <summary>The real type of the file from its first bytes. An unreadable or unsupported type is refused with the list of types that are accepted.</summary>
     private static Sniffed Sniff(ReadOnlySpan<byte> b, string extension)
@@ -588,8 +588,6 @@ public sealed class AiccWrLetterReader(
             return null;
         }
     }
-
-    // ── Helpers ─────────────────────────────────────────────────────────────
 
     /// <summary>A paid read is part of assessing a letter, so it follows the review rules: the model-review switch, the Writing paid-calls switch and room under the
     /// dollar limits for one more page read. The refusal names the control to change.</summary>

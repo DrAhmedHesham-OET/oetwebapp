@@ -50,7 +50,7 @@ public sealed class RemediationPlanService
     /// touching the AI gateway.
     ///
     /// <para>
-    /// ⚠ <b>DO NOT FLIP TO TRUE WITHOUT FIRST ADDING A REAL
+    /// <b>DO NOT FLIP TO TRUE WITHOUT FIRST ADDING A REAL
     /// <c>RuleKind.Remediation</c> (or <c>RuleKind.Mock</c>) GROUNDING.</b>
     /// The current implementation grounds against <see cref="RuleKind.Grammar"/>
     /// because it is the only existing kind whose prompt-builder requires no

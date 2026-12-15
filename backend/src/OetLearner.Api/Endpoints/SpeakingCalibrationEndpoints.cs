@@ -23,7 +23,7 @@ public static class SpeakingCalibrationEndpoints
 {
     public static IEndpointRouteBuilder MapSpeakingCalibrationEndpoints(this IEndpointRouteBuilder app)
     {
-        // ── Expert / tutor surface ──
+        // Expert / tutor surface
         var expert = app.MapGroup("/v1/expert/calibration/speaking")
             .RequireAuthorization("ExpertOnly")
             .WithTags("Speaking calibration");
@@ -50,7 +50,7 @@ public static class SpeakingCalibrationEndpoints
             => Results.Ok(await svc.PostInlineCommentAsync(http.ExpertId(), attemptId, req, ct)))
             .WithSummary("Expert posts an inline comment under a transcript line.");
 
-        // ── Learner / shared read surface ──
+        // Learner / shared read surface
         // /v1/speaking/attempts/{attemptId}/comments — readable by:
         //   - the attempt owner (learner)
         //   - any authenticated expert

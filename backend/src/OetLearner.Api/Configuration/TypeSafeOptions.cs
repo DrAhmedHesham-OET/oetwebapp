@@ -72,7 +72,7 @@ public sealed class TypeSafeOptions
     /// meter the budget hold on AiUsageRecord rows.</summary>
     public decimal CostPerInputTokenUsd { get => (decimal)Tunables.AiTypeSafeCostPerInputTokenUsd.Value; set { } }
 
-    // ── Writing-pilot per-surface switches (all default OFF) ────────────────
+    // Writing-pilot per-surface switches (all default OFF)
     // Each Writing-pilot call site checks ITS OWN flag before spending any
     // jev tokens; flipping <see cref="Enabled"/> alone does nothing. Every
     // flag only ever turns on an advisory/guard surface — never a grader.

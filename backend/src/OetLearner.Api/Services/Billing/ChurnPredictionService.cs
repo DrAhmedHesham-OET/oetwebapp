@@ -27,7 +27,7 @@ public sealed class ChurnPredictionService : IChurnPredictionService
     private readonly LearnerDbContext _db;
     private readonly ILogger<ChurnPredictionService> _logger;
 
-    // ── Feature weights (sum need not = 1; final score is sigmoid-normalised) ──
+    // Feature weights (sum need not = 1; final score is sigmoid-normalised)
     // Every weight, cap, window and band is an admin tunable (Admin > Settings > All backend tunables, area Billing).
     private static decimal WeightInactivityDays => (decimal)Tunables.BillingChurnWeightInactivity.Value;    // per day since last login
     private static decimal WeightFailedPayments => (decimal)Tunables.BillingChurnWeightFailedPayment.Value; // per failed payment in the window

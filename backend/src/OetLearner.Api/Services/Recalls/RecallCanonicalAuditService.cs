@@ -125,7 +125,7 @@ public sealed class RecallCanonicalAuditService(LearnerDbContext db)
             changes.Add(new RecallAuditChange(termId, field, Clip(before), Clip(after), reason));
         }
 
-        // ── 1. Every live Recall word ──────────────────────────────────────
+        // 1. Every live Recall word
         var rows = await db.VocabularyTerms
             .Where(t => t.Status != "archived"
                         && t.RecallSetCodesJson != null && t.RecallSetCodesJson != "" && t.RecallSetCodesJson != "[]")
@@ -167,7 +167,7 @@ public sealed class RecallCanonicalAuditService(LearnerDbContext db)
         var variantRoots = selected.Select(p => Root(p.Keep.T.Id)).ToHashSet(StringComparer.Ordinal);
         var mergeGroups = members.GroupBy(m => Root(m.T.Id), StringComparer.Ordinal).Where(g => g.Count() > 1).ToList();
 
-        // ── 2. Learner data of the words that will be merged ───────────────
+        // 2. Learner data of the words that will be merged
         var mergeIds = mergeGroups.SelectMany(g => g.Select(m => m.T.Id)).ToList();
         var cards = new List<LearnerVocabulary>();
         var bookmarks = new List<RecallBookmark>();
@@ -189,7 +189,7 @@ public sealed class RecallCanonicalAuditService(LearnerDbContext db)
         foreach (var b in bookmarks) byId[b.VocabularyTermId].Bookmarks++;
         foreach (var x in mistakes) byId[x.VocabularyTermId].Mistakes++;
 
-        // ── 3. Merge duplicates ────────────────────────────────────────────
+        // 3. Merge duplicates
         var movedCards = 0; var movedBookmarks = 0; var movedMistakes = 0; var movedPlaces = 0;
         var spellingFixes = 0; var textFixes = 0; var invariantFixes = 0;
         var cardDeletes = new List<LearnerVocabulary>();
@@ -405,7 +405,7 @@ public sealed class RecallCanonicalAuditService(LearnerDbContext db)
         foreach (var (row, termId) in mistakeRepoints) row.VocabularyTermId = termId;
         foreach (var (row, termId) in studiedRepoints) row.TermId = termId;
 
-        // ── 4. Every remaining live word: UK form, free text, frequency invariants ──
+        // 4. Every remaining live word: UK form, free text, frequency invariants
         var live = members.Where(m => !mergedAway.Contains(m.T.Id)).ToList();
         var mergeMembers = mergeGroups.SelectMany(g => g).ToHashSet();
         foreach (var m in live)
@@ -446,7 +446,7 @@ public sealed class RecallCanonicalAuditService(LearnerDbContext db)
 
         await db.SaveChangesAsync(ct);
 
-        // ── 5. Verification of the outcome ─────────────────────────────────
+        // 5. Verification of the outcome
         var liveRows = live.Select(m => m.T).ToList();
         var occurrencesAfter = SumOccurrences(liveRows.Select(t => ParseMap(t.RecallSetOccurrencesJson)));
         // Read the merged rows afresh: a kept entry now carries the combined sets of every entry merged into it.
@@ -482,7 +482,7 @@ public sealed class RecallCanonicalAuditService(LearnerDbContext db)
             BuildSetCounts(wordsBefore, occurrencesBefore, occurrencesAfter, liveRows), candidates);
     }
 
-    // ── Same-word variants ─────────────────────────────────────────────────
+    // Same-word variants
 
     // Text and category are captured when the pair is found, so the report shows the words as they were.
     private sealed record VariantPair(
@@ -571,7 +571,7 @@ public sealed class RecallCanonicalAuditService(LearnerDbContext db)
         .ThenBy(m => m.T.CreatedAt)
         .ThenBy(m => m.T.Id, StringComparer.Ordinal);
 
-    // ── Counts for the report ──────────────────────────────────────────────
+    // Counts for the report
 
     private const string AllSetsCode = "all";
 
@@ -626,7 +626,7 @@ public sealed class RecallCanonicalAuditService(LearnerDbContext db)
             .ToList();
     }
 
-    // ── Verification ───────────────────────────────────────────────────────
+    // Verification
 
     private async Task<RecallAuditVerification> VerifyAsync(
         List<VocabularyTerm> live, HashSet<string> mergedAway, Dictionary<string, long> occurrencesBefore,
@@ -693,8 +693,6 @@ public sealed class RecallCanonicalAuditService(LearnerDbContext db)
             ApprovedForms: approved,
             Failures: failures);
     }
-
-    // ── Helpers ────────────────────────────────────────────────────────────
 
     // Most-recalled form wins (case differences never outvote a hyphen/space difference); the letter case
     // comes from the surviving entry, else from the most-recalled member of the winning form.
@@ -835,7 +833,7 @@ public sealed class RecallCanonicalAuditService(LearnerDbContext db)
     private static string? Clip(string? s, int max = 300) => s is null || s.Length <= max ? s : s[..max];
 }
 
-// ── DTOs ────────────────────────────────────────────────────────────────────
+// DTOs
 
 public sealed record RecallAuditReport(
     DateTimeOffset GeneratedAt,

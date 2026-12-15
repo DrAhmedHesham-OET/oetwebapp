@@ -96,7 +96,7 @@ public class SpeakingExamSession
     [MaxLength(64)]
     public string? SessionBId { get; set; }
 
-    // ── Server-authoritative phase timestamps (UTC). All transitions are
+    // Server-authoritative phase timestamps (UTC). All transitions are
     //    computed from these, never from in-memory timers, so the exam
     //    survives a server restart. ──
     public DateTimeOffset? IntroStartedAt { get; set; }
@@ -114,7 +114,7 @@ public class SpeakingExamSession
     [MaxLength(32)]
     public string? RulebookVersion { get; set; }
 
-    // ── Credit idempotency anchors (AI mode only). One speaking credit is
+    // Credit idempotency anchors (AI mode only). One speaking credit is
     //    debited per card at reveal; the reference is stored so a retried
     //    transition never double-charges. ──
     [MaxLength(96)]
@@ -130,7 +130,7 @@ public class SpeakingExamSession
     /// wallet. When true, Card B's debit is a no-op (already covered).</summary>
     public bool FundedByMockCredit { get; set; }
 
-    // ── Aggregate snapshot, computed once both cards are scored. ──
+    // Aggregate snapshot, computed once both cards are scored.
     public double? CombinedScaledSnapshot { get; set; }
 
     /// <summary>

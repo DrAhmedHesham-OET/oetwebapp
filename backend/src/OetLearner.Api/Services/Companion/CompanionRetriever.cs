@@ -99,7 +99,7 @@ public interface ICompanionRetriever
             return new CompanionRetrievalResult([], false, false, false, trace);
         }
 
-        // ── Step 1: entitlement prefilter — BEFORE any search ────────────────
+        // Step 1: entitlement prefilter — BEFORE any search
         var candidates = await ResolveCandidateSourcesAsync(context, ct);
         trace.Add($"prefilter.sources={candidates.Count}");
 
@@ -110,7 +110,7 @@ public interface ICompanionRetriever
 
         var candidateIds = candidates.Keys.ToArray();
 
-        // ── Step 2: hybrid search, restricted to the candidate set ───────────
+        // Step 2: hybrid search, restricted to the candidate set
         var vectorHits = new Dictionary<Guid, float>();
         var vectorUsed = false;
 
@@ -129,7 +129,7 @@ public interface ICompanionRetriever
         var keywordHits = await KeywordSearchAsync(query, candidateIds, maxResults * 3, ct);
         trace.Add($"keyword.hits={keywordHits.Count}");
 
-        // ── Step 3: merge and rank ───────────────────────────────────────────
+        // Step 3: merge and rank
         var merged = MergeScores(vectorHits, keywordHits);
         if (merged.Count == 0)
         {
@@ -174,7 +174,7 @@ public interface ICompanionRetriever
             .OrderByDescending(x => x.Score)
             .ToList();
 
-        // ── Step 3b: jev semantic rerank (TypeSafe:CompanionRerankEnabled,
+        // Step 3b: jev semantic rerank (TypeSafe:CompanionRerankEnabled,
         // default OFF). Downstream of the entitlement prefilter: jev only
         // REORDERS candidates that passed Step 1, by relevance to the actual
         // query — the hybrid score stays the tiebreak. Rerank off, skipped,
@@ -203,7 +203,7 @@ public interface ICompanionRetriever
             }
         }
 
-        // ── Step 4: evidence packing with exfiltration caps ──────────────────
+        // Step 4: evidence packing with exfiltration caps
         var evidence = new List<CompanionEvidence>();
         var perSourceChunks = new Dictionary<Guid, int>();
         var perSourceChars = new Dictionary<Guid, int>();
@@ -254,7 +254,7 @@ public interface ICompanionRetriever
                 chunk.PageNumber, chunk.TimestampSeconds, source.IsProprietary, source.CanaryTag, score));
         }
 
-        // ── Step 4b: charge the rolling budget ───────────────────────────────
+        // Step 4b: charge the rolling budget
         // Charged after packing, so a learner is only billed for text that
         // actually reached the prompt.
         foreach (var (sourceId, packedChars) in perSourceChars)
@@ -274,7 +274,7 @@ public interface ICompanionRetriever
                 context.UserId, exhaustedSources.Count);
         }
 
-        // ── Step 5: conflict detection — surface, never blend ────────────────
+        // Step 5: conflict detection — surface, never blend
         var authorities = evidence.Select(e => e.Authority).Distinct().ToList();
         var conflict = authorities.Contains(CompanionAuthorityClass.OfficialCurrentFact)
                        && authorities.Any(a => a is CompanionAuthorityClass.DrHeshamApprovedMethod
@@ -330,7 +330,7 @@ public interface ICompanionRetriever
 
         var sources = await query.ToListAsync(ct);
 
-        // ── Published-release membership (F-130 correctness repair) ──
+        // Published-release membership (F-130 correctness repair)
         // Approval alone stops short of retrieval once the release discipline is
         // in use: a source is live for learners only while the active published
         // release contains it, so a post-publish approval waits for the next
@@ -345,7 +345,7 @@ public interface ICompanionRetriever
             sources = sources.Where(s => publishedMembership.Contains(s.Id)).ToList();
         }
 
-        // ── Content-protection boundary (owner directive 2026-10-09) ──
+        // Content-protection boundary (owner directive 2026-10-09)
         // Dr Ahmed Hesham's workshops, correction sessions and their recordings are never
         // knowledge sources for Sami. This is enforced here, on the candidate set every
         // retrieval flows through, rather than only in the prompt: a prompt rule can be

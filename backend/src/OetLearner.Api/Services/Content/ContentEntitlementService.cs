@@ -8,7 +8,6 @@ using OetLearner.Api.Services.FreePractice;
 
 namespace OetLearner.Api.Services.Content;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Content entitlement service — cross-platform paper-access gate.
 //
 // First implementation of subscription-based access control for ContentPaper
@@ -17,7 +16,6 @@ namespace OetLearner.Api.Services.Content;
 // no plan check anywhere in the request path.
 //
 // Source of truth
-// ───────────────
 //
 //   Paper-level access tier comes from ContentPaper.TagsCsv:
 //     • Tag "access:free"     → free preview, anyone authenticated may attempt
@@ -44,13 +42,11 @@ namespace OetLearner.Api.Services.Content;
 //   Admins always pass.
 //
 // Denial signal
-// ─────────────
 //
 //   AllowAccessAsync returns a result record (matching the Conversation /
 //   Pronunciation / Grammar pattern). RequireAccessAsync throws
 //   ApiException.PaymentRequired("content_locked", …) so call sites can
 //   stay one-liners.
-// ═════════════════════════════════════════════════════════════════════════════
 
 public interface IContentEntitlementService
 {
@@ -380,8 +376,6 @@ public sealed class ContentEntitlementService(
 
         throw ApiException.PaymentRequired("content_locked", msg);
     }
-
-    // ── Helpers ──────────────────────────────────────────────────────────
 
     private static bool HasTag(string? tagsCsv, string tag)
     {

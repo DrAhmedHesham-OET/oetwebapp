@@ -333,8 +333,6 @@ public sealed class EfPlacementSessionStore : IPlacementSessionStore
             .AnyAsync(x => x.SessionId == sessionId && x.FlagType == flagType, ct);
     }
 
-    // ── helpers ──────────────────────────────────────────────────────────────
-
     /// <summary>Non-relational path (InMemory development provider): tracked load, version check, save,
     /// detach. Same conflict semantics as the single-statement path.</summary>
     private async Task SaveTrackedAsync(

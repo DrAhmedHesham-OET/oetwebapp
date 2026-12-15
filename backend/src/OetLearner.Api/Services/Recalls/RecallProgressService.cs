@@ -453,7 +453,7 @@ public sealed class RecallProgressService(LearnerDbContext db, VocabularyService
     }
 }
 
-// ── DTOs ────────────────────────────────────────────────────────────────
+// DTOs
 
 /// <summary><c>AgeMs</c>: how long ago the action happened on the device (0 when sent at once, larger when it waited
 /// in the offline queue); the server derives the action time from its own clock. <c>Seq</c> is the device's own save

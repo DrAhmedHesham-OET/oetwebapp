@@ -25,7 +25,7 @@ public static class FreeTrialLimits
 
     internal const string BudgetLockKey = "free-trial-budget";
 
-    // ── Per-skill settings ───────────────────────────────────────────────────────────────────────────────────
+    // Per-skill settings
 
     public static bool SkillEnabled(string skill) => skill switch
     {
@@ -99,7 +99,7 @@ public static class FreeTrialLimits
         CapAmount(scope),
         SkillCap(skill, scope));
 
-    // ── Periods (Africa/Cairo by default) ────────────────────────────────────────────────────────────────────
+    // Periods (Africa/Cairo by default)
 
     public static TimeZoneInfo Zone()
     {
@@ -143,7 +143,7 @@ public static class FreeTrialLimits
             : local.ToString("yyyy-MM", CultureInfo.InvariantCulture);
     }
 
-    // ── The pure decision ────────────────────────────────────────────────────────────────────────────────────
+    // The pure decision
 
     /// <summary>
     /// Which limit or cap would this start pass, or null when it fits. <paramref name="use"/> is what already counts in the period (refunded
@@ -174,7 +174,7 @@ public static class FreeTrialLimits
         return null;
     }
 
-    // ── Locking ──────────────────────────────────────────────────────────────────────────────────────────────
+    // Locking
 
     /// <summary>The global budget lock. Always taken after the per-account lock (and any device locks), so the two can never deadlock.</summary>
     internal static async Task TakeBudgetLockAsync(LearnerDbContext db, CancellationToken ct)
@@ -191,7 +191,7 @@ public static class FreeTrialLimits
             .Select(g => new { Skill = g.Key, Count = g.Count(), Cost = g.Sum(r => r.CountedCostUsd) })
             .ToDictionaryAsync(x => x.Skill, x => new SkillUse(x.Count, x.Cost), ct);
 
-    // ── The decisions the service applies ────────────────────────────────────────────────────────────────────
+    // The decisions the service applies
 
     /// <summary>
     /// Why a free start must wait or stop, or null. Order: the redemption switch, the skill switch, wallet expiry, the per-learner attempt maxima,
@@ -257,7 +257,7 @@ public static class FreeTrialLimits
         return null;
     }
 
-    // ── Alerts (recorded for the Super Admin panel; they never impose a cap) ─────────────────────────────────
+    // Alerts (recorded for the Super Admin panel; they never impose a cap)
 
     internal const string AlertEventKind = "cap_alert";
 
@@ -333,7 +333,7 @@ public static class FreeTrialLimits
         return wrote;
     }
 
-    // ── Cost reconciliation ──────────────────────────────────────────────────────────────────────────────────
+    // Cost reconciliation
 
     /// <summary>
     /// Adds up the provider usage of finished Writing and Speaking attempts once the late work (review, retries) has had time to land, and counts

@@ -164,7 +164,7 @@ public sealed class AiOperationStore : IAiOperationStore
             scope.ServiceProvider.GetRequiredService<LearnerDbContext>(), resourceSlotKey, ct);
     }
 
-    // ── Core operations (one dedicated context per call) ───────────────────────
+    // Core operations (one dedicated context per call)
 
     private async Task<AiOperationInsertResult> TryInsertCoreAsync(
         LearnerDbContext db, AiOperation operation, CancellationToken ct)

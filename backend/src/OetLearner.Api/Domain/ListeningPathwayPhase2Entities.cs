@@ -3,7 +3,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace OetLearner.Api.Domain;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Listening Module Pathway — Phase 2–5 Domain Entities
 //
 // Builds on the Phase 1 schema (ListeningPathwayEntities.cs). Adds:
@@ -17,7 +16,6 @@ namespace OetLearner.Api.Domain;
 // Naming convention: `Listening*` prefix where the domain warrants it;
 // `Learner*` prefix for per-user progress rows. Avoids collisions with
 // Reading equivalents (e.g. PronunciationCard is distinct from VocabularyWord).
-// ═════════════════════════════════════════════════════════════════════════════
 
 /// <summary>Phase 2 — Foundation lesson (one per L1..L8 sub-skill).</summary>
 public class ListeningLesson

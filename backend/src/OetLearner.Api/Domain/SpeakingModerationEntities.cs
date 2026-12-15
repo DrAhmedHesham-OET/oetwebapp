@@ -45,7 +45,7 @@ public class SpeakingModerationCase
     [MaxLength(24)]
     public string Reason { get; set; } = "tutor_request";
 
-    // ── First (primary) human marker ────────────────────────────────────
+    // First (primary) human marker
     [MaxLength(64)]
     public string? FirstMarkerId { get; set; }
 
@@ -55,7 +55,7 @@ public class SpeakingModerationCase
 
     public string? FirstScoreJson { get; set; }
 
-    // ── Second (independent) human marker ───────────────────────────────
+    // Second (independent) human marker
     [MaxLength(64)]
     public string? SecondMarkerId { get; set; }
 
@@ -64,7 +64,7 @@ public class SpeakingModerationCase
 
     public string? SecondScoreJson { get; set; }
 
-    // ── Senior moderator ────────────────────────────────────────────────
+    // Senior moderator
     [MaxLength(64)]
     public string? ModeratorId { get; set; }
 

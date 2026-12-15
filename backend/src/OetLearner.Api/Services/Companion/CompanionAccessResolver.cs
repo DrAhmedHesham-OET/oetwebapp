@@ -88,7 +88,7 @@ public sealed class CompanionAccessResolver(
 
     public async Task<CompanionAccessDecision> ResolveAsync(string userId, CancellationToken ct)
     {
-        // ── Plan-wide layer (unchanged) ──────────────────────────────────────
+        // Plan-wide layer (unchanged)
         // AiCompanion is an opt-in module, so a plan that never granted it grants
         // nothing. Grants come from two durable sources: the plan's catalog module
         // list (snapshot) and admin-written PlanModuleOverride rows. Overrides are
@@ -115,7 +115,7 @@ public sealed class CompanionAccessResolver(
         var packageCode = snapshot.PlanCode;
         var packageName = await ResolveBillingPackageNameAsync(db, packageCode, ct);
 
-        // ── Per-user layer (SAMI §9) ─────────────────────────────────────────
+        // Per-user layer (SAMI §9)
         var userOverride = await TryReadUserOverrideAsync(userId, ct);
 
         // An operator's DISABLE wins over every grant below it, including a
@@ -192,7 +192,7 @@ public sealed class CompanionAccessResolver(
             trial = await TryMarkConvertedAsync(userId, packageCode, packageName, ct);
         }
 
-        // ── Policy layer (unchanged, and never bypassed by an admin grant) ────
+        // Policy layer (unchanged, and never bypassed by an admin grant)
         // An admin grant replaces ONLY the package/module step above. The account
         // disable, the kill switch and the quota plan's feature allow-list below all
         // still apply, in the same order as before.

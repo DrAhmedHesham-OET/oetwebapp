@@ -151,7 +151,7 @@ public partial class LearnerService(
         ContentItem Content,
         bool IsLatest);
 
-    // ── Onboarding product tours ────────────────────────────────────────────
+    // Onboarding product tours
     // Per-user guided-tour completion state used by the client tour engine so a
     // tour is never auto-replayed once seen, and so tours can be re-surfaced after
     // a major content revision (LastSeenTourVersion < OnboardingTourVersion). The

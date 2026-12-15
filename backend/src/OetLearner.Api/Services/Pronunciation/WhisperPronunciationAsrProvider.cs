@@ -77,7 +77,7 @@ public sealed class WhisperPronunciationAsrProvider(
         if (string.IsNullOrWhiteSpace(apiKey) || string.IsNullOrWhiteSpace(baseUrl))
             throw new InvalidOperationException("Whisper provider is not configured.");
 
-        // ── Step 1: Whisper transcription (word timestamps) ──────────────────
+        // Step 1: Whisper transcription (word timestamps)
         var client = httpClientFactory.CreateClient("PronunciationWhisperClient");
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
         var url = $"{baseUrl.TrimEnd('/')}/audio/transcriptions";
@@ -164,7 +164,7 @@ public sealed class WhisperPronunciationAsrProvider(
                 sttLease.BudgetReservation);
         }
 
-        // ── Step 2: deterministic word-alignment scoring ─────────────────────
+        // Step 2: deterministic word-alignment scoring
         var refWords = MockPronunciationAsrProvider.TokenizeWords(request.ReferenceText);
         var heard = heardWords.Select(h => h.word.Trim('.', ',', '?', '!', ';', ':').ToLowerInvariant()).ToList();
         var refLower = refWords.Select(w => w.ToLowerInvariant()).ToList();
@@ -206,7 +206,7 @@ public sealed class WhisperPronunciationAsrProvider(
         // alignment above and persists an AuditEvent only; no score below can change.
         await TryAdviseWordsAsync(request, sttStartedAt, transcript, refWords, heard, ct);
 
-        // ── Step 3: Grounded AI phoneme-level refinement ─────────────────────
+        // Step 3: Grounded AI phoneme-level refinement
         //
         // Whisper does not expose native phoneme scores. Rather than fabricate
         // them, we send the aligned reference/heard transcript through the

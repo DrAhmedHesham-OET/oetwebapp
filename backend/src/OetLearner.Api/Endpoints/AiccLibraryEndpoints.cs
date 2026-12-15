@@ -33,7 +33,7 @@ public static class AiccLibraryEndpoints
 
     public static RouteGroupBuilder MapAiccLibrary(this RouteGroupBuilder g)
     {
-        // ── Export and fidelity (F04, AT-X4) ────────────────────────────────
+        // Export and fidelity (F04, AT-X4)
         // Only an approved, staged or published version can be exported cleanly. With reviewCopy=true a Writing or Speaking draft is exported too, marked
         // DRAFT - NOT APPROVED in its content and file name and audited as a review copy. part (Speaking: candidate, roleplayer, persona) exports one of the
         // three outputs as its own file. The file is rendered from the neutral print document of the asset's skill (or the generic mapper) and the export is
@@ -69,7 +69,7 @@ public static class AiccLibraryEndpoints
             })
             .WithAdminWrite("AdminAiccEdit");
 
-        // ── Tutor Book builder (F23, AT-X11) ────────────────────────────────
+        // Tutor Book builder (F23, AT-X11)
         g.MapPost("/export/tutor-book/preflight", async (TutorBookPreflightRequest body, IAiccLibTutorBook books, CancellationToken ct)
                 => Results.Ok(await books.PreflightAsync(body.Items ?? [], ct)))
             .WithAdminWrite("AdminAiccReview");
@@ -88,7 +88,7 @@ public static class AiccLibraryEndpoints
                 => Results.Ok(new { items = await books.ListBuildsAsync(take ?? 25, ct) }))
             .WithAdminRead("AdminAiccReview");
 
-        // ── Universal search, compare, where-used, bulk (spec section 10) ───
+        // Universal search, compare, where-used, bulk (spec section 10)
         g.MapGet("/library/search", async (
                 string? q, string? skill, string? profession, string? topic, string? assetType, string? difficulty, string? author, string? status,
                 string? approval, string? target, string? bundleId, string? model, DateTimeOffset? since, DateTimeOffset? until, bool? includeArchived,
@@ -110,7 +110,7 @@ public static class AiccLibraryEndpoints
                 => Results.Ok(new { items = await library.BulkArchiveAsync(body.AssetIds ?? [], body.Reason, AiccActor.FromPrincipal(http.User), ct) }))
             .WithAdminWrite("AdminAiccEdit");
 
-        // ── Duplicate / originality guard (F08, AT-X3) ──────────────────────
+        // Duplicate / originality guard (F08, AT-X3)
         g.MapPost("/library/duplicates/check", async (DuplicateCheckRequest body, IAiccLibDuplicateGuard guard, CancellationToken ct) =>
             {
                 if (!string.IsNullOrWhiteSpace(body.VersionId)) return Results.Ok(await guard.CheckVersionAsync(body.VersionId.Trim(), body.Threshold, ct));
@@ -126,7 +126,7 @@ public static class AiccLibraryEndpoints
                 => Results.Ok(await guard.RecordOverrideAsync(body.VersionId, body.Reason, AiccActor.FromPrincipal(http.User), ct)))
             .WithAdminWrite("AdminSystemAdmin");
 
-        // ── Coverage map (F16, AT-X13) ──────────────────────────────────────
+        // Coverage map (F16, AT-X13)
         g.MapGet("/library/coverage", async (string? skill, IAiccLibCoverage coverage, CancellationToken ct)
                 => Results.Ok(await coverage.BuildAsync(skill, ct)))
             .WithAdminRead("AdminAiccReview");
@@ -136,7 +136,7 @@ public static class AiccLibraryEndpoints
                 => Results.Ok(await coverage.GapRequestAsync(body.Skill, body.Profession, body.Topic, body.Difficulty, ct)))
             .WithAdminWrite("AdminAiccReview");
 
-        // ── Clinical currency (F17, AT-X12) ─────────────────────────────────
+        // Clinical currency (F17, AT-X12)
         g.MapGet("/library/currency/tags", async (string? versionId, string? tag, int? take, IAiccLibCurrency currency, CancellationToken ct)
                 => Results.Ok(new { items = await currency.ListTagsAsync(versionId, tag, take ?? 200, ct) }))
             .WithAdminRead("AdminAiccReview");
@@ -183,7 +183,7 @@ public static class AiccLibraryEndpoints
                 => Results.Ok(await currency.ResolveFlagAsync(flagId, body.Outcome, body.Note, body.NewReviewedUntil, AiccActor.FromPrincipal(http.User), ct)))
             .WithAdminWrite("AdminAiccReview");
 
-        // ── Mock assembler with exposure control (F20) ──────────────────────
+        // Mock assembler with exposure control (F20)
         // save=false previews a plan; save=true stores it as 'proposed'. Approving a plan (Super Admin) records the exposure; nothing is published.
         g.MapPost("/library/assembler/plan", async (AssembleBody body, HttpContext http, IAiccLibAssembler assembler, CancellationToken ct)
                 => Results.Ok(await assembler.AssembleAsync(

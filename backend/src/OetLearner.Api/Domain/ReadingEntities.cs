@@ -4,7 +4,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace OetLearner.Api.Domain;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Reading Authoring — Slice R1
 //
 // Entities that turn a Reading ContentPaper into a machine-gradable tree:
@@ -18,7 +17,6 @@ namespace OetLearner.Api.Domain;
 //     └── ReadingAnswer (one per answered question)
 //
 // See docs/READING-AUTHORING-PLAN.md and docs/READING-AUTHORING-POLICY.md.
-// ═════════════════════════════════════════════════════════════════════════════
 
 [JsonConverter(typeof(JsonStringEnumConverter))]
 public enum ReadingPartCode

@@ -91,7 +91,7 @@ public sealed class WritingPaperService(
 
     public static int CreditsPerAssessment => AiGradingCreditCost.CreditsPerWritingOrSpeakingActivity;
 
-    // ── Availability ───────────────────────────────────────────────────────────
+    // Availability
 
     public async Task<WritingPaperAvailabilityResponse> GetAvailabilityAsync(string userId, CancellationToken ct)
     {
@@ -117,7 +117,7 @@ public sealed class WritingPaperService(
             FreePractice: coveredByCampaign);
     }
 
-    // ── Start / resume ─────────────────────────────────────────────────────────
+    // Start / resume
 
     public async Task<WritingPaperAttemptResponse> StartAsync(string userId, Guid scenarioId, CancellationToken ct)
     {
@@ -262,7 +262,7 @@ public sealed class WritingPaperService(
         }
     }
 
-    // ── Reads ──────────────────────────────────────────────────────────────────
+    // Reads
 
     public async Task<IReadOnlyList<WritingPaperAttemptResponse>> ListActiveAsync(string userId, CancellationToken ct)
     {
@@ -301,7 +301,7 @@ public sealed class WritingPaperService(
         return await BuildResponseAsync(attempt, settings, clock.GetUtcNow(), ct);
     }
 
-    // ── Clock transitions ──────────────────────────────────────────────────────
+    // Clock transitions
 
     public async Task<WritingPaperAttemptResponse> FinishWritingAsync(string userId, Guid attemptId, CancellationToken ct)
     {
@@ -326,7 +326,7 @@ public sealed class WritingPaperService(
         return await BuildResponseAsync(attempt, settings, now, ct);
     }
 
-    // ── Pages ──────────────────────────────────────────────────────────────────
+    // Pages
 
     public async Task<WritingPaperPageResponse> AddPageAsync(
         string userId, Guid attemptId, string source, WritingPaperUpload upload, CancellationToken ct)
@@ -532,7 +532,7 @@ public sealed class WritingPaperService(
         throw ApiException.Conflict("writing_paper_upload_closed", "The upload time for this attempt has ended.");
     }
 
-    // ── Submit ─────────────────────────────────────────────────────────────────
+    // Submit
 
     public async Task<WritingPaperAttemptResponse> SubmitAsync(string userId, Guid attemptId, CancellationToken ct)
     {
@@ -707,7 +707,7 @@ public sealed class WritingPaperService(
         });
     }
 
-    // ── Files ──────────────────────────────────────────────────────────────────
+    // Files
 
     public async Task<(Stream Content, string ContentType)> OpenPageAsync(
         string? ownerUserId, Guid attemptId, Guid pageId, CancellationToken ct)
@@ -722,7 +722,7 @@ public sealed class WritingPaperService(
         return (await storage.OpenReadAsync(page.StorageKey, ct), page.ContentType);
     }
 
-    // ── Transcript / report ────────────────────────────────────────────────────
+    // Transcript / report
 
     public async Task<WritingPaperTranscriptResponse?> GetTranscriptAsync(string userId, Guid attemptId, CancellationToken ct)
     {
@@ -791,7 +791,7 @@ public sealed class WritingPaperService(
         await db.SaveChangesAsync(ct);
     }
 
-    // ── Phone handoff ──────────────────────────────────────────────────────────
+    // Phone handoff
 
     public async Task<WritingPaperHandoffResponse> CreateHandoffAsync(string userId, Guid attemptId, CancellationToken ct)
     {
@@ -862,7 +862,7 @@ public sealed class WritingPaperService(
         return (attempt, expiresAt);
     }
 
-    // ── Internals ──────────────────────────────────────────────────────────────
+    // Internals
 
     private async Task<WritingPaperAttempt> LoadOwnedAsync(string userId, Guid attemptId, CancellationToken ct)
         => await db.WritingPaperAttempts.FirstOrDefaultAsync(a => a.Id == attemptId && a.UserId == userId, ct)
@@ -1037,7 +1037,7 @@ public sealed class WritingPaperService(
         => new(page.Id, page.PageNo, page.ContentType, page.Bytes, page.Width, page.Height,
             page.Source, page.QualityState, page.QualityMessage, page.UploadedAt);
 
-    // ── File sniffing and quality ──────────────────────────────────────────────
+    // File sniffing and quality
 
     internal sealed record FileSniff(string Kind, string ContentType, string Extension);
 
@@ -1129,7 +1129,7 @@ public sealed class WritingPaperService(
     private static string? Truncate(string? value, int max)
         => string.IsNullOrWhiteSpace(value) ? null : value.Trim().Length <= max ? value.Trim() : value.Trim()[..max];
 
-    // ── Flags JSON (shared with processing + admin) ────────────────────────────
+    // Flags JSON (shared with processing + admin)
 
     internal sealed record ReportedError(int? PageNo, string? Span, string? Note, DateTimeOffset At);
 
@@ -1149,7 +1149,7 @@ public sealed class WritingPaperService(
         /// <summary>A person looked at this transcript against the pages (admin approve); an automatic approval leaves it false.</summary>
         public bool AdminConfirmed { get; set; }
 
-        // ── Booklet-text incident controls (owner brief 10 Nov 2026) ──
+        // Booklet-text incident controls (owner brief 10 Nov 2026)
 
         /// <summary>Every span left out of the transcript as not the candidate's writing (printed booklet text, printed lines, a page that is not part of the letter).</summary>
         public List<PaperSpan> Excluded { get; set; } = [];
@@ -1173,7 +1173,7 @@ public sealed class WritingPaperService(
         /// <summary>Set when the pages were assembled in the order printed on the booklet rather than the upload order.</summary>
         public string? PageOrderNote { get; set; }
 
-        // ── Owner word review (owner directive 13 Nov 2026) ──
+        // Owner word review (owner directive 13 Nov 2026)
 
         /// <summary>The word-level task for the owner, or null when no word was ever left unresolved. Replaces the candidate check below.</summary>
         public WordReviewState? WordReview { get; set; }

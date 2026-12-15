@@ -94,9 +94,7 @@ public sealed class MockPassPredictionService(LearnerDbContext db)
         return ProjectBand(tier, evidence, overall.Value);
     }
 
-    // -----------------------------------------------------------------------
     // Internals
-    // -----------------------------------------------------------------------
 
     private static MockPassPrediction ProjectBand(
         OetScoring.AdvisoryTierResult tier,

@@ -69,7 +69,7 @@ public sealed class AiccLibTutorBookService(
 
     private sealed record PreparedSet(List<Prepared> Ready, List<AiccLibTutorBookRefusal> Refused, List<string> Warnings);
 
-    // ── Preflight ───────────────────────────────────────────────────────────
+    // Preflight
 
     public async Task<AiccLibTutorBookPreflight> PreflightAsync(IReadOnlyList<AiccLibTutorBookItem> items, CancellationToken ct)
     {
@@ -182,7 +182,7 @@ public sealed class AiccLibTutorBookService(
         return new PreparedSet(ready, refused, warnings);
     }
 
-    // ── Build ───────────────────────────────────────────────────────────────
+    // Build
 
     public async Task<AiccLibTutorBookResult> BuildAsync(AiccLibTutorBookRequest request, AiccActor actor, CancellationToken ct)
     {
@@ -245,7 +245,7 @@ public sealed class AiccLibTutorBookService(
         }).ToList();
     }
 
-    // ── Composition ─────────────────────────────────────────────────────────
+    // Composition
 
     private List<AiccLibBlock> ComposeBlocks(string title, string? subtitle, IReadOnlyList<Prepared> ready, List<AiccLibTutorBookBuildItem> buildItems)
     {

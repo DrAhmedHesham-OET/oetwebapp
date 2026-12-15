@@ -20,10 +20,8 @@ namespace OetLearner.Api.Services.Rulebook;
 /// </summary>
 public sealed partial class WritingRuleEngine
 {
-    // ---------------------------------------------------------------------
     // Shared identity helpers: letter date, patient DOB, age at the letter
     // date, and the ages the letter ties to the patient.
-    // ---------------------------------------------------------------------
 
     // "DOB: 12 August 2011", "DOB 9 September 1976", "D.O.B: 08 June 1973",
     // "date of birth 12/08/11" on the Re: line.
@@ -216,7 +214,6 @@ public sealed partial class WritingRuleEngine
         }
     }
 
-    // ---------------------------------------------------------------------
     // G3a — child naming. R06.10: day 1 of life up to and including 17 years
     // is a child (no title in the Re: line, first name in the body); 18 is an
     // adult. WritingPatientAgeExtractor reads only ages written as text, so a
@@ -228,7 +225,6 @@ public sealed partial class WritingRuleEngine
     // answer. The DOB at the letter date wins in both directions (OA3-03).
     // Without a DOB and without a notes-stated age, an age the letter ties to
     // the patient ("Ms Hinds, aged 6 days") can only mark a minor.
-    // ---------------------------------------------------------------------
     private static WritingLintInput SaG3WithDerivedMinorStatus(WritingLintInput input, LetterStructure s)
     {
         if (!input.IsModelAnswer) return input;
@@ -270,14 +266,12 @@ public sealed partial class WritingRuleEngine
             FixSuggestion: name.First);
     }
 
-    // ---------------------------------------------------------------------
     // G3b — adult first-name use (audited pack, Erika Stone: "I am writing to
     // refer Erika for ...", "Erika fasting sugars remain ..."). Composes with
     // body_uses_last_name_only, which only catches a repeated FULL name. A
     // KNOWN adult only (DOB at the letter date, notes-stated age, or an age
     // the letter ties to the patient); with no derivable age the check stays
     // silent ("Miss Alison Cooper, Year 5 student" is a child).
-    // ---------------------------------------------------------------------
     private static readonly HashSet<string> SaG3CalendarWords = new(StringComparer.Ordinal)
     {
         "January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
@@ -319,7 +313,6 @@ public sealed partial class WritingRuleEngine
             FixSuggestion: fix);
     }
 
-    // ---------------------------------------------------------------------
     // G3c — title/sex fidelity: the Re: line title against the letter's own
     // pronouns. Composes with patient_title_mismatch (which only compares
     // titles inside the letter, so a wrong title used consistently passed).
@@ -327,7 +320,6 @@ public sealed partial class WritingRuleEngine
     // and NONE of the title's sex, so relatives ("Today, Ms Martin attended
     // with her husband. He reported ...") can never trigger it. The scenario
     // title is catalogue metadata and is never read.
-    // ---------------------------------------------------------------------
     private static readonly Regex SaG3MalePronounRe = new(@"\b(?:he|him|his|himself)\b", RegexOptions.IgnoreCase);
 
     private static readonly Regex SaG3FemalePronounRe = new(@"\b(?:she|her|hers|herself)\b", RegexOptions.IgnoreCase);
@@ -353,7 +345,6 @@ public sealed partial class WritingRuleEngine
             Quote: reLine.Trim());
     }
 
-    // ---------------------------------------------------------------------
     // G3d — age_dob_inconsistent (James Greenbaum: "Mr Greenbaum, a
     // 23-year-old lawyer" with DOB 5 October 1994 on 25 September 2020, who is
     // 25; Barry Jones: "Mr Jones, aged 44," with DOB 1 April 1972 on 21 March
@@ -361,7 +352,6 @@ public sealed partial class WritingRuleEngine
     // (DECISIONS §C.6): a notes-stated age that contradicts the DOB is never
     // copied. Without a DOB, a letter age is compared with the notes-stated
     // age. Model Answer only.
-    // ---------------------------------------------------------------------
     private static IEnumerable<LintFinding> DetectSaG3AgeDobInconsistent(OetRule rule, WritingLintInput input, LetterStructure s)
     {
         if (!input.IsModelAnswer) yield break;
@@ -390,7 +380,6 @@ public sealed partial class WritingRuleEngine
         }
     }
 
-    // ---------------------------------------------------------------------
     // G3e — DOB priority when the notes write the DOB as "was born on <date>"
     // (Mrs Mary Clarke: "Mrs Mary Clarke was born on 17 September 1960 and is
     // a patient in your General Practice." with "Re: Mrs Mary Clarke").
@@ -399,7 +388,6 @@ public sealed partial class WritingRuleEngine
     // finds nothing, so the two can never report the same letter. Same message
     // as the existing detector. Nothing patient-specific (the Weir DOB is a
     // source-data fix, not a detector change).
-    // ---------------------------------------------------------------------
     private static IEnumerable<LintFinding> DetectSaG3ReLineDobBornOn(OetRule rule, WritingLintInput input, LetterStructure s)
     {
         if (!input.IsModelAnswer || input.CaseNotesText is not { Length: > 0 } notes || s.ReLineIndex is null) yield break;
@@ -413,13 +401,11 @@ public sealed partial class WritingRuleEngine
             Quote: reLine.Trim());
     }
 
-    // ---------------------------------------------------------------------
     // G3g — sign-off block shape (Somarni Khaze / Louise Geller: "Yours
     // sincerely, Doctor" followed by a second "Doctor"). Composes with
     // signoff_designation_present, which only measures the blank lines before
     // the first designation line. DECISIONS §C.15: the closing phrase alone on
     // its line, one blank line, ONE designation line, end of letter.
-    // ---------------------------------------------------------------------
     private static readonly Regex SaG3ClosingTailRe = new(
         @"^\s*(?<phrase>Yours\s+(?:sincerely|faithfully))\s*,?\s*(?<tail>[A-Za-z].*?)\s*$", RegexOptions.IgnoreCase);
 

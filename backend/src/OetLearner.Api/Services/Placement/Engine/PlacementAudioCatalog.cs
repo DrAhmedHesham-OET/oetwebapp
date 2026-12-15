@@ -4,7 +4,6 @@ using OetLearner.Api.Services.Content;
 
 namespace OetLearner.Api.Services.Placement.Engine;
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Audio variants (closure specification sections 5 and 12: accent diversity).
 //
 // The shipped Listening and Speaking-prompt recordings are machine-voiced in one voice. A VARIANT is
@@ -17,7 +16,6 @@ namespace OetLearner.Api.Services.Placement.Engine;
 //
 // Variants live in the platform file storage (never in git, never in the database): the audio under
 // placement/audio-variants/{asset}/{variant}.wav and a small index with the review state.
-// ─────────────────────────────────────────────────────────────────────────────
 
 /// <summary>Review state of an audio variant.</summary>
 public static class PlacementAudioStatus
@@ -56,7 +54,7 @@ public sealed class PlacementAudioVariant
     [JsonPropertyName("reviewed_at")] public string? ReviewedAt { get; set; }
     [JsonPropertyName("reviewed_by")] public string? ReviewedBy { get; set; }
 
-    // ── Generation record (specification of 1 Dec 2026, L-01 evidence). Null on a clip made before these fields
+    // Generation record (specification of 1 Dec 2026, L-01 evidence). Null on a clip made before these fields
     // existed; the manifest then says so instead of guessing. ──
     /// <summary>SHA-256 (hex) of the stored file, written when the clip was made. A clip's file name carries its
     /// variant id and the file is never rewritten, so one name is one content for ever.</summary>

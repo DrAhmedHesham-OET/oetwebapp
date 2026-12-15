@@ -93,7 +93,7 @@ public static class WritingPaperSourceCheck
         "Reply with ONE JSON object and nothing else, no markdown fence:\n" +
         "{\"verdict\":\"pass|fail|uncertain\",\"notHandwritten\":[{\"text\":\"exact transcript text\",\"reason\":\"printed|not_on_page\",\"page\":1}],\"missing\":[{\"page\":1,\"text\":\"handwriting left out\"}],\"items\":[{\"id\":\"i1\",\"status\":\"confirmed|different|unclear\",\"seen\":\"what the handwriting shows\"}],\"notes\":\"one short sentence\"}";
 
-    // ── blind region read (13 Nov 2026) ────────────────────────────────────────
+    // blind region read (13 Nov 2026)
 
     public const string CropReadPromptVersion = "paper-cropread.v1";
 
@@ -241,7 +241,7 @@ public static class WritingPaperSourceCheck
         return start >= 0 && end > start ? raw[start..(end + 1)] : null;
     }
 
-    // ── second read ────────────────────────────────────────────────────────────
+    // second read
 
     private sealed class ReadDto
     {
@@ -381,7 +381,7 @@ public static class WritingPaperSourceCheck
         return m.Success && int.TryParse(m.Value, out var n) && n is > 0 and < 40 ? n : null;
     }
 
-    // ── photo check ────────────────────────────────────────────────────────────
+    // photo check
 
     private sealed class CheckDto
     {

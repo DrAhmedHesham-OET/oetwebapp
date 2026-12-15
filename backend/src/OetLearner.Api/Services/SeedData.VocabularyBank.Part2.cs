@@ -41,7 +41,7 @@ public static partial class SeedData
                 UpdatedAt = DateTimeOffset.UtcNow,
             };
 
-        // ── PROCEDURES (70 terms) ──────────────────────────────────────────
+        // PROCEDURES (70 terms)
         yield return V("appendicectomy", "Surgical removal of the appendix.", "An urgent laparoscopic appendicectomy was performed for acute appendicitis.", "procedures", synonyms: new[] { "appendectomy" });
         yield return V("cholecystectomy", "Surgical removal of the gallbladder.", "Laparoscopic cholecystectomy was arranged for symptomatic gallstones.", "procedures", ipa: "/ˌkɒlɪsɪsˈtɛktəmi/");
         yield return V("hysterectomy", "Surgical removal of the uterus.", "A total abdominal hysterectomy was performed for heavy menstrual bleeding.", "procedures");
@@ -113,7 +113,7 @@ public static partial class SeedData
         yield return V("echocardiogram", "Ultrasound imaging of the heart.", "A transthoracic echocardiogram demonstrated preserved systolic function.", "procedures");
         yield return V("electroencephalogram", "A recording of the electrical activity of the brain.", "An electroencephalogram was obtained during a provocation study.", "procedures", synonyms: new[] { "EEG" });
 
-        // ── DIAGNOSTICS / INVESTIGATIONS (50 terms) ────────────────────────
+        // DIAGNOSTICS / INVESTIGATIONS (50 terms)
         yield return V("X-ray", "An imaging technique using ionising radiation to produce images.", "A chest X-ray was obtained on admission.", "diagnostics");
         yield return V("ultrasound", "An imaging technique using sound waves.", "An abdominal ultrasound ruled out cholelithiasis.", "diagnostics");
         yield return V("CT scan", "Computed tomography; cross-sectional imaging using X-rays.", "A non-contrast CT scan of the head excluded haemorrhage.", "diagnostics");
@@ -164,7 +164,7 @@ public static partial class SeedData
         yield return V("nerve conduction study", "A test of electrical conduction through peripheral nerves.", "Nerve conduction studies confirmed carpal tunnel syndrome.", "diagnostics");
         yield return V("EMG", "Electromyography; measures electrical activity of skeletal muscle.", "An EMG was requested to assess for myopathy.", "diagnostics", synonyms: new[] { "electromyography" });
 
-        // ── CLINICAL COMMUNICATION (80 terms) ──────────────────────────────
+        // CLINICAL COMMUNICATION (80 terms)
         yield return V("contraindicated", "Not recommended due to potential harm.", "NSAIDs are contraindicated in patients with active peptic ulcer disease.", "clinical_communication", synonyms: new[] { "unsafe", "inadvisable" });
         yield return V("indication", "A valid reason to use a particular treatment.", "The indication for anticoagulation is secondary prevention.", "clinical_communication");
         yield return V("dosage", "The prescribed amount of a medicine.", "The dosage was reduced in renal impairment.", "clinical_communication");

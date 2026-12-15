@@ -119,7 +119,7 @@ public class ManualPaymentRequest
     [MaxLength(64)]
     public string? AccessGrantedSubscriptionId { get; set; }
 
-    // ── Admin proof waiver ──
+    // Admin proof waiver
     // Set when an admin releases a pending offline order without an uploaded file
     // (payment confirmed out-of-band). All three are written together, with an AuditEvent.
 

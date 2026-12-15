@@ -34,27 +34,27 @@ public static class AdminBillingEndpoints
     {
         var billing = app.MapGroup("/v1/admin/billing").RequireAuthorization("AdminBillingRead");
 
-        // ── Analytics ──────────────────────────────────────────────────────────
+        // Analytics
         billing.MapGet("/analytics", GetAnalytics);
         billing.MapGet("/revenue", GetRevenue);
         billing.MapGet("/mrr", GetMrr);
         billing.MapGet("/churn", GetChurn);
         billing.MapGet("/ltv", GetLtv);
 
-        // ── Unified contribution view (F-132) ─────────────────────────────────
+        // Unified contribution view (F-132)
         // Revenue versus AI cost on one cash-basis window, with the cost legs
         // the schema cannot compute (payment fees, support cost, refund fees)
         // reported as null with reasons rather than fabricated zeros.
         billing.MapGet("/contribution", GetContribution);
 
-        // ── Refunds ────────────────────────────────────────────────────────────
+        // Refunds
         // Mounted directly at /v1/admin/refunds per the §10 contract; reads
         // require AdminBillingRead, writes require AdminBillingRefundWrite.
         var refunds = app.MapGroup("/v1/admin/refunds");
         refunds.MapGet("/", ListRefunds).RequireAuthorization("AdminBillingRead");
         refunds.MapPost("/", IssueRefund).WithAdminWrite("AdminBillingRefundWrite");
 
-        // ── Stripe Tax registrations ───────────────────────────────────────────
+        // Stripe Tax registrations
         var tax = billing.MapGroup("/stripe-tax/registrations");
         tax.MapGet("/", ListTaxRegistrations);
         tax.MapPost("/", CreateTaxRegistration).WithAdminWrite("AdminBillingCatalogWrite");
@@ -394,7 +394,7 @@ public static class AdminBillingEndpoints
         return null;
     }
 
-    // ─────────────────────── Analytics ───────────────────────
+    // Analytics
 
     private static async Task<Ok<AdminBillingAnalyticsResponse>> GetAnalytics(
         [FromQuery] DateTimeOffset? from,
@@ -612,7 +612,7 @@ public static class AdminBillingEndpoints
         };
     }
 
-    // ─────────────────────── Refunds ───────────────────────
+    // Refunds
 
     private static async Task<Results<Ok<RefundResponse>, ApiErrorResult>> IssueRefund(
         [FromBody] IssueRefundRequest request,
@@ -692,7 +692,7 @@ public static class AdminBillingEndpoints
         return TypedResults.Ok<IReadOnlyList<RefundSummary>>(rows);
     }
 
-    // ─────────────────────── Products ───────────────────────
+    // Products
 
     private static AdminProductDto MapProduct(BillingProduct p) => new(
         p.Id,
@@ -713,7 +713,7 @@ public static class AdminBillingEndpoints
             pr.Country,
             pr.IsActive)).ToList());
 
-    // ─────────────────────── Coupons ───────────────────────
+    // Coupons
 
     private static bool TryParseEnum<T>(string? value, T fallback, out T parsed) where T : struct, Enum
     {
@@ -748,7 +748,7 @@ public static class AdminBillingEndpoints
         c.IsStackable,
         c.CouponVariant);
 
-    // ─────────────────────── Stripe Tax ───────────────────────
+    // Stripe Tax
 
     private static async Task<Results<Ok<TaxRegistrationListResponse>, ApiErrorResult>> ListTaxRegistrations(
         [FromQuery] string? status,
@@ -831,7 +831,7 @@ public static class AdminBillingEndpoints
         }
     }
 
-    // ─────────────────────── DTOs ───────────────────────
+    // DTOs
 
     public sealed record RevenueResponse(
         DateTimeOffset From,

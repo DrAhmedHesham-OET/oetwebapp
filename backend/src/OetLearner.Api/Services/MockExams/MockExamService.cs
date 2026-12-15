@@ -76,7 +76,7 @@ public sealed partial class MockExamService(
         _ => throw ApiException.Validation("mock_exam_speaking_route", "Choose Live Virtual Patient or Real Speaking Mentor."),
     };
 
-    // ── Candidate profile / catalogue ───────────────────────────────────────────────────────────────────────────
+    // Candidate profile / catalogue
 
     public async Task<object> AcknowledgeComputerBasedAsync(string userId, CancellationToken ct)
     {
@@ -168,7 +168,7 @@ public sealed partial class MockExamService(
     public const string SpeakingPolicyWarning =
         "Your Speaking Mock appointment may be rescheduled subject to availability and the rescheduling policy. If you voluntarily cancel or forfeit your appointment, you will lose your Speaking entitlement. No replacement Speaking session or credit refund will be provided for voluntary cancellation, subject to applicable statutory rights.";
 
-    // ── Dashboard ───────────────────────────────────────────────────────────────────────────────────────────────
+    // Dashboard
 
     public async Task<object> DashboardAsync(string userId, CancellationToken ct)
     {
@@ -369,7 +369,7 @@ public sealed partial class MockExamService(
             : "Incomplete Mock summary - not a full statement of results",
     };
 
-    // ── Sitting lifecycle (before the timed start) ─────────────────────────────────────────────────────────────
+    // Sitting lifecycle (before the timed start)
 
     public async Task<object> CreateSittingAsync(string userId, MockExamCreateSittingRequest request, CancellationToken ct)
     {
@@ -763,7 +763,7 @@ public sealed partial class MockExamService(
         return new { launchRoute = route };
     }
 
-    // ── Sync (called by reads and by the worker) ─────────────────────────────────────────────────────────────────
+    // Sync (called by reads and by the worker)
 
     /// <summary>Advances one sitting from the authoritative engines. Safe to call repeatedly; never invents a score.</summary>
     public async Task SyncSittingAsync(string sittingId, CancellationToken ct)

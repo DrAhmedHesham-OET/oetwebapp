@@ -64,7 +64,7 @@ public static class MockAnalyticsEndpoints
             });
         });
 
-        // ── Phase 8a sub-routes ─────────────────────────────────────────────
+        // Phase 8a sub-routes
         // Four additional aggregations for the admin analytics dashboard.
         // Each is its own GET so the frontend can fetch them in parallel
         // without inflating the root payload.
@@ -142,9 +142,7 @@ public static class MockAnalyticsEndpoints
         return app;
     }
 
-    // -----------------------------------------------------------------------
     // Phase 8a — window helper
-    // -----------------------------------------------------------------------
 
     private static AnalyticsWindow ResolveWindow(int? days)
     {
@@ -159,8 +157,6 @@ public static class MockAnalyticsEndpoints
         DateTimeOffset Start,
         DateTimeOffset End,
         int Days);
-
-    // -----------------------------------------------------------------------
 
     private static async Task<IReadOnlyList<RevenueByPackageRow>> ComputeRevenueByPackageAsync(
         LearnerDbContext db,
@@ -387,8 +383,6 @@ public static class MockAnalyticsEndpoints
         }
     }
 
-    // -----------------------------------------------------------------------
-
     private static bool IsMockAddon(string? grantEntitlementsJson)
     {
         if (string.IsNullOrWhiteSpace(grantEntitlementsJson)) return false;
@@ -459,9 +453,7 @@ public static class MockAnalyticsEndpoints
         int PurchaseCount,
         string Currency);
 
-    // -----------------------------------------------------------------------
     // Phase 8a — attempts completion
-    // -----------------------------------------------------------------------
 
     private static async Task<AttemptsCompletionSummary> ComputeAttemptsCompletionAsync(
         LearnerDbContext db,
@@ -491,9 +483,7 @@ public static class MockAnalyticsEndpoints
         return new AttemptsCompletionSummary(started, completed, completionRate);
     }
 
-    // -----------------------------------------------------------------------
     // Phase 8a — average readiness
-    // -----------------------------------------------------------------------
 
     private static async Task<AverageReadinessSummary> ComputeAverageReadinessAsync(
         LearnerDbContext db,
@@ -591,9 +581,7 @@ public static class MockAnalyticsEndpoints
         return false;
     }
 
-    // -----------------------------------------------------------------------
     // Phase 8a — pass prediction (recent-cohort aggregate)
-    // -----------------------------------------------------------------------
 
     private static async Task<PassPredictionSummary> ComputePassPredictionAsync(
         LearnerDbContext db,
@@ -689,9 +677,7 @@ public static class MockAnalyticsEndpoints
 
     private sealed record PassPredictionAccumulator(int Total, int Pass);
 
-    // -----------------------------------------------------------------------
     // Phase 8a — marking delay
-    // -----------------------------------------------------------------------
 
     private static async Task<IReadOnlyList<MarkingDelayRow>> ComputeMarkingDelayAsync(
         LearnerDbContext db,
@@ -796,7 +782,7 @@ public sealed record LowQualityFlagsSummary(
     IReadOnlyList<LowQualityFlagRow> ByFlag,
     IReadOnlyList<LowQualityFlagRow> BySubtest);
 
-// ── Phase 8a wire contracts ────────────────────────────────────────────────
+// Phase 8a wire contracts
 
 /// <summary>Mock attempt completion summary for the window.</summary>
 public sealed record AttemptsCompletionSummary(

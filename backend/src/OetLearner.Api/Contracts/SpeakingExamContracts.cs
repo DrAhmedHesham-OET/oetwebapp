@@ -101,7 +101,7 @@ public static class SpeakingExamCombinedStates
     public const string Legacy = "legacy";
 }
 
-// ── Live-tutor exam (2026-06-11 rebuild) — TUTOR-ONLY views ─────────────────
+// Live-tutor exam (2026-06-11 rebuild) — TUTOR-ONLY views
 // The roleplayer (patient) card the human tutor plays. NEVER returned by any
 // learner endpoint — only the tutor/expert exam view below.
 

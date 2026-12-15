@@ -7,7 +7,7 @@ public static partial class Tunables
     private const string AreaContentLeftReading = "Reading";
     private const string AreaContentLeftListening = "Listening";
 
-    // ── Uploads and imports ─────────────────────────────────────────────────────
+    // Uploads and imports
     public static readonly Tunable<int> ContentLeftSpeakingImportMaxMb = Int(
         "content.speaking_import_max_mb", AreaContentLeft, "Speaking content import file size",
         "Largest PDF accepted by the Speaking content import in Admin.",
@@ -28,7 +28,7 @@ public static partial class Tunables
         "Most papers written into one content-paper CSV export.",
         2000, 100, 50000, "rows");
 
-    // ── CP-05 Learner PDF download limits ───────────────────────────────────────
+    // CP-05 Learner PDF download limits
     public static readonly Tunable<int> ContentLeftWritingPdfDailyLimit = Int(
         "content.writing_pdf_daily_limit", AreaContentLeft, "Writing PDF downloads per day",
         "How many times one person may download the PDF of one Writing attempt in a rolling 24 hours. Past it they are asked to try again tomorrow.",
@@ -39,7 +39,7 @@ public static partial class Tunables
         "How many times one person may download the PDF of one Speaking result in a rolling 24 hours. Past it they are asked to try again tomorrow.",
         10, 1, 1000, "downloads");
 
-    // ── Reading ─────────────────────────────────────────────────────────────────
+    // Reading
     public static readonly Tunable<int> ContentLeftReadingExplanationHeldSeconds = Int(
         "reading.explanation_held_cache_seconds", AreaContentLeftReading, "Reading explanation duplicate hold",
         "How long a freshly generated Reading explanation is held to answer an immediate repeat request (double click, retry) without a second generation.",
@@ -80,7 +80,7 @@ public static partial class Tunables
         "XP awarded for completing a Reading practice session.",
         250, 0, 10000, "XP");
 
-    // ── Listening ───────────────────────────────────────────────────────────────
+    // Listening
     public static readonly Tunable<int> ContentLeftListeningExplanationHeldSeconds = Int(
         "listening.explanation_held_cache_seconds", AreaContentLeftListening, "Listening explanation duplicate hold",
         "How long a freshly generated Listening explanation is held to answer an immediate repeat request (double click, retry) without a second generation.",

@@ -93,7 +93,7 @@ public static class RecallsEndpoints
             Results.Ok(await svc.GetLibraryAsync(
                 http.UserId(), bucket, topic, await ResolveIsPremiumAsync(http, entitlements, ct), ct)));
 
-        // ── Spelling practice / test (§3B, §3C, §3D) ──────────────────────────
+        // Spelling practice / test (§3B, §3C, §3D)
         // Grading is a direct string comparison against the stored recall word —
         // no AI gateway, no TTS, no credit ledger. Open to every logged-in learner
         // (non-premium learners are scoped to free-preview words inside the
@@ -126,7 +126,7 @@ public static class RecallsEndpoints
             Results.Ok(await svc.GetSetAsync(
                 http.UserId(), size, source, await ResolveIsPremiumAsync(http, entitlements, ct), ct)));
 
-        // ── Resume Learning (Listening Recalls) ───────────────────────────────
+        // Resume Learning (Listening Recalls)
         // Per-account saved place and studied words per recall set. Open to every
         // learner; counts and words are scoped to what the learner can access.
         var progress = recalls.MapGroup("/progress");

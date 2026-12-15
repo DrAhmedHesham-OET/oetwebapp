@@ -3,14 +3,12 @@ using Microsoft.EntityFrameworkCore;
 
 namespace OetLearner.Api.Domain;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Content Upload — Slice 2
 //
 // Chunked / resumable uploads for admin content-authoring workflow. Sits
 // alongside (not replacing) the learner-facing UploadSession used for
 // recording submissions. Dedicated entity keeps the two workflows cleanly
 // separated.
-// ═════════════════════════════════════════════════════════════════════════════
 
 public enum AdminUploadState
 {

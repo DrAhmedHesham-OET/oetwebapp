@@ -31,7 +31,7 @@ public static class MarketingExportWriter
 {
     private static readonly UTF8Encoding Utf8 = new(false);
 
-    // ── Shared metadata ─────────────────────────────────────────────────────────
+    // Shared metadata
 
     public static IReadOnlyList<(string Key, string Value)> MetaLines(MarketingTable table, MarketingExportContext c, bool truncated)
     {
@@ -62,7 +62,7 @@ public static class MarketingExportWriter
     private static (List<object?[]> Rows, bool Truncated) Capped(MarketingTable table, int max)
         => table.Rows.Count > max ? (table.Rows.Take(max).ToList(), true) : (table.Rows, false);
 
-    // ── CSV ─────────────────────────────────────────────────────────────────────
+    // CSV
 
     /// <summary>A cell that starts with = + - @ tab or CR would run as a formula in Excel; a leading quote makes it text.</summary>
     internal static string CsvText(string value)
@@ -114,7 +114,7 @@ public static class MarketingExportWriter
         return Encoding.UTF8.GetPreamble().Concat(Utf8.GetBytes(sb.ToString())).ToArray();
     }
 
-    // ── Excel (.xlsx) ───────────────────────────────────────────────────────────
+    // Excel (.xlsx)
 
     private static string ColumnName(int index)
     {
@@ -242,7 +242,7 @@ public static class MarketingExportWriter
         return Zip(parts.Select(p => (p.Name, Utf8.GetBytes(p.Content))));
     }
 
-    // ── PDF ─────────────────────────────────────────────────────────────────────
+    // PDF
 
     private static string Display(object? value) => value switch
     {
@@ -303,7 +303,7 @@ public static class MarketingExportWriter
         }).GeneratePdf();
     }
 
-    // ── ZIP ─────────────────────────────────────────────────────────────────────
+    // ZIP
 
     public static byte[] Zip(IEnumerable<(string Name, byte[] Bytes)> files)
     {

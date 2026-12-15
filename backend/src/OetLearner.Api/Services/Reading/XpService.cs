@@ -4,7 +4,6 @@ using OetLearner.Api.Domain;
 
 namespace OetLearner.Api.Services.Reading;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // XP Service — Reading Module Pathway WS5
 //
 // Manages learner XP totals, level calculation, and badge awards (spec §14.2–3).
@@ -21,7 +20,6 @@ namespace OetLearner.Api.Services.Reading;
 //   L3:  1001–2000   L8:  10001–12500
 //   L4:  2001–3500   L9:  12501–15000
 //   L5:  3501–5500   L10: 15001+
-// ═════════════════════════════════════════════════════════════════════════════
 
 public interface IXpService
 {
@@ -39,7 +37,7 @@ public interface IXpService
     Task<List<string>> CheckAndAwardBadgesAsync(string userId, CancellationToken ct);
 }
 
-// ── XP amount constants (spec §14.2) ─────────────────────────────────────────
+// XP amount constants (spec §14.2)
 public static class XpAmounts
 {
     public static int PerQuestionAnswered => OetLearner.Api.Services.TunableConfig.Tunables.ContentLeftReadingXpPerQuestion.Value;
@@ -50,7 +48,7 @@ public static class XpAmounts
 
 public sealed class XpService(LearnerDbContext db) : IXpService
 {
-    // ── Level thresholds ─────────────────────────────────────────────────────
+    // Level thresholds
 
     /// <summary>Minimum XP to *reach* each level (index = level - 1).</summary>
     private static readonly int[] LevelFloors = [0, 501, 1001, 2001, 3501, 5501, 8001, 10001, 12501, 15001];
@@ -75,7 +73,7 @@ public sealed class XpService(LearnerDbContext db) : IXpService
         return LevelCeilings[level - 1] - totalXp + 1; // +1: ceiling is inclusive upper bound of the tier
     }
 
-    // ── AwardXpAsync ──────────────────────────────────────────────────────────
+    // AwardXpAsync
 
     public async Task<int> AwardXpAsync(string userId, int xpAmount, string reason, CancellationToken ct)
     {
@@ -88,12 +86,12 @@ public sealed class XpService(LearnerDbContext db) : IXpService
         return xp.TotalXp;
     }
 
-    // ── GetXpAsync ────────────────────────────────────────────────────────────
+    // GetXpAsync
 
     public async Task<LearnerXp> GetXpAsync(string userId, CancellationToken ct)
         => await GetOrCreateXpRowAsync(userId, ct);
 
-    // ── CheckAndAwardBadgesAsync ──────────────────────────────────────────────
+    // CheckAndAwardBadgesAsync
 
     public async Task<List<string>> CheckAndAwardBadgesAsync(string userId, CancellationToken ct)
     {
@@ -106,7 +104,7 @@ public sealed class XpService(LearnerDbContext db) : IXpService
 
         var newBadges = new List<string>();
 
-        // ── "foundation_graduate" ── all 8 lessons with QuizScore >= 4 ────────
+        // "foundation_graduate" ── all 8 lessons with QuizScore >= 4
         if (!earned.Contains("foundation_graduate"))
         {
             var passingLessons = await db.LearnerLessonProgresses
@@ -117,7 +115,7 @@ public sealed class XpService(LearnerDbContext db) : IXpService
                 newBadges.Add("foundation_graduate");
         }
 
-        // ── "bookworm" ── 50 vocab words with RetentionScore >= 90 ────────────
+        // "bookworm" ── 50 vocab words with RetentionScore >= 90
         if (!earned.Contains("bookworm"))
         {
             var masteredWords = await db.LearnerVocabularyItems
@@ -128,7 +126,7 @@ public sealed class XpService(LearnerDbContext db) : IXpService
                 newBadges.Add("bookworm");
         }
 
-        // ── "speed_demon" ── 3 recent Part A drill sessions < 15 min / 10 Qs ──
+        // "speed_demon" ── 3 recent Part A drill sessions < 15 min / 10 Qs
         if (!earned.Contains("speed_demon"))
         {
             const int TargetSeconds = 15 * 60;
@@ -148,7 +146,7 @@ public sealed class XpService(LearnerDbContext db) : IXpService
                 newBadges.Add("speed_demon");
         }
 
-        // ── "bullseye" ── any lesson with QuizScore == 5 AND QuizAttempts == 1 ─
+        // "bullseye" ── any lesson with QuizScore == 5 AND QuizAttempts == 1
         if (!earned.Contains("bullseye"))
         {
             var perfectFirst = await db.LearnerLessonProgresses
@@ -161,7 +159,7 @@ public sealed class XpService(LearnerDbContext db) : IXpService
                 newBadges.Add("bullseye");
         }
 
-        // ── "mock_master" ── any mock session with Score >= 35 (out of 42) ─────
+        // "mock_master" ── any mock session with Score >= 35 (out of 42)
         if (!earned.Contains("mock_master"))
         {
             var highMock = await db.ReadingPracticeSessions
@@ -191,8 +189,6 @@ public sealed class XpService(LearnerDbContext db) : IXpService
 
         return newBadges;
     }
-
-    // ── Helpers ───────────────────────────────────────────────────────────────
 
     private async Task<LearnerXp> GetOrCreateXpRowAsync(string userId, CancellationToken ct)
     {

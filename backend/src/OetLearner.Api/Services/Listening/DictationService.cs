@@ -8,7 +8,6 @@ using OetLearner.Api.Services.Recalls;
 
 namespace OetLearner.Api.Services.Listening;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // OET Listening Module Pathway — Phase 4 (§14): Dictation Drill subsystem.
 //
 // A dictation drill plays a short healthcare audio clip and asks the learner
@@ -26,7 +25,6 @@ namespace OetLearner.Api.Services.Listening;
 // The set selector blends (a) due review items from the learner's history with
 // (b) new published drills the learner has not yet seen, and (c) varies the
 // difficulty distribution so the set is not all hard or all easy.
-// ═════════════════════════════════════════════════════════════════════════════
 
 /// <summary>Lightweight projection of a dictation drill for learner playback.</summary>
 public sealed record DictationDrillDto(
@@ -94,9 +92,7 @@ public sealed class DictationService : IDictationService
         _log = log;
     }
 
-    // ─────────────────────────────────────────────────────────────────────
     // Set selection
-    // ─────────────────────────────────────────────────────────────────────
 
     public async Task<IReadOnlyList<DictationDrillDto>> SelectDrillSetAsync(
         string userId,
@@ -222,9 +218,7 @@ public sealed class DictationService : IDictationService
         return combined;
     }
 
-    // ─────────────────────────────────────────────────────────────────────
     // Grading + SR scheduling
-    // ─────────────────────────────────────────────────────────────────────
 
     public async Task<DictationResultDto> SubmitAnswerAsync(
         string userId,
@@ -362,9 +356,7 @@ public sealed class DictationService : IDictationService
         return previouslyCorrect ? now.AddDays(7) : now.AddDays(3);
     }
 
-    // ─────────────────────────────────────────────────────────────────────
     // Stats
-    // ─────────────────────────────────────────────────────────────────────
 
     public async Task<DictationStatsDto> GetStatsAsync(string userId, CancellationToken ct)
     {
@@ -395,9 +387,7 @@ public sealed class DictationService : IDictationService
         return new DictationStatsDto(totalAttempted, mastered, struggling, accuracy);
     }
 
-    // ─────────────────────────────────────────────────────────────────────
     // Helpers
-    // ─────────────────────────────────────────────────────────────────────
 
     /// <summary>
     /// Normalize only formatting that the v1.1 contract permits unconditionally:

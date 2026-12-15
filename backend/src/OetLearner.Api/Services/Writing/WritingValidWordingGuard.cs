@@ -44,7 +44,7 @@ public static class WritingValidWordingGuard
     private static readonly TimeSpan Timeout = TimeSpan.FromMilliseconds(250);
     private const RegexOptions Opts = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled;
 
-    // ---- the guard's own message catalogue (admin classification only; no rule and no message wording depends on it) ----
+    // the guard's own message catalogue (admin classification only; no rule and no message wording depends on it)
     // Every verdict message below is built from one of these openings, so the catalogue cannot drift from the messages. It lets
     // a finding that kept the guard's message but lost the verdict kind (the rubric parse demotes a finding in place) be
     // classified from the guard's own definition instead of a caller's reading of the wording.
@@ -112,12 +112,12 @@ public static class WritingValidWordingGuard
     /// <summary>What this verdict is (kind, owner rule, house preference or accepted alternative).</summary>
     public static WritingValidWordingKindInfo Describe(WritingValidWordingVerdict verdict) => Describe(verdict.Kind, verdict.Message);
 
-    // ---- shared: a message that names a genuine defect is never suppressed ----
+    // shared: a message that names a genuine defect is never suppressed
     private static readonly Regex RealDefect = new(
         @"\b(?:grammar|grammatical|ungrammatical|spelling|spelt|misspel\w*|articles?|capitali[sz]\w*|tenses?|plural|singular|punctuation|commas?|full stops?|incomplete|unfinished|noun phrase|missing|wrong|incorrect(?:ly)?|invent\w*|unsupported|fabricat\w*|contradict\w*|mismatch\w*|does not (?:match|appear|say|record|state|mention)|not (?:in|recorded|stated|supported|found)|case[- ]?notes?|source|notes|date of birth|dob|born|inconsistent|ambiguous|unclear|offensive|derogatory|demeaning|patroni[sz]\w*|dismissive|disrespectful|judg\w*ment\w*|stereotyp\w*|abbreviat\w*)\b",
         Opts, Timeout);
 
-    // ---- person descriptor register ----
+    // person descriptor register
     private static readonly Regex DescriptorWord = new(@"\b(?:lad(?:y|ies)|gentlem[ae]n)\b", Opts, Timeout);
 
     private static readonly Regex FormalityComplaint = new(
@@ -128,7 +128,7 @@ public static class WritingValidWordingGuard
         @"\b(?:marital|married|single|divorced|widow\w*|relevan\w*|irrelevan\w*|adds nothing|not needed|unnecessary|does not (?:affect|inform|help)|no bearing)\b",
         Opts, Timeout);
 
-    // ---- age notation ----
+    // age notation
     // The forms that are correct English: attributive with hyphens ("a 20-year-old"), "aged 20", predicative "is 20 years old".
     private static readonly Regex AgeCorrect = new(
         @"\b\d{1,3}-year-olds?\b|\baged?\s+\d{1,3}\b|\b(?:is|was|are|were)\s+\d{1,3}\s+years?\s+(?:old|of\s+age)\b",
@@ -143,7 +143,7 @@ public static class WritingValidWordingGuard
         @"\b(?:in words|spelled out|spelt out|written out|spell(?:ed)? the number|numerals?|digits?|number format|numbers? (?:should|must)|hyphen\w*|space\s+(?:between|before|after)|spacing)\b",
         Opts, Timeout);
 
-    // ---- measurement notation ----
+    // measurement notation
     private const string Unit = @"(?:kg|g|mg|mcg|µg|ml|mL|l|L|cm|mm|m|mmHg|bpm|mmol/L|mg/dL|breaths/min|units?|IU|kg/m²|kg/m2)";
 
     // One ordinary space, or the degree sign form ("37.8 °C").
@@ -254,7 +254,7 @@ public static class WritingValidWordingGuard
         return null;
     }
 
-    // ---- owner-taught clinical wording (owner brief 25 Nov 2026, WA-01..WA-04) ----
+    // owner-taught clinical wording (owner brief 25 Nov 2026, WA-01..WA-04)
     // The quote must be the candidate's own wording AND hold a recognised construction; the message must then complain only
     // about that construction. Anything else (a changed value or unit, a wrong relative, an unsupported certainty, an unclear
     // abbreviation, an ungrammatical frame) is left to the grader and the reviewer, so no blanket exemption exists.
@@ -479,7 +479,7 @@ public static class WritingValidWordingGuard
             Criterion: null, KeepFix: false);
     }
 
-    // ---- owner final quality audit (1 Dec 2026, WA-05..WA-12 = owner rules W-01..W-08) ----
+    // owner final quality audit (1 Dec 2026, WA-05..WA-12 = owner rules W-01..W-08)
     // Same doctrine as WA-01..WA-04: the quote is the candidate's own wording, the complaint is only about the house
     // preference, and any other defect (a structural fault in the sentence, a source contradiction, a wrong value) keeps
     // the finding. A Suggested fix that changes ONLY the token the rule covers is proof of what the complaint is about.
@@ -675,7 +675,7 @@ public static class WritingValidWordingGuard
             Criterion: null, KeepFix: false);
     }
 
-    // ---- quote anchoring (T08) ----
+    // quote anchoring (T08)
     // A description of an omission ("[Omitted] closing phrase", "(no Re: line)") quotes nothing from the letter.
     private static readonly Regex OmissionMarker = new(@"^\W*(?:omitted|omission|missing|absent|no|not|without)\b", Opts, Timeout);
     private static readonly Regex Word = new(@"[\p{L}\p{N}]+", RegexOptions.CultureInvariant, Timeout);

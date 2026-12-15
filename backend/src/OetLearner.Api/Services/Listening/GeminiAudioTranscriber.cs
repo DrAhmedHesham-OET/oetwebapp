@@ -10,7 +10,6 @@ using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Listening;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // One audio-in, text-out call to Google Gemini's native GenerateContent endpoint, used to transcribe a
 // Listening paper's own audio when its Audio Script was never supplied (owner brief, 21 Oct 2026).
 //
@@ -29,7 +28,6 @@ namespace OetLearner.Api.Services.Listening;
 // The key is the platform's: the `gemini-text` row's own key, or the live-voice Gemini key it shares when none is
 // pasted on the row (AiProviderRegistry.GetPlatformKeyAsync). It is never read from, written to or logged by
 // anything else here.
-// ═════════════════════════════════════════════════════════════════════════════
 
 /// <summary>What one finished audio transcription call returned.</summary>
 /// <param name="Text">Everything the model wrote (thinking parts excluded); empty when it wrote nothing.</param>
@@ -176,7 +174,7 @@ public sealed class GeminiAudioTranscriber(
     /// <summary>A "lite" model is the cheapest, least careful tier: usable for a transcript, never preferred.</summary>
     internal static bool IsLite(string model) => model.Contains("lite", StringComparison.OrdinalIgnoreCase);
 
-    // ── Model fallback ──────────────────────────────────────────────────────
+    // Model fallback
     // A plan without billing allows a small number of requests per model per day (observed 21 Oct 2026: 20). When the
     // model in use answers "quota unavailable", the next Flash model this key can see is used instead, and the spent one is
     // remembered until the time the provider named. The transcript is checked the same way whichever model wrote it.

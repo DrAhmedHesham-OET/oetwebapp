@@ -99,7 +99,7 @@ public class BillingAddOn
 
     public DateTimeOffset UpdatedAt { get; set; }
 
-    // ── OET 2026 catalog fields (Wave 1 — conditional add-on eligibility) ───────────
+    // OET 2026 catalog fields (Wave 1 — conditional add-on eligibility)
     public decimal? OriginalPriceGbp { get; set; }
 
     [MaxLength(32)]
@@ -116,7 +116,7 @@ public class BillingAddOn
     /// <summary>Days to push <c>Subscription.ExpiresAt</c> out by for an <c>access_extension</c> add-on. Zero for all other kinds.</summary>
     public int ExtensionDays { get; set; }
 
-    // ── AI grading package presentation (admin-configurable) ────────────────────────
+    // AI grading package presentation (admin-configurable)
     /// <summary>
     /// Storefront group for an <c>ai_package</c> add-on: <c>full|listening|reading|writing|speaking|mock</c>.
     /// Empty falls back to code-prefix derivation. Presentational only — never read at fulfillment.
@@ -193,7 +193,7 @@ public class BillingAddOnVersion
 
     public DateTimeOffset CreatedAt { get; set; }
 
-    // ── OET 2026 catalog fields (immutable snapshot) ────────────────────────────────
+    // OET 2026 catalog fields (immutable snapshot)
     public decimal? OriginalPriceGbp { get; set; }
 
     [MaxLength(32)]
@@ -210,7 +210,7 @@ public class BillingAddOnVersion
     /// <summary>Days to push <c>Subscription.ExpiresAt</c> out by for an <c>access_extension</c> add-on. Zero for all other kinds.</summary>
     public int ExtensionDays { get; set; }
 
-    // ── AI grading package presentation (immutable snapshot) ────────────────────────
+    // AI grading package presentation (immutable snapshot)
     [MaxLength(32)]
     public string AiPackageGroup { get; set; } = string.Empty;
 
@@ -587,7 +587,7 @@ public class SubscriptionItem
     public DateTimeOffset UpdatedAt { get; set; }
 }
 
-// ── Wallet Transaction Ledger ──
+// Wallet Transaction Ledger
 
 [Index(nameof(WalletId))]
 [Index(nameof(WalletId), nameof(IdempotencyKey), IsUnique = true)]
@@ -625,7 +625,7 @@ public class WalletTransaction
     public DateTimeOffset CreatedAt { get; set; }
 }
 
-// ── Payment Gateway Integration ──
+// Payment Gateway Integration
 
 [Index(nameof(LearnerUserId))]
 [Index(nameof(Gateway), nameof(GatewayTransactionId), IsUnique = true)]

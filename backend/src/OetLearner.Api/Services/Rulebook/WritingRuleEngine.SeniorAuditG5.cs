@@ -21,7 +21,6 @@ namespace OetLearner.Api.Services.Rulebook;
 /// </summary>
 public sealed partial class WritingRuleEngine
 {
-    // ---------------------------------------------------------------------
     // G5-a1 — emotional/affective observations (DECISIONS §C.12): "He is
     // anxious", "was anxious and worried", "is quite worried", "presented
     // today in distress", "no obvious anxiety", "bored", "embarrassing".
@@ -37,7 +36,6 @@ public sealed partial class WritingRuleEngine
     // register rule keeps its deliberate no-case-notes-bypass design.
     // Nouns ("anxiety disorder", "symptoms of anxiety"), "respiratory
     // distress", "abdominal distress" and "concerned" never match.
-    // ---------------------------------------------------------------------
 
     private static readonly Regex SaG5EmotionalObservationRe = new(
         @"\b(?:is|was|are|were|became|becomes|remains|remained)\s+(?:(?<intens>very|quite|extremely|rather|visibly|increasingly|really|so)\s+)?(?:anxious|worried|distressed)\b(?:\s+and\s+(?<pair>anxious|worried|distressed)\b)?(?<ctx>\s+(?:about|regarding|over|that|because|given|when|whenever|while|to|on\s+[a-z]+ing|at\s+the\s+(?:prospect|thought|idea)|for\s+(?:his|her|their))\b)?"
@@ -73,7 +71,6 @@ public sealed partial class WritingRuleEngine
         }
     }
 
-    // ---------------------------------------------------------------------
     // G5-a2 — judgmental behaviour wording (DECISIONS §C.12): "adherence"
     // not "compliance"/"non-compliance"; "did not attend" not "defaulted";
     // "bizarre behaviour" -> the objective observations; "drinks heavily" ->
@@ -84,7 +81,6 @@ public sealed partial class WritingRuleEngine
     // compliance ("lung compliance", "bladder compliance") and "in compliance
     // with" are standard English and never match. No mental-health exemption:
     // the owner flagged "bizarre behaviour" inside a psychiatric referral.
-    // ---------------------------------------------------------------------
 
     private static readonly Regex SaG5JudgmentalBehaviourRe = new(
         @"\b(?<n>non[\-\s]?compliance)\b"
@@ -127,14 +123,12 @@ public sealed partial class WritingRuleEngine
         }
     }
 
-    // ---------------------------------------------------------------------
     // G5-b — note-style "query X" / "?X" (DECISIONS §C.12): write
     // "suspected X" or "possible X", keeping the source's certainty. The
     // plural "queries" of the universal contact sentence never matches, and
     // the noun/verb uses ("any query regarding ...", "query whether ...",
     // "query the need ...") are excluded by the lookahead. A "?" that follows
     // a word character (an ordinary question mark) never matches.
-    // ---------------------------------------------------------------------
 
     private static readonly Regex SaG5NoteStyleQueryRe = new(
         @"\bquery\s+(?:of\s+)?(?!(?:about|regarding|concerning|re|on|of|from|to|with|for|as|or|and|is|was|has|had|can|could|will|would|should|please|if|whether|that|this|these|those|the|a|an|his|her|their|its|my|your|our|any|raised|remains?)\b)(?<term>[A-Za-z][A-Za-z'’\-]*)"
@@ -156,12 +150,10 @@ public sealed partial class WritingRuleEngine
         }
     }
 
-    // ---------------------------------------------------------------------
     // G5-c — premium register "fatigue", never "tiredness" (OWN-W-033,
     // DECISIONS §C.12). The existing both-mode "\btired\b" alternative cannot
     // see "tiredness" (no word boundary). Model Answer only: G-W-114 protects
     // a candidate's "tiredness".
-    // ---------------------------------------------------------------------
 
     private static readonly Regex SaG5TirednessRe = new(@"\btiredness\b", RegexOptions.IgnoreCase);
 
@@ -177,7 +169,6 @@ public sealed partial class WritingRuleEngine
                 FixSuggestion: "fatigue");
     }
 
-    // ---------------------------------------------------------------------
     // G5-h — logical/lexical misuse (audit #4, #14): asking the reader to
     // "confirm the working diagnosis of possible X" (a doubly hedged
     // diagnosis cannot be confirmed as such), and a CONDITION as the passive
@@ -186,7 +177,6 @@ public sealed partial class WritingRuleEngine
     // article opens the subject, so "the severity of her disease was
     // assessed" and "He was assessed for hypercholesterolaemia" never match,
     // and "was assessed as/by/for/with/..." stays valid.
-    // ---------------------------------------------------------------------
 
     private static readonly Regex SaG5ConfirmHedgedDiagnosisRe = new(
         @"\bconfirm(?:s|ed|ing)?\s+(?:(?:the|her|his|their|this|a)\s+)?(?:working|provisional)\s+(?:diagnosis|assessment)\s+of\s+(?:possible|probable|query|suspected|likely)\b",
@@ -211,7 +201,6 @@ public sealed partial class WritingRuleEngine
                 Quote: m.Value, Start: bodyOffset + m.Index, End: bodyOffset + m.Index + m.Length);
     }
 
-    // ---------------------------------------------------------------------
     // G5-e — medication comma chains the parser could not see (DECISIONS
     // §C.19): weight-based doses ("isoniazid, 5 mg/kg daily") and
     // alphanumeric brand names ("NovoMix30 25 units"). MedicationItemRe
@@ -224,7 +213,6 @@ public sealed partial class WritingRuleEngine
     // drug-dose comma on a newly visible item, and a list-grammar verdict the
     // existing parse did not reach. Sentences whose parse is unchanged are
     // skipped, so the existing detector's findings are never duplicated.
-    // ---------------------------------------------------------------------
 
     private const string SaG5DoseUnitPattern = @"(?:mg|mcg|µg|micrograms?|IU|units?)\/kg|" + DoseUnitPattern;
 
@@ -292,14 +280,12 @@ public sealed partial class WritingRuleEngine
         }
     }
 
-    // ---------------------------------------------------------------------
     // G5-g — stranded formulation (audit #43, DECISIONS §C.19): the
     // formulation belongs with the drug ("salbutamol nebules, 5 mg"), never
     // after the dose ("Salbutamol, 5 mg, nebules"). The formulation noun must
     // follow the dose comma IMMEDIATELY, so "Metoclopramide, 10 mg, was
     // prescribed", "Atenolol, 50 mg, half a tablet each morning" and
     // "colchicine, 1 mg, and NSAIDs" never match.
-    // ---------------------------------------------------------------------
 
     private static readonly Regex SaG5StrandedFormulationRe = new(
         @"\b(?<drug>[A-Za-z][A-Za-z\-]{2,}\d*),\s+(?<dose>" + MedicationDosePattern + @")\s*(?<unit>" + SaG5DoseUnitPattern + @"),\s+(?<form>nebules?|nebulisers?|nebulizers?|tablets?|capsules?|puffs?|patch(?:es)?|inhalers?|sachets?|ampoules?|vials?|drops|cream|gel|ointment|injections?|infusions?)\b",
@@ -323,7 +309,6 @@ public sealed partial class WritingRuleEngine
         }
     }
 
-    // ---------------------------------------------------------------------
     // G5-f — NEW check id medication_frequency_conflict (audit #10, DECISIONS
     // §C.19 "one coherent frequency"): a multiple daily count followed
     // directly by ONE time-of-day slot ("glipizide, 5 mg twice daily each
@@ -334,7 +319,6 @@ public sealed partial class WritingRuleEngine
     // evening") are coherent and excluded; a following "and <next drug>" is
     // not a slot and does not excuse the conflict. No fix suggestion: the
     // correct regimen must come from the source.
-    // ---------------------------------------------------------------------
 
     private static readonly Regex SaG5FrequencyConflictRe = new(
         @"\b(?<count>twice|two\s+times|three\s+times|four\s+times|bd|bid|tds|tid|qds|qid)\s+(?:(?<daily>(?:a|per|each|every)\s+day|daily)\s+)?(?<slot>(?:each|every|in\s+the)\s+(?:morning|evening|night)|at\s+(?:night|bedtime)|nightly|mane|nocte)\b(?!\s*,?\s*(?:and|or)\s+(?:(?:each|every|in\s+the|at)\s+)?(?:morning|afternoon|evening|night|bedtime|lunchtime|midday|noon)\b)",

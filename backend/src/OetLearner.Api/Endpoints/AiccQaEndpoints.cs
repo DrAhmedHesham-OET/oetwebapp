@@ -24,7 +24,7 @@ public static class AiccQaEndpoints
                 => Results.Ok(await evaluations.OverviewAsync(ct)))
             .WithAdminRead("AdminAiccReview");
 
-        // ── Golden cases (F10) ──────────────────────────────────────────────
+        // Golden cases (F10)
         qa.MapGet("/cases", async (string? skill, string? status, IAiccQaCaseService cases, CancellationToken ct)
                 => Results.Ok(new { items = await cases.ListCasesAsync(skill, status, ct) }))
             .WithAdminRead("AdminAiccReview");
@@ -52,7 +52,7 @@ public static class AiccQaEndpoints
             })
             .WithAdminWrite("AdminSystemAdmin");
 
-        // ── Regression cases (F13, AT-X10) ──────────────────────────────────
+        // Regression cases (F13, AT-X10)
         qa.MapGet("/regressions", async (string? status, IAiccQaCaseService cases, CancellationToken ct)
                 => Results.Ok(new { items = await cases.ListRegressionsAsync(status, ct) }))
             .WithAdminRead("AdminAiccReview");
@@ -81,7 +81,7 @@ public static class AiccQaEndpoints
                 => Results.Ok(await cases.SetRegressionArchivedAsync(id, body.Archived, AiccActor.FromPrincipal(http.User), ct)))
             .WithAdminWrite("AdminSystemAdmin");
 
-        // ── Evaluation runs (AT-W3, AT-G7, AT-X7) ───────────────────────────
+        // Evaluation runs (AT-W3, AT-G7, AT-X7)
         // What a run would do and which switch blocks it. Writes nothing.
         qa.MapPost("/evaluations/preview", async (AiccQaEvaluationRequest body, IAiccQaEvaluationService evaluations, CancellationToken ct)
                 => Results.Ok(await evaluations.PreviewAsync(body, ct)))
@@ -104,7 +104,7 @@ public static class AiccQaEndpoints
                 => Results.Ok(await evaluations.ArchiveCasesAsync(id, AiccActor.FromPrincipal(http.User), ct)))
             .WithAdminWrite("AdminAiccEdit");
 
-        // ── Post-release escapes (F13) ──────────────────────────────────────
+        // Post-release escapes (F13)
         qa.MapGet("/incidents", async (string? status, IAiccQaIncidentService incidents, CancellationToken ct)
                 => Results.Ok(new { items = await incidents.ListAsync(status, ct) }))
             .WithAdminRead("AdminAiccReview");
@@ -125,12 +125,12 @@ public static class AiccQaEndpoints
                 => Results.Ok(await incidents.EscapesAsync(days ?? 365, ct)))
             .WithAdminRead("AdminAiccReview");
 
-        // ── Disagreement mining (F15): read only ────────────────────────────
+        // Disagreement mining (F15): read only
         qa.MapGet("/disagreements", async (DateTimeOffset? since, DateTimeOffset? until, string? skill, bool? includeQa, IAiccQaDisagreementService disagreements, CancellationToken ct)
                 => Results.Ok(await disagreements.ReportAsync(since, until, skill, includeQa ?? false, ct)))
             .WithAdminRead("AdminAiccReview");
 
-        // ── Human sampling policy (F24, AT-X14) ─────────────────────────────
+        // Human sampling policy (F24, AT-X14)
         qa.MapGet("/sampling/policy", async (IAiccQaSamplingService sampling, CancellationToken ct)
                 => Results.Ok(await sampling.PolicyAsync(ct)))
             .WithAdminRead("AdminAiccReview");

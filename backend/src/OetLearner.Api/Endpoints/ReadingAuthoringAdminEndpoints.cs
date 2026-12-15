@@ -359,7 +359,7 @@ public static class ReadingAuthoringAdminEndpoints
             return Results.Ok(report);
         });
 
-        // ── Phase 4 — distractor metadata ────────────────────────────────
+        // Phase 4 — distractor metadata
         group.MapPut("/questions/{questionId}/distractors", async (
             string paperId, string questionId,
             ReadingDistractorsDto dto,
@@ -389,7 +389,7 @@ public static class ReadingAuthoringAdminEndpoints
             }
         });
 
-        // ── Phase 4 — review-state lifecycle ─────────────────────────────
+        // Phase 4 — review-state lifecycle
         group.MapGet("/questions/{questionId}/review-history", async (
             string paperId, string questionId,
             IReadingReviewService reviewSvc, LearnerDbContext db, CancellationToken ct) =>
@@ -447,7 +447,7 @@ public static class ReadingAuthoringAdminEndpoints
             }
         });
 
-        // ── Phase 5 — paper analytics ────────────────────────────────────
+        // Phase 5 — paper analytics
         group.MapGet("/analytics", async (
             string paperId, IReadingAnalyticsService analytics, CancellationToken ct) =>
         {
@@ -455,7 +455,7 @@ public static class ReadingAuthoringAdminEndpoints
             return Results.Ok(data);
         });
 
-        // ── Phase 6 — AI PDF extraction → admin approval ────────────────
+        // Phase 6 — AI PDF extraction → admin approval
         group.MapPost("/extractions", async (
             string paperId,
             ReadingExtractionRequestDto dto,

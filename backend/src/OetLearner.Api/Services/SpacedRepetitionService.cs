@@ -105,7 +105,7 @@ public class SpacedRepetitionService(LearnerDbContext db, ISpacedRepetitionSched
         return new { deleted = true };
     }
 
-    // ── SM-2 algorithm (delegated to shared scheduler) ──────────────────
+    // SM-2 algorithm (delegated to shared scheduler)
 
     private void ApplySm2(ReviewItem item, int quality)
     {

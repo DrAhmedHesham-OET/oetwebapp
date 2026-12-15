@@ -38,7 +38,7 @@ public sealed class SpeakingTranscriptionPipeline(
     ILogger<SpeakingTranscriptionPipeline> logger,
     ISpeakingCanonicalAssessmentService? canonical = null)
 {
-    // ── State markers (encoded in SpeakingTranscript.Provider) ────────
+    // State markers (encoded in SpeakingTranscript.Provider)
     // We reuse the existing string column to track state so the schema
     // is unchanged. A completed row carries the real provider code
     // (e.g. "whisper" or "mock"); queued/processing/failed rows carry a
@@ -539,9 +539,7 @@ public sealed class SpeakingTranscriptionPipeline(
         };
     }
 
-    // ─────────────────────────────────────────────────────────────────
     // Helpers
-    // ─────────────────────────────────────────────────────────────────
 
     private static void MarkFailed(SpeakingTranscript row, string reasonCode, string message, bool retryable)
     {

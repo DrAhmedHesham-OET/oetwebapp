@@ -23,7 +23,7 @@ internal static class AdminContentCatalogEndpoints
 {
     internal static RouteGroupBuilder MapAdminContentCatalog(this RouteGroupBuilder admin)
     {
-        // ── Content Management ──────────────────────────────
+        // Content Management
 
         admin.MapGet("/content", async (HttpContext http, AdminService service, CancellationToken ct,
             string? type, string? subtest, string? profession, string? status, string? search, int? page, int? pageSize)
@@ -66,7 +66,7 @@ internal static class AdminContentCatalogEndpoints
             => Results.Ok(await service.RestoreRevisionAsync(http.AdminId(), http.AdminName(), contentId, revisionId, ct)))
             .WithAdminWrite("AdminContentWrite");
 
-        // ── AI Content Generation ─────────────────────────
+        // AI Content Generation
 
         admin.MapPost("/content/generate", async (HttpContext http, ContentGenerationRequest request, ContentGenerationService service, CancellationToken ct)
             => Results.Ok(await service.QueueGenerationAsync(http.AdminId(), request, ct)))
@@ -81,13 +81,13 @@ internal static class AdminContentCatalogEndpoints
             => Results.Ok(await service.GetJobDetailAsync(jobId, ct)))
             .WithAdminRead("AdminContentRead");
 
-        // ── Taxonomy (Professions) ──────────────────────────
+        // Taxonomy (Professions)
 
         admin.MapGet("/taxonomy/{professionId}/impact", async (string professionId, AdminService service, CancellationToken ct)
             => Results.Ok(await service.GetTaxonomyImpactSummaryAsync(professionId, ct)))
             .WithAdminRead("AdminContentRead");
 
-        // ── Signup Catalog (registration exam types + professions) ─────────────
+        // Signup Catalog (registration exam types + professions)
 
         admin.MapGet("/signup-catalog", async (AdminService service, CancellationToken ct)
             => Results.Ok(await service.GetSignupCatalogAdminAsync(ct)))
@@ -133,7 +133,7 @@ internal static class AdminContentCatalogEndpoints
             => Results.Ok(await service.SetSignupProfessionStatusAsync(http.AdminId(), http.AdminName(), id, true, ct)))
             .WithAdminWrite("AdminContentWrite");
 
-        // ── Criteria / Rubric ──────────────────────────────
+        // Criteria / Rubric
 
         admin.MapGet("/criteria", async (AdminService service, CancellationToken ct, string? subtest, string? status)
             => Results.Ok(await service.GetCriteriaListAsync(subtest, status, ct)))
@@ -147,7 +147,7 @@ internal static class AdminContentCatalogEndpoints
             => Results.Ok(await service.UpdateCriterionAsync(http.AdminId(), http.AdminName(), criterionId, request, ct)))
             .WithAdminWrite("AdminContentWrite");
 
-        // ── Content Publishing Workflow ─────────────────────
+        // Content Publishing Workflow
 
         admin.MapPost("/content/{contentId}/request-publish", async (string contentId, HttpContext http, AdminPublishRequestPayload request, AdminService service, CancellationToken ct)
             => Results.Ok(await service.RequestContentPublishAsync(http.AdminId(), http.AdminName(), contentId, request, ct)))
@@ -189,7 +189,7 @@ internal static class AdminContentCatalogEndpoints
             => Results.Ok(await service.RejectPublishRequestAsync(http.AdminId(), http.AdminName(), requestId, request, ct)))
             .WithAdminWrite("AdminContentPublish");
 
-        // ── A4: Content Quality Scoring ─────────────────
+        // A4: Content Quality Scoring
 
         admin.MapGet("/content-quality", async (AdminService service, CancellationToken ct,
             int? page, int? pageSize)
@@ -201,7 +201,7 @@ internal static class AdminContentCatalogEndpoints
             => Results.Ok(await service.ScoreContentQualityAsync(http.AdminId(), http.AdminName(), contentId, ct)))
             .WithAdminWrite("AdminContentWrite");
 
-        // ── AE1: Content Item Analytics ─────────────────
+        // AE1: Content Item Analytics
 
         admin.MapGet("/content-analytics/{contentId}", async (string contentId, AdminService service, CancellationToken ct)
             => Results.Ok(await service.GetContentItemAnalyticsAsync(contentId, ct)))

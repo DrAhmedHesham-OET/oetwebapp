@@ -53,7 +53,7 @@ public static class RemoteWorkerEndpoints
         return app;
     }
 
-    // ── claim ────────────────────────────────────────────────────────────────
+    // claim
 
     private static async Task<IResult> ClaimAsync(
         HttpContext http,
@@ -88,7 +88,7 @@ public static class RemoteWorkerEndpoints
         return new RemoteNoContentResult(outcome.NoContentReason ?? "no_work", revision);
     }
 
-    // ── node heartbeat ───────────────────────────────────────────────────────
+    // node heartbeat
 
     private static async Task<IResult> NodeHeartbeatAsync(
         HttpContext http,
@@ -110,7 +110,7 @@ public static class RemoteWorkerEndpoints
             new Dictionary<string, string> { [RemoteHeaders.DesiredRevision] = outcome.DesiredRevision.ToString(CultureInfo.InvariantCulture) });
     }
 
-    // ── job heartbeat ────────────────────────────────────────────────────────
+    // job heartbeat
 
     private static async Task<IResult> JobHeartbeatAsync(
         string id,
@@ -139,7 +139,7 @@ public static class RemoteWorkerEndpoints
         });
     }
 
-    // ── inputs ───────────────────────────────────────────────────────────────
+    // inputs
 
     private static async Task<IResult> GetInputAsync(
         string id,
@@ -180,7 +180,7 @@ public static class RemoteWorkerEndpoints
         return new RemoteStreamResult(opened.Stream, opened.Length, opened.Sha256, opened.ContentType, HttpMethods.IsHead(http.Request.Method), permit);
     }
 
-    // ── outputs ──────────────────────────────────────────────────────────────
+    // outputs
 
     private static async Task<IResult> PutOutputAsync(
         string id,
@@ -216,7 +216,7 @@ public static class RemoteWorkerEndpoints
         });
     }
 
-    // ── complete / fail ──────────────────────────────────────────────────────
+    // complete / fail
 
     private static async Task<IResult> CompleteAsync(
         string id,
@@ -269,7 +269,7 @@ public static class RemoteWorkerEndpoints
         return new RemoteJsonResult(new Dictionary<string, object?> { ["status"] = status, ["replayed"] = replayed });
     }
 
-    // ── shared ───────────────────────────────────────────────────────────────
+    // shared
 
     private static bool TryReadFence(HttpContext http, out long fence)
         => long.TryParse(http.Request.Headers[RemoteHeaders.Fence].ToString(), NumberStyles.None, CultureInfo.InvariantCulture, out fence);

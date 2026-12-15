@@ -52,7 +52,7 @@ public sealed class AiccLibLibraryService(LearnerDbContext db, IAiccAssetService
     private const int MaxDiffLines = 500;
     private const int MaxSegmentedLines = 200;
 
-    // ── Search ──────────────────────────────────────────────────────────────
+    // Search
 
     public async Task<AiccLibSearchResult> SearchAsync(AiccLibSearchQuery request, CancellationToken ct)
     {
@@ -179,7 +179,7 @@ public sealed class AiccLibLibraryService(LearnerDbContext db, IAiccAssetService
         return string.IsNullOrWhiteSpace(provider) ? model : $"{provider} / {model}";
     }
 
-    // ── Compare ─────────────────────────────────────────────────────────────
+    // Compare
 
     public async Task<AiccLibVersionComparison> CompareAsync(string fromVersionId, string toVersionId, CancellationToken ct)
     {
@@ -253,7 +253,7 @@ public sealed class AiccLibLibraryService(LearnerDbContext db, IAiccAssetService
             string.Equals(left.ContentHash, right.ContentHash, StringComparison.Ordinal), added, removed, changed, unchanged, truncated, diffLines);
     }
 
-    // ── Where used ──────────────────────────────────────────────────────────
+    // Where used
 
     public async Task<AiccLibVersionWhereUsed> WhereUsedAsync(string versionId, CancellationToken ct)
     {
@@ -313,7 +313,7 @@ public sealed class AiccLibLibraryService(LearnerDbContext db, IAiccAssetService
         }
     }
 
-    // ── Bulk actions ────────────────────────────────────────────────────────
+    // Bulk actions
 
     private static List<string> CleanIds(IReadOnlyList<string> ids, string noun)
     {

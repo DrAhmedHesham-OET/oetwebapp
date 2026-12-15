@@ -417,7 +417,7 @@ public sealed class AiccPgBenchmarkService(
         return new Plan(op, ids, request.Repeats, profiles, perRun, basis, skill, purpose, notes);
     }
 
-    // ── Summary ────────────────────────────────────────────────────────────
+    // Summary
 
     internal static AiccPgBenchSummary Summarise(AiccPgBenchBody body)
     {

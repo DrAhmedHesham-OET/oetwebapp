@@ -28,7 +28,7 @@ public static class AiccWritingEndpoints
     {
         var w = g.MapGroup("/writing");
 
-        // ── Readiness and the library ───────────────────────────────────────
+        // Readiness and the library
         w.MapGet("/readiness", async (IAiccWrGenerationService svc, CancellationToken ct)
                 => Results.Ok(await svc.ReadinessAsync(ct)))
             .WithAdminRead("AdminAiccReview");
@@ -52,7 +52,7 @@ public static class AiccWritingEndpoints
                 => Results.Ok(await svc.WebsiteJsonAsync(versionId, ct)))
             .WithAdminRead("AdminAiccReview");
 
-        // ── Publication as a learner Writing Task (owner QA item 3): plan, make the draft task, record the website sign-off, then the Command Centre's own publish with target website_task ──
+        // Publication as a learner Writing Task (owner QA item 3): plan, make the draft task, record the website sign-off, then the Command Centre's own publish with target website_task
         w.MapGet("/versions/{versionId}/publish-plan", async (string versionId, IAiccWrPublishService svc, CancellationToken ct)
                 => Results.Ok(await svc.PlanAsync(versionId, ct)))
             .WithAdminRead("AdminAiccReview");
@@ -85,7 +85,7 @@ public static class AiccWritingEndpoints
                 => Results.Ok(await svc.ReportAsync(scope, profession, flag, skip ?? 0, take ?? 50, ct)))
             .WithAdminRead("AdminAiccReview");
 
-        // ── Generation (WRITE-CN-01..05, model answer) ──────────────────────
+        // Generation (WRITE-CN-01..05, model answer)
         w.MapPost("/generate/estimate", async (AiccWrGenerateRequest body, IAiccWrGenerationService svc, CancellationToken ct)
                 => Results.Ok(await svc.EstimateAsync(body, ct)))
             .WithAdminRead("AdminAiccEdit");
@@ -99,7 +99,7 @@ public static class AiccWritingEndpoints
                 => Results.Ok(await svc.GenerateNowAsync(body, AiccActor.FromPrincipal(http.User), ct)))
             .WithAdminWrite("AdminAiccEdit");
 
-        // ── Import (AT-W6): extract, show for confirmation, then create ─────
+        // Import (AT-W6): extract, show for confirmation, then create
         w.MapPost("/import/file", async (HttpContext http, IAiccWrImportService svc, CancellationToken ct) =>
             {
                 var form = await http.Request.ReadFormAsync(ct);
@@ -128,7 +128,7 @@ public static class AiccWritingEndpoints
                 => Results.Ok(await svc.ConfirmAsync(extractionId, body, AiccActor.FromPrincipal(http.User), ct)))
             .WithAdminWrite("AdminAiccEdit");
 
-        // ── Scoped edit with an interpretation preview (AT-W4, F03) ─────────
+        // Scoped edit with an interpretation preview (AT-W4, F03)
         w.MapPost("/edit-preview", async (EditPreviewBody body, HttpContext http, IAiccWrEditService svc, CancellationToken ct)
                 => Results.Ok(await svc.PreviewAsync(body.VersionId, body.Instruction, AiccActor.FromPrincipal(http.User), ct)))
             .WithAdminWrite("AdminAiccEdit");
@@ -142,7 +142,7 @@ public static class AiccWritingEndpoints
                 => Results.Ok(await svc.ApplyCorrectionAsync(versionId, body.CorrectionId, AiccActor.FromPrincipal(http.User), ct)))
             .WithAdminWrite("AdminAiccEdit");
 
-        // ── Assess a candidate letter: the platform's own grader on an admin's pasted or uploaded letter. Saves nothing about any candidate. ──
+        // Assess a candidate letter: the platform's own grader on an admin's pasted or uploaded letter. Saves nothing about any candidate.
 
         // Reads ONE uploaded file (photo, PDF, Word, text) for the letter uploader. Validation is this workflow's own; a paid read follows the Command Centre's spend guard.
         w.MapPost("/assess/read-page", async (HttpContext http, IAiccWrLetterReader reader, CancellationToken ct) =>
@@ -205,7 +205,7 @@ public static class AiccWritingEndpoints
             })
             .WithAdminWrite("AdminAiccEdit");
 
-        // ── Approved correction examples (AT-W10): never a rule ─────────────
+        // Approved correction examples (AT-W10): never a rule
         w.MapGet("/examples", async (string? profession, string? letterType, string? status, int? take, IAiccWrExampleService svc, CancellationToken ct)
                 => Results.Ok(new { items = await svc.ListAsync(profession, letterType, status, take ?? 50, ct) }))
             .WithAdminRead("AdminAiccReview");

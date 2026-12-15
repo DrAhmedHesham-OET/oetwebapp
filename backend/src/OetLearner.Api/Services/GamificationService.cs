@@ -8,7 +8,7 @@ namespace OetLearner.Api.Services;
 
 public class GamificationService(LearnerDbContext db, ILearnerStreakService streaks)
 {
-    // ── XP ──────────────────────────────────────────────────────────────
+    // XP
 
     public async Task<object> GetXpAsync(string userId, CancellationToken ct)
     {
@@ -53,7 +53,7 @@ public class GamificationService(LearnerDbContext db, ILearnerStreakService stre
         return new { awarded = amount, reason, xp = MapXp(xp) };
     }
 
-    // ── Streaks ──────────────────────────────────────────────────────────
+    // Streaks
 
     /// <summary>The ONE Daily Learning Streak (see <see cref="ILearnerStreakService"/>): the same number on every surface.</summary>
     public async Task<object> GetStreakAsync(string userId, CancellationToken ct)
@@ -66,7 +66,7 @@ public class GamificationService(LearnerDbContext db, ILearnerStreakService stre
     public async Task<object> RecordActivityAsync(string userId, CancellationToken ct)
         => new { updated = false, streak = MapStreak(await streaks.GetAsync(userId, null, ct)) };
 
-    // ── Achievements ────────────────────────────────────────────────────
+    // Achievements
 
     public async Task<object> GetAchievementsAsync(string userId, CancellationToken ct)
     {
@@ -280,7 +280,7 @@ public class GamificationService(LearnerDbContext db, ILearnerStreakService stre
         }
     }
 
-    // ── Leaderboard ──────────────────────────────────────────────────────
+    // Leaderboard
 
     public async Task<object> GetLeaderboardAsync(string? examTypeCode, string period, CancellationToken ct)
     {
@@ -461,8 +461,6 @@ public class GamificationService(LearnerDbContext db, ILearnerStreakService stre
 
         return new { optedIn };
     }
-
-    // ── Private helpers ──────────────────────────────────────────────────
 
     private async Task<LearnerXP> EnsureXpAsync(string userId, CancellationToken ct)
     {
@@ -828,9 +826,7 @@ public class GamificationService(LearnerDbContext db, ILearnerStreakService stre
         return results;
     }
 
-    // ════════════════════════════════════════════
     //  Study Commitment
-    // ════════════════════════════════════════════
 
     public async Task<object> GetStudyCommitmentAsync(string userId, CancellationToken ct)
     {
@@ -882,9 +878,7 @@ public class GamificationService(LearnerDbContext db, ILearnerStreakService stre
         return new { dailyMinutes = request.DailyMinutes, active = true };
     }
 
-    // ════════════════════════════════════════════
     //  Certificates
-    // ════════════════════════════════════════════
 
     public async Task<object> GetCertificatesAsync(string userId, CancellationToken ct)
     {

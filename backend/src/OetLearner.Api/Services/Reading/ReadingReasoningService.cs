@@ -9,7 +9,6 @@ using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Reading;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Reading "Source Evidence & Reasoning" — authoring-time pipeline (owner brief 21 Oct 2026)
 //
 // For every question of every published Reading paper:
@@ -25,7 +24,6 @@ namespace OetLearner.Api.Services.Reading;
 //
 // The approved answer key is never read back from the model and never changed: this pipeline cannot alter a mark.
 // Every provider call goes through IAiGatewayService (feature reading.explanation.v1), so each is one AiUsageRecord.
-// ═════════════════════════════════════════════════════════════════════════════
 
 public sealed record ReadingReasoningRunOptions(
     string? PaperId,
@@ -225,7 +223,7 @@ public sealed class ReadingReasoningService(
         public int ConsecutiveFailures;
     }
 
-    // ── Run ────────────────────────────────────────────────────────────────
+    // Run
 
     public async Task<ReadingReasoningRunReport> RunAsync(ReadingReasoningRunOptions options, CancellationToken ct)
     {
@@ -718,7 +716,7 @@ public sealed class ReadingReasoningService(
         return work;
     }
 
-    // ── One question ───────────────────────────────────────────────────────
+    // One question
 
     private async Task ProcessItemAsync(WorkItem item, ReadingReasoningRunOptions options, Counters counters, CancellationToken ct)
     {
@@ -1020,7 +1018,7 @@ public sealed class ReadingReasoningService(
         row.UpdatedAt = now;
     }
 
-    // ── Source text ────────────────────────────────────────────────────────
+    // Source text
 
     private static string ReadAssetText(string blob, string assetId)
     {
@@ -1141,7 +1139,7 @@ public sealed class ReadingReasoningService(
         return text;
     }
 
-    // ── Report ─────────────────────────────────────────────────────────────
+    // Report
 
     public async Task<ReadingReasoningCoverage> BuildCoverageAsync(string? paperId, bool flaggedOnly, CancellationToken ct)
     {
@@ -1276,7 +1274,7 @@ public sealed class ReadingReasoningService(
         _ => ("other", "Held for review."),
     };
 
-    // ── Admin ──────────────────────────────────────────────────────────────
+    // Admin
 
     public async Task<int> InvalidateAsync(string? paperId, string? questionId, string adminId, CancellationToken ct)
     {
@@ -1499,9 +1497,7 @@ public sealed class ReadingReasoningService(
     private static string Truncate(string value, int max) => value.Length <= max ? value : value[..max];
 }
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Reading side of the candidate review: the stored, validated rows
-// ═════════════════════════════════════════════════════════════════════════════
 
 /// <summary>What a candidate sees under a question: only validated, current content.</summary>
 public sealed record ReadingReasoningView(

@@ -21,9 +21,7 @@ namespace OetLearner.Api.Services.Rulebook;
 /// </summary>
 public sealed partial class WritingRuleEngine
 {
-    // ---------------------------------------------------------------------
     // OA6-01 — no_duplicated_request: request-concept duplication
-    // ---------------------------------------------------------------------
 
     // People around the patient who are followed up, contacted or traced.
     private static readonly Regex CmaContactPersonsRe = new(
@@ -128,9 +126,7 @@ public sealed partial class WritingRuleEngine
             FixSuggestion: "I would be grateful if you could [one distinct, source-supported next step].");
     }
 
-    // ---------------------------------------------------------------------
     // OA6-02 — request_action_unsupported (new check id)
-    // ---------------------------------------------------------------------
 
     private static readonly Regex CmaMonitorRequestVerbRe = new(
         @"\b(?:monitor(?:ing)?|re-?check(?:ing)?|check(?:ing)?|repeat(?:ing)?|measur(?:e|ing)|track(?:ing)?|test(?:ing)?)\b",

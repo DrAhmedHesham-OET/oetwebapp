@@ -309,7 +309,7 @@ public sealed class FreeSampleService(LearnerDbContext db) : IFreeSampleService
         return picks.TryGetValue(normalized, out var pick) ? pick : null;
     }
 
-    // ── internals ────────────────────────────────────────────────────────────
+    // internals
 
     /// <summary>The caller's own registered profession, normalised. Writing
     /// content uses a wider 13-id vocabulary than the account's 7-id one; for

@@ -342,7 +342,6 @@ public class InterlocutorScript
 
     public RolePlayCard? RolePlayCard { get; set; }
 
-    // ─────────────────────────────────────────────────────────────────
     // Speaking module rebuild (2026-06-11) — the printed ROLEPLAYER (patient)
     // card face. These mirror the official OET roleplayer card: a SETTING
     // (reused from the candidate card), a PATIENT background paragraph, and up
@@ -353,7 +352,6 @@ public class InterlocutorScript
     // ClosingCue) remain as AI-behaviour extras; the AI persona prompt grounds
     // primarily on PatientBackground + PatientTask*, falling back to the legacy
     // fields when these are blank so old cards keep working.
-    // ─────────────────────────────────────────────────────────────────
 
     /// <summary>The PATIENT background paragraph printed on the roleplayer
     /// card (what the tutor/AI patient knows about themselves).</summary>

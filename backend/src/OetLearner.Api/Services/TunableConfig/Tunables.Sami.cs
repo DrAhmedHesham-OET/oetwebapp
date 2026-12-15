@@ -5,13 +5,13 @@ public static partial class Tunables
 {
     private const string AreaSami = "Sami";
 
-    // ── CS-09 Free Sami trial (owner-approved commercial trial, not a token quota) ──
+    // CS-09 Free Sami trial (owner-approved commercial trial, not a token quota)
     public static readonly Tunable<int> SamiFreeTrialMessages = Int(
         "sami.free_trial_messages", AreaSami, "Free Sami trial messages",
         "Text-only messages a learner who has never bought a paid package may send to Sami, once, for life (the learner's own message counts as one; Sami's reply costs nothing). A learner already on the trial keeps the allowance their trial started with; a change applies to learners who start the trial afterwards. 0 stops new trials.",
         10, 0, 1000, "messages");
 
-    // ── CS-01 Model intent classifier (last-resort fallback of navigation matching) ──
+    // CS-01 Model intent classifier (last-resort fallback of navigation matching)
     public static readonly Tunable<int> SamiClassifierTimeoutSeconds = Int(
         "sami.classifier_timeout_seconds", AreaSami, "Intent classifier timeout",
         "How long the model intent classifier may take before the turn proceeds without it.",
@@ -32,7 +32,7 @@ public static partial class Tunables
         "Characters of the learner's message shown to the classifier.",
         300, 50, 2000, "characters");
 
-    // ── CS-02 Matching thresholds ───────────────────────────────────────────────
+    // CS-02 Matching thresholds
     public static readonly Tunable<double> SamiMatcherConfidentScore = Decimal(
         "sami.matcher_confident_score", AreaSami, "Fixed matcher: confident score",
         "Fixed-vocabulary match score (0 to 1) at or above which a clear winner is answered without any model.",
@@ -98,7 +98,7 @@ public static partial class Tunables
         "Distinct learners who must have been resolved by a wording before it is promoted.",
         2, 1, 1000, "learners");
 
-    // ── CS-03 Indexing workers ──────────────────────────────────────────────────
+    // CS-03 Indexing workers
     public static readonly Tunable<int> SamiIndexStartupDelaySeconds = Int(
         "sami.index_startup_delay_seconds", AreaSami, "Semantic index startup delay",
         "How long after boot the semantic index worker waits before its first cycle. Applies after the next restart.",
@@ -144,7 +144,7 @@ public static partial class Tunables
         "Characters of one chunk sent to the embedding model during repair.",
         8000, 500, 32000, "characters");
 
-    // ── CS-04 Retriever weights ─────────────────────────────────────────────────
+    // CS-04 Retriever weights
     public static readonly Tunable<double> SamiRetrieverVectorWeight = Decimal(
         "sami.retriever_vector_weight", AreaSami, "Retriever: meaning-match weight",
         "How much the embedding (meaning) score counts when ranking knowledge chunks, against the keyword weight.",
@@ -155,7 +155,7 @@ public static partial class Tunables
         "How much the keyword score counts when ranking knowledge chunks, against the meaning weight.",
         0.3, 0, 1);
 
-    // ── CS-06 Live response run ─────────────────────────────────────────────────
+    // CS-06 Live response run
     public static readonly Tunable<int> SamiLiveRunTurnTimeoutSeconds = Int(
         "sami.live_run_turn_timeout_seconds", AreaSami, "Live run: turn timeout",
         "A turn that takes longer is recorded as a timeout and the run continues.",
@@ -181,7 +181,7 @@ public static partial class Tunables
         "An answer longer than this is cut when stored in the run record.",
         12000, 1000, 100000, "characters");
 
-    // ── CS-07 Voice ─────────────────────────────────────────────────────────────
+    // CS-07 Voice
     public static readonly Tunable<int> SamiVoiceMaxSpokenChars = Int(
         "sami.voice_max_spoken_chars", AreaSami, "Voice: longest spoken reply",
         "A reply longer than this is cut before it is spoken aloud (the learner can still read all of it).",
@@ -202,7 +202,7 @@ public static partial class Tunables
         "Most uncertain words or risks Sami reads back in one turn.",
         8, 1, 50, "items");
 
-    // ── CS-08 Memory and calendar ───────────────────────────────────────────────
+    // CS-08 Memory and calendar
     public static readonly Tunable<IReadOnlyList<string>> SamiErrorReviewIntervalsDays = Csv(
         "sami.error_review_intervals_days", AreaSami, "Mistake review ladder",
         "Days until a mistake pattern is reviewed again, from the first rung up (2 to 12 whole numbers between 1 and 365). A wrong answer or new evidence restarts at the first rung. A malformed value falls back to 1,3,7,14,30.",
@@ -243,7 +243,7 @@ public static partial class Tunables
         "How long a failed calendar read is remembered before trying again.",
         2, 1, 1440, "minutes");
 
-    // ── CS-10 Caches ────────────────────────────────────────────────────────────
+    // CS-10 Caches
     public static readonly Tunable<int> SamiMappingCacheSeconds = Int(
         "sami.mapping_cache_seconds", AreaSami, "Resource mapping cache",
         "How long the stored resource-to-route mappings are cached before being re-read.",
@@ -289,7 +289,7 @@ public static partial class Tunables
         "How long the embedding of a learner question is cached.",
         30, 1, 1440, "minutes");
 
-    // ── Persona (code-only knob found outside the backlog) ──────────────────────
+    // Persona (code-only knob found outside the backlog)
     public static readonly Tunable<string> SamiPersonaName = Text(
         "sami.persona_name", AreaSami, "Companion persona name",
         "The name the AI Learning Companion uses for itself in prompts and learner-facing text. The owner settled it as Sami; leave blank to reset to Sami.",

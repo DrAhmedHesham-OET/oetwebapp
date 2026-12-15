@@ -11,7 +11,6 @@ using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Reading;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Reading Explanation Service — WS4
 //
 // Generates or retrieves per-question "why was the correct answer right /
@@ -23,7 +22,6 @@ namespace OetLearner.Api.Services.Reading;
 // question content.
 //
 // Feature code: reading.explanation.v1 (registered in AiFeatureCodes).
-// ═════════════════════════════════════════════════════════════════════════════
 
 public interface IReadingExplanationService
 {
@@ -73,7 +71,7 @@ public sealed class ReadingExplanationService(
 
     private static readonly string TrapNameVocabulary = string.Join('|', Enum.GetNames<ReadingDistractorCategory>());
 
-    // ── AI generation ───────────────────────────────────────────────────────
+    // AI generation
 
     private async Task<ExplanationDto> GenerateExplanationAsync(
         ReadingQuestion question,
@@ -407,7 +405,7 @@ public sealed class ReadingExplanationService(
             ct);
     }
 
-    // ── Prompt builder ──────────────────────────────────────────────────────
+    // Prompt builder
 
     private static string BuildExplanationPrompt(
         ReadingQuestion question,
@@ -449,7 +447,7 @@ public sealed class ReadingExplanationService(
     private static string TruncatePromptEvidence(string value)
         => value.Length <= 8_000 ? value : value[..8_000];
 
-    // ── JSON parsing ────────────────────────────────────────────────────────
+    // JSON parsing
 
     private static ExplanationDto? TryParseExplanation(string completion, string language)
     {
@@ -482,8 +480,6 @@ public sealed class ReadingExplanationService(
             return null;
         }
     }
-
-    // ── Helpers ─────────────────────────────────────────────────────────────
 
     /// <summary>Extract the human-readable correct answer from CorrectAnswerJson.
     /// For MCQ questions this is the option key string (e.g. "A");

@@ -24,9 +24,7 @@ public sealed class LiveClassRecordingService(
     IClassNotificationService? classNotifications = null)
 {
 
-    // ─────────────────────────────────────────────────────────────────────────
     // Step 1: Download
-    // ─────────────────────────────────────────────────────────────────────────
 
     /// <summary>
     /// Downloads the Zoom recording to configured storage and queues a Transcribe job.
@@ -130,9 +128,7 @@ public sealed class LiveClassRecordingService(
         }
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
     // Step 2: Transcribe
-    // ─────────────────────────────────────────────────────────────────────────
 
     /// <summary>
     /// Populates TranscriptText (or a placeholder) and queues a Summarize job.
@@ -208,9 +204,7 @@ public sealed class LiveClassRecordingService(
         }
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
     // Step 3: Summarize
-    // ─────────────────────────────────────────────────────────────────────────
 
     /// <summary>
     /// Generates an AI summary (or placeholder), marks the recording Ready,
@@ -325,9 +319,7 @@ public sealed class LiveClassRecordingService(
         }
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
     // Step 4: Reminder dispatch (stub)
-    // ─────────────────────────────────────────────────────────────────────────
 
     /// <summary>
     /// Dispatches a single leg of the Wave A3 reminder cascade for one enrollment.
@@ -520,9 +512,7 @@ public sealed class LiveClassRecordingService(
             ["sessionId"] = session.Id,
         };
 
-    // ─────────────────────────────────────────────────────────────────────────
     // Private helpers
-    // ─────────────────────────────────────────────────────────────────────────
 
     /// <summary>
     /// Adds a background job to the EF change tracker (caller must SaveChanges).

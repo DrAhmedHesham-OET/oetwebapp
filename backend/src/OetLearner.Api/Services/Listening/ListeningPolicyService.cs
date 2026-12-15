@@ -6,7 +6,6 @@ using OetLearner.Api.Domain;
 
 namespace OetLearner.Api.Services.Listening;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Listening policy resolver — mirrors ReadingPolicyService (Slice R6 pattern).
 //
 // Singleton ListeningPolicy row (id = "global"), read-through cached for 15 s.
@@ -14,7 +13,6 @@ namespace OetLearner.Api.Services.Listening;
 //
 // Per-user overrides applied on top: extra-time entitlement, block flag,
 // accessibility mode.
-// ═════════════════════════════════════════════════════════════════════════════
 
 public interface IListeningPolicyService
 {

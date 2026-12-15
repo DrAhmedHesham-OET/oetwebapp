@@ -83,7 +83,7 @@ public static class AiccWrAnalyser
         return new AiccWrIssueView(issue.Severity, issue.Category, issue.Anchor, issue.Quote, explanation, ruleClass);
     }
 
-    // ── Header: letter type, profession, setting, recipient and task ────────────────────────────
+    // Header: letter type, profession, setting, recipient and task
 
     private static void CheckHeader(AiccWrContent c, List<AiccValidationIssue> issues)
     {
@@ -107,7 +107,7 @@ public static class AiccWrAnalyser
             issues.Add(Issue(AiccSeverities.Medium, "inconsistency", "task.writerRole", "", AiccWrConstants.ClassOfficial, "The task does not say who the candidate is writing as."));
     }
 
-    // ── Case notes (WRITE-CN-03, WRITE-CN-05) ───────────────────────────────────────────────────
+    // Case notes (WRITE-CN-03, WRITE-CN-05)
 
     private static void CheckNotes(AiccWrContent c, List<AiccValidationIssue> issues)
     {
@@ -220,7 +220,7 @@ public static class AiccWrAnalyser
         }
     }
 
-    // ── House style and layout of the model answer ──────────────────────────────────────────────
+    // House style and layout of the model answer
 
     private static readonly TimeSpan RxTimeout = TimeSpan.FromSeconds(2);
 

@@ -57,7 +57,7 @@ public static class PlacementEngineSelfCheck
             else report.Failed++;
         }
 
-        // ── Item bank integrity ─────────────────────────────────────────────
+        // Item bank integrity
         Check("bank: readiness problems", () =>
         {
             var problems = bank.ReadinessProblems();
@@ -271,7 +271,7 @@ public static class PlacementEngineSelfCheck
             return (ok, $"first attempt set {withoutClips}, retest without clips {retestWithoutClips}, retest with clips {retestWithClips}, alternate set {(hasAlternate ? "present" : "none")}");
         });
 
-        // ── §4.1 locator ────────────────────────────────────────────────────
+        // §4.1 locator
         PlacementLocatorStep Walk(params int[] scores)
         {
             var state = new PlacementLocatorState();
@@ -313,7 +313,7 @@ public static class PlacementEngineSelfCheck
             return (ok, $"tie={tie.Kind}, right={(right.Bracket == null ? "-" : string.Join("-", right.Bracket))}, wrong={(wrong.Bracket == null ? "-" : string.Join("-", wrong.Bracket))}");
         });
 
-        // ── §4.2 confirmation ───────────────────────────────────────────────
+        // §4.2 confirmation
         var noPairs = new Dictionary<string, int>();
         PlacementConfirmationOutcome Confirm(int lc, int uc, PlacementBlockEvidence? boundary = null, PlacementBlockEvidence? recheck = null, Dictionary<string, int>? pairs = null) =>
             PlacementRouting.EvaluateConfirmation(
@@ -351,7 +351,7 @@ public static class PlacementEngineSelfCheck
             return (o.Band == "A2" && o.Flags.Contains("floor_unresolved"), $"band={o.Band}");
         });
 
-        // ── Scoring helpers ─────────────────────────────────────────────────
+        // Scoring helpers
         Check("options: order is deterministic per session+item and a permutation of the options", () =>
         {
             var item = bank.LsItems.FirstOrDefault() ?? throw new InvalidOperationException("no LS item");
@@ -378,7 +378,7 @@ public static class PlacementEngineSelfCheck
             return (ls == 45.0 && rd == 165.0 && lsn == 195.0, $"LS {ls}, RD {rd}, LSN {lsn}");
         });
 
-        // ── Productive route and evidence rules ─────────────────────────────
+        // Productive route and evidence rules
         Check("productive route: LS B1, RD B2, LSN B2 -> B2-C1 lifted", () =>
         {
             var route = PlacementProductiveRoutePolicy.Calculate(new[]
@@ -426,7 +426,7 @@ public static class PlacementEngineSelfCheck
             return (three.Status == "measured" && three.Band == "B2" && one.Status == "insufficient_evidence", $"three={three.Band}, one={one.Status}");
         });
 
-        // ── Claims policy and report assembly ───────────────────────────────
+        // Claims policy and report assembly
         Check("wording policy: forbidden claims are caught, approved wording passes", () =>
         {
             var bad = new[] { "Your level is B1", "This is a validated result", "CEFR-aligned", "B1+ speaker", "High confidence", "an official IELTS band" };
@@ -507,7 +507,7 @@ public static class PlacementEngineSelfCheck
                 $"vocabulary {b.Vocabulary.Correct}/{b.Vocabulary.Total}, grammar {b.Grammar.Correct}/{b.Grammar.Total}");
         });
 
-        // ── Method 2.1.0-beta: the owner's closure specification ────────────
+        // Method 2.1.0-beta: the owner's closure specification
         Check("taxonomy: six traits per productive skill and the owner's sub-skill groups", () =>
         {
             var session = new PlacementSessionState { SessionId = "ses_selfcheck", MethodVersion = PlacementMethod.Version };
@@ -632,7 +632,7 @@ public static class PlacementEngineSelfCheck
             return (ok, detail);
         });
 
-        // ── Audio probe ─────────────────────────────────────────────────────
+        // Audio probe
         Check("audio probe: a 3 s WAV is measured, garbage is reported unparsed", () =>
         {
             var wav = BuildWav(16000, 3.0, 0.2);

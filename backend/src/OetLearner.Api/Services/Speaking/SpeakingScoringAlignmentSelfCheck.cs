@@ -53,7 +53,7 @@ public static class SpeakingScoringAlignmentSelfCheck
         var cases = new List<SpeakingAlignmentCase>();
         void Add(string id, string group, string name, bool ok, string detail) => cases.Add(new SpeakingAlignmentCase(id, group, name, ok, detail));
 
-        // ---- Cards (written out, so the result does not depend on any stored card) ----
+        // Cards (written out, so the result does not depend on any stored card)
         var postExam = SpeakingScenarioContext.Derive("Examination Card", null,
             "You have just finished examining Mrs Smith, who came in with abdominal pain. Explain the findings and discuss the next steps.");
         var postExamAlt = SpeakingScenarioContext.Derive(null, null,
@@ -69,7 +69,7 @@ public static class SpeakingScoringAlignmentSelfCheck
         IReadOnlyList<SpeakingScenarioContext> One(SpeakingScenarioContext s) => [s];
         bool Invalid(string text, SpeakingScenarioContext s) => SpeakingFeedbackGuard.IsInvalidClaim(text, One(s));
 
-        // ---- T01 / T02: examination already completed ----
+        // T01 / T02: examination already completed
         Add("T01", "Post-examination", "Completed examination is read as a post-examination card", postExam.Opening == SpeakingScenarioContext.PostExamination,
             $"opening={postExam.Opening}");
         Add("T01", "Post-examination", "'Thank you for letting me examine you' is offered as a valid opening in the grader's context",
@@ -84,13 +84,13 @@ public static class SpeakingScoringAlignmentSelfCheck
             planned.Opening == SpeakingScenarioContext.ExaminationPlanned && pastExamFollowUp.Opening == SpeakingScenarioContext.FollowUp,
             $"planned={planned.Opening}, past-exam follow-up={pastExamFollowUp.Opening}");
 
-        // ---- T03: true first encounter ----
+        // T03: true first encounter
         Add("T03", "First encounter", "A first visit is read as a first encounter and an introduction is still credited", firstVisit.Opening == SpeakingScenarioContext.FirstEncounter
             && firstVisit.ToPromptBlock().Contains("credited", StringComparison.Ordinal), $"opening={firstVisit.Opening}");
         Add("T03", "First encounter", "A missing introduction on a true first encounter is kept as possible feedback",
             !Invalid("You did not introduce yourself at the start of the consultation.", firstVisit), "feedback guard");
 
-        // ---- T04 / T05: known or returning patient ----
+        // T04 / T05: known or returning patient
         Add("T04", "Known patient", "'As a reminder, I am ...' and 'I can see from my notes ...' are accepted for a known patient",
             known.Opening == SpeakingScenarioContext.KnownPatient
             && known.ToPromptBlock().Contains("As a reminder", StringComparison.Ordinal) && known.ToPromptBlock().Contains("I can see from my notes", StringComparison.Ordinal),
@@ -101,7 +101,7 @@ public static class SpeakingScoringAlignmentSelfCheck
             returning.Opening == SpeakingScenarioContext.FollowUp && returning.ToPromptBlock().Contains("greeting alone is enough", StringComparison.Ordinal)
             && Invalid("No introduction was given at the start.", returning), $"opening={returning.Opening}");
 
-        // ---- T06 / T14: routine versus sensitive results ----
+        // T06 / T14: routine versus sensitive results
         Add("T06", "Routine results", "A routine results visit is recognised",
             routine.Results == SpeakingScenarioContext.RoutineResults && routine.Opening == SpeakingScenarioContext.FollowUp, $"opening={routine.Opening}, results={routine.Results}");
         Add("T06", "Routine results", "'Why was the test done?' is not demanded before the results",
@@ -113,7 +113,7 @@ public static class SpeakingScoringAlignmentSelfCheck
             Invalid("You did not ask whether the patient wanted a support person with them.", routine)
             && !Invalid("You did not ask whether the patient wanted a support person with them.", sensitive), "feedback guard");
 
-        // ---- T07 / T08 / T09: empathy ----
+        // T07 / T08 / T09: empathy
         const string RoboticClaim = "Your empathy phrases ('I understand your concern') sound robotic and scripted.";
         const string GenuineEmpathyCoaching = "Your empathy sounded scripted because you repeated 'I understand' after every answer without responding to what the patient said.";
         Add("T07", "Empathy set A", "'I understand your concern' and 'I really appreciate your concern' are not called robotic",
@@ -124,7 +124,7 @@ public static class SpeakingScoringAlignmentSelfCheck
         Add("T09", "No emotional cue", "No empathy line is required when the patient expresses no concern",
             prompts.Count > 0 && prompts.All(p => p.Contains("no empathy line is required", StringComparison.Ordinal)), $"grading prompt, {prompts.Count} profession(s)");
 
-        // ---- T10: immunisation ----
+        // T10: immunisation
         Add("T10", "Immunisation", "'Immunisation' and 'vaccination' are never counted as jargon",
             SpeakingScoringGuardrails.IsNeverJargon("Immunisation") && SpeakingScoringGuardrails.IsNeverJargon("vaccination") && SpeakingScoringGuardrails.IsNeverJargon("jabs"), "auditor and v1.1 evidence");
         Add("T10", "Immunisation", "A blanket 'jargon' weakness is removed; a minor 'vaccination' style note and a patient who was confused both stay",
@@ -132,20 +132,20 @@ public static class SpeakingScoringAlignmentSelfCheck
             && !Invalid("A lay patient may find 'immunisation' less familiar; 'vaccination' is a helpful alternative.", returning)
             && !Invalid("The patient looked confused by 'immunisation', so a plainer word such as 'vaccination' would have helped.", returning), "feedback guard");
 
-        // ---- T11 / T12: order of concerns and recap ----
+        // T11 / T12: order of concerns and recap
         Add("T11", "Concerns before recap", "Questions, then recap, then close is not a weakness; an ignored new concern still is",
             Invalid("The other questions or concerns should come after the recap, not before it.", returning)
             && !Invalid("You asked for other questions after the recap but ignored the new concern the patient raised about her dose.", returning), "feedback guard");
         Add("T12", "Recap before concerns", "Recap before concerns is not a weakness either",
             Invalid("The recap should come before asking about other concerns.", returning), "feedback guard");
 
-        // ---- T13: time reached ----
+        // T13: time reached
         Add("T13", "Time reached", "An unfinished task list or a missing farewell is not a weakness when time ran out; a real timing problem stays",
             Invalid("You did not complete all the tasks on the card before time ran out.", returning)
             && Invalid("There was no farewell or standard closing phrase.", returning)
             && !Invalid("You ran out of time because you rambled during the history.", returning), "feedback guard");
 
-        // ---- Auditor goldens on every active profession rulebook (T07-T13 again, and T15 parity) ----
+        // Auditor goldens on every active profession rulebook (T07-T13 again, and T15 parity)
         var transcripts = new List<(string Id, string Name, SpeakingTurn[] Turns)>
         {
             ("T07", "empathy set A", new[] { new SpeakingTurn("patient", "I'm really worried about this."), new SpeakingTurn("candidate", "I understand your concern, and I really appreciate your concern about it.") }),
@@ -197,7 +197,7 @@ public static class SpeakingScoringAlignmentSelfCheck
             }
         }
 
-        // ---- T16: the same judgement on every path ----
+        // T16: the same judgement on every path
         string[] principleMarkers =
         [
             "Recognised empathy is never penalised automatically", "SCENARIO CONTEXT", "I can see from my notes", "Asking for other questions or concerns before the recap",

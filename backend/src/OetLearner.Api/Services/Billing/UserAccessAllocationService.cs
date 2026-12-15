@@ -1033,7 +1033,7 @@ public sealed class UserAccessAllocationService(
         return await GetAccessAsync(userId, ct);
     }
 
-    // ── "Your Access Has Been Updated": describing what one admin action changed ─────────────────
+    // "Your Access Has Been Updated": describing what one admin action changed
 
     private static string ModuleDisplayName(string moduleKey)
     {
@@ -1574,7 +1574,7 @@ public sealed class UserAccessAllocationService(
     }
 }
 
-// ── Response DTOs ──
+// Response DTOs
 
 public record UserAccessDto(
     IReadOnlyList<UserAccessSubscriptionDto> Subscriptions,

@@ -52,7 +52,7 @@ public sealed class CompanionLearningFingerprintTool(
 
     public string JsonSchemaArgs => "{\"type\":\"object\",\"properties\":{},\"additionalProperties\":false}";
 
-    // ── Bounds and reporting conventions ─────────────────────────────────────
+    // Bounds and reporting conventions
     //
     // The attempt cap keeps the query bounded (≈25 × 42 answer rows) and is
     // reported in the payload, because every figure describes that window and

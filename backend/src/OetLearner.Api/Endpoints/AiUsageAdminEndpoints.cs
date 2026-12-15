@@ -27,7 +27,7 @@ public static class AiUsageAdminEndpoints
             .RequireAuthorization("AdminAiConfig")
             .RequireRateLimiting("PerUser");
 
-        // ── Paginated usage log ─────────────────────────────────────────────
+        // Paginated usage log
         group.MapGet("/usage", async (
             LearnerDbContext db,
             CancellationToken ct,
@@ -108,7 +108,7 @@ public static class AiUsageAdminEndpoints
             });
         });
 
-        // ── Summary by feature ──────────────────────────────────────────────
+        // Summary by feature
         group.MapGet("/usage/summary", async (
             LearnerDbContext db,
             CancellationToken ct,
@@ -211,7 +211,7 @@ public static class AiUsageAdminEndpoints
             });
         });
 
-        // ═══ Shared reviewer queue (Writing + Speaking, GPT-6.1 Sol / Codex) ═══
+        // Shared reviewer queue (Writing + Speaking, GPT-6.1 Sol / Codex)
         // Live read-only view of the one capacity gate both assessment types share: configured limits, per-type
         // queue depth and in-flight Codex jobs, Codex success/failure/quota counts, API fallback counts and the
         // last fallback reason. In-process counters; the durable per-call record stays in AiUsageRecords.
@@ -254,7 +254,7 @@ public static class AiUsageAdminEndpoints
             });
         });
 
-        // ═══ Writing AI subscription provider (owner directive 2026-09-29) ════
+        // Writing AI subscription provider (owner directive 2026-09-29)
         // Read model for the /admin/writing-ai page: mode, thresholds, quota
         // snapshot, current primary, and per-provider counters for the six
         // writing feature codes.
@@ -458,14 +458,14 @@ public static class AiUsageAdminEndpoints
             return Results.Ok(new { ok = true });
         });
 
-        // ═══ Package 32 / OET Mastery priority lane self-check (owner directive 13 Oct 2026) ═══
+        // Package 32 / OET Mastery priority lane self-check (owner directive 13 Oct 2026)
         // On-demand, admin-only product evidence (owner-confirmed in-app self-check carve-out; never CI, never
         // scheduled). Feeds fixed cases through the REAL ordering, release-window and reviewer-gate code on the server.
         // Writes nothing, reads no database row, calls no AI provider and never touches the production queue or gate.
         group.MapPost("/writing-priority-queue/self-check", async (TimeProvider clock, CancellationToken ct) =>
             Results.Ok(await OetLearner.Api.Services.Writing.WritingPriorityQueueSelfCheck.RunAsync(clock.GetUtcNow(), ct)));
 
-        // ═══ Quota plans ═══════════════════════════════════════════════════
+        // Quota plans
         group.MapGet("/plans", async (LearnerDbContext db, CancellationToken ct) =>
         {
             var plans = await db.AiQuotaPlans.AsNoTracking()
@@ -544,7 +544,7 @@ public static class AiUsageAdminEndpoints
             return Results.NoContent();
         }).RequireRateLimiting("PerUserWrite");
 
-        // ═══ Global policy / kill-switch / budget ══════════════════════════
+        // Global policy / kill-switch / budget
         group.MapGet("/global-policy", async (IAiQuotaService quota, CancellationToken ct) =>
         {
             var policy = await quota.GetGlobalPolicyAsync(ct);
@@ -615,7 +615,7 @@ public static class AiUsageAdminEndpoints
             return Results.Ok(row);
         }).RequireRateLimiting("PerUserWrite");
 
-        // ═══ Per-user quota overrides ══════════════════════════════════════
+        // Per-user quota overrides
         group.MapGet("/users/{userId}/override", async (string userId, LearnerDbContext db, CancellationToken ct) =>
         {
             var row = await db.AiUserQuotaOverrides.AsNoTracking()
@@ -657,7 +657,7 @@ public static class AiUsageAdminEndpoints
             return Results.NoContent();
         }).RequireRateLimiting("PerUserWrite");
 
-        // ═══ Provider registry (Slice 5) ════════════════════════════════════
+        // Provider registry (Slice 5)
         group.MapGet("/providers", async (LearnerDbContext db, CancellationToken ct) =>
         {
             var rows = await db.AiProviders.AsNoTracking()
@@ -871,7 +871,7 @@ public static class AiUsageAdminEndpoints
             });
         }).RequireRateLimiting("PerUserWrite");
 
-        // ── Capability probe (owner directive 2026-10-09) ──────────────────────────────
+        // Capability probe (owner directive 2026-10-09)
         // Probes the LIVE endpoint with the REAL key and stores what each model was OBSERVED to
         // do. Documentation cannot answer this for Z.AI: the OpenAPI schema and the model page
         // contradict each other about response_format, so only a call settles it. Admin-triggered
@@ -930,7 +930,7 @@ public static class AiUsageAdminEndpoints
             });
         }).RequireRateLimiting("PerUserWrite");
 
-        // ── Prompt-cache probe (owner approval 2026-10-24) ─────────────────────────────────
+        // Prompt-cache probe (owner approval 2026-10-24)
         // Sends one stable prefix twice to the chosen provider and model with the row's own key and records
         // what the provider REALLY reports as cached. Admin click only, never a job or CI step. It writes
         // nothing but one audit event, which carries the result and is read back by GET .../prompt-cache.
@@ -987,7 +987,7 @@ public static class AiUsageAdminEndpoints
             return Results.Ok(new { providerCode = code, probedAt = last?.OccurredAt, result = saved });
         }).RequireRateLimiting("PerUser");
 
-        // ── Who wins the implicit-default pick, right now ────────────────────────────────
+        // Who wins the implicit-default pick, right now
         // The stored auto-selection flag is only useful if you can see its effect. Without this,
         // flipping the toggle is a leap of faith and "why is my route not being used" has no answer
         // anywhere on the screen.
@@ -1262,7 +1262,7 @@ public static class AiUsageAdminEndpoints
             });
         }).RequireRateLimiting("PerUserWrite");
 
-        // ═══ Multi-account pool (Phase 2 Slice 2b) ═══════════════════════════
+        // Multi-account pool (Phase 2 Slice 2b)
         // Admin CRUD over AiProviderAccount rows. Used today by the Copilot
         // dialect to spread requests across multiple PATs with auto-failover
         // (see AiProviderAccountRegistry + CopilotAiModelProvider). Other
@@ -1449,7 +1449,7 @@ public static class AiUsageAdminEndpoints
             });
         }).RequireRateLimiting("PerUserWrite");
 
-        // ═══ Per-feature routing overrides (Phase 7) ═══════════════════════
+        // Per-feature routing overrides (Phase 7)
         // GET   /v1/admin/ai/feature-routes              → list all rows + known feature codes
         // POST  /v1/admin/ai/feature-routes              → upsert a single route
         // POST  /v1/admin/ai/feature-routes/bulk-copilot → flip the canonical bulk-route set to copilot
@@ -1677,7 +1677,7 @@ public static class AiUsageAdminEndpoints
             return Results.Ok(new { changed });
         }).RequireRateLimiting("PerUserWrite");
 
-        // ═══ Credit ledger (Slice 6) ═══════════════════════════════════════
+        // Credit ledger (Slice 6)
         group.MapGet("/users/{userId}/credits", async (
             string userId, IAiCreditService credits, CancellationToken ct, int? page, int? pageSize) =>
         {
@@ -1710,7 +1710,7 @@ public static class AiUsageAdminEndpoints
             return Results.Ok(entry);
         }).RequireRateLimiting("PerUserWrite");
 
-        // ═══ Analytics — daily trend, anomalies (Slice 7) ══════════════════
+        // Analytics — daily trend, anomalies (Slice 7)
         group.MapGet("/usage/trend", async (
             LearnerDbContext db, CancellationToken ct,
             string? fromMonth, string? toMonth) =>

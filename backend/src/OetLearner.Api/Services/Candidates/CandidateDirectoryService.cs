@@ -273,8 +273,6 @@ public sealed class CandidateDirectoryService(
     private static object View(string id, string name, CandidateFilter filter, string[] columns)
         => new { id = $"builtin:{id}", name, filter, columns, builtIn = true };
 
-    // ── Data ────────────────────────────────────────────────────────────
-
     private async Task<List<CandidateRow>> LoadAsync(bool fresh, CancellationToken ct)
     {
         List<CandidateRow>? rows = null;
@@ -491,7 +489,7 @@ public sealed class CandidateDirectoryService(
     private static string PlanName(IReadOnlyDictionary<string, string> names, string planId)
         => planId == Subscription.StandaloneAddonPlanId ? "Add-on package" : names.TryGetValue(planId, out var name) ? name : planId;
 
-    // ── Filtering ───────────────────────────────────────────────────────
+    // Filtering
 
     private IEnumerable<CandidateRow> Apply(IEnumerable<CandidateRow> rows, CandidateFilter? filter)
     {
@@ -576,7 +574,7 @@ public sealed class CandidateDirectoryService(
         return "other";
     }
 
-    // ── Page reads ──────────────────────────────────────────────────────
+    // Page reads
 
     private static string MaskEmail(string email)
     {
@@ -778,7 +776,7 @@ public sealed class CandidateDirectoryService(
         _ => value.ToString() ?? NotProvided,
     };
 
-    // ── Saved views ─────────────────────────────────────────────────────
+    // Saved views
 
     public async Task<object> ListViewsAsync(CancellationToken ct)
     {
@@ -829,7 +827,7 @@ public sealed class CandidateDirectoryService(
 
     private static string Clip(string value, int max) => value.Length <= max ? value : value[..max];
 
-    // ── Export ──────────────────────────────────────────────────────────
+    // Export
 
     public sealed record ExportFile(byte[] Bytes, string ContentType, string FileName, int Rows);
 

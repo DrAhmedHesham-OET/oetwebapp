@@ -4,7 +4,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace OetLearner.Api.Domain;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Content Paper subsystem — Slice 1
 //
 // A ContentPaper is the curatorial unit a learner picks ("Listening Sample 1",
@@ -14,7 +13,6 @@ namespace OetLearner.Api.Domain;
 // assumption for real OET material.
 //
 // See docs/CONTENT-UPLOAD-PLAN.md.
-// ═════════════════════════════════════════════════════════════════════════════
 
 /// <summary>
 /// The role that a file plays within a paper. Extend by adding enum values

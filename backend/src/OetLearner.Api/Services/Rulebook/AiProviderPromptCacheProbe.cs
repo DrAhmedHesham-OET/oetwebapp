@@ -238,7 +238,7 @@ public sealed class AiProviderPromptCacheProbe(
 
     private static string N(int value) => value.ToString("N0", CultureInfo.InvariantCulture);
 
-    // ── Fixed neutral prefix ──────────────────────────────────────────────
+    // Fixed neutral prefix
 
     private static readonly string[] Lines =
     {
@@ -272,7 +272,7 @@ public sealed class AiProviderPromptCacheProbe(
         return text.ToString();
     }
 
-    // ── One physical call ─────────────────────────────────────────────────
+    // One physical call
 
     private async Task<PromptCacheCall> SendAsync(
         Target t, string variant, int number, string prefix, string question, string? cacheKey, CancellationToken ct)
@@ -415,7 +415,7 @@ public sealed class AiProviderPromptCacheProbe(
         return request;
     }
 
-    // ── Reading the raw answer ────────────────────────────────────────────
+    // Reading the raw answer
 
     private static PromptCacheCall Interpret(
         string variant, int number, DateTimeOffset startedAt, int latencyMs, int status, string protocol, JsonElement root)

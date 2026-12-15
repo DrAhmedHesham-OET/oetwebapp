@@ -28,7 +28,7 @@ public static class SamiLiveRunEndpoints
             .RequireAuthorization("AdminAiConfig")
             .RequireRateLimiting("PerUser");
 
-        // ── Start (explicit click, acknowledgement and re-typed learner id; never automatic) ──
+        // Start (explicit click, acknowledgement and re-typed learner id; never automatic)
         group.MapPost("/start", async (
             SamiLiveRunStartRequest request,
             HttpContext http,
@@ -54,7 +54,7 @@ public static class SamiLiveRunEndpoints
         })
         .RequireRateLimiting("PerUserWrite");
 
-        // ── Progress: the latest run in this process, else the last recorded run id ──
+        // Progress: the latest run in this process, else the last recorded run id
         group.MapGet("/status", async (
             ISamiLiveRunService service,
             LearnerDbContext db,
@@ -88,7 +88,7 @@ public static class SamiLiveRunEndpoints
                 : Results.Ok(new { run });
         });
 
-        // ── Cancel ───────────────────────────────────────────────────────────
+        // Cancel
         group.MapPost("/{runId}/cancel", (string runId, HttpContext http, ISamiLiveRunService service) =>
         {
             return service.Cancel(runId, AdminId(http))
@@ -97,7 +97,7 @@ public static class SamiLiveRunEndpoints
         })
         .RequireRateLimiting("PerUserWrite");
 
-        // ── Results: read from the stored rows, in question order ────────────
+        // Results: read from the stored rows, in question order
         group.MapGet("/{runId}/results", async (
             string runId,
             int? skip,
@@ -139,7 +139,7 @@ public static class SamiLiveRunEndpoints
             return Results.Ok(new { runId, total, skip = offset, items });
         });
 
-        // ── Assets: the files the attachment pack (SCN_ATTACH) puts on a turn ─────────────────────
+        // Assets: the files the attachment pack (SCN_ATTACH) puts on a turn
         // Held in memory in this process. Synthetic ones are generated on the server (documents and images
         // with no provider call, voice notes with the platform's own text-to-speech); real ones are uploaded.
         group.MapGet("/assets", (SamiLiveAssetStore store) =>
@@ -237,7 +237,7 @@ public static class SamiLiveRunEndpoints
                 : Results.NotFound(new { code = "unknown_asset", message = "That asset is not in the store." }))
         .RequireRateLimiting("PerUserWrite");
 
-        // ── Clean state: put the TEST learner on a fixed baseline (A0 or A1) and show its fingerprint ──
+        // Clean state: put the TEST learner on a fixed baseline (A0 or A1) and show its fingerprint
         group.MapPost("/state/reset", async (
             SamiLiveStateRequest body,
             LearnerDbContext db,

@@ -23,7 +23,7 @@ internal static class AdminPlatformOpsEndpoints
 {
     internal static RouteGroupBuilder MapAdminPlatformOps(this RouteGroupBuilder admin)
     {
-        // ── AI Evaluation Config ─────────────────────────────
+        // AI Evaluation Config
 
         admin.MapGet("/ai-config", async (AdminService service, CancellationToken ct, string? status)
             => Results.Ok(await service.GetAIConfigListAsync(status, ct)))
@@ -45,7 +45,7 @@ internal static class AdminPlatformOpsEndpoints
             => Results.Ok(await service.DeleteAIConfigAsync(http.AdminId(), http.AdminName(), configId, ct)))
             .WithAdminWrite("AdminAiConfig");
 
-        // ── Feature Flags ───────────────────────────────────
+        // Feature Flags
 
         admin.MapGet("/flags", async (AdminService service, CancellationToken ct, string? type)
             => Results.Ok(await service.GetFlagListAsync(type, ct)))
@@ -67,7 +67,7 @@ internal static class AdminPlatformOpsEndpoints
             => Results.Ok(await service.DeactivateFlagAsync(http.AdminId(), http.AdminName(), flagId, ct)))
             .WithAdminWrite("AdminFeatureFlags");
 
-        // ── Audit Logs ──────────────────────────────────────
+        // Audit Logs
 
         admin.MapGet("/audit-logs", async (AdminService service, CancellationToken ct,
             string? action, string? actor, string? search, int? page, int? pageSize)
@@ -87,7 +87,7 @@ internal static class AdminPlatformOpsEndpoints
             })
             .WithAdminRead("AdminAuditLogs");
 
-        // ── Review Ops ──────────────────────────────────────
+        // Review Ops
 
         admin.MapGet("/review-ops/summary", async (AdminService service, CancellationToken ct)
             => Results.Ok(await service.GetReviewOpsSummaryAsync(ct)))
@@ -113,13 +113,13 @@ internal static class AdminPlatformOpsEndpoints
             => Results.Ok(await service.GetReviewFailuresAsync(ct)))
             .WithAdminRead("AdminReviewOps");
 
-        // ── Quality Analytics ───────────────────────────────
+        // Quality Analytics
 
         admin.MapGet("/quality-analytics", async (AdminService service, CancellationToken ct, string? timeRange, string? subtest, string? profession)
             => Results.Ok(await service.GetQualityAnalyticsAsync(timeRange, subtest, profession, ct)))
             .WithAdminRead("AdminQualityAnalytics");
 
-        // ── Webhook Monitoring ──────────────────────────────
+        // Webhook Monitoring
 
         admin.MapGet("/webhooks", async (AdminService service, CancellationToken ct,
             string? gateway, string? status, int? page, int? pageSize)
@@ -150,7 +150,7 @@ internal static class AdminPlatformOpsEndpoints
             => Results.Ok(await reconciliation.RecoverPaymentAsync(gateway, paymentId, ct)))
             .WithAdminWrite("AdminSystemAdmin");
 
-        // ── Review Escalation (Disagreement Resolution) ─────
+        // Review Escalation (Disagreement Resolution)
 
         admin.MapGet("/escalations", async (AdminService service, CancellationToken ct,
             string? status, int? page, int? pageSize)
@@ -167,31 +167,31 @@ internal static class AdminPlatformOpsEndpoints
             => Results.Ok(await service.ResolveEscalationAsync(http.AdminId(), http.AdminName(), escalationId, request, ct)))
             .WithAdminWrite("AdminReviewOps");
 
-        // ── AE3: SLA Health Check ───────────────────────
+        // AE3: SLA Health Check
 
         admin.MapGet("/sla-health", async (AdminService service, CancellationToken ct)
             => Results.Ok(await service.CheckSlaHealthAsync(ct)))
             .WithAdminRead("AdminSystemAdmin");
 
-        // ── R1: Learner Cohort Analysis ─────────────────
+        // R1: Learner Cohort Analysis
 
         admin.MapGet("/analytics/cohort", async ([FromQuery] string? groupBy, AdminService service, CancellationToken ct)
             => Results.Ok(await service.GetLearnerCohortAnalysisAsync(groupBy, ct)))
             .WithAdminRead("AdminContentRead");
 
-        // ── R2: Content Effectiveness ───────────────────
+        // R2: Content Effectiveness
 
         admin.MapGet("/analytics/content-effectiveness", async ([FromQuery] string? subtestCode, [FromQuery] int? top, AdminService service, CancellationToken ct)
             => Results.Ok(await service.GetContentEffectivenessAsync(subtestCode, top ?? 50, ct)))
             .WithAdminRead("AdminContentRead");
 
-        // ── R3: Expert Efficiency Report ────────────────
+        // R3: Expert Efficiency Report
 
         admin.MapGet("/analytics/expert-efficiency", async ([FromQuery] int? days, AdminService service, CancellationToken ct)
             => Results.Ok(await service.GetExpertEfficiencyReportAsync(days ?? 30, ct)))
             .WithAdminRead("AdminContentRead");
 
-        // ── Notification Template Admin CRUD ────────────────
+        // Notification Template Admin CRUD
 
         admin.MapGet("/notification-templates", async (AdminService service, CancellationToken ct,
             string? channel, string? category, int? page, int? pageSize)
@@ -215,7 +215,7 @@ internal static class AdminPlatformOpsEndpoints
             => Results.Ok(await service.SendNotificationTemplateTestAsync(http.AdminId(), http.AdminName(), templateId, ct)))
             .WithAdminWrite("AdminSystemAdmin");
 
-        // ── Community Moderation ────────────────────────
+        // Community Moderation
 
         admin.MapGet("/community/threads", async (
             [FromQuery] string? categoryId,

@@ -46,7 +46,7 @@ public sealed partial class FreeTrialAdminService
     private static readonly Regex EmailSplit = new(@"[\s,;]+", RegexOptions.Compiled | RegexOptions.CultureInvariant);
     private static readonly Regex EmailShape = new(@"^[^@\s]+@[^@\s]+\.[^@\s]+$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
-    // ── Control: master switch, mode, dates, allocation ─────────────────────────────────────────────────────
+    // Control: master switch, mode, dates, allocation
 
     /// <summary>
     /// The one control the owner uses to start and stop free practice: the master switch, the mode (off / weekly / one-time, never both), the
@@ -143,7 +143,7 @@ public sealed partial class FreeTrialAdminService
             : throw ApiException.Validation("free_trial_date_invalid", $"The {label} time is an ISO date-time in UTC, for example 2027-01-01T00:00:00Z.");
     }
 
-    // ── Launch readiness ───────────────────────────────────────────────────────────────────────────────────
+    // Launch readiness
 
     public sealed record ReadinessCheck(string Key, string Label, string Status, string Detail);
 
@@ -246,7 +246,7 @@ public sealed partial class FreeTrialAdminService
         return new Readiness(!checks.Any(c => c.Status == "block"), checks, now);
     }
 
-    // ── Eligibility policy ─────────────────────────────────────────────────────────────────────────────────
+    // Eligibility policy
 
     private async Task<List<string>> NursingFullCodesAsync(CancellationToken ct)
         => await db.BillingPlans.AsNoTracking().Where(p => p.Code.StartsWith("full-nursing")).Select(p => p.Code).ToListAsync(ct);
@@ -342,7 +342,7 @@ public sealed partial class FreeTrialAdminService
         return await GetPolicyAsync(ct);
     }
 
-    // ── Overrides ──────────────────────────────────────────────────────────────────────────────────────────
+    // Overrides
 
     public async Task<object> ListOverridesAsync(string? action, string? search, int skip, int take, CancellationToken ct)
     {
@@ -537,7 +537,7 @@ public sealed partial class FreeTrialAdminService
         await db.SaveChangesAsync(ct);
     }
 
-    // ── One account ────────────────────────────────────────────────────────────────────────────────────────
+    // One account
 
     public async Task<FreeTrialAdminEligibility> EligibilityOfAsync(string userId, string? email, DateTimeOffset now, CancellationToken ct)
     {
@@ -631,7 +631,7 @@ public sealed partial class FreeTrialAdminService
         return await GetAccountAsync(userId, ct);
     }
 
-    // ── Bulk audience actions ──────────────────────────────────────────────────────────────────────────────
+    // Bulk audience actions
 
     private static FreeTrialAudience NormalizeAudience(FreeTrialAudience? audience)
     {
@@ -862,7 +862,7 @@ public sealed partial class FreeTrialAdminService
         return new { run, action, matched = matched.Count, counts };
     }
 
-    // ── Audit trail ────────────────────────────────────────────────────────────────────────────────────────
+    // Audit trail
 
     private IQueryable<AuditEvent> AuditQuery(string? search, string? action)
     {
@@ -918,7 +918,7 @@ public sealed partial class FreeTrialAdminService
         return csv.ToString();
     }
 
-    // ── Device protection report ───────────────────────────────────────────────────────────────────────────
+    // Device protection report
 
     /// <summary>
     /// What the device protection did, and what it cannot do. The false-positive rate cannot be measured directly (an innocent shared device looks

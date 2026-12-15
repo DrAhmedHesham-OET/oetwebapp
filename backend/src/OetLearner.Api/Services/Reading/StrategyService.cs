@@ -4,7 +4,6 @@ using OetLearner.Api.Domain;
 
 namespace OetLearner.Api.Services.Reading;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Strategy Service — Reading Module Pathway WS5
 //
 // Manages reading strategy articles authored by the content team.  Strategies
@@ -12,7 +11,6 @@ namespace OetLearner.Api.Services.Reading;
 // | inference | exam_day) and staged unlock (foundation | practice | mastery).
 //
 // Per-learner progress tracks: read status, favourite flag, and read timestamp.
-// ═════════════════════════════════════════════════════════════════════════════
 
 public interface IStrategyService
 {
@@ -43,7 +41,7 @@ public interface IStrategyService
 
 public sealed class StrategyService(LearnerDbContext db) : IStrategyService
 {
-    // ── GetStrategiesAsync ────────────────────────────────────────────────────
+    // GetStrategiesAsync
 
     public async Task<List<ReadingStrategy>> GetStrategiesAsync(
         string? category,
@@ -66,14 +64,14 @@ public sealed class StrategyService(LearnerDbContext db) : IStrategyService
             .ToListAsync(ct);
     }
 
-    // ── GetStrategyAsync ──────────────────────────────────────────────────────
+    // GetStrategyAsync
 
     public async Task<ReadingStrategy?> GetStrategyAsync(string slug, CancellationToken ct)
         => await db.ReadingStrategies
             .AsNoTracking()
             .FirstOrDefaultAsync(s => s.Slug == slug && s.IsPublished, ct);
 
-    // ── MarkReadAsync ─────────────────────────────────────────────────────────
+    // MarkReadAsync
 
     public async Task MarkReadAsync(string userId, Guid strategyId, CancellationToken ct)
     {
@@ -88,7 +86,7 @@ public sealed class StrategyService(LearnerDbContext db) : IStrategyService
         await db.SaveChangesAsync(ct);
     }
 
-    // ── ToggleFavoriteAsync ───────────────────────────────────────────────────
+    // ToggleFavoriteAsync
 
     public async Task ToggleFavoriteAsync(string userId, Guid strategyId, CancellationToken ct)
     {
@@ -97,7 +95,7 @@ public sealed class StrategyService(LearnerDbContext db) : IStrategyService
         await db.SaveChangesAsync(ct);
     }
 
-    // ── GetProgressAsync ──────────────────────────────────────────────────────
+    // GetProgressAsync
 
     public async Task<ReadingStrategyProgress?> GetProgressAsync(
         string userId,
@@ -106,8 +104,6 @@ public sealed class StrategyService(LearnerDbContext db) : IStrategyService
         => await db.ReadingStrategyProgresses
             .AsNoTracking()
             .FirstOrDefaultAsync(p => p.UserId == userId && p.StrategyId == strategyId, ct);
-
-    // ── Helpers ───────────────────────────────────────────────────────────────
 
     private async Task<ReadingStrategyProgress> GetOrCreateProgressAsync(
         string userId,

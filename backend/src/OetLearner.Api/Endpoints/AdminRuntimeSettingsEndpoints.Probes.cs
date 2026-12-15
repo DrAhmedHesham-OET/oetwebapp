@@ -196,7 +196,7 @@ public static partial class AdminRuntimeSettingsEndpoints
             : Failed(sectionId, "Configure browser VAPID keys, an FCM service account JSON + project id, or APNs credentials before enabling push.", testedAt);
     }
 
-    // ── Live, non-destructive payment/Soketi probes (no money moves) ───────
+    // Live, non-destructive payment/Soketi probes (no money moves)
     /// <summary>
     /// Live PayPal connection probe: requests an OAuth token from the EFFECTIVE host
     /// (the same host selection PayPalGateway uses), so "green" means the credentials

@@ -3,13 +3,11 @@ using Microsoft.EntityFrameworkCore;
 
 namespace OetLearner.Api.Domain;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Reading Module Pathway — WS1 Domain Entities
 //
 // 5-stage learning pathway: onboarding → diagnostic → foundation →
 // practice → mastery.  Each entity below is a direct 1-to-1 mapping of the
 // Reading Module Pathway Plan spec.
-// ═════════════════════════════════════════════════════════════════════════════
 
 /// <summary>Per-learner profile captured during onboarding.</summary>
 public class LearnerReadingProfile

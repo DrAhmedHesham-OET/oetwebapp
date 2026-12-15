@@ -742,9 +742,7 @@ public sealed class MockReportAggregationService(
     private static string ToDisplaySubtest(string subtest)
         => string.IsNullOrWhiteSpace(subtest) ? "Mock" : char.ToUpperInvariant(subtest[0]) + subtest[1..];
 
-    // ─────────────────────────────────────────────────────────────────────
     // P5 — Speaking mock-set aggregation
-    // ─────────────────────────────────────────────────────────────────────
     //
     // A Speaking mock set is two role-plays. Each half has its own
     // `Attempt` row (linked via `SpeakingMockSession.Attempt1Id` /

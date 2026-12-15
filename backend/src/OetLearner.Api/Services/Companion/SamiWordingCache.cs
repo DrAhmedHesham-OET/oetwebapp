@@ -325,8 +325,6 @@ public sealed class SamiWordingCache(
         }
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
-
     private async Task<bool> PromoteRowAsync(SamiResolvedWording wording, string? adminId, CancellationToken ct)
     {
         if (SamiIntentCatalog.ById(wording.IntentId) is null) return false;

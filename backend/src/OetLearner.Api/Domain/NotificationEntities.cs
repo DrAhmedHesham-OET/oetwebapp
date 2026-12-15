@@ -592,7 +592,7 @@ public class NotificationTemplate
     public DateTimeOffset? PublishedAt { get; set; }
 }
 
-// ── Notification Campaigns (admin-managed bulk messaging) ──
+// Notification Campaigns (admin-managed bulk messaging)
 
 /// <summary>Campaign lifecycle: draft → scheduled → sending → sent → cancelled.</summary>
 public enum NotificationCampaignStatus

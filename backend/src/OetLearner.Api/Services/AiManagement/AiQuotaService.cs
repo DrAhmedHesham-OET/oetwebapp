@@ -7,7 +7,6 @@ using OetLearner.Api.Services.Entitlements;
 
 namespace OetLearner.Api.Services.AiManagement;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // AI Quota Service — enforces docs/AI-USAGE-POLICY.md §3, §4, §7
 //
 // The gateway calls TryReserveAsync() BEFORE handing the request to the
@@ -16,7 +15,6 @@ namespace OetLearner.Api.Services.AiManagement;
 //
 // This service is the ONLY place that reads AiQuotaPlan / AiUserQuotaOverride
 // / AiGlobalPolicy. Feature code never touches those tables directly.
-// ═════════════════════════════════════════════════════════════════════════════
 
 public interface IAiQuotaService
 {
@@ -157,7 +155,7 @@ public sealed class AiQuotaService(
                 TokensUsedThisPeriod: 0, TokensCapThisPeriod: int.MaxValue);
         }
 
-        // ── Per-feature kill list ───────────────────────────────────────────
+        // Per-feature kill list
         // Admins can disable specific feature codes without tripping the full
         // kill-switch. Evaluated FIRST so a disabled feature refuses before we
         // ever touch quota, plans or BYOK paths. Applies uniformly to BYOK
@@ -175,7 +173,7 @@ public sealed class AiQuotaService(
                 TokensUsedThisPeriod: 0, TokensCapThisPeriod: 0);
         }
 
-        // ── Global kill-switch ───────────────────────────────────────────────
+        // Global kill-switch
         if (global.KillSwitchEnabled)
         {
             var scopeBlocksThisCall =
@@ -195,7 +193,7 @@ public sealed class AiQuotaService(
             }
         }
 
-        // ── Global budget (platform keys + anonymous/system). BYOK is
+        // Global budget (platform keys + anonymous/system). BYOK is
         // dollar-exempt and is checked after this block so a learner using
         // their own key is never blocked by our card. Anonymous used to
         // short-circuit BEFORE this check despite the comment claiming
@@ -217,7 +215,7 @@ public sealed class AiQuotaService(
                 TokensUsedThisPeriod: 0, TokensCapThisPeriod: 0);
         }
 
-        // ── BYOK bypasses quota — user pays with their own key ───────────────
+        // BYOK bypasses quota — user pays with their own key
         if (prospectiveKeySource == AiKeySource.Byok)
         {
             return new AiQuotaDecision(
@@ -240,7 +238,7 @@ public sealed class AiQuotaService(
                 TokensUsedThisPeriod: 0, TokensCapThisPeriod: int.MaxValue);
         }
 
-        // ── Admin-side features bypass the per-user plan ────────────────────
+        // Admin-side features bypass the per-user plan
         // Owner directive 2026-09-23: AdminBatch-class features (admin content
         // authoring/drafts, the admin and expert assistants, class-recording
         // pipeline, tutor tooling) carry no usage restriction of any kind —
@@ -258,7 +256,7 @@ public sealed class AiQuotaService(
                 TokensUsedThisPeriod: 0, TokensCapThisPeriod: int.MaxValue);
         }
 
-        // ── Per-user override: admin-disabled ────────────────────────────────
+        // Per-user override: admin-disabled
         var userOverride = await db.AiUserQuotaOverrides.AsNoTracking()
             .FirstOrDefaultAsync(x => x.UserId == userId, ct);
 
@@ -273,7 +271,7 @@ public sealed class AiQuotaService(
                 TokensUsedThisPeriod: 0, TokensCapThisPeriod: 0);
         }
 
-        // ── Free Mocks: the learner's one free AI-graded sample ──────────────
+        // Free Mocks: the learner's one free AI-graded sample
         // Placed AFTER the admin emergency controls above (per-feature kill
         // list, kill switch, global budget, per-user disable) so they still
         // win. The grant is server-derived (verified FreeSampleClaim) and only
@@ -299,7 +297,7 @@ public sealed class AiQuotaService(
                 TokensUsedThisPeriod: 0, TokensCapThisPeriod: int.MaxValue);
         }
 
-        // ── Resolve plan ─────────────────────────────────────────────────────
+        // Resolve plan
         var plan = await ResolvePlanAsync(userId, userOverride, ct);
         if (plan is null)
         {
@@ -313,7 +311,7 @@ public sealed class AiQuotaService(
                 TokensUsedThisPeriod: 0, TokensCapThisPeriod: 0);
         }
 
-        // ── Feature allow-list ───────────────────────────────────────────────
+        // Feature allow-list
         if (!FeatureAllowedByPlan(plan, featureCode))
         {
             return new AiQuotaDecision(
@@ -325,7 +323,7 @@ public sealed class AiQuotaService(
                 TokensUsedThisPeriod: 0, TokensCapThisPeriod: 0);
         }
 
-        // ── Period counter check ─────────────────────────────────────────────
+        // Period counter check
         var now = DateTimeOffset.UtcNow;
         var monthKey = $"month:{now:yyyy-MM}";
 

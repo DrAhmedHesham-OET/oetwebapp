@@ -10,7 +10,7 @@ public static partial class Tunables
     private const string AreaAiLeft = "AI leftovers";
     private const string AreaAiLeftJev = "TypeSafe / Jev limits";
 
-    // ── Jev (TypeSafe) time boxes and per-call caps. Each surface is default OFF; these bound it once it is on. ──────
+    // Jev (TypeSafe) time boxes and per-call caps. Each surface is default OFF; these bound it once it is on.
 
     public static readonly Tunable<int> AiLeftJevBaseBackoffMs = Int(
         "ai.typesafe.base_backoff_ms", AreaAiLeftJev, "Jev retry back-off start",
@@ -142,7 +142,7 @@ public static partial class Tunables
         "Hard cap on reranked candidates per call (one parallel question each). Candidates beyond the cap keep their hybrid ordering.",
         16, 1, 64, "candidates");
 
-    // ── Everything else left in Services/Ai, AiPipeline, AiAssistant and AiReporting ─────────────────────────────────
+    // Everything else left in Services/Ai, AiPipeline, AiAssistant and AiReporting
 
     public static readonly Tunable<int> AiLeftInFlightRetryAfterSeconds = Int(
         "ai.in_flight_retry_after_seconds", AreaAiLeft, "Retry-After for a duplicate in-flight AI call",

@@ -361,7 +361,7 @@ public static class RecallsContentSeeder
         return candidates.FirstOrDefault(Directory.Exists) ?? candidates[0];
     }
 
-    // ── Seed payload DTOs ────────────────────────────────────────────────
+    // Seed payload DTOs
 
     private sealed class SeedPack
     {

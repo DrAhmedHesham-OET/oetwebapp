@@ -301,8 +301,6 @@ public sealed class SpeakingDrillService(
             NextRecommendations: nextRecommendations);
     }
 
-    // ── helpers ───────────────────────────────────────────────────────────
-
     private async Task<IReadOnlyList<string>> ResolveLowestCriteriaAsync(
         string userId,
         string sessionId,

@@ -21,16 +21,16 @@ public static class AdminEndpoints
             .RequireAuthorization("AdminOnly")
             .RequireRateLimiting("PerUser");
 
-        // ── Runtime infrastructure settings (Email/Stripe/Sentry/Backup/OAuth/Push) ──
+        // Runtime infrastructure settings (Email/Stripe/Sentry/Backup/OAuth/Push)
         admin.MapAdminRuntimeSettings();
 
-        // ── Every other backend tunable (Admin > Settings > All backend tunables) ──
+        // Every other backend tunable (Admin > Settings > All backend tunables)
         admin.MapAdminTunables();
 
-        // ── AI Command Centre (spec v2.1, 12 Nov 2026): registry, bundles, jobs, ledger, assets, approvals, audit ──
+        // AI Command Centre (spec v2.1, 12 Nov 2026): registry, bundles, jobs, ledger, assets, approvals, audit
         admin.MapAiCommandCentre();
 
-        // ── Dashboard (any admin) ──────────────────────────────
+        // Dashboard (any admin)
         admin.MapGet("/dashboard", async (AdminService service, CancellationToken ct)
             => Results.Ok(await service.GetDashboardSummaryAsync(ct)));
 

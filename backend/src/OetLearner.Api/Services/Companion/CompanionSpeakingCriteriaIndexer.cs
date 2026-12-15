@@ -220,7 +220,7 @@ public sealed class CompanionSpeakingCriteriaIndexer(
 
 }
 
-// ── The shape of data/speaking-candidate-resources.json ──────────────────────
+// The shape of data/speaking-candidate-resources.json
 // Mirrors the TypeScript interfaces in lib/speaking-candidate-resources.ts.
 
 public sealed class SpeakingCandidateResources

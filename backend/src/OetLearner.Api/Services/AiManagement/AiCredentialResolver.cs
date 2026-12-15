@@ -4,11 +4,9 @@ using OetLearner.Api.Domain;
 
 namespace OetLearner.Api.Services.AiManagement;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Credential Resolver — docs/AI-USAGE-POLICY.md §11 precedence, implemented
 // as one deterministic function. Returns the full decision, including a
 // policy trace the gateway stores in AiUsageRecord.PolicyTrace.
-// ═════════════════════════════════════════════════════════════════════════════
 
 public interface IAiCredentialResolver
 {
@@ -101,7 +99,7 @@ public sealed class AiCredentialResolver(
             ? global.DefaultPlatformProviderId
             : callerRequestedProviderCode;
 
-        // ── Rule 1: no user ⇒ platform-only (admin tooling, trials) ─────────
+        // Rule 1: no user ⇒ platform-only (admin tooling, trials)
         if (string.IsNullOrWhiteSpace(userId))
         {
             return new AiCredentialResolution(
@@ -113,7 +111,7 @@ public sealed class AiCredentialResolver(
                 PolicyTrace: "no_user → platform");
         }
 
-        // ── Rule 2: platform-only features ──────────────────────────────────
+        // Rule 2: platform-only features
         if (PlatformOnlyFeatures.Contains(featureCode))
         {
             return new AiCredentialResolution(
@@ -122,7 +120,7 @@ public sealed class AiCredentialResolver(
                 PolicyTrace: $"feature.{featureCode}.platform_only");
         }
 
-        // ── Rule 3: scoring-critical + global switch disables BYOK ──────────
+        // Rule 3: scoring-critical + global switch disables BYOK
         if (ScoringCriticalFeatures.Contains(featureCode) && !global.AllowByokOnScoringFeatures)
         {
             return new AiCredentialResolution(
@@ -131,7 +129,7 @@ public sealed class AiCredentialResolver(
                 PolicyTrace: $"scoring_critical.{featureCode}.platform_only");
         }
 
-        // ── Rule 4: non-scoring feature + global switch disables BYOK ───────
+        // Rule 4: non-scoring feature + global switch disables BYOK
         if (!ScoringCriticalFeatures.Contains(featureCode) && !global.AllowByokOnNonScoringFeatures)
         {
             return new AiCredentialResolution(
@@ -140,7 +138,7 @@ public sealed class AiCredentialResolver(
                 PolicyTrace: $"non_scoring.{featureCode}.platform_only_by_policy");
         }
 
-        // ── Rule 5: resolve the learner's preference ────────────────────────
+        // Rule 5: resolve the learner's preference
         var prefs = await db.UserAiPreferences.AsNoTracking()
             .FirstOrDefaultAsync(p => p.UserId == userId, ct);
         var mode = prefs?.Mode ?? AiCredentialMode.Auto;
@@ -153,7 +151,7 @@ public sealed class AiCredentialResolver(
                 PolicyTrace: "user.platform_only");
         }
 
-        // ── Rule 6: try BYOK (auto or byok-only) ────────────────────────────
+        // Rule 6: try BYOK (auto or byok-only)
         // Find the best matching BYOK credential. Precedence:
         //  1. Caller-requested provider (if BYOK stored for it).
         //  2. First active, non-cooldown credential this user has.
@@ -190,7 +188,7 @@ public sealed class AiCredentialResolver(
             }
         }
 
-        // ── Rule 7: byok-only mode + no BYOK available ⇒ refuse via platform,
+        // Rule 7: byok-only mode + no BYOK available ⇒ refuse via platform,
         //          but signal via policyTrace so the caller UI can show the
         //          right message ("add a key to continue"). We still route to
         //          platform to keep the feature usable unless the user
@@ -203,7 +201,7 @@ public sealed class AiCredentialResolver(
                 PolicyTrace: "user.byok_only.no_key_available");
         }
 
-        // ── Rule 8: auto + no BYOK available ⇒ platform ─────────────────────
+        // Rule 8: auto + no BYOK available ⇒ platform
         return new AiCredentialResolution(
             AiKeySource.Platform,
             defaultPlatformProvider, null, null, null,

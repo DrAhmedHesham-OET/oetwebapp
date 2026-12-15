@@ -55,7 +55,7 @@ public sealed class WritingPaperAdminService(
     private const string ReuploadMessage =
         "We could not read part of your letter clearly. Please retake the affected page and submit again. You will not be charged again.";
 
-    // ── Settings ───────────────────────────────────────────────────────────────
+    // Settings
 
     public async Task<WritingPaperSettingsResponse> GetSettingsAsync(CancellationToken ct)
         => await ToSettingsResponseAsync(await settingsService.GetAsync(ct), ct);
@@ -78,7 +78,7 @@ public sealed class WritingPaperAdminService(
             SecondReadConfigured: secondConfigured);
     }
 
-    // ── Overview ───────────────────────────────────────────────────────────────
+    // Overview
 
     public async Task<WritingPaperOverviewResponse> GetOverviewAsync(string window, CancellationToken ct)
     {
@@ -254,7 +254,7 @@ public sealed class WritingPaperAdminService(
         return Math.Round(sorted[Math.Clamp(index, 0, sorted.Count - 1)], 1);
     }
 
-    // ── Queue ──────────────────────────────────────────────────────────────────
+    // Queue
 
     public async Task<WritingPaperAdminAttemptListResponse> ListAttemptsAsync(
         string? status, string? search, int page, int pageSize, CancellationToken ct)
@@ -736,7 +736,7 @@ public sealed class WritingPaperAdminService(
         }
     }
 
-    // ── Actions (every one is audited) ────────────────────────────────────────
+    // Actions (every one is audited)
 
     public async Task<WritingPaperAdminAttemptDetail> ApproveAsync(Guid attemptId, string adminId, string? reason, CancellationToken ct)
     {
@@ -1196,8 +1196,6 @@ public sealed class WritingPaperAdminService(
             .ToList();
         return new WritingPaperSelfCheckResponse(cases.Count(c => c.Passed), cases.Count(c => !c.Passed), cases);
     }
-
-    // ── helpers ────────────────────────────────────────────────────────────────
 
     private async Task<WritingPaperAttempt> LoadAsync(Guid attemptId, CancellationToken ct)
         => await db.WritingPaperAttempts.FirstOrDefaultAsync(a => a.Id == attemptId, ct)

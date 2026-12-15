@@ -2,14 +2,12 @@ using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Listening;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Listening Part A AI advisory review — terminal-state vocabulary and bounded
 // attempt scheduling (W0, incident INC-2026-CLAUDE-01).
 //
 // Split out of ListeningPartAAiScoringService so the scorer stays under the
 // repo's 500-line file rule and so the classification rules are unit-testable
 // on their own. Nothing here talks to the network or the database.
-// ═════════════════════════════════════════════════════════════════════════════
 
 /// <summary>
 /// Values persisted to <c>ListeningAnswer.AiSkipReason</c>. A non-null skip

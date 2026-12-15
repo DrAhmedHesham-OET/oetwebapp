@@ -209,7 +209,7 @@ public sealed record FreePracticeAccountAudit(
     IReadOnlyList<string> PaidTraining,
     IReadOnlyList<FreePracticeAuditCampaign> Campaigns);
 
-// ── Paid training (owner requirement of 5 Dec 2026) ──
+// Paid training (owner requirement of 5 Dec 2026)
 
 /// <param name="Kind">course (a subscription package) or addon (an add-on package).</param>
 /// <param name="Counts">Holding a live one keeps the learner out of the campaign.</param>
@@ -250,7 +250,7 @@ public sealed record FreePracticeLedgerReport(
     int WindowsMismatched,
     IReadOnlyList<FreePracticeReconcileMismatch> Mismatches);
 
-// ── Requests ────────────────────────────────────────────────────────────────
+// Requests
 
 public sealed record FreePracticeCampaignCreate(
     string Name,

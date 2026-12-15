@@ -14,7 +14,7 @@ public static class VocabularyEndpoints
         var v1 = app.MapGroup("/v1").RequireAuthorization("LearnerOnly");
         var vocab = v1.MapGroup("/vocabulary");
 
-        // ── Term browse (auth required) ──────────────────────────────────
+        // Term browse (auth required)
         vocab.MapGet("/terms", async (
             HttpContext http,
             [FromQuery] string? examTypeCode,
@@ -78,7 +78,7 @@ public static class VocabularyEndpoints
             VocabularyService svc, CancellationToken ct) =>
             Results.Ok(await svc.GetCategoriesAsync(examTypeCode, profession, ct, recallSet, http.UserId())));
 
-        // ── Learner list ─────────────────────────────────────────────────
+        // Learner list
         vocab.MapGet("/my-list", async (
             HttpContext http,
             [FromQuery] string? mastery,
@@ -119,22 +119,22 @@ public static class VocabularyEndpoints
         vocab.MapDelete("/my-list/{termId}", async (HttpContext http, string termId, VocabularyService svc, CancellationToken ct) =>
             Results.Ok(await svc.RemoveFromMyVocabularyAsync(http.UserId(), termId, ct)));
 
-        // ── Flashcards ───────────────────────────────────────────────────
+        // Flashcards
         vocab.MapGet("/flashcards/due", async (HttpContext http, [FromQuery] int limit, VocabularyService svc, IEffectiveEntitlementResolver entitlements, CancellationToken ct) =>
             Results.Ok(await svc.GetDueFlashcardsAsync(http.UserId(), limit <= 0 ? 20 : Math.Min(limit, 100), ct, await http.IsPremiumAsync(entitlements, ct))));
 
         vocab.MapPost("/flashcards/{lvId}/review", async (HttpContext http, Guid lvId, FlashcardReviewRequestV2 request, VocabularyService svc, CancellationToken ct) =>
             Results.Ok(await svc.SubmitFlashcardReviewAsync(http.UserId(), lvId, request.Quality, ct)));
 
-        // ── Daily set ────────────────────────────────────────────────────
+        // Daily set
         vocab.MapGet("/daily-set", async (HttpContext http, [FromQuery] int count, VocabularyService svc, IEffectiveEntitlementResolver entitlements, CancellationToken ct) =>
             Results.Ok(await svc.GetDailySetAsync(http.UserId(), count <= 0 ? 10 : Math.Min(count, 50), ct, await http.IsPremiumAsync(entitlements, ct))));
 
-        // ── Stats ────────────────────────────────────────────────────────
+        // Stats
         vocab.MapGet("/stats", async (HttpContext http, VocabularyService svc, CancellationToken ct) =>
             Results.Ok(await svc.GetStatsAsync(http.UserId(), ct)));
 
-        // ── Quiz ─────────────────────────────────────────────────────────
+        // Quiz
         vocab.MapGet("/quiz", async (HttpContext http, [FromQuery] int count, [FromQuery] string? format, VocabularyService svc, IEffectiveEntitlementResolver entitlements, CancellationToken ct) =>
         {
             var resolvedFormat = string.IsNullOrWhiteSpace(format) ? "definition_match" : format.ToLowerInvariant();
@@ -161,7 +161,7 @@ public static class VocabularyEndpoints
                 pageSize <= 0 ? 20 : Math.Min(pageSize, 100),
                 ct)));
 
-        // ── Gloss (grounded AI) ──────────────────────────────────────────
+        // Gloss (grounded AI)
         vocab.MapPost("/gloss", async (HttpContext http, VocabularyGlossRequest request, VocabularyGlossService svc, CancellationToken ct) =>
             Results.Ok(await svc.GlossAsync(http.UserId(), request, ct)))
             .RequireRateLimiting("PerUserWrite");

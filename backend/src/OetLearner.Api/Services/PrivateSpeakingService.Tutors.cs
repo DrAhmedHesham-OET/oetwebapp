@@ -21,7 +21,7 @@ namespace OetLearner.Api.Services;
 
 public sealed partial class PrivateSpeakingService
 {
-    // ── Tutor Profile Management ────────────────────────────────────────
+    // Tutor Profile Management
 
     public async Task<List<PrivateSpeakingTutorProfile>> ListTutorProfilesAsync(
         bool? activeOnly, CancellationToken ct)
@@ -122,7 +122,7 @@ public sealed partial class PrivateSpeakingService
         };
     }
 
-    // ── Availability Rules ──────────────────────────────────────────────
+    // Availability Rules
 
     public async Task<List<PrivateSpeakingAvailabilityRule>> GetAvailabilityRulesAsync(
         string tutorProfileId, CancellationToken ct)
@@ -187,7 +187,7 @@ public sealed partial class PrivateSpeakingService
             $"Rule: {ruleId}", ct);
     }
 
-    // ── Availability Overrides ──────────────────────────────────────────
+    // Availability Overrides
 
     public async Task<List<PrivateSpeakingAvailabilityOverride>> GetOverridesAsync(
         string tutorProfileId, DateOnly? fromDate, DateOnly? toDate, CancellationToken ct)
@@ -231,7 +231,7 @@ public sealed partial class PrivateSpeakingService
         await AuditAsync(null, adminId, "admin", "override_deleted", $"Override: {overrideId}", ct);
     }
 
-    // ── Slot Generation (Dynamic) ───────────────────────────────────────
+    // Slot Generation (Dynamic)
 
     /// <summary>
     /// Dynamically generates available slots for a tutor within a date range.

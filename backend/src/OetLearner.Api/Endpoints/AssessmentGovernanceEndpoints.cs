@@ -823,7 +823,7 @@ public static class AssessmentGovernanceEndpoints
             return Results.Ok(new { job.Id, status = job.Status.ToString(), affectedAttemptIds = job.AffectedAttemptIdsJson, result });
         }).WithAdminWrite("AdminAssessmentGovernanceExecute");
 
-        // ── Exam versions (F-004, effective-dated) ───────────────────────────
+        // Exam versions (F-004, effective-dated)
         // Rows are entered only from approved evidence: the write path requires a
         // source URL and a verifier, and the resolver never guesses a date the
         // rows do not state.

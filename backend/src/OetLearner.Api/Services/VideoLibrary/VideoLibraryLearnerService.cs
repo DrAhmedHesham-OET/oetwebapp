@@ -9,7 +9,7 @@ using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.VideoLibrary;
 
-// ── Learner-facing contracts (pinned cross-team; do not rename fields) ──────
+// Learner-facing contracts (pinned cross-team; do not rename fields)
 
 public sealed record VideoProgressDto(int PositionSeconds, int PercentComplete, bool Completed);
 
@@ -358,7 +358,7 @@ public sealed class VideoLibraryLearnerService(
         return video;
     }
 
-    // ── Internals ──────────────────────────────────────────────────────────
+    // Internals
 
     private async Task<List<LibraryVideo>> LoadVisibleVideosAsync(
         string userId, DateTimeOffset now, CancellationToken ct)

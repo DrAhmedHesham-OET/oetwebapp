@@ -420,7 +420,7 @@ public partial class BackgroundJobProcessor(IServiceScopeFactory scopeFactory, I
         // (RunSpeakingTranscriptionLoopAsync) so a long inline grade cannot stall
         // this pass.
 
-        // ── Wave A5 — Billing recurring jobs ─────────────────────────
+        // Wave A5 — Billing recurring jobs
         // Dunning ladder dispatcher (every 5 min): claims due DunningAttempt
         // rows and enqueues per-attempt BillingDunningRetry jobs so the
         // standard job pipeline owns retries + backoff.
@@ -453,7 +453,7 @@ public partial class BackgroundJobProcessor(IServiceScopeFactory scopeFactory, I
             }
         }
 
-        // ── Private Speaking — automatic no-show sweep (T5, PDF §3.3.6/§13) ──
+        // Private Speaking — automatic no-show sweep (T5, PDF §3.3.6/§13)
         // Enqueue a singleton sweep job every 5 minutes, mirroring the interval-
         // gated enqueue used by the Billing sweeps above. The job is processed by
         // the standard pipeline (JobType.PrivateSpeakingNoShowSweep dispatch).
@@ -470,7 +470,7 @@ public partial class BackgroundJobProcessor(IServiceScopeFactory scopeFactory, I
             }
         }
 
-        // ── Private Speaking — reminder sweep (PDF §10) ──────────────────────
+        // Private Speaking — reminder sweep (PDF §10)
         // Enqueue a singleton reminder job every 2 minutes (well below the 15-min
         // reminder offset), mirroring the no-show sweep enqueue. The job is
         // processed by JobType.PrivateSpeakingReminder → ProcessRemindersAsync.
@@ -487,7 +487,7 @@ public partial class BackgroundJobProcessor(IServiceScopeFactory scopeFactory, I
             }
         }
 
-        // ── Private Speaking — unpaid-reservation expiry sweep ───────────────
+        // Private Speaking — unpaid-reservation expiry sweep
         // Enqueue a singleton expiry job every 2 minutes, mirroring the no-show
         // sweep enqueue. The job is processed by
         // JobType.PrivateSpeakingReservationExpiry → ExpireStaleReservationsAsync.
@@ -981,7 +981,7 @@ public partial class BackgroundJobProcessor(IServiceScopeFactory scopeFactory, I
                     .ProcessSlaEscalationsAsync(cancellationToken);
                 break;
 
-            // ── Live Classes ──
+            // Live Classes
             case JobType.LiveClassRecordingDownload:
             {
                 var svc = services.GetRequiredService<OetLearner.Api.Services.LiveClasses.LiveClassRecordingService>();
@@ -1043,7 +1043,7 @@ public partial class BackgroundJobProcessor(IServiceScopeFactory scopeFactory, I
                         job.Id);
                 break;
 
-            // ── Wave A5 — Billing background jobs ──
+            // Wave A5 — Billing background jobs
             case JobType.BillingDunningRetry:
                 await ExecuteBillingDunningRetryAsync(services, job, cancellationToken);
                 break;

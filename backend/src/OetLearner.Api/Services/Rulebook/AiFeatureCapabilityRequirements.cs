@@ -101,7 +101,7 @@ public static class AiFeatureCapabilityRequirements
     /// </summary>
     private static readonly Dictionary<string, Requirement> Map = new(StringComparer.OrdinalIgnoreCase)
     {
-        // ── Writing: grading, review, coaching ────────────────────────────────
+        // Writing: grading, review, coaching
         [AiFeatureCodes.WritingGrade] = new(AiFeatureModality.Chat, ChatJson,
             "Letter/assessment grading returns a typed score DTO."),
         [AiFeatureCodes.WritingGradeReview] = new(AiFeatureModality.Chat, ChatJson,
@@ -113,7 +113,7 @@ public static class AiFeatureCapabilityRequirements
         [AiFeatureCodes.WritingCoachExplain] = new(AiFeatureModality.Chat, Chat,
             "Prose explanation; rendered as text."),
 
-        // ── Speaking ──────────────────────────────────────────────────────────
+        // Speaking
         [AiFeatureCodes.SpeakingGrade] = new(AiFeatureModality.Chat, ChatJson,
             "Speaking grade returns a typed assessment DTO."),
         [AiFeatureCodes.SpeakingGradeReview] = new(AiFeatureModality.Chat, ChatJson,
@@ -125,7 +125,7 @@ public static class AiFeatureCapabilityRequirements
         [SpeakingAiFeatureCodes.CardDraftV1] = new(AiFeatureModality.Chat, ChatJson,
             "Speaking card draft is parsed into a typed card structure."),
 
-        // ── Conversation / pronunciation ──────────────────────────────────────
+        // Conversation / pronunciation
         [AiFeatureCodes.ConversationOpening] = new(AiFeatureModality.Chat, Chat, "Opening turn; prose."),
         [AiFeatureCodes.ConversationReply] = new(AiFeatureModality.Chat, Chat, "In-session reply; prose."),
         [AiFeatureCodes.ConversationEvaluation] = new(AiFeatureModality.Chat, ChatJson,
@@ -138,7 +138,7 @@ public static class AiFeatureCapabilityRequirements
         [AiFeatureCodes.PronunciationFeedback] = new(AiFeatureModality.Chat, Chat,
             "Feedback prose is generated once scores exist."),
 
-        // ── Reading / Listening / vocabulary / recalls ────────────────────────
+        // Reading / Listening / vocabulary / recalls
         [AiFeatureCodes.SummarisePassage] = new(AiFeatureModality.Chat, Chat, "Prose summary."),
         [AiFeatureCodes.VocabularyGloss] = new(AiFeatureModality.Chat, ChatJson,
             "Gloss is a typed {term, definition, ...} object the UI renders as a card."),
@@ -151,7 +151,7 @@ public static class AiFeatureCapabilityRequirements
             "Card is a typed structure with several fields."),
         [AiFeatureCodes.ListeningExplanation] = new(AiFeatureModality.Chat, Chat, "Prose explanation."),
 
-        // ── Admin authoring ──────────────────────────────────────────────────
+        // Admin authoring
         [AiFeatureCodes.AdminContentGeneration] = new(AiFeatureModality.Chat, Chat, "Authoring assist; prose."),
         [AiFeatureCodes.AdminGrammarDraft] = new(AiFeatureModality.Chat, ChatJson, "Typed grammar draft."),
         [AiFeatureCodes.AdminPronunciationDraft] = new(AiFeatureModality.Chat, ChatJson, "Typed pronunciation draft."),
@@ -161,7 +161,7 @@ public static class AiFeatureCapabilityRequirements
         [AiFeatureCodes.AdminReadingDraft] = new(AiFeatureModality.Chat, ChatJson, "Typed reading draft."),
         [AiFeatureCodes.AdminWritingDraft] = new(AiFeatureModality.Chat, ChatJson, "Typed writing draft."),
 
-        // ── Writing V2 coaching tools ─────────────────────────────────────────
+        // Writing V2 coaching tools
         [AiFeatureCodes.WritingCoachV1] = new(AiFeatureModality.Chat, Chat, "Prose coaching."),
         [AiFeatureCodes.WritingRewriteV1] = new(AiFeatureModality.Chat, Chat, "Rewrite; prose."),
         [AiFeatureCodes.WritingScenarioGenerateV1] = new(AiFeatureModality.Chat, ChatJson,
@@ -174,7 +174,7 @@ public static class AiFeatureCapabilityRequirements
         [AiFeatureCodes.WritingAskV1] = new(AiFeatureModality.Chat, Chat, "Grounded Q&A; prose."),
         [AiFeatureCodes.MockRemediationDraft] = new(AiFeatureModality.Chat, ChatJson, "Typed remediation draft."),
 
-        // ── AI Assistant (three roles) ───────────────────────────────────────
+        // AI Assistant (three roles)
         // Tool grants are per feature code and per user, so a tool-free admin deployment does not
         // actually need tool support. Tools are therefore required for the STAFF surfaces (the
         // codebase toolset is the whole point of the admin chatbot) and not for the learner
@@ -186,7 +186,7 @@ public static class AiFeatureCapabilityRequirements
         [AiFeatureCodes.AiAssistantLearner] = new(AiFeatureModality.Chat, ChatTools | Required.Streaming,
             "Learner chatbot: read-only toolset, and MUST stream — the UI renders incremental tokens."),
 
-        // ── Live Class Recording pipeline ─────────────────────────────────────
+        // Live Class Recording pipeline
         [AiFeatureCodes.ClassRecordingTranscribe] = new(AiFeatureModality.Stt, Required.None,
             "Audio-to-text: a transcription provider, not a chat model."),
         [AiFeatureCodes.ClassRecordingSummarize] = new(AiFeatureModality.Chat, ChatJson,
@@ -195,7 +195,7 @@ public static class AiFeatureCapabilityRequirements
         [AiFeatureCodes.ClassAssistantQna] = new(AiFeatureModality.Chat, Chat, "Grounded transcript Q&A; prose."),
         [AiFeatureCodes.TutorRecommendation] = new(AiFeatureModality.Chat, ChatJson, "Typed recommendation."),
 
-        // ── OCR / PDF ─────────────────────────────────────────────────────────
+        // OCR / PDF
         [AiFeatureCodes.OcrListeningPartA] = new(AiFeatureModality.Ocr, Required.None, "OCR pass."),
         [AiFeatureCodes.OcrListeningPartBC] = new(AiFeatureModality.Ocr, Required.None, "OCR pass."),
         [AiFeatureCodes.OcrContentPdfFallback] = new(AiFeatureModality.Ocr, Required.None, "OCR fallback."),
@@ -209,7 +209,7 @@ public static class AiFeatureCapabilityRequirements
         [AiFeatureCodes.ListeningTtsSynthesize] = new(AiFeatureModality.Direct, Required.None,
             "Listening audio synthesis: a direct ElevenLabs text-to-speech call made by the extract synthesis service, not feature-routable."),
 
-        // ── Listening Part A / B-C structuring and marking ────────────────────
+        // Listening Part A / B-C structuring and marking
         // Audio reaches these as text already transcribed/OCRed upstream, so a text chat model is
         // the right shape; the calls are forced-tool structuring calls that must return typed JSON.
         [AiFeatureCodes.ListeningPartAExtract] = new(AiFeatureModality.Chat, Required.Text | Required.Tools | Required.JsonMode,
@@ -219,12 +219,12 @@ public static class AiFeatureCapabilityRequirements
         [AiFeatureCodes.ListeningPartBCExtract] = new(AiFeatureModality.Chat, Required.Text | Required.Tools | Required.JsonMode,
             "Answer-key structuring: a forced-tool call parsed into a typed key."),
 
-        // ── Transcription ─────────────────────────────────────────────────────
+        // Transcription
         [AiFeatureCodes.SttSpeakingTranscribe] = new(AiFeatureModality.Stt, Required.None, "Whisper-shape STT."),
         [AiFeatureCodes.SttPronunciationTranscribe] = new(AiFeatureModality.Stt, Required.None, "Whisper-shape STT."),
         [AiFeatureCodes.SttConversationTranscribe] = new(AiFeatureModality.Stt, Required.None, "Whisper-shape STT."),
 
-        // ── Embeddings ────────────────────────────────────────────────────────
+        // Embeddings
         [AiFeatureCodes.EmbeddingsGenerate] = new(AiFeatureModality.Embeddings, Required.Embeddings,
             "Vector embeddings. Many chat vendors expose no embedding route; this is probed, not assumed."),
         [AiFeatureCodes.WritingExemplarEmbedV1] = new(AiFeatureModality.Embeddings, Required.Embeddings,
@@ -310,7 +310,7 @@ public static class AiFeatureCapabilityRequirements
 
         var req = requirement.Value;
 
-        // ── Non-chat modalities are decided by the provider's category ───────
+        // Non-chat modalities are decided by the provider's category
         if (req.Modality != AiFeatureModality.Chat)
         {
             if (req.Modality == AiFeatureModality.Direct)

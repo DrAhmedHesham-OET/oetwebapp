@@ -10,22 +10,22 @@ public static class GamificationEndpoints
     {
         var v1 = app.MapGroup("/v1").RequireAuthorization("LearnerOnly");
 
-        // ── XP ──────────────────────────────────────────────────────────
+        // XP
         v1.MapGet("/gamification/xp", async (HttpContext http, GamificationService svc, CancellationToken ct) =>
             Results.Ok(await svc.GetXpAsync(http.UserId(), ct)));
 
-        // ── Streaks ──────────────────────────────────────────────────────
+        // Streaks
         v1.MapGet("/gamification/streak", async (HttpContext http, GamificationService svc, CancellationToken ct) =>
             Results.Ok(await svc.GetStreakAsync(http.UserId(), ct)));
 
         v1.MapPost("/gamification/streak/activity", async (HttpContext http, GamificationService svc, CancellationToken ct) =>
             Results.Ok(await svc.RecordActivityAsync(http.UserId(), ct)));
 
-        // ── Achievements ──────────────────────────────────────────────────
+        // Achievements
         v1.MapGet("/gamification/achievements", async (HttpContext http, GamificationService svc, CancellationToken ct) =>
             Results.Ok(await svc.GetAchievementsAsync(http.UserId(), ct)));
 
-        // ── Leaderboard ──────────────────────────────────────────────────
+        // Leaderboard
         v1.MapGet("/gamification/leaderboard", async (
             [FromQuery] string? examTypeCode,
             [FromQuery] string period,

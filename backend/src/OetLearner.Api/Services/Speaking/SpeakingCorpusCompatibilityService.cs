@@ -274,7 +274,7 @@ public sealed class SpeakingCorpusCompatibilityService(
             stages);
     }
 
-    // ── a. card_published ────────────────────────────────────────────────
+    // a. card_published
 
     private static SpeakingCorpusStage CheckPublished(CardRow row)
     {
@@ -293,7 +293,7 @@ public sealed class SpeakingCorpusCompatibilityService(
             $"card and content item '{card.ContentItemId}' are Published (speaking, profession {card.ProfessionId})");
     }
 
-    // ── b. learner_projection ────────────────────────────────────────────
+    // b. learner_projection
 
     /// <summary>The learner card must carry profession/role, setting, background
     /// and non-empty tasks, and must never carry Emotion / Goal / Topic keys.</summary>
@@ -348,7 +348,7 @@ public sealed class SpeakingCorpusCompatibilityService(
            && value.ValueKind == JsonValueKind.String
            && !string.IsNullOrWhiteSpace(value.GetString());
 
-    // ── c. live_voice_readiness ──────────────────────────────────────────
+    // c. live_voice_readiness
 
     private static SpeakingCorpusStage CheckReadiness(InterlocutorScript? script, LiveVoiceContentReadiness? readiness)
     {
@@ -365,7 +365,7 @@ public sealed class SpeakingCorpusCompatibilityService(
             $"{readiness.Provenance} ready (jev={readiness.JevValidationStatus})");
     }
 
-    // ── d. ai_patient_instructions ───────────────────────────────────────
+    // d. ai_patient_instructions
 
     private static SpeakingCorpusStage CheckInstructions(RolePlayCard card, LiveVoiceContentReadiness? readiness)
     {
@@ -392,7 +392,7 @@ public sealed class SpeakingCorpusCompatibilityService(
             $"built ({instructions.Length} chars): candidate-first rule present, candidate card data only under '{ContextOnlyLabel}'");
     }
 
-    // ── e + f. session_state_machine + grading_contract (rolled back) ──
+    // e + f. session_state_machine + grading_contract (rolled back)
 
     private async Task<SpeakingCorpusStage[]> RunSessionAndGradingAsync(
         IServiceProvider sp,
@@ -667,8 +667,6 @@ public sealed class SpeakingCorpusCompatibilityService(
             return new SpeakingCorpusStage(StageGrading, false, $"{step}: {Describe(ex)}");
         }
     }
-
-    // ── helpers ──────────────────────────────────────────────────────────
 
     private static SpeakingCorpusStage Run(string name, Func<SpeakingCorpusStage> check)
     {

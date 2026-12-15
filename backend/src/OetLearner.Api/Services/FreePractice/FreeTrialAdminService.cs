@@ -97,7 +97,7 @@ public sealed partial class FreeTrialAdminService(
         if (!confirm) throw ApiException.Validation("free_trial_confirmation_required", "Confirm the change before it is applied.");
     }
 
-    // ── Overview, mode and configuration ─────────────────────────────────────────────────────────────────────
+    // Overview, mode and configuration
 
     public async Task<object> GetOverviewAsync(CancellationToken ct)
     {
@@ -193,7 +193,7 @@ public sealed partial class FreeTrialAdminService(
         });
     }
 
-    // ── Legacy reconciliation ────────────────────────────────────────────────────────────────────────────────
+    // Legacy reconciliation
 
     /// <summary>
     /// What happens to the weekly campaign's learners: anyone who used free practice counts as redeemed; an enrolment that was never used
@@ -248,7 +248,7 @@ public sealed partial class FreeTrialAdminService(
         return new { pausedCampaign = active?.Id, snapshot };
     }
 
-    // ── Review queue ─────────────────────────────────────────────────────────────────────────────────────────
+    // Review queue
 
     private IQueryable<FreeTrialAccount> Filter(string? status, string? search, List<string>? matchedUserIds, string? grantSource = null)
     {
@@ -430,7 +430,7 @@ public sealed partial class FreeTrialAdminService(
         return v.IndexOfAny([',', '"', '\n', '\r']) >= 0 ? quote + v.Replace(quote, quote + quote) + quote : v;
     }
 
-    // ── Review actions (each audited; none allocates twice; none touches paid access) ─────────────────────────
+    // Review actions (each audited; none allocates twice; none touches paid access)
 
     private async Task<(FreeTrialAccount Account, Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction? Tx)> LockAccountAsync(string userId, CancellationToken ct)
     {
@@ -597,7 +597,7 @@ public sealed partial class FreeTrialAdminService(
         return await GetAccountAsync(userId, ct);
     }
 
-    // ── Analytics ────────────────────────────────────────────────────────────────────────────────────────────
+    // Analytics
 
     public async Task<object> GetAnalyticsAsync(int days, CancellationToken ct)
     {
@@ -690,7 +690,7 @@ public sealed partial class FreeTrialAdminService(
         };
     }
 
-    // ── Curated catalogue ────────────────────────────────────────────────────────────────────────────────────
+    // Curated catalogue
 
     private static string RequireSkill(string? skill)
     {

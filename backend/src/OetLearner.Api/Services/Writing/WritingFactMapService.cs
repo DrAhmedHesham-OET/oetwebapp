@@ -149,7 +149,7 @@ public static class WritingFactMapService
         return match.Success ? match.Value.Trim() : null;
     }
 
-    // ---- Coverage reconciliation: the admin "Assess a candidate letter" path only (owner brief 5 Dec 2026, W-06). Candidate grading never calls it. ----
+    // Coverage reconciliation: the admin "Assess a candidate letter" path only (owner brief 5 Dec 2026, W-06). Candidate grading never calls it.
 
     public const string StatusIncludedAltered = "included_altered";
     public const string StatusPartiallyIncluded = "partially_included";

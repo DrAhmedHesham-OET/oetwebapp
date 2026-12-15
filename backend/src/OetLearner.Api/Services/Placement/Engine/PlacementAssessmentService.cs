@@ -2,7 +2,6 @@ using System.Globalization;
 
 namespace OetLearner.Api.Services.Placement.Engine;
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Session lifecycle and the objective flow (Language Systems, Reading,
 // Listening): unit delivery, scoring, the §4.1 locator and the §4.2 adjacent-band
 // confirmation phase. Port of the engine's services.rs (create_session,
@@ -14,7 +13,6 @@ namespace OetLearner.Api.Services.Placement.Engine;
 //
 // The legacy locator-only finalisation path (FEATURE_CONFIRMATION_BLOCKS=false)
 // is not ported: confirmation blocks are always on (decision D-024).
-// ─────────────────────────────────────────────────────────────────────────────
 
 public sealed class PlacementAssessmentService
 {
@@ -65,7 +63,7 @@ public sealed class PlacementAssessmentService
         return loaded;
     }
 
-    // ── Readiness ────────────────────────────────────────────────────────────
+    // Readiness
 
     /// <summary>The approved-form gate: new sessions start only when the bank is the
     /// approved, checksum-verified bank with every band deliverable.
@@ -89,7 +87,7 @@ public sealed class PlacementAssessmentService
         return (ready, checks);
     }
 
-    // ── Session creation ─────────────────────────────────────────────────────
+    // Session creation
 
     /// <summary>Normalise a chosen goal to one of <see cref="PlacementLimits.Goals"/>.
     /// The original engine's names are accepted too. Unknown goals are rejected, not guessed.</summary>
@@ -331,7 +329,7 @@ public sealed class PlacementAssessmentService
         }
     }
 
-    // ── Session state ────────────────────────────────────────────────────────
+    // Session state
 
     /// <summary>Throws NotFound / Forbidden unless the session exists and belongs to the candidate.</summary>
     public async Task<PlacementSessionState> AssertOwnerAsync(string sessionId, string candidateUid, CancellationToken ct)
@@ -504,7 +502,7 @@ public sealed class PlacementAssessmentService
 
     public Task<bool> DeleteSessionAsync(string sessionId, CancellationToken ct) => _store.DeleteAsync(sessionId, ct);
 
-    // ── Timing helpers ───────────────────────────────────────────────────────
+    // Timing helpers
 
     private static double TimeMultiplier(PlacementSessionState s) =>
         PlacementUnitTiming.ExtraTimeMultiplier(s.Accommodations.EffectiveExtraTimePercent());
@@ -543,7 +541,7 @@ public sealed class PlacementAssessmentService
         return null;
     }
 
-    // ── Enemy groups and selection ───────────────────────────────────────────
+    // Enemy groups and selection
 
     private static List<string> EnemyConflictsFor(PlacementSeedBank bank, HashSet<string> used)
     {
@@ -641,7 +639,7 @@ public sealed class PlacementAssessmentService
         };
     }
 
-    // ── Unit delivery (in memory; callers persist) ───────────────────────────
+    // Unit delivery (in memory; callers persist)
 
     /// <summary>Deliver the next unit for a module, mutating the in-memory session.
     /// Handles the §4.2 confirmation phase and the §4.1 locator phase. Null means
@@ -670,7 +668,7 @@ public sealed class PlacementAssessmentService
         if (mod == null) return null;
         var mult = TimeMultiplier(session);
 
-        // ---- §4.2 confirmation blocks (delivered exactly like locator units) ----
+        // §4.2 confirmation blocks (delivered exactly like locator units)
         if (mod.ConfirmationActive && mod.Bracket != null && mod.Bracket.Length == 2)
         {
             var lowerB = mod.Bracket[0];
@@ -792,7 +790,7 @@ public sealed class PlacementAssessmentService
             return ModuleCompleteUnit();
         }
 
-        // ---- Locator phase ----
+        // Locator phase
         switch (moduleName)
         {
             case PlacementModules.LanguageSystems:
@@ -1026,7 +1024,7 @@ public sealed class PlacementAssessmentService
         }
     }
 
-    // ── Submission ───────────────────────────────────────────────────────────
+    // Submission
 
     /// <summary>Raised when a Listening unit is submitted before its audio start reached the server. The facade
     /// turns it into the friendly <c>placement_audio_not_started</c> answer the browser retries.</summary>
@@ -1164,7 +1162,7 @@ public sealed class PlacementAssessmentService
 
         if (mod.ConfirmationActive)
         {
-            // ---- §4.2: score into the block counters, not the locator ----
+            // §4.2: score into the block counters, not the locator
             var stage = mod.ConfirmationStage;
             var n = mod.CurrentPairScores.Count;
             var correct = mod.CurrentPairScores.Count(x => x);
@@ -1212,7 +1210,7 @@ public sealed class PlacementAssessmentService
             return new PlacementNextUnitResult { Next = next, StateVersion = session.StateVersion };
         }
 
-        // ---- Locator unit completion ----
+        // Locator unit completion
         // LS: 2 items per pair (1 when waiting for the tie). RD/LSN: 2 items per testlet.
         bool unitComplete;
         if (moduleName == PlacementModules.LanguageSystems)
@@ -1272,7 +1270,7 @@ public sealed class PlacementAssessmentService
         return new PlacementNextUnitResult { Next = next, StateVersion = session.StateVersion };
     }
 
-    // ── Unit start / technical failure ───────────────────────────────────────
+    // Unit start / technical failure
 
     private static bool MarkUnitStarted(PlacementDeliveryUnit unit, DateTimeOffset now, Func<DateTimeOffset, double, string> deadlineAfter)
     {
@@ -1469,7 +1467,7 @@ public sealed class PlacementAssessmentService
         return new PlacementNextUnitResult { Next = next, StateVersion = session.StateVersion };
     }
 
-    // ── §4.2 confirmation stage machine ──────────────────────────────────────
+    // §4.2 confirmation stage machine
 
     private static Dictionary<string, int> PairResultsFrom(PlacementObjectiveState mod)
     {

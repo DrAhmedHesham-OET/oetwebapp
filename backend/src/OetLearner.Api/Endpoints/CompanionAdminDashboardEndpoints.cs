@@ -122,9 +122,7 @@ public static class CompanionAdminDashboardEndpoints
         return app;
     }
 
-    // ═══════════════════════════════════════════════════════════════════════
     // F-127 · AI quality dashboard
-    // ═══════════════════════════════════════════════════════════════════════
 
     private static void MapQuality(IEndpointRouteBuilder app)
     {
@@ -132,7 +130,7 @@ public static class CompanionAdminDashboardEndpoints
             .RequireAuthorization("AdminAiConfig")
             .RequireRateLimiting("PerUser");
 
-        // ── Refusals, failures and citation coverage in one operator read ───
+        // Refusals, failures and citation coverage in one operator read
         group.MapGet("/summary", async (
             LearnerDbContext db,
             ICompanionFeatureFlags flags,
@@ -173,7 +171,7 @@ public static class CompanionAdminDashboardEndpoints
                 })
                 .ToListAsync(ct);
 
-            // ── Citation coverage ─────────────────────────────────────────
+            // Citation coverage
             // One companion answer = one assistant-role message in a non-staff
             // thread. "Cited nothing" is CitationsJson null OR the literal "[]":
             // the orchestrator writes null when there were no citations and the
@@ -357,7 +355,7 @@ public static class CompanionAdminDashboardEndpoints
             });
         }).WithAdminRead("AdminFeatureFlags");
 
-        // ── Which source keys were actually cited, and which never were ─────
+        // Which source keys were actually cited, and which never were
         //
         // Indexed sources that answer nothing are the most actionable content-gap
         // signal the corpus can produce: the source is approved and retrievable,
@@ -448,9 +446,7 @@ public static class CompanionAdminDashboardEndpoints
         }).WithAdminRead("AdminFeatureFlags");
     }
 
-    // ═══════════════════════════════════════════════════════════════════════
     // F-128 · Content-gap dashboard
-    // ═══════════════════════════════════════════════════════════════════════
 
     private static void MapContentGaps(IEndpointRouteBuilder app)
     {
@@ -458,7 +454,7 @@ public static class CompanionAdminDashboardEndpoints
             .RequireAuthorization("AdminAiConfig")
             .RequireRateLimiting("PerUser");
 
-        // ── Topics with no supporting source ────────────────────────────────
+        // Topics with no supporting source
         //
         // Two halves, and they are deliberately kept separate because they are
         // different kinds of fact:
@@ -617,7 +613,7 @@ public static class CompanionAdminDashboardEndpoints
             });
         }).WithAdminRead("AdminFeatureFlags");
 
-        // ── What learners asked that Sami could not answer ──────────────────
+        // What learners asked that Sami could not answer
         //
         // The closest thing to a real topic list that exists: text the LEARNER
         // wrote for a human to read. Chat message content is deliberately NOT
@@ -691,9 +687,7 @@ public static class CompanionAdminDashboardEndpoints
         });
     }
 
-    // ═══════════════════════════════════════════════════════════════════════
     // F-129 · Teaching-gap dashboard
-    // ═══════════════════════════════════════════════════════════════════════
 
     private static void MapTeachingGaps(IEndpointRouteBuilder app)
     {
@@ -701,7 +695,7 @@ public static class CompanionAdminDashboardEndpoints
             .RequireAuthorization("AdminAiConfig")
             .RequireRateLimiting("PerUser");
 
-        // ── What learners repeatedly get wrong ─────────────────────────────
+        // What learners repeatedly get wrong
         //
         // ErrorDnaEntry is the only real pedagogical signal in the system: every
         // row was created from observed evidence (a published writing finding, a
@@ -892,7 +886,7 @@ public static class CompanionAdminDashboardEndpoints
             });
         });
 
-        // ── The taxonomy this report is built from ──────────────────────────
+        // The taxonomy this report is built from
         // The form controls offer exactly the values that occur in the data,
         // instead of a hard-coded list that drifts away from what is stored.
         group.MapGet("/dimensions", async (LearnerDbContext db, CancellationToken ct) =>
@@ -919,9 +913,7 @@ public static class CompanionAdminDashboardEndpoints
         }).WithAdminRead("AdminFeatureFlags");
     }
 
-    // ═══════════════════════════════════════════════════════════════════════
     // Shared helpers
-    // ═══════════════════════════════════════════════════════════════════════
 
     /// <summary>
     /// 1..365 days. A zero or negative window would silently return an empty

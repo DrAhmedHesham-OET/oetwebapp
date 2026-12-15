@@ -12,7 +12,6 @@ using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Listening;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Script-against-audio audit (owner brief, 21 Oct 2026: "a complete, honest, verifiable 37/37 Listening audit").
 //
 // A supplied script is only as good as its match with the audio it is shown beside. The structural audit (the integrity
@@ -23,7 +22,6 @@ namespace OetLearner.Api.Services.Listening;
 //
 // It audits real scripts only. A transcript written from the audio is checked against the same recogniser before it is
 // stored (ListeningScriptTranscriptionService), so auditing it again would measure nothing new.
-// ═════════════════════════════════════════════════════════════════════════════
 
 /// <summary>How one audio section compares with the script text shown for it.</summary>
 public sealed record ListeningScriptAudioAuditSection(
@@ -189,7 +187,7 @@ public sealed class ListeningScriptAudioAuditService(
         return report;
     }
 
-    // ── Comparison ──────────────────────────────────────────────────────────
+    // Comparison
 
     private static ListeningScriptAudioAuditSection Compare(
         string audioCode, MediaAsset media, string spoken, ListeningScriptSection? scriptSection)
@@ -269,7 +267,7 @@ public sealed class ListeningScriptAudioAuditService(
         return order.Where(byCode.ContainsKey).Select(code => (code, byCode[code])).ToList();
     }
 
-    // ── What the recogniser heard ───────────────────────────────────────────
+    // What the recogniser heard
 
     /// <summary>The recogniser's text for a section: kept from an earlier read of the same audio, or read now. Null when it cannot be read yet.</summary>
     private async Task<string?> HeardAsync(
@@ -344,8 +342,6 @@ public sealed class ListeningScriptAudioAuditService(
             return null;
         }
     }
-
-    // ── Helpers ─────────────────────────────────────────────────────────────
 
     private async Task AuditAsync(string action, string resourceId, object details, CancellationToken ct)
     {

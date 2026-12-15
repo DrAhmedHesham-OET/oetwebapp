@@ -419,7 +419,7 @@ public sealed class AiccJobService(
         return await GetAsync(jobId, ct);
     }
 
-    // ── internals ───────────────────────────────────────────────────────────
+    // internals
 
     /// <summary>Moves a job to running. The concurrency token makes two simultaneous runners impossible: the second one loses.</summary>
     private async Task<AiccJob> ClaimAsync(string jobId, string[] allowedFrom, AiccActor actor, CancellationToken ct)

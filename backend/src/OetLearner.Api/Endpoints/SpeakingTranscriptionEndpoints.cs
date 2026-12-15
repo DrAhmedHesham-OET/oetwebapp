@@ -30,7 +30,7 @@ public static class SpeakingTranscriptionEndpoints
 {
     public static IEndpointRouteBuilder MapSpeakingTranscriptionEndpoints(this WebApplication app)
     {
-        // ── Admin trigger ──
+        // Admin trigger
         app.MapPost("/v1/admin/speaking/transcribe/{sessionId}", AdminTranscribeAsync)
             .WithAdminWrite("AdminContentWrite")
             .WithTags("Speaking transcription")
@@ -39,7 +39,7 @@ public static class SpeakingTranscriptionEndpoints
             .Produces(StatusCodes.Status404NotFound)
             .Produces(StatusCodes.Status400BadRequest);
 
-        // ── Learner read ──
+        // Learner read
         app.MapGet("/v1/speaking/sessions/{sessionId}/transcript", LearnerGetTranscriptAsync)
             .RequireAuthorization("LearnerOnly")
             .WithTags("Speaking transcription")
@@ -48,7 +48,7 @@ public static class SpeakingTranscriptionEndpoints
             .Produces(StatusCodes.Status403Forbidden)
             .Produces(StatusCodes.Status404NotFound);
 
-        // ── RULE_40 tone assessment ──
+        // RULE_40 tone assessment
         // 2026-05-27 audit fix — surfaces the AI tone score (0–3) on Breaking
         // Bad News cards. The endpoint is advisory; the FINAL grade still
         // comes from a human OET Assessor (RULE_57 / RULE_58).
@@ -94,9 +94,7 @@ public static class SpeakingTranscriptionEndpoints
         return Results.Ok(result);
     }
 
-    // ─────────────────────────────────────────────────────────────────
     // Admin: POST /v1/admin/speaking/transcribe/{sessionId}
-    // ─────────────────────────────────────────────────────────────────
     private static async Task<IResult> AdminTranscribeAsync(
         string sessionId,
         HttpContext http,
@@ -152,9 +150,7 @@ public static class SpeakingTranscriptionEndpoints
         return Results.Accepted($"/v1/speaking/sessions/{sessionId}/transcript", status);
     }
 
-    // ─────────────────────────────────────────────────────────────────
     // Learner: GET /v1/speaking/sessions/{sessionId}/transcript
-    // ─────────────────────────────────────────────────────────────────
     private static async Task<IResult> LearnerGetTranscriptAsync(
         string sessionId,
         HttpContext http,
@@ -213,9 +209,7 @@ public static class SpeakingTranscriptionEndpoints
         return Results.Ok(response);
     }
 
-    // ─────────────────────────────────────────────────────────────────
     // Helpers
-    // ─────────────────────────────────────────────────────────────────
 
     private static JsonElement SafeParseSegments(string segmentsJson)
     {
@@ -241,9 +235,7 @@ public static class SpeakingTranscriptionEndpoints
            ?? throw new InvalidOperationException("Authenticated user id is required.");
 }
 
-// ─────────────────────────────────────────────────────────────────────
 // DTOs (kept colocated with the endpoint — only ever used here).
-// ─────────────────────────────────────────────────────────────────────
 
 public sealed record AdminSpeakingTranscribeRequest(string? RecordingMediaAssetId);
 

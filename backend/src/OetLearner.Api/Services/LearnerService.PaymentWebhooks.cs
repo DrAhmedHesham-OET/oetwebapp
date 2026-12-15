@@ -23,7 +23,7 @@ namespace OetLearner.Api.Services;
 public partial class LearnerService
 {
 
-    // ── Payment Webhooks ──
+    // Payment Webhooks
 
     // PAY-17 (audit §4.6): gateway selection only validates support + enablement.
     // The amount pin itself happens at intent creation — every checkout intent is

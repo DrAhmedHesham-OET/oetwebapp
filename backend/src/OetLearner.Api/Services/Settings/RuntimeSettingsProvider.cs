@@ -307,7 +307,7 @@ public sealed class RuntimeSettingsProvider : IRuntimeSettingsProvider
             SmtpPassword: Unprotect(r.SmtpPasswordEncrypted) ?? NullIfEmpty(smtp.Password),
             SmtpFromAddress: Coalesce(r.SmtpFromAddress, brevo.FromEmail, smtp.FromEmail),
             SmtpFromName: Coalesce(r.SmtpFromName, brevo.FromName, smtp.FromName),
-            // ── Email partial-coverage gap (Wave 3) — DB-over-env ──────
+            // Email partial-coverage gap (Wave 3) — DB-over-env
             BrevoWelcomeTemplateId: r.BrevoWelcomeTemplateId ?? brevo.WelcomeTemplateId,
             BrevoPasswordChangedTemplateId: r.BrevoPasswordChangedTemplateId ?? brevo.PasswordChangedTemplateId,
             BrevoMfaEnabledTemplateId: r.BrevoMfaEnabledTemplateId ?? brevo.MfaEnabledTemplateId,
@@ -340,7 +340,7 @@ public sealed class RuntimeSettingsProvider : IRuntimeSettingsProvider
             PayPalCancelUrl: Coalesce(r.PayPalCancelUrl, paypal.CancelUrl),
             PayPalAdvancedCardsEnabled: r.PayPalAdvancedCardsEnabled ?? paypal.AdvancedCardsEnabled,
             PublicAppBaseUrl: NullIfEmpty(r.BillingPublicAppBaseUrl),
-            // ── Billing Core (non-gateway — Wave 4): DB-over-env ──────
+            // Billing Core (non-gateway — Wave 4): DB-over-env
             CheckoutBaseUrl: Coalesce(r.BillingCheckoutBaseUrl, billing.CheckoutBaseUrl),
             WebhookMaxAgeSeconds: Math.Max(1, r.BillingWebhookMaxAgeSeconds ?? billing.WebhookMaxAgeSeconds),
             WebhookMaxAttempts: r.BillingWebhookMaxAttempts ?? billing.WebhookMaxAttempts,
@@ -381,7 +381,7 @@ public sealed class RuntimeSettingsProvider : IRuntimeSettingsProvider
             ApplePrivateKey: Unprotect(r.ApplePrivateKeyEncrypted),
             FacebookAppId: Coalesce(r.FacebookAppId, facebook.ClientId),
             FacebookAppSecret: Unprotect(r.FacebookAppSecretEncrypted) ?? NullIfEmpty(facebook.ClientSecret),
-            // ── Auth external providers (Wave 4): DB-over-env ─────────
+            // Auth external providers (Wave 4): DB-over-env
             // LinkedIn ClientId/Secret are encrypted at rest (decrypted here).
             LinkedInClientId: Unprotect(r.LinkedInClientIdEncrypted) ?? NullIfEmpty(linkedIn.ClientId),
             LinkedInClientSecret: Unprotect(r.LinkedInClientSecretEncrypted) ?? NullIfEmpty(linkedIn.ClientSecret),
@@ -399,7 +399,7 @@ public sealed class RuntimeSettingsProvider : IRuntimeSettingsProvider
             VapidSubject: Coalesce(r.VapidSubject, webPush.Subject),
             VapidPublicKey: Coalesce(r.VapidPublicKey, webPush.PublicKey),
             VapidPrivateKey: Unprotect(r.VapidPrivateKeyEncrypted) ?? NullIfEmpty(webPush.PrivateKey),
-            // ── Web push enablement (Wave 4): DB-over-env ─────────────
+            // Web push enablement (Wave 4): DB-over-env
             WebPushEnabled: r.WebPushEnabled ?? webPush.Enabled);
 
         var uploadScanner = new UploadScannerSettings(
@@ -539,7 +539,7 @@ public sealed class RuntimeSettingsProvider : IRuntimeSettingsProvider
         };
     }
 
-    // ── Firebase OTP (SMS transport only) ──────────────────────────
+    // Firebase OTP (SMS transport only)
     // DB-over-env: Firebase:Otp:* / FIREBASE__OTP__*. Default OFF.
     // WebApiKey is the Identity Toolkit web key (browser-safe). It is still
     // stored encrypted at rest because admins paste it as a credential.
@@ -554,7 +554,7 @@ public sealed class RuntimeSettingsProvider : IRuntimeSettingsProvider
             WebApiKey: Unprotect(r.FirebaseOtpWebApiKeyEncrypted)
                 ?? NullIfEmpty(_config["Firebase:Otp:ApiKey"]));
 
-    // ── Support (public WhatsApp proof channel) ────────────────────
+    // Support (public WhatsApp proof channel)
     // (DB-over-env: null DB field → Support:* config. Not a secret — the number
     // is printed in the learner UI, so it is stored and returned plain.)
     private SupportSettings ResolveSupport(RuntimeSettingsRow r)
@@ -571,7 +571,7 @@ public sealed class RuntimeSettingsProvider : IRuntimeSettingsProvider
         return digits.Length == 0 ? null : digits;
     }
 
-    // ── Bunny Stream + Video attestation (Video Library) ───────────
+    // Bunny Stream + Video attestation (Video Library)
     // (DB-over-env: null DB field → BunnyStream:* / VideoAttestation:* config)
     private BunnyStreamSettings ResolveBunnyStream(RuntimeSettingsRow r)
     {
@@ -646,7 +646,7 @@ public sealed class RuntimeSettingsProvider : IRuntimeSettingsProvider
             SiteKey: NullIfEmpty(r.SecurityTurnstileSiteKey) ?? TurnstileSettings.DefaultSiteKey,
             SecretKey: Unprotect(r.SecurityTurnstileSecretKeyEncrypted));
 
-    // ── Payment gateways + Soketi (DB-over-env, null DB field → env value) ──
+    // Payment gateways + Soketi (DB-over-env, null DB field → env value)
     private CheckoutComSettings ResolveCheckoutCom(RuntimeSettingsRow r, CheckoutComOptions env)
         => new(
             ApiBaseUrl: Coalesce(r.CheckoutComApiBaseUrl, env.ApiBaseUrl, "https://api.checkout.com")!,
@@ -748,7 +748,7 @@ public sealed class RuntimeSettingsProvider : IRuntimeSettingsProvider
             UseTls: r.SoketiUseTls ?? env.UseTls,
             Enabled: r.SoketiEnabled ?? env.Enabled);
 
-    // ── Data retention / Expert auto-assign / Password policy ──────
+    // Data retention / Expert auto-assign / Password policy
     // (DB-over-env: null DB field → env/appsettings default)
     private static DataRetentionSettings ResolveDataRetention(RuntimeSettingsRow r, DataRetentionOptions env)
         => new(
@@ -805,7 +805,7 @@ public sealed class RuntimeSettingsProvider : IRuntimeSettingsProvider
     private static long PositiveLongOrDefault(long? dbValue, long envValue, long hardDefault)
         => dbValue is > 0 ? dbValue.Value : (envValue > 0 ? envValue : hardDefault);
 
-    // ── AI Assistant / AI gateway / Writing / Platform (Wave 2) ────
+    // AI Assistant / AI gateway / Writing / Platform (Wave 2)
     // (DB-over-env: null DB field → env/appsettings default)
     private static AiAssistantSettings ResolveAiAssistant(RuntimeSettingsRow r, AiAssistantOptions env)
         => new(
@@ -904,7 +904,7 @@ public sealed class RuntimeSettingsProvider : IRuntimeSettingsProvider
             PublicWebBaseUrl: Coalesce(r.PublicWebBaseUrl, env.PublicWebBaseUrl),
             FallbackEmailDomain: Coalesce(r.FallbackEmailDomain, env.FallbackEmailDomain, "example.invalid")!);
 
-    // ── Messaging (Twilio SMS / WhatsApp — Wave 3) ─────────────────
+    // Messaging (Twilio SMS / WhatsApp — Wave 3)
     // (DB-over-env: null DB field → env default; secrets decrypted here.)
     private MessagingSettings ResolveMessaging(RuntimeSettingsRow r, TwilioOptions twilio, WhatsAppOptions whatsApp)
     {
@@ -936,7 +936,7 @@ public sealed class RuntimeSettingsProvider : IRuntimeSettingsProvider
                 && !string.IsNullOrWhiteSpace(whatsAppPhoneNumberId));
     }
 
-    // ── FX / Storage / PdfExtraction / Pronunciation / AuthTokens (Wave 4) ──
+    // FX / Storage / PdfExtraction / Pronunciation / AuthTokens (Wave 4)
     // (DB-over-env: null DB field → env default; secrets decrypted here.)
     private FxSettings ResolveFx(RuntimeSettingsRow r, FxOptions env)
         => new(

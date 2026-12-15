@@ -11,7 +11,6 @@ using OetLearner.Api.Services.Content;
 
 namespace OetLearner.Api.Services.Listening;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Jahshan Listening script downloads (owner brief, 23 Oct 2026).
 //
 // Materials > Listening > Jahshan > Jahshan Script holds one script PDF per Jahshan exam, titled "9- Practice Test 5" ...
@@ -29,7 +28,6 @@ namespace OetLearner.Api.Services.Listening;
 //   • A PDF is rendered again only when the stored text (or the file name) it is made from changed.
 //   • Fail closed: no folder, two folders, or two legacy rows for one exam means that exam is not touched and the report says why.
 //   • No generation model and no recogniser is called; the audio, question papers, answer keys and every other row stay as they are.
-// ═════════════════════════════════════════════════════════════════════════════
 
 public sealed record ListeningScriptMaterialItem(
     int Atlas,
@@ -297,7 +295,7 @@ public sealed class ListeningScriptMaterialsService(
         return report(items);
     }
 
-    // ── Folder and rows ─────────────────────────────────────────────────────
+    // Folder and rows
 
     private static bool IsAtPath(MaterialFolder folder, IReadOnlyDictionary<string, MaterialFolder> byId)
     {
@@ -367,7 +365,7 @@ public sealed class ListeningScriptMaterialsService(
         ? $"Complete script of the recording. Atlas {exam.Atlas}."
         : $"Script of Part {part} of the recording. Atlas {exam.Atlas}.";
 
-    // ── Storage ─────────────────────────────────────────────────────────────
+    // Storage
 
     private async Task<MediaAsset> StoreAsync(Exam exam, ListeningScriptExportItem item, string title, CancellationToken ct)
     {

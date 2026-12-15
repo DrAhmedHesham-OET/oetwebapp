@@ -8,7 +8,6 @@ using OetLearner.Api.Services.Content;
 
 namespace OetLearner.Api.Services.Seeding;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // MockSampleSeeder
 //
 // On Development startup, ingests three fully-assembled draft MockBundle rows
@@ -32,7 +31,6 @@ namespace OetLearner.Api.Services.Seeding;
 //     ListeningSampleSeeder loads its sample folders).
 //   • Non-fatal: any IO/parse failure logs a warning, never throws to
 //     startup.
-// ═════════════════════════════════════════════════════════════════════════════
 
 public sealed class MockSampleSeeder(
     LearnerDbContext db,
@@ -254,7 +252,7 @@ public sealed class MockSampleSeeder(
             bundleSlug, bundle.Title, SectionPlan.Length);
     }
 
-    // ─── Per-subtest paper builders ─────────────────────────────────────────
+    // Per-subtest paper builders
 
     private async Task<ContentPaper?> BuildListeningPaperAsync(
         string dir, int index, DateTimeOffset now, CancellationToken ct)
@@ -374,8 +372,6 @@ public sealed class MockSampleSeeder(
         await AttachAssetAsync(paper, PaperAssetRole.RoleCard, roleCard, "Role Card", 0, now, ct);
         return paper;
     }
-
-    // ─── Helpers ───────────────────────────────────────────────────────────
 
     private Task<ContentPaper> CreatePaperAsync(
         string subtest, string slug, string title,

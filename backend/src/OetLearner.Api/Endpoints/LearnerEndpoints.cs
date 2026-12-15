@@ -658,7 +658,7 @@ public static class LearnerEndpoints
             return Results.Ok(new { applied = result, message = result ? "Streak freeze applied." : "No streak freeze needed or available." });
         });
 
-        // ── Score Guarantee ─────────────────────────────
+        // Score Guarantee
 
         v1.MapGet("/learner/score-guarantee", async (HttpContext http, LearnerService service, CancellationToken ct)
             => Results.Ok(await service.GetScoreGuaranteeAsync(http.UserId(), ct)))
@@ -674,12 +674,12 @@ public static class LearnerEndpoints
             .RequireAuthorization("LearnerOnly")
             .RequireRateLimiting("PerUserWrite");
 
-        // ── Score Cross-Reference Calculator ────────────
+        // Score Cross-Reference Calculator
 
         v1.MapGet("/reference/score-equivalences", async (LearnerService service, CancellationToken ct)
             => Results.Ok(await service.GetScoreEquivalencesAsync(ct)));
 
-        // ── Study Commitment ────────────────────────────
+        // Study Commitment
 
         v1.MapGet("/learner/study-commitment", async (HttpContext http, GamificationService gamification, CancellationToken ct)
             => Results.Ok(await gamification.GetStudyCommitmentAsync(http.UserId(), ct)))
@@ -690,13 +690,13 @@ public static class LearnerEndpoints
             .RequireAuthorization("LearnerOnly")
             .RequireRateLimiting("PerUserWrite");
 
-        // ── Certificates ────────────────────────────────
+        // Certificates
 
         v1.MapGet("/learner/certificates", async (HttpContext http, GamificationService gamification, CancellationToken ct)
             => Results.Ok(await gamification.GetCertificatesAsync(http.UserId(), ct)))
             .RequireAuthorization("LearnerOnly");
 
-        // ── Referral Program ────────────────────────────
+        // Referral Program
 
         v1.MapGet("/learner/referral", async (HttpContext http, LearnerService service, CancellationToken ct)
             => Results.Ok(await service.GetReferralInfoAsync(http.UserId(), ct)))
@@ -707,13 +707,13 @@ public static class LearnerEndpoints
             .RequireAuthorization("LearnerOnly")
             .RequireRateLimiting("PerUserWrite");
 
-        // ── L3: Profession-Specific Learning Paths ──────
+        // L3: Profession-Specific Learning Paths
 
         v1.MapGet("/learner/learning-path", async (HttpContext http, [FromQuery] string? professionId, [FromQuery] string? examTypeCode, LearnerService service, CancellationToken ct)
             => Results.Ok(await service.GetLearningPathAsync(http.UserId(), professionId, OetLearner.Api.Services.Common.ExamCodes.NormalizeOrNull(examTypeCode) ?? OetLearner.Api.Services.Common.ExamCodes.DefaultCode, ct)))
             .RequireAuthorization("LearnerOnly");
 
-        // ── L5: Adaptive Weak-Area Remediation ──────────
+        // L5: Adaptive Weak-Area Remediation
 
         v1.MapGet("/learner/remediation", async (HttpContext http, LearnerService service, CancellationToken ct)
             => Results.Ok(await service.GetRemediationProfileAsync(http.UserId(), ct)))
@@ -724,49 +724,49 @@ public static class LearnerEndpoints
             .RequireAuthorization("LearnerOnly")
             .RequireRateLimiting("PerUserWrite");
 
-        // ── E1: Smart Next Best Action ──────────────────
+        // E1: Smart Next Best Action
 
         v1.MapGet("/learner/next-actions", async (HttpContext http, LearnerService service, CancellationToken ct)
             => Results.Ok(await service.GetNextBestActionsAsync(http.UserId(), ct)))
             .RequireAuthorization("LearnerOnly");
 
-        // ── E4: Speaking Fluency Timeline ───────────────
+        // E4: Speaking Fluency Timeline
 
         v1.MapGet("/learner/speaking/{attemptId}/fluency-timeline", async (string attemptId, HttpContext http, LearnerService service, CancellationToken ct)
             => Results.Ok(await service.GetFluencyTimelineAsync(http.UserId(), attemptId, ct)))
             .RequireAuthorization("LearnerOnly");
 
-        // ── E5: Comparative Analytics ───────────────────
+        // E5: Comparative Analytics
 
         v1.MapGet("/learner/comparative-analytics", async (HttpContext http, LearnerService service, CancellationToken ct)
             => Results.Ok(await service.GetComparativeAnalyticsAsync(http.UserId(), ct)))
             .RequireAuthorization("LearnerOnly");
 
-        // ── E6: Exam Simulation Mode ────────────────────
+        // E6: Exam Simulation Mode
 
         v1.MapGet("/learner/exam-simulation-config", async (HttpContext http, LearnerService service, CancellationToken ct)
             => Results.Ok(await service.GetExamSimulationConfigAsync(http.UserId(), ct)))
             .RequireAuthorization("LearnerOnly");
 
-        // ── E9: Study Plan Drift Detection ──────────────
+        // E9: Study Plan Drift Detection
 
         v1.MapGet("/learner/study-plan/drift", async (HttpContext http, LearnerService service, CancellationToken ct)
             => Results.Ok(await service.DetectStudyPlanDriftAsync(http.UserId(), ct)))
             .RequireAuthorization("LearnerOnly");
 
-        // ── E10: Billing Upgrade Path ───────────────────
+        // E10: Billing Upgrade Path
 
         v1.MapGet("/learner/billing/upgrade-path", async (HttpContext http, LearnerService service, CancellationToken ct)
             => Results.Ok(await service.GetBillingUpgradePathAsync(http.UserId(), ct)))
             .RequireAuthorization("LearnerOnly");
 
-        // ── L9: Interleaved Practice Session ────────────
+        // L9: Interleaved Practice Session
 
         v1.MapGet("/learner/interleaved-practice", async (HttpContext http, [FromQuery] int? durationMinutes, LearnerService service, CancellationToken ct)
             => Results.Ok(await service.GetInterleavedPracticeSessionAsync(http.UserId(), durationMinutes ?? 20, ct)))
             .RequireAuthorization("LearnerOnly");
 
-        // ── L12: Peer Review Exchange ───────────────────
+        // L12: Peer Review Exchange
 
         v1.MapGet("/learner/peer-reviews", async (HttpContext http, LearnerService service, CancellationToken ct)
             => Results.Ok(await service.GetPeerReviewPoolAsync(http.UserId(), ct)))
@@ -784,7 +784,7 @@ public static class LearnerEndpoints
             => Results.Ok(await service.SubmitPeerFeedbackAsync(http.UserId(), peerReviewId, req.OverallRating, req.Comments, req.Strengths, req.Improvements, ct)))
             .RequireAuthorization("LearnerOnly");
 
-        // ── Learner Escalation / Dispute ────────────────
+        // Learner Escalation / Dispute
 
         v1.MapPost("/learner/escalations", async (HttpContext http, LearnerEscalationSubmitRequest req, LearnerService service, CancellationToken ct)
             => Results.Ok(await service.SubmitEscalationAsync(http.UserId(), req.SubmissionId, req.Reason, req.Details, ct)))
@@ -798,7 +798,7 @@ public static class LearnerEndpoints
             => Results.Ok(await service.GetEscalationDetailsAsync(http.UserId(), escalationId, ct)))
             .RequireAuthorization("LearnerOnly");
 
-        // ── IELTS Mock Evaluation ───────────────────────
+        // IELTS Mock Evaluation
 
         v1.MapPost("/ielts/writing/task1", async (HttpContext http, IeltsWritingTask1Request req, IIeltsMockEngine engine, CancellationToken ct) =>
         {

@@ -67,7 +67,7 @@ public abstract class AiccWrStepHandlerBase : IAiccStepHandler
     }
 }
 
-// ── wr.skeleton: the fact skeleton (F01, WRITE-CN-01, WRITE-CN-02) ─────────────────────────────────
+// wr.skeleton: the fact skeleton (F01, WRITE-CN-01, WRITE-CN-02)
 
 public sealed class AiccWrSkeletonStep(AiccWrStepSupport support) : AiccWrStepHandlerBase
 {
@@ -104,7 +104,7 @@ public sealed class AiccWrSkeletonStep(AiccWrStepSupport support) : AiccWrStepHa
     }
 }
 
-// ── wr.case_notes: numbered case notes with author-intended relevance, plus the task and the recipient ─
+// wr.case_notes: numbered case notes with author-intended relevance, plus the task and the recipient
 
 public sealed class AiccWrCaseNotesStep(AiccWrStepSupport support, LearnerDbContext db) : AiccWrStepHandlerBase
 {
@@ -201,7 +201,7 @@ public sealed class AiccWrCaseNotesStep(AiccWrStepSupport support, LearnerDbCont
     }
 }
 
-// ── wr.model_answer: the model answer with sentence ids, roles and source references ───────────────
+// wr.model_answer: the model answer with sentence ids, roles and source references
 
 public sealed class AiccWrModelAnswerStep(AiccWrStepSupport support, LearnerDbContext db, AiccWrRulebookCheck rulebook) : AiccWrStepHandlerBase
 {
@@ -279,7 +279,7 @@ public sealed class AiccWrModelAnswerStep(AiccWrStepSupport support, LearnerDbCo
     }
 }
 
-// ── wr.relevance: the blind reviewer (F02, WRITE-CN-04) ────────────────────────────────────────────
+// wr.relevance: the blind reviewer (F02, WRITE-CN-04)
 
 public sealed class AiccWrRelevanceStep(AiccWrStepSupport support, LearnerDbContext db) : AiccWrStepHandlerBase
 {
@@ -348,7 +348,7 @@ public sealed class AiccWrRelevanceStep(AiccWrStepSupport support, LearnerDbCont
     }
 }
 
-// ── wr.validate: record the draft as an asset version, store the reports and run the code validators ─
+// wr.validate: record the draft as an asset version, store the reports and run the code validators
 
 public sealed class AiccWrValidateStep(
     LearnerDbContext db, IAiccTransaction tx, IAiccAuditService audit, IAiccAssetService assets, IAiccReviewService reviews) : AiccWrStepHandlerBase

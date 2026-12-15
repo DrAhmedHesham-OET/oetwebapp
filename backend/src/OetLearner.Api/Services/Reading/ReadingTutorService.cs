@@ -6,7 +6,6 @@ using OetLearner.Api.Services.Assessment;
 
 namespace OetLearner.Api.Services.Reading;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Reading Tutor Service — Wave 2
 //
 // Privileged (admin / expert) tooling on top of graded Reading attempts:
@@ -20,7 +19,6 @@ namespace OetLearner.Api.Services.Reading;
 // owner-approved versioned lookup table; no formula fallback is allowed.
 // (anchor 30/42 ≡ 350/500). Every mutation writes an AuditEvent. Attempts
 // carrying a manual override are never silently re-graded by recalculation.
-// ═════════════════════════════════════════════════════════════════════════════
 
 public interface IReadingTutorService
 {
@@ -233,7 +231,7 @@ public sealed class ReadingTutorService(
 {
     private readonly IAssessmentScoreConversionService _scoreConversion =
         scoreConversion ?? new AssessmentScoreConversionService(db);
-    // ── Manual override ────────────────────────────────────────────────────
+    // Manual override
 
     public async Task<ReadingPrivilegedAttemptReview?> ApplyScoreOverrideAsync(
         string attemptId, ReadingScoreOverrideRequest request, string actorUserId, CancellationToken ct)
@@ -314,7 +312,7 @@ public sealed class ReadingTutorService(
         return await GetPrivilegedReviewAsync(attemptId, ct);
     }
 
-    // ── Accepted-answer recalculation ──────────────────────────────────────
+    // Accepted-answer recalculation
 
     public async Task<ReadingRecalcResult> RecalcAsync(
         string paperId, ReadingRecalcRequest request, string actorUserId, CancellationToken ct)
@@ -367,7 +365,7 @@ public sealed class ReadingTutorService(
         return new ReadingRecalcResult(recalculated, skipped, targets.Count);
     }
 
-    // ── Privileged (non-redacted) attempt review ───────────────────────────
+    // Privileged (non-redacted) attempt review
 
     public async Task<ReadingPrivilegedAttemptReview?> GetPrivilegedReviewAsync(
         string attemptId, CancellationToken ct)
@@ -502,7 +500,7 @@ public sealed class ReadingTutorService(
             && !string.IsNullOrWhiteSpace(attempt.ScoreConversionTableVersionKey)
             && attempt.ScoreConversionPassed.HasValue;
 
-    // ── Feedback CRUD ──────────────────────────────────────────────────────
+    // Feedback CRUD
 
     public async Task<IReadOnlyList<ReadingFeedbackDto>> ListFeedbackAsync(string attemptId, CancellationToken ct)
     {
@@ -575,7 +573,7 @@ public sealed class ReadingTutorService(
         return true;
     }
 
-    // ── Assignment workflow ────────────────────────────────────────────────
+    // Assignment workflow
 
     public async Task<ReadingAssignmentDto?> CreateAssignmentAsync(
         ReadingAssignmentCreateRequest request, string actorUserId, CancellationToken ct)
@@ -685,8 +683,6 @@ public sealed class ReadingTutorService(
             select attempt.Id)
             .AnyAsync(ct);
     }
-
-    // ── Helpers ─────────────────────────────────────────────────────────────
 
     private async Task EnsureActiveExpertAsync(string expertUserId, CancellationToken ct)
     {

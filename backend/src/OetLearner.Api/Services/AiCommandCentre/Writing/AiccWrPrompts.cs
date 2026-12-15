@@ -141,7 +141,7 @@ public static class AiccWrPrompts
         sb.AppendLine(Data("bundle guidance", text));
     }
 
-    // ── 1. Fact skeleton (F01, WRITE-CN-01) ─────────────────────────────────────────────────────
+    // 1. Fact skeleton (F01, WRITE-CN-01)
 
     public static AiccWrPrompt Skeleton(AiccWrJobInput input, string? bundlePrompt)
     {
@@ -170,7 +170,7 @@ public static class AiccWrPrompts
         return Finish(sb, stable);
     }
 
-    // ── 2. Case notes (WRITE-CN-03, WRITE-CN-05) ────────────────────────────────────────────────
+    // 2. Case notes (WRITE-CN-03, WRITE-CN-05)
 
     public static AiccWrPrompt CaseNotes(AiccWrJobInput input, string skeletonJson, string? bundlePrompt, IReadOnlyList<AiccWrReferenceTask>? references = null)
     {
@@ -211,7 +211,7 @@ public static class AiccWrPrompts
         return Finish(sb, stable);
     }
 
-    // ── 3. Model answer (spec section 06) ───────────────────────────────────────────────────────
+    // 3. Model answer (spec section 06)
 
     public static AiccWrPrompt ModelAnswer(
         AiccWrJobInput input, string taskJson, string recipientJson, string notesJson, IReadOnlyList<AiccWrExampleRef> examples, string? bundlePrompt)
@@ -278,7 +278,7 @@ public static class AiccWrPrompts
         return Finish(sb, stable);
     }
 
-    // ── 4. Blind relevance classification (F02, WRITE-CN-04) ───────────────────────────────────
+    // 4. Blind relevance classification (F02, WRITE-CN-04)
 
     public static AiccWrPrompt BlindRelevance(string taskJson, string recipientJson, string blindNotesJson)
     {
@@ -301,7 +301,7 @@ public static class AiccWrPrompts
         return Finish(sb, stable);
     }
 
-    // ── 5. Scoped edit with interpretation preview (F03, AT-W4) ─────────────────────────────────
+    // 5. Scoped edit with interpretation preview (F03, AT-W4)
 
     public static AiccWrPrompt EditPlan(string instruction, string sentencesJson, string notesJson, int maxNew)
     {
@@ -325,7 +325,7 @@ public static class AiccWrPrompts
         return Finish(sb, stable);
     }
 
-    // ── Repair ──────────────────────────────────────────────────────────────────────────────────
+    // Repair
 
     public static string Repair(string originalPrompt, string? previousReply, IReadOnlyList<string> problems)
     {

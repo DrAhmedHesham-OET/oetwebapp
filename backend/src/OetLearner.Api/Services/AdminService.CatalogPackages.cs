@@ -82,7 +82,7 @@ public partial class AdminService
         }
     }
 
-    // ── Reads ─────────────────────────────────────────────────────────────
+    // Reads
 
     public async Task<List<AdminCatalogPlanSummary>> ListCatalogPlanSummariesAsync(CancellationToken ct)
     {
@@ -259,7 +259,7 @@ public partial class AdminService
         return known;
     }
 
-    // ── Shared transaction + document plumbing ────────────────────────────
+    // Shared transaction + document plumbing
 
     private static ApiException CatalogPresentationConflict() => ApiException.Conflict(
         "catalog_presentation_conflict",
@@ -423,7 +423,7 @@ public partial class AdminService
         foreach (var pair in byCode) codes.Add(CatalogPackageCodes.Normalize(pair.Key));
     }
 
-    // ── Website packages save ─────────────────────────────────────────────
+    // Website packages save
 
     public async Task<WebsitePackagesSaveResult> SaveWebsitePackagesAsync(
         string adminId,
@@ -613,7 +613,7 @@ public partial class AdminService
         return rows;
     }
 
-    // ── Write-through mirror ──────────────────────────────────────────────
+    // Write-through mirror
 
     /// <summary>
     /// Copies overlay name/description (and features onto the linked package) to the live rows without
@@ -808,7 +808,7 @@ public partial class AdminService
         return changed;
     }
 
-    // ── Linked billing rows (price, currency, interval, status) ───────────
+    // Linked billing rows (price, currency, interval, status)
 
     private async Task<PackageCommercialOutcome> ApplyPlanCommercialAsync(
         PresentationUnit unit,
@@ -922,7 +922,7 @@ public partial class AdminService
         return new PackageCommercialOutcome("addon", requestedCode, true);
     }
 
-    // ── Storefront save ───────────────────────────────────────────────────
+    // Storefront save
 
     public async Task<StorefrontSaveResult> SaveStorefrontAsync(
         string adminId,
@@ -1005,7 +1005,7 @@ public partial class AdminService
             droppedCodes);
     }
 
-    // ── Package placement save ────────────────────────────────────────────
+    // Package placement save
 
     /// <summary>
     /// Saves where every package appears on the storefront (sections + order). A display setting only: it reads and
@@ -1134,7 +1134,7 @@ public partial class AdminService
         }, ct);
     }
 
-    // ── Legacy whole-document save (obsolete) ─────────────────────────────
+    // Legacy whole-document save (obsolete)
 
     /// <summary>
     /// OBSOLETE: kept for stale admin browser tabs for one release. No revision check; sections that
@@ -1250,7 +1250,7 @@ public partial class AdminService
             ? child
             : null;
 
-    // ── Plan lifecycle hooks (Pricing / Billing Ops) ──────────────────────
+    // Plan lifecycle hooks (Pricing / Billing Ops)
 
     /// <summary>
     /// Creates the marketing ContentPackage linked to a new plan so its "What's included" bullets are

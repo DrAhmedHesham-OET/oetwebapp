@@ -65,7 +65,7 @@ public sealed partial class SpeakingGraderCalibrationService(
         new("informationGiving", "Information giving", "clinical", 3),
     ];
 
-    // ── Candidates ───────────────────────────────────────────────────────
+    // Candidates
 
     /// <summary>Active recording consents whose wording covers quality assurance / calibration retention
     /// (v3 or later). A performance may be promoted only if its learner held one when it was recorded.</summary>
@@ -118,7 +118,7 @@ public sealed partial class SpeakingGraderCalibrationService(
             .ToList();
     }
 
-    // ── Promote ──────────────────────────────────────────────────────────
+    // Promote
 
     /// <summary>Promote a finished AI card for the expert to mark. Pins its transcript, records whether it
     /// has audio, keeps that audio for a year and writes an audit event.</summary>
@@ -217,7 +217,7 @@ public sealed partial class SpeakingGraderCalibrationService(
         return ToRow(sample, card.ScenarioTitle);
     }
 
-    // ── Overview ─────────────────────────────────────────────────────────
+    // Overview
 
     public async Task<SpeakingGraderCalibrationOverview> GetOverviewAsync(CancellationToken ct)
     {
@@ -305,7 +305,7 @@ public sealed partial class SpeakingGraderCalibrationService(
             RequiredEachSideOfPassLine: RequiredEachSideOfPassLine);
     }
 
-    // ── Blind labelling view ─────────────────────────────────────────────
+    // Blind labelling view
 
     /// <summary>The blind view: the card, the transcript the grader would read and the audio clips — no AI value.</summary>
     public async Task<SpeakingGraderCalibrationSampleDetail> GetDetailAsync(string sampleId, CancellationToken ct)
@@ -365,7 +365,7 @@ public sealed partial class SpeakingGraderCalibrationService(
         return (recording.MediaAsset.StoragePath, recording.MediaAsset.MimeType);
     }
 
-    // ── Label / exclude ──────────────────────────────────────────────────
+    // Label / exclude
 
     /// <summary>Record the expert's nine criterion scores and overall /500. Re-labelling replaces the earlier marks.</summary>
     public async Task<SpeakingGraderCalibrationSampleRow> LabelAsync(
@@ -445,8 +445,6 @@ public sealed partial class SpeakingGraderCalibrationService(
 
         return scores!;
     }
-
-    // ── helpers ──────────────────────────────────────────────────────────
 
     /// <summary>
     /// Samples that can no longer be graded or replayed: the transcript is gone, the audio the sample counted on
@@ -648,4 +646,3 @@ public sealed partial class SpeakingGraderCalibrationService(
     private static int ReadMs(JsonElement segment, string property)
         => segment.TryGetProperty(property, out var value) && value.TryGetDouble(out var ms) ? (int)Math.Max(0, ms) : 0;
 }
-

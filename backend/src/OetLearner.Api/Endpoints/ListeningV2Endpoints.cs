@@ -57,7 +57,7 @@ public static class ListeningV2Endpoints
             .RequireAuthorization("TeachingStaffOnly")
             .RequireRateLimiting("PerUser");
 
-        // ─── Session FSM ───
+        // Session FSM
         group.MapGet("/attempts/{attemptId}/state", async (
             string attemptId, HttpContext http,
             ListeningSessionService session, CancellationToken ct) =>
@@ -186,7 +186,7 @@ public static class ListeningV2Endpoints
         .WithName("GetListeningV2Annotations")
         .WithSummary("Listening V2 — read the learner's saved annotations payload.");
 
-        // ─── Attempt Notes ───
+        // Attempt Notes
         group.MapGet("/attempts/{attemptId}/notes", async (
             string attemptId, HttpContext http,
             Data.LearnerDbContext db, CancellationToken ct) =>
@@ -422,7 +422,7 @@ public static class ListeningV2Endpoints
         .Produces(StatusCodes.Status403Forbidden)
         .Produces(StatusCodes.Status404NotFound);
 
-        // ─── Grading ───
+        // Grading
         group.MapPost("/attempts/{attemptId}/grade", async (
             string attemptId, HttpContext http,
             ListeningGradingService grading,
@@ -442,7 +442,7 @@ public static class ListeningV2Endpoints
         .WithName("GradeListeningV2Attempt")
         .WithSummary("Listening V2 — grade an attempt + recompute pathway");
 
-        // ─── Pathway ───
+        // Pathway
         group.MapGet("/me/pathway", async (
             HttpContext http,
             Data.LearnerDbContext db,
@@ -480,7 +480,7 @@ public static class ListeningV2Endpoints
         .WithName("GetListeningV2Pathway")
         .WithSummary("Listening V2 — 12-stage pathway snapshot");
 
-        // ─── Teacher classes (cross-skill) ───
+        // Teacher classes (cross-skill)
         teacherGroup.MapGet("/classes", async (
             HttpContext http, TeacherClassService svc, CancellationToken ct) =>
             Results.Ok(await svc.ListMineAsync(http.UserId(), ct)))

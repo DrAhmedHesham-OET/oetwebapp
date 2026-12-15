@@ -1,9 +1,7 @@
 namespace OetLearner.Api.Services;
 
 /// <summary>
-/// ============================================================================
 /// OET Canonical Scoring — SINGLE SOURCE OF TRUTH (.NET side)
-/// ============================================================================
 ///
 /// MISSION CRITICAL. Every .NET OET scoring computation MUST use this type.
 /// Mirrors <c>lib/scoring.ts</c> on the frontend; the two implementations must
@@ -34,9 +32,7 @@ namespace OetLearner.Api.Services;
 /// </summary>
 public static class OetScoring
 {
-    // -----------------------------------------------------------------------
     // Invariants / constants
-    // -----------------------------------------------------------------------
 
     /// <summary>Max raw score on OET Listening and Reading papers.</summary>
     public const int ListeningReadingRawMax = 42;
@@ -72,9 +68,7 @@ public static class OetScoring
     public static readonly IReadOnlyList<string> SupportedWritingCountries =
         WritingGradeBCountries.Concat(WritingGradeCPlusCountries).ToArray();
 
-    // -----------------------------------------------------------------------
     // Country normalization
-    // -----------------------------------------------------------------------
 
     private static readonly Dictionary<string, string> CountryAliases = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -136,9 +130,7 @@ public static class OetScoring
         return CountryAliases.TryGetValue(key, out var code) ? code : null;
     }
 
-    // -----------------------------------------------------------------------
     // Raw ↔ Scaled conversion (Listening / Reading only)
-    // -----------------------------------------------------------------------
 
     private static int ClampInt(double value, int min, int max)
     {
@@ -181,9 +173,7 @@ public static class OetScoring
         return (int)Math.Round(scaled2, MidpointRounding.AwayFromZero);
     }
 
-    // -----------------------------------------------------------------------
     // Grade band derivation
-    // -----------------------------------------------------------------------
 
     /// <summary>
     /// Map a scaled 0–500 score to its OET grade letter.
@@ -213,9 +203,7 @@ public static class OetScoring
     /// <summary>Human-friendly grade label, e.g. "Grade B" or "Grade C+".</summary>
     public static string OetGradeLabel(string letter) => $"Grade {letter}";
 
-    // -----------------------------------------------------------------------
     // Listening / Reading pass logic
-    // -----------------------------------------------------------------------
 
     /// <summary>Determine Listening/Reading pass from raw correct count.</summary>
     public static bool IsListeningReadingPassByRaw(int rawCorrect)
@@ -250,9 +238,7 @@ public static class OetScoring
             scaled >= ScaledPassGradeB);
     }
 
-    // -----------------------------------------------------------------------
     // Writing pass logic (country-aware)
-    // -----------------------------------------------------------------------
 
     /// <summary>
     /// Return the scaled Writing pass threshold for the given destination
@@ -307,9 +293,7 @@ public static class OetScoring
             SupportedCountries: SupportedWritingCountries);
     }
 
-    // -----------------------------------------------------------------------
     // Speaking pass logic (universal)
-    // -----------------------------------------------------------------------
 
     /// <summary>Determine Speaking pass from a scaled 0–500 score.</summary>
     public static bool IsSpeakingPass(int scaled)
@@ -330,9 +314,7 @@ public static class OetScoring
             s >= ScaledPassGradeB);
     }
 
-    // -----------------------------------------------------------------------
     // Pronunciation projection (authority: /rulebooks/pronunciation/common/assessment-criteria.json)
-    // -----------------------------------------------------------------------
     //
     // Pronunciation accuracy/fluency/completeness/prosody are scored 0-100 by
     // the pronunciation ASR pipeline. The composite "overall" is projected
@@ -388,9 +370,7 @@ public static class OetScoring
         return GradeSpeaking(scaled);
     }
 
-    // -----------------------------------------------------------------------
     // Conversation projection (OET Speaking rubric 4 × 0..6 → 0..500)
-    // -----------------------------------------------------------------------
     //
     // Advisory projection. Anchor:
     //   0.0 → 0
@@ -429,9 +409,7 @@ public static class OetScoring
         return GradeSpeaking(ConversationProjectedScaled(mean));
     }
 
-    // -----------------------------------------------------------------------
     // Speaking projection (full official rubric → 0–500)
-    // -----------------------------------------------------------------------
     //
     // Authority: docs/SPEAKING-MODULE-PLAN.md §3 Wave 1, the OET official
     // descriptors, and the existing Conversation / Pronunciation 70 ≡ 350
@@ -559,9 +537,7 @@ public static class OetScoring
     /// </summary>
     public const int WritingEnhancedVerificationScaled = 400;
 
-    // -----------------------------------------------------------------------
     // Speaking REPORTED score — the one candidate-facing number
-    // -----------------------------------------------------------------------
     //
     // Owner spec 4 Oct 2026 §2: a Speaking result is 0–500 in 10-point steps with the OET
     // letter grade, and display, grade, readiness and pass all derive from that ONE number.
@@ -648,9 +624,7 @@ public static class OetScoring
     public static SpeakingResult SpeakingProjectedBand(SpeakingCriterionScores scores)
         => GradeSpeaking(SpeakingProjectedScaled(scores));
 
-    // -----------------------------------------------------------------------
     // Speaking readiness band (advisory, learner-facing)
-    // -----------------------------------------------------------------------
     //
     // Spec §10 readiness ladder. Maps a scaled 0–500 score to a typed band
     // so endpoints and UIs never compare to 350/300 inline. Authoritative
@@ -694,9 +668,7 @@ public static class OetScoring
         _ => "not_ready",
     };
 
-    // -----------------------------------------------------------------------
     // Advisory tier (readiness messaging)
-    // -----------------------------------------------------------------------
     //
     // Centralised, UI-agnostic tiering for "how close is this learner to the
     // OET pass line?" messaging. The 350 anchor is owned HERE — never compare
@@ -747,9 +719,7 @@ public static class OetScoring
         return new AdvisoryTierResult(tier, message, ScaledPassGradeB, s);
     }
 
-    // -----------------------------------------------------------------------
     // Display formatting
-    // -----------------------------------------------------------------------
 
     /// <summary>Format a scaled score as "380/500".</summary>
     public static string FormatScaledScore(int scaled)

@@ -1,9 +1,7 @@
 namespace OetLearner.Api.Contracts;
 
-// ══════════════════════════════════════════════════════════════════════════════
 //  Vocabulary module — typed response and request DTOs
 //  (retire the old anonymous-object responses in VocabularyService)
-// ══════════════════════════════════════════════════════════════════════════════
 
 public sealed record VocabularyTermResponse(
     string Id,
@@ -269,7 +267,7 @@ public sealed record VocabularyLookupResult(
     IReadOnlyList<VocabularyTermSummary> Suggestions
 );
 
-// ── Request DTOs ──────────────────────────────────────────────────────────
+// Request DTOs
 
 public sealed record AddToMyVocabularyRequest(string? SourceRef, string? Context);
 
@@ -308,7 +306,7 @@ public sealed record VocabularyGlossResponse(
     string? ExistingTermId
 );
 
-// ── Admin DTOs ────────────────────────────────────────────────────────────
+// Admin DTOs
 
 public sealed record AdminVocabularyItemCreateRequestV2(
     string Term,

@@ -11,7 +11,7 @@ public static partial class Tunables
     private const string AreaSpeakingLeftBooking = "Speaking booking";
     private const string AreaSpeakingLeftCalibration = "Speaking calibration and evidence";
 
-    // ---- SP-10: recording signal checks and evidence gates ---------------------------------------------------------------------
+    // SP-10: recording signal checks and evidence gates
 
     public static readonly Tunable<int> SpeakingLeftSignalMaxFrames = Int(
         "speaking.signal_max_frames", AreaSpeakingLeftCalibration, "Audio signal check: frames read",
@@ -68,7 +68,7 @@ public static partial class Tunables
         "A tutor whose mean calibration error (0 to 100 scale) is above this cannot take new bookings until an admin override.",
         40.0, 1.0, 100.0, "points");
 
-    // ---- SP-10: grader calibration pass criteria (owner approved 2026-10-05; strict by design, change deliberately) ------------
+    // SP-10: grader calibration pass criteria (owner approved 2026-10-05; strict by design, change deliberately)
 
     public static readonly Tunable<double> SpeakingLeftCalLinguisticMae = Decimal(
         "speaking.cal_linguistic_mae", AreaSpeakingLeftCalibration, "Calibration: linguistic mean error",
@@ -182,7 +182,7 @@ public static partial class Tunables
         "speaking.cal_learner_stale_minutes", AreaSpeakingLeftCalibration, "Calibration: stranded learner grade",
         "A queued or retrying learner grade untouched for this long is treated as stranded and no longer blocks the calibration harness.", 120, 10, 2880, "minutes");
 
-    // ---- SP-11: tutor booking and no-show policy (PDF values are the defaults; the admin value wins) ---------------------------
+    // SP-11: tutor booking and no-show policy (PDF values are the defaults; the admin value wins)
 
     public static readonly Tunable<int> SpeakingLeftBookingTutorWindowDays = Int(
         "speaking.booking_tutor_window_days", AreaSpeakingLeftBooking, "Tutor booking closes before exam",
@@ -209,7 +209,7 @@ public static partial class Tunables
         "Most bookings the no-show sweep handles in one pass.",
         500, 10, 5000, "bookings");
 
-    // ---- Other Speaking leftovers -------------------------------------------------------------------------------------------
+    // Other Speaking leftovers
 
     public static readonly Tunable<int> SpeakingLeftReviewVoiceNoteMaxSeconds = Int(
         "speaking.review_voice_note_max_seconds", AreaSpeakingLeft, "Reviewer voice note length",

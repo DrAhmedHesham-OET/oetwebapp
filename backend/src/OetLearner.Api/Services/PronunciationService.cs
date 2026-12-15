@@ -11,10 +11,8 @@ using OetLearner.Api.Services.Pronunciation;
 namespace OetLearner.Api.Services;
 
 /// <summary>
-/// ============================================================================
 /// PronunciationService — the ONLY path from learner-facing endpoints into
 /// pronunciation content, attempts, assessments, and progress.
-/// ============================================================================
 ///
 /// Invariants (enforced by code, tests, and the grounded AI gateway):
 ///   1. Scoring NEVER bypasses <see cref="IPronunciationAsrProviderSelector"/>.
@@ -41,7 +39,7 @@ public class PronunciationService(
 {
     private readonly PronunciationOptions _opts = options.Value;
 
-    // ── Learner-facing reads ────────────────────────────────────────────────
+    // Learner-facing reads
 
     public async Task<object> GetProfileAsync(string userId, CancellationToken ct)
     {
@@ -212,7 +210,7 @@ public class PronunciationService(
     public async Task<PronunciationEntitlement> GetEntitlementAsync(string? userId, CancellationToken ct)
         => await entitlement.CheckAsync(userId, ct);
 
-    // ── Attempt lifecycle ──────────────────────────────────────────────────
+    // Attempt lifecycle
 
     public async Task<object> InitAttemptAsync(string userId, string drillId, CancellationToken ct)
     {
@@ -313,7 +311,7 @@ public class PronunciationService(
             : drill.Profession;
         OetLearner.Api.Services.Rulebook.RulebookProfessionParser.Require(assessedProfession);
 
-        // ── Persist the blob ──────────────────────────────────────────────
+        // Persist the blob
         var extension = MimeToExtension(mimeType);
         var storageKey = $"pronunciation/{userId[..Math.Min(userId.Length, 16)]}/{attemptId}.{extension}";
         long bytes = 0;
@@ -352,7 +350,7 @@ public class PronunciationService(
         attempt.Status = "processing";
         await db.SaveChangesAsync(ct);
 
-        // ── Run ASR ───────────────────────────────────────────────────────
+        // Run ASR
         AsrResult asrResult;
         try
         {
@@ -414,7 +412,7 @@ public class PronunciationService(
             throw;
         }
 
-        // ── Persist assessment ───────────────────────────────────────────
+        // Persist assessment
         var projected = OetScoring.PronunciationProjectedBand(asrResult.OverallScore);
         var assessment = new PronunciationAssessment
         {
@@ -440,7 +438,7 @@ public class PronunciationService(
         };
         db.PronunciationAssessments.Add(assessment);
 
-        // ── Update progress + scheduler ──────────────────────────────────
+        // Update progress + scheduler
         var progress = await db.LearnerPronunciationProgress
             .FirstOrDefaultAsync(p => p.UserId == userId && p.PhonemeCode == drill.TargetPhoneme, ct);
         if (progress is null)
@@ -481,7 +479,7 @@ public class PronunciationService(
         if (gamification is not null)
             await gamification.TryAwardSafeAsync(userId, "pronunciation_drill", ct);
 
-        // ── Grounded AI feedback (cached on the assessment) ──────────────
+        // Grounded AI feedback (cached on the assessment)
         try
         {
             var fb = await feedback.GenerateAsync(assessment, drill, userId, assessedProfession!, ct);
@@ -493,7 +491,7 @@ public class PronunciationService(
             logger.LogWarning(ex, "Pronunciation AI feedback failed (non-fatal) for assessment {AssessmentId}", assessment.Id);
         }
 
-        // ── Advance the spaced-repetition schedule ───────────────────────
+        // Advance the spaced-repetition schedule
         try
         {
             await scheduler.UpdateScheduleAsync(userId, drill.TargetPhoneme, asrResult.OverallScore, ct);
@@ -628,7 +626,7 @@ public class PronunciationService(
         }).ToList();
     }
 
-    // ── Discrimination (minimal-pair) ───────────────────────────────────────
+    // Discrimination (minimal-pair)
 
     public async Task<object> SubmitDiscriminationAsync(
         string userId,
@@ -664,8 +662,6 @@ public class PronunciationService(
             targetPhoneme = row.TargetPhoneme,
         };
     }
-
-    // ── Helpers ─────────────────────────────────────────────────────────────
 
     private static object ToDrillDto(PronunciationDrill d) => new
     {

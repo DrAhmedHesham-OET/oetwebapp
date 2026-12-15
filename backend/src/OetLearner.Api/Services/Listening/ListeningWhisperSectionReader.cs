@@ -12,7 +12,6 @@ using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Listening;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Whisper reads a Listening audio section in pieces.
 //
 // Whisper loses its place after a long silence: the 90 seconds a Part C extract leaves for reading the questions make it
@@ -25,7 +24,6 @@ namespace OetLearner.Api.Services.Listening;
 // row per physical call), every piece's text is kept as an audit event, so a section that stops half way resumes where it
 // stopped and no audio is paid for twice, whichever service asked first. The same pieces serve the script audit and the
 // transcript cross-check.
-// ═════════════════════════════════════════════════════════════════════════════
 
 /// <summary>One audio section to be read: the whole file, which the reader cuts into pieces.</summary>
 public sealed record WhisperSectionRequest(
@@ -271,7 +269,7 @@ public sealed class ListeningWhisperSectionReader(
         return new PieceRead(clean, loopCut, cost);
     }
 
-    // ── Kept pieces and the call ledger ─────────────────────────────────────
+    // Kept pieces and the call ledger
 
     private async Task<Dictionary<string, WhisperPieceText>> LoadKeptAsync(string prefix, CancellationToken ct)
     {
@@ -331,8 +329,6 @@ public sealed class ListeningWhisperSectionReader(
             return null;
         }
     }
-
-    // ── Helpers ─────────────────────────────────────────────────────────────
 
     private Task RecordCallAsync(string eventId, int callNo, string outcome, string? code, string? message, CancellationToken ct)
     {

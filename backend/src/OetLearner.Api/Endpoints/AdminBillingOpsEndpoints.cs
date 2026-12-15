@@ -23,7 +23,7 @@ internal static class AdminBillingOpsEndpoints
 {
     internal static RouteGroupBuilder MapAdminBillingOps(this RouteGroupBuilder admin)
     {
-        // ── Freeze Management (billing/user lifecycle) ─────────────────
+        // Freeze Management (billing/user lifecycle)
         admin.MapGet("/freeze/overview", async (AdminService service, CancellationToken ct)
             => Results.Ok(await service.GetFreezeOverviewAsync(ct)))
             .WithAdminRead("AdminFreezeRead");
@@ -56,7 +56,7 @@ internal static class AdminBillingOpsEndpoints
             })
             .WithAdminRead("AdminFreezeRead");
 
-        // ── Billing ─────────────────────────────────────────
+        // Billing
 
         admin.MapAdminNativeIapEndpoints();
 
@@ -209,7 +209,7 @@ internal static class AdminBillingOpsEndpoints
             => Results.Ok(await service.UpdateBillingCouponAsync(http.AdminId(), http.AdminName(), couponId, request, ct)))
             .WithAdminWrite("AdminBillingCatalogWrite");
 
-        // ── Admin Panel > Marketing > Discount Codes (owner handover 2 Nov 2026, Part C) ──
+        // Admin Panel > Marketing > Discount Codes (owner handover 2 Nov 2026, Part C)
         // Create and edit use POST/PUT /billing/coupons above. These add the campaign list with its KPIs, the product picker, the
         // lifecycle actions (publish, pause, resume, stop, duplicate, delete), the audit trail and the evidence-grade report + export.
         admin.MapGet("/billing/discount-codes", async (AdminService service, CancellationToken ct, string? status, string? search)
@@ -459,7 +459,7 @@ internal static class AdminBillingOpsEndpoints
             => Results.Ok(await service.GetBillingProviderLifecycleSignalsAsync(gateway, category, processingStatus, verificationStatus, search, page ?? 1, pageSize ?? 20, ct)))
             .WithAdminRead("AdminBillingRead");
 
-        // ── Score Guarantee Claims ──────────────────────
+        // Score Guarantee Claims
 
         admin.MapGet("/score-guarantee-claims", async (AdminService service, CancellationToken ct,
             string? status, int? page, int? pageSize)
@@ -471,7 +471,7 @@ internal static class AdminBillingOpsEndpoints
             => Results.Ok(await service.ReviewScoreGuaranteeClaimAsync(http.AdminId(), http.AdminName(), pledgeId, request, ct)))
             .WithAdminWrite("AdminBillingCatalogWrite");
 
-        // ── B2: Credit Lifecycle Policy ─────────────────
+        // B2: Credit Lifecycle Policy
 
         admin.MapGet("/credit-lifecycle", async (AdminService service, CancellationToken ct)
             => Results.Ok(await service.GetCreditLifecyclePolicyAsync(ct)))
@@ -482,13 +482,13 @@ internal static class AdminBillingOpsEndpoints
             => Results.Ok(await OetLearner.Api.Services.Performance.BlankPaperCreditAudit.RunAsync(db, ct)))
             .WithAdminRead("AdminBillingRead");
 
-        // ── R4: Subscription Health ─────────────────────
+        // R4: Subscription Health
 
         admin.MapGet("/analytics/subscription-health", async (AdminService service, CancellationToken ct)
             => Results.Ok(await service.GetSubscriptionHealthAsync(ct)))
             .WithAdminRead("AdminContentRead");
 
-        // ── Free Tier Management ────────────────────────────
+        // Free Tier Management
 
         admin.MapGet("/free-tier", async (AdminService service, CancellationToken ct)
             => Results.Ok(await service.GetFreeTierConfigAsync(ct)))

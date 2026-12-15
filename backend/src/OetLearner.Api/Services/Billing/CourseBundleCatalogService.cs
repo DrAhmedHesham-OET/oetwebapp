@@ -9,7 +9,7 @@ using OetLearner.Api.Services.Entitlements;
 
 namespace OetLearner.Api.Services.Billing;
 
-// ── Wire contract of GET /v1/catalog/bundles (docs/FULL-CRASH-BUNDLES-2026-10-29.md section 6) ─────────────────
+// Wire contract of GET /v1/catalog/bundles (docs/FULL-CRASH-BUNDLES-2026-10-29.md section 6)
 // One response drives the public website, the web app and the native shells. Property order is the JSON order.
 
 public sealed record CatalogBundleResponse(

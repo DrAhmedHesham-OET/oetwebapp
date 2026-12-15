@@ -84,7 +84,7 @@ public interface IWritingTutorReviewService
     /// </summary>
     Task EnsureMockReviewAssignmentAsync(string userId, Guid submissionId, CancellationToken ct);
 
-    // ── V2 endpoint contract adapters ────────────────────────────────────────
+    // V2 endpoint contract adapters
     Task<WritingTutorReviewResponse?> RequestTutorReviewAsync(string userId, Guid submissionId, string? priority, CancellationToken ct);
     Task<WritingTutorReviewResponse?> GetTutorReviewAsync(string userId, Guid submissionId, CancellationToken ct);
     Task<WritingTutorQueueResponse> GetTutorQueueAsync(string tutorId, string? status, CancellationToken ct);
@@ -555,9 +555,7 @@ public sealed class WritingTutorReviewService(
         => new(review.Id, review.SubmissionId, review.TutorId, review.Status,
             review.FreeTextFeedback, review.PerCriterionCommentsJson, review.ScoreOverrideJson, review.SubmittedAt);
 
-    // ─────────────────────────────────────────────────────────────────────────
     // V2 endpoint adapters
-    // ─────────────────────────────────────────────────────────────────────────
 
     public async Task<WritingTutorReviewResponse?> RequestTutorReviewAsync(string userId, Guid submissionId, string? priority, CancellationToken ct)
     {

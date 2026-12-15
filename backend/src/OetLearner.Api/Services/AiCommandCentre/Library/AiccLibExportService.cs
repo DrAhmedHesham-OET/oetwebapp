@@ -86,7 +86,7 @@ public sealed class AiccLibExportService(
         _ => "md",
     };
 
-    // ── IAiccExportService (no actor: the system) ───────────────────────────
+    // IAiccExportService (no actor: the system)
 
     public Task<AiccExportResult> ExportAsync(string versionId, string format, CancellationToken ct)
         => ExportAsync(versionId, format, AiccActor.System("Export"), ct);
@@ -94,7 +94,7 @@ public sealed class AiccLibExportService(
     public Task<AiccFidelityReport> VerifyFidelityAsync(string versionId, CancellationToken ct)
         => VerifyFidelityAsync(versionId, AiccActor.System("Export check"), ct);
 
-    // ── Export ──────────────────────────────────────────────────────────────
+    // Export
 
     public Task<AiccExportResult> ExportAsync(string versionId, string format, AiccActor actor, CancellationToken ct)
         => ExportAsync(versionId, format, null, false, actor, ct);
@@ -160,7 +160,7 @@ public sealed class AiccLibExportService(
         return new AiccExportResult(fileName, ContentTypeOf(chosen), bytes, chosen, fingerprint, canonical);
     }
 
-    // ── Fidelity ────────────────────────────────────────────────────────────
+    // Fidelity
 
     public async Task<AiccFidelityReport> VerifyFidelityAsync(string versionId, AiccActor actor, CancellationToken ct)
     {
@@ -235,7 +235,7 @@ public sealed class AiccLibExportService(
         }
     }
 
-    // ── Loading and rendering ───────────────────────────────────────────────
+    // Loading and rendering
 
     public Task<AiccLibVersionContext> LoadApprovedContextAsync(string versionId, CancellationToken ct)
         => LoadContextAsync(versionId, enforceApproval: true, ct);

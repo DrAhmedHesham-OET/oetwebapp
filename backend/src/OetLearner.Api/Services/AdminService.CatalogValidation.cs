@@ -88,14 +88,14 @@ public partial class AdminService
         bool? ExtensionAllowed,
         bool? RecallUpdatesEnabled,
         string? ComparisonFeaturesJson,
-        // ── Delivery + content scoping (access & payment spec 2026-07-15) ──
+        // Delivery + content scoping (access & payment spec 2026-07-15)
         // Unlike the fields above, the three nullable strings use "" ⇒ clear to NULL
         // semantics so an admin can remove a WhatsApp access link once set.
         string? DeliveryMethod = null,
         string? TelegramInviteUrl = null,
         string? DeliveryInstructions = null,
         string? ContentOverridesJson = null,
-        // ── Website practice counts (Full Course / Crash bundles, 28 Oct 2026) ──
+        // Website practice counts (Full Course / Crash bundles, 28 Oct 2026)
         int? WebsiteWritingAssessments = null,
         int? WebsiteSpeakingCards = null,
         int? WebsiteListeningExams = null,
@@ -181,7 +181,7 @@ public partial class AdminService
         if (fields.WebsiteListeningExams.HasValue) plan.WebsiteListeningExams = Math.Max(0, fields.WebsiteListeningExams.Value);
         if (fields.WebsiteReadingExams.HasValue) plan.WebsiteReadingExams = Math.Max(0, fields.WebsiteReadingExams.Value);
 
-        // ── Delivery + content scoping ──
+        // Delivery + content scoping
         // DeliveryMethod is NOT NULL, so blank leaves the stored value alone; the
         // validator has already rejected any non-empty value outside DeliveryMethods.
         if (DeliveryMethods.IsValid(fields.DeliveryMethod))

@@ -113,9 +113,7 @@ public sealed class SpeakingLiveAdmissionService(
     /// <summary>The primary key of a subject's admission row: one row per subject, ever.</summary>
     public static string RowId(string kind, string subjectId) => string.Concat(kind, ":", subjectId);
 
-    // ─────────────────────────────────────────────────────────────────
     // Admission
-    // ─────────────────────────────────────────────────────────────────
 
     /// <summary>
     /// Admits the subject if a place is free and nobody earlier is waiting for it, otherwise puts it in (or keeps
@@ -557,9 +555,7 @@ public sealed class SpeakingLiveAdmissionService(
         }
     }
 
-    // ─────────────────────────────────────────────────────────────────
     // Admin: settings, counts, housekeeping
-    // ─────────────────────────────────────────────────────────────────
 
     /// <summary>The effective cap and what is in the gate now. DB-derived: counts every API slot and the worker.</summary>
     public async Task<SpeakingLiveAdmissionCounts> GetCountsAsync(CancellationToken ct)
@@ -660,9 +656,7 @@ public sealed class SpeakingLiveAdmissionService(
         }, ct);
     }
 
-    // ─────────────────────────────────────────────────────────────────
     // Internals
-    // ─────────────────────────────────────────────────────────────────
 
     private static SpeakingLiveAdmissionResult Bypassed(string reason)
         => new(SpeakingLiveAdmissionOutcome.Bypassed, BypassReason: reason);

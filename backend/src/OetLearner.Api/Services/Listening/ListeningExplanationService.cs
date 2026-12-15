@@ -137,7 +137,7 @@ public sealed class ListeningExplanationService(
             transcriptEvidence,
             lang);
 
-        // ── W5 AiResultCache (attempt + question revision + answer hash +
+        // W5 AiResultCache (attempt + question revision + answer hash +
         // language + prompt/rulebook versions), then the W3 cross-learner
         // explanation cache as a second hit path.
         string? resultCacheKey = null;

@@ -54,7 +54,7 @@ public sealed class AdsLandingService(LearnerDbContext db, IPayableAmountService
         ["full"] = "Full Courses", ["crash"] = "Crash Courses",
     };
 
-    // ── Defaults (spec pages 7-10) ───────────────────────────────────────
+    // Defaults (spec pages 7-10)
 
     public static AdsLandingConfig Defaults()
     {
@@ -107,7 +107,7 @@ public sealed class AdsLandingService(LearnerDbContext db, IPayableAmountService
             ? ["computer"]
             : ["computer", "paper"];
 
-    // ── Public landing payload ───────────────────────────────────────────
+    // Public landing payload
 
     public async Task<object> GetLandingAsync(string? country, string? timeZone, string? language, HttpContext http, CancellationToken ct)
     {
@@ -360,7 +360,7 @@ public sealed class AdsLandingService(LearnerDbContext db, IPayableAmountService
         }
     }
 
-    // ── Admin: Ads Landing Page Manager ──────────────────────────────────
+    // Admin: Ads Landing Page Manager
 
     public async Task<object> GetSettingsAsync(CancellationToken ct)
     {

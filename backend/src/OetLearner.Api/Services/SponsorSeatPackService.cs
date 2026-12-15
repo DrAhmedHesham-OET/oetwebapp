@@ -177,7 +177,7 @@ public sealed class SponsorSeatPackService(LearnerDbContext db, TimeProvider clo
     }
 }
 
-// ─── Contracts ───────────────────────────────────────────────────────────────
+// Contracts
 public record PurchaseSeatPackRequest(
     string Name,
     int TotalSeats,

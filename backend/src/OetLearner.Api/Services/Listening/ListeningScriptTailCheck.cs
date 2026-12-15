@@ -7,7 +7,6 @@ using OetLearner.Api.Domain;
 
 namespace OetLearner.Api.Services.Listening;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Does the recording continue after the last words of a stored script? (owner brief, 23 Oct 2026: Atlas 15 Part A Extract 2
 // ends "So, what I'll ask you to do now".)
 //
@@ -16,7 +15,6 @@ namespace OetLearner.Api.Services.Listening;
 // text as an audit event). No audio is opened, no recogniser or generation model is called, nothing is written. It reports
 // what the kept reading hears after the script's last words; whether those words belong in the script is a decision for a
 // person who listens, never for this check.
-// ═════════════════════════════════════════════════════════════════════════════
 
 public sealed record ListeningScriptTailSection(
     string Code,

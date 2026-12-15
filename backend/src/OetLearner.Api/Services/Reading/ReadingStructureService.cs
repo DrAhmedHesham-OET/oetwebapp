@@ -6,7 +6,6 @@ using OetLearner.Api.Services.Content;
 
 namespace OetLearner.Api.Services.Reading;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Reading structure service — Slice R2
 //
 // Owns every write path for ReadingPart / ReadingText / ReadingQuestion.
@@ -16,7 +15,6 @@ namespace OetLearner.Api.Services.Reading;
 // Policy ref: docs/READING-AUTHORING-POLICY.md §3 for grading strategy
 // constraints; canonical OET shape 20/6/16 is enforced here and is
 // non-configurable (invariant §11).
-// ═════════════════════════════════════════════════════════════════════════════
 
 public interface IReadingStructureService
 {
@@ -58,7 +56,7 @@ public interface IReadingStructureService
     Task EnsureCanonicalPartsAsync(string paperId, CancellationToken ct);
 }
 
-// ── DTOs ──────────────────────────────────────────────────────────────────
+// DTOs
 
 public sealed record ReadingPartUpsert(
     string PaperId,
@@ -1538,7 +1536,7 @@ public sealed class ReadingStructureService : IReadingStructureService
             _ => null,
         };
 
-    // ── JSON shape validation ────────────────────────────────────────────
+    // JSON shape validation
     //
     // Enforces the contract on CorrectAnswerJson / OptionsJson / AcceptedSynonymsJson
     // at write time so bad data never lands in the DB.

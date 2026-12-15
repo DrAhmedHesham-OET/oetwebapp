@@ -943,7 +943,7 @@ public static class CompanionLearnerEndpoints
                 outcome = j.Outcome,
                 isActive = j.IsActive,
             }),
-            // ── The rest of the P03 inventory: what else the companion holds ──
+            // The rest of the P03 inventory: what else the companion holds
             availability = await db.CompanionAvailabilities.AsNoTracking()
                 .Where(a => a.UserId == userId)
                 .Select(a => new
@@ -1065,7 +1065,7 @@ public static class CompanionLearnerEndpoints
                         && CompanionFeatureCodes.Contains(b.CreatedByFeatureCode))
             .ExecuteDeleteAsync(ct);
 
-        // ── Derived companion data (owner-visible defect, 2026-10-09) ──
+        // Derived companion data (owner-visible defect, 2026-10-09)
         //
         // This endpoint previously deleted only notes and bookmarks and then reported success,
         // which was wrong in two ways. It left the two stores that actually hold what the

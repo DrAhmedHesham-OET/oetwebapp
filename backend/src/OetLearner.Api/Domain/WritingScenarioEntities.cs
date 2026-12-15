@@ -60,7 +60,7 @@ public class WritingScenario
 
     public DateTimeOffset CreatedAt { get; set; }
 
-    // ── OET exam-faithful authored task fields (spec §4/§5/§6/§9) ──────────────
+    // OET exam-faithful authored task fields (spec §4/§5/§6/§9)
     // Added by AddWritingExamModuleClosure. All nullable / defaulted so existing
     // seeded scenarios remain valid; the admin Task Builder populates them and the
     // publish gate requires the key ones (recipient, model answer, ≥1 key item).

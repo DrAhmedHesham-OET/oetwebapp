@@ -8,7 +8,6 @@ using OetLearner.Api.Services.VideoLibrary;
 
 namespace OetLearner.Api.Services.Billing;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // "Does this plan actually reach any content for this profession?" (access &
 // payment spec §3). Checkout calls this to block plan × profession combos that
 // would resolve to an empty library — Physiotherapy has zero videos today, so a
@@ -20,7 +19,6 @@ namespace OetLearner.Api.Services.Billing;
 // EffectiveEntitlementResolver.UnionIncludedSubtests / MergeContentOverrides) —
 // asked of a PLAN + profession instead of a signed-in learner. Any drift between
 // the two would either block a sellable package or sell an empty one.
-// ═════════════════════════════════════════════════════════════════════════════
 
 public interface IPlanContentAvailabilityService
 {

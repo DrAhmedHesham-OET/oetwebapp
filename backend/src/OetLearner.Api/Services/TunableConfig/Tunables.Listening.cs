@@ -5,13 +5,13 @@ public static partial class Tunables
 {
     private const string AreaListening = "Listening";
 
-    // ---- LS-01 Part A AI advisory marking: the paid-cost switch (live) ----
+    // LS-01 Part A AI advisory marking: the paid-cost switch (live)
     public static readonly Tunable<bool> ListeningPartAScoringEnabled = Bool(
         "listening.parta_ai_scoring_enabled", AreaListening, "Part A AI advisory marking",
         "Paid AI cost switch. When on, the worker reviews submitted Part A short answers with an AI provider (advisory only; the deterministic mark is never changed). When off the worker does nothing and costs nothing. Takes effect within about a minute.",
         false, configKey: "Listening:PartAAiScoring:Enabled");
 
-    // ---- LS-02 Part A worker and retry policy (live) ----
+    // LS-02 Part A worker and retry policy (live)
     public static readonly Tunable<int> ListeningPartAPollSeconds = Int(
         "listening.parta_poll_seconds", AreaListening, "Part A worker poll interval",
         "How often the Part A advisory worker looks for submitted attempts to review.",
@@ -57,19 +57,19 @@ public static partial class Tunables
         "The longest provider-advertised Retry-After wait that is honoured.",
         6, 1, 72, "hours");
 
-    // ---- LS-03 Part A scoring call ----
+    // LS-03 Part A scoring call
     public static readonly Tunable<int> ListeningPartAScoringMaxTokens = Int(
         "listening.parta_scoring_max_tokens", AreaListening, "Part A review reply size",
         "Provider max_tokens request parameter for a Part A advisory review. A required request parameter, not a quota.",
         4000, 256, 64000, "tokens");
 
-    // ---- LS-04 extraction calls (Part A and Part B/C paper extraction) ----
+    // LS-04 extraction calls (Part A and Part B/C paper extraction)
     public static readonly Tunable<int> ListeningExtractionMaxTokens = Int(
         "listening.extraction_max_tokens", AreaListening, "Paper extraction reply size",
         "Provider max_tokens request parameter for the admin AI extraction of Listening Part A and Part B/C papers.",
         8000, 512, 64000, "tokens");
 
-    // ---- LS-05 script transcription from the paper's own audio ----
+    // LS-05 script transcription from the paper's own audio
     public static readonly Tunable<bool> ListeningTranscribeEnabled = Bool(
         "listening.transcribe_enabled", AreaListening, "Transcribe missing scripts from audio",
         "When on, a paper whose Audio Script was never supplied gets one transcribed from its own audio (paid Gemini plus a Whisper cross-read). Checked each cycle.",
@@ -161,7 +161,7 @@ public static partial class Tunables
         "When the audio contains at least this many Part B announcements, announcements the audio does not contain are kept rather than removed.",
         3, 1, 6, "announcements");
 
-    // ---- LS-06 script-against-audio audit ----
+    // LS-06 script-against-audio audit
     public static readonly Tunable<bool> ListeningAuditEnabled = Bool(
         "listening.audit_enabled", AreaListening, "Script-against-audio audit",
         "When on, supplied scripts are measured against their own audio with the Whisper recogniser (paid reads, never repeated). Checked each cycle.",
@@ -207,7 +207,7 @@ public static partial class Tunables
         "Calls from one process start at least this far apart.",
         1500, 0, 60000, "milliseconds");
 
-    // ---- LS-07 script repair (OCR re-read of unreadable script PDFs) ----
+    // LS-07 script repair (OCR re-read of unreadable script PDFs)
     public static readonly Tunable<int> ListeningRepairMaxAttempts = Int(
         "listening.repair_max_attempts", AreaListening, "Script repair: automatic attempts per PDF",
         "Automatic re-reads of one unreadable script PDF (paid OCR tier) before it is left for a person.",
@@ -223,7 +223,7 @@ public static partial class Tunables
         "How often the repair worker looks for unreadable script PDFs.",
         30, 1, 1440, "minutes");
 
-    // ---- LS-08 script maintenance ----
+    // LS-08 script maintenance
     public static readonly Tunable<int> ListeningMaintenanceCycleMinutes = Int(
         "listening.maintenance_cycle_minutes", AreaListening, "Script maintenance cycle",
         "How often the maintenance worker checks for script corrections, per-part script PDFs and the integrity snapshot.",
@@ -234,13 +234,13 @@ public static partial class Tunables
         "Keeps Materials > Listening > Jahshan > Jahshan Script in step with the verified scripts of Atlas 10-15: when a script changes, its complete and Part A/B/C PDFs are replaced (never deleted). Audited. The update button on Admin > Content > Listening does the same on demand.",
         true);
 
-    // ---- LS-09 authored-variant re-mark ----
+    // LS-09 authored-variant re-mark
     public static readonly Tunable<bool> ListeningAuthoredVariantRemarkEnabled = Bool(
         "listening.authored_variant_remark_enabled", AreaListening, "Re-mark attempts for authored alternatives",
         "Once after each start, re-marks submitted Listening attempts that lost credit for an authored accepted answer. Audited and idempotent.",
         true, configKey: "Listening:AuthoredVariantRemark:Enabled");
 
-    // ---- LS-10 audio transcriber model ids ----
+    // LS-10 audio transcriber model ids
     public static readonly Tunable<string> ListeningGeminiDefaultModel = Text(
         "listening.gemini_default_model", AreaListening, "Audio transcriber: fallback Gemini model",
         "The Gemini model used to transcribe audio when the gemini-text provider row has no default model. The row's own default model wins.",
@@ -281,7 +281,7 @@ public static partial class Tunables
         "A model that answers 404 (no longer available) is left alone this long.",
         24, 1, 168, "hours");
 
-    // ---- LS-11 TTS job worker (live) ----
+    // LS-11 TTS job worker (live)
     public static readonly Tunable<int> ListeningTtsBatchSize = Int(
         "listening.tts_batch_size", AreaListening, "TTS jobs per poll",
         "Pending text-to-speech jobs processed in one poll.",
@@ -312,19 +312,19 @@ public static partial class Tunables
         "Wait before the third and every later retry.",
         600, 1, 86400, "seconds");
 
-    // ---- LS-12 TTS provider (live: read on every synthesis call) ----
+    // LS-12 TTS provider (live: read on every synthesis call)
     public static readonly Tunable<string> ListeningTtsProvider = Choice(
         "listening.tts_provider", AreaListening, "Listening TTS provider",
         "Which engine synthesises Listening section audio: elevenlabs (real audio, needs the ElevenLabs key in Speaking settings) or stub (silence, dev only; refused in production). Applies to the next synthesis.",
         "elevenlabs", ["elevenlabs", "stub"], configKey: "Listening:TtsProvider");
 
-    // ---- LS-15 TTS pacing and voice fallback ----
+    // LS-15 TTS pacing and voice fallback
     public static readonly Tunable<string> ListeningElevenLabsFallbackModel = Text(
         "listening.elevenlabs_fallback_model", AreaListening, "ElevenLabs fallback model",
         "The ElevenLabs model used for Listening audio when none is set in the conversation settings.",
         "eleven_multilingual_v2");
 
-    // ---- LS-13 attempt-expire worker (live) ----
+    // LS-13 attempt-expire worker (live)
     public static readonly Tunable<int> ListeningExpireSweepMinutes = Int(
         "listening.expire_sweep_minutes", AreaListening, "Expired-attempt sweep interval",
         "How often abandoned or timer-expired Listening attempts are closed.",
@@ -335,7 +335,7 @@ public static partial class Tunables
         "Most attempts closed in one sweep.",
         500, 10, 5000, "attempts");
 
-    // ---- LS-14 explanation / Q&A calls ----
+    // LS-14 explanation / Q&A calls
     public static readonly Tunable<double> ListeningExplanationTemperature = Decimal(
         "listening.explanation_temperature", AreaListening, "Grounded explanation temperature",
         "Sampling temperature for the grounded Listening explanation call.",
@@ -356,7 +356,7 @@ public static partial class Tunables
         "Provider max_tokens request parameter for a Listening Q&A answer.",
         700, 64, 16000, "tokens");
 
-    // ---- attempt limits ----
+    // attempt limits
     public static readonly Tunable<int> ListeningAnnotationsMaxKb = Int(
         "listening.annotations_max_kb", AreaListening, "Notes size per attempt",
         "Largest notes payload accepted for one Listening session.",

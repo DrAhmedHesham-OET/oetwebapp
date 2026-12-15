@@ -22,7 +22,7 @@ public static class VideoLibraryAdminEndpoints
             .RequireAuthorization("AdminOnly")
             .RequireRateLimiting("PerUser");
 
-        // ── Videos: list / create / detail / patch ─────────────────────────
+        // Videos: list / create / detail / patch
 
         admin.MapGet("/videos", async (
             HttpContext http,
@@ -123,7 +123,7 @@ public static class VideoLibraryAdminEndpoints
         })
         .WithAdminRead("AdminContentRead");
 
-        // ── Allocation picker source ────────────────────────────────────────
+        // Allocation picker source
         // Lightweight list for the per-user "Videos scope" allocator (admin Add-User /
         // edit-user panel) and the per-plan video include/exclude override picker. Returns every
         // non-archived video with the axes the grouped tree needs — section (SubtestCode),
@@ -285,7 +285,7 @@ public static class VideoLibraryAdminEndpoints
         })
         .WithAdminWrite("AdminContentWrite");
 
-        // ── Bunny upload lifecycle ─────────────────────────────────────────
+        // Bunny upload lifecycle
 
         admin.MapPost("/videos/{videoId}/upload-authorization", async (
             HttpContext http,
@@ -344,7 +344,7 @@ public static class VideoLibraryAdminEndpoints
         })
         .WithAdminWrite("AdminContentWrite");
 
-        // ── Chapters / captions / attachments / thumbnail ──────────────────
+        // Chapters / captions / attachments / thumbnail
 
         admin.MapPut("/videos/{videoId}/chapters", async (
             HttpContext http,
@@ -575,7 +575,7 @@ public static class VideoLibraryAdminEndpoints
         })
         .WithAdminWrite("AdminContentWrite");
 
-        // ── Publish gate + lifecycle ───────────────────────────────────────
+        // Publish gate + lifecycle
 
         admin.MapGet("/videos/{videoId}/publish-gate", async (
             string videoId,

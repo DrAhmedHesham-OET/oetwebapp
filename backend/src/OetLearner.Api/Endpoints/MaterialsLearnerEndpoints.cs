@@ -45,7 +45,7 @@ public static class MaterialsLearnerEndpoints
         return app;
     }
 
-    // ── Single file ───────────────────────────────────────────────────────────
+    // Single file
 
     private static async Task<IResult> HandleFileTicketAsync(
         string fileId,
@@ -97,7 +97,7 @@ public static class MaterialsLearnerEndpoints
             links));
     }
 
-    // ── Folder archive ────────────────────────────────────────────────────────
+    // Folder archive
 
     private static async Task<IResult> HandleArchiveStartAsync(
         string folderId,
@@ -157,7 +157,7 @@ public static class MaterialsLearnerEndpoints
         return Results.Ok(ArchiveResponse(status, tickets, links, userId));
     }
 
-    // ── The byte stream ───────────────────────────────────────────────────────
+    // The byte stream
 
     private static async Task<IResult> HandleDownloadAsync(
         string ticket,
@@ -257,7 +257,7 @@ public static class MaterialsLearnerEndpoints
             enableRangeProcessing: source.Stream.CanSeek);
     }
 
-    // ── Shapes ────────────────────────────────────────────────────────────────
+    // Shapes
 
     // A rebuilt ZIP with the same id is different bytes, so the ETag carries the moment the (frozen) ready status was written.
     private static string ArchiveEtag(MaterialArchiveStatus s) => $"\"a-{s.Id}-{s.UpdatedAt.UtcTicks}\"";

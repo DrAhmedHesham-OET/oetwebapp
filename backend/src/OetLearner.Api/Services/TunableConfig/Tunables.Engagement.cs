@@ -5,7 +5,7 @@ public static partial class Tunables
 {
     private const string AreaEngagement = "Engagement";
 
-    // ── Streaks, daily plans, adaptive difficulty (OT-01) ────────────────────────────────────────────────────────────
+    // Streaks, daily plans, adaptive difficulty (OT-01)
 
     public static readonly Tunable<int> EngagementReadingStreakMinQuestions = Int(
         "engagement.reading_streak_min_questions", AreaEngagement, "Reading streak: questions per day",
@@ -32,7 +32,7 @@ public static partial class Tunables
         "How far one correct or wrong answer moves a learner's (and a question's) difficulty rating. Higher adapts faster but is noisier.",
         32.0, 1.0, 100.0, "points");
 
-    // ── Mock bookings and readiness (OT-02) ──────────────────────────────────────────────────────────────────────────
+    // Mock bookings and readiness (OT-02)
 
     public static readonly Tunable<int> EngagementMockMaxReschedules = Int(
         "engagement.mock_max_reschedules", AreaEngagement, "Mock booking: reschedules allowed",
@@ -54,7 +54,7 @@ public static partial class Tunables
         "A readiness snapshot younger than this is reused instead of being recomputed.",
         60, 5, 3600, "seconds");
 
-    // ── Expert review operations (OT-03) ─────────────────────────────────────────────────────────────────────────────
+    // Expert review operations (OT-03)
 
     public static readonly Tunable<int> ExpertSlaQueueStandardHours = Int(
         "engagement.expert_sla_queue_standard_hours", AreaEngagement, "Expert review SLA: standard (queue and metrics)",

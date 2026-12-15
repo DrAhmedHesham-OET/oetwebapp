@@ -74,7 +74,7 @@ public sealed class AiccKbDocumentImporter(
         }
     }
 
-    // ── Plain text ──────────────────────────────────────────────────────────
+    // Plain text
 
     public static AiccExtractedText ExtractPlainText(ReadOnlySpan<byte> bytes, AiccKbScanOptions? options = null)
     {
@@ -143,7 +143,7 @@ public sealed class AiccKbDocumentImporter(
         return sb.ToString().TrimEnd();
     }
 
-    // ── Word (.docx) ────────────────────────────────────────────────────────
+    // Word (.docx)
 
     private static readonly XNamespace W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
     private static readonly XNamespace Mc = "http://schemas.openxmlformats.org/markup-compatibility/2006";
@@ -311,7 +311,7 @@ public sealed class AiccKbDocumentImporter(
         return sb.ToString();
     }
 
-    // ── PDF ─────────────────────────────────────────────────────────────────
+    // PDF
 
     /// <summary>A read-only stream over the uploaded bytes without copying them (a copy is made only when the memory is not array-backed).</summary>
     private static MemoryStream AsStream(ReadOnlyMemory<byte> bytes)

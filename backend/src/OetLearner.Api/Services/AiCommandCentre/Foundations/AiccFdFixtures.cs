@@ -11,7 +11,7 @@ public static class AiccFdFixtures
 
     private static double Round(double value) => Math.Round(value, 3);
 
-    // ── Reading ─────────────────────────────────────────────────────────────
+    // Reading
 
     public static AiccFdReadingExam Reading()
     {
@@ -59,7 +59,7 @@ public static class AiccFdFixtures
             "placeholder://blueprint/not-supplied", parts);
     }
 
-    // ── Listening ───────────────────────────────────────────────────────────
+    // Listening
 
     public static AiccFdListeningExam Listening()
     {

@@ -33,7 +33,7 @@ public interface IWritingLessonServiceV2
     Task<WritingLessonV2CompletionResult> SubmitQuizAsync(string userId, Guid id, WritingLessonV2QuizSubmission submission, CancellationToken ct);
     Task<WritingLessonV2View> UpsertAsync(string adminId, WritingLessonV2View lesson, CancellationToken ct);
 
-    // ── V2 endpoint contract adapters ────────────────────────────────────────
+    // V2 endpoint contract adapters
     Task<WritingLessonListResponseV2> ListLessonsV2Async(string userId, string? subSkill, CancellationToken ct);
     Task<WritingLessonResponseV2?> GetLessonV2Async(string userId, Guid id, CancellationToken ct);
     Task<WritingLessonCompletionResponseV2?> CompleteLessonV2Async(string userId, Guid id, WritingLessonCompleteRequestV2 request, CancellationToken ct);
@@ -146,9 +146,7 @@ public sealed class WritingLessonServiceV2(LearnerDbContext db, TimeProvider clo
         catch (JsonException) { return new List<WritingLessonV2QuizQuestion>(); }
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
     // V2 endpoint adapters
-    // ─────────────────────────────────────────────────────────────────────────
 
     public async Task<WritingLessonListResponseV2> ListLessonsV2Async(string userId, string? subSkill, CancellationToken ct)
     {

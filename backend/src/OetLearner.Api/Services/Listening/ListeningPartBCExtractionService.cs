@@ -13,7 +13,6 @@ using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Listening;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Listening Part B / Part C — AI-assisted answer-key entry.
 //
 // Part B/C questions are source-backed: the learner must receive the printed
@@ -33,7 +32,6 @@ namespace OetLearner.Api.Services.Listening;
 // Unlike Part A, this returns a PROJECTION only — the admin reviews the answers
 // in the answer-sheet UI and persists them through the normal
 // replaceListeningStructure path (which carries its own publish/attempt guards).
-// ═════════════════════════════════════════════════════════════════════════════
 
 public sealed record ListeningPartBCAnswer(
     int Number,
@@ -134,7 +132,7 @@ public sealed class ListeningPartBCExtractionService(
         // authorized for THIS run.
         var extractionAttempt = await EnsureExtractionAllowedAsync(paperId, part, adminId, ct);
 
-        // ── W2: durable operation BEFORE OCR and before the provider ────────────
+        // W2: durable operation BEFORE OCR and before the provider
         // OCR is itself a paid direct AI call, so a duplicate/conflicting/refused
         // run must be stopped before ANY spend.
         var lease = await BeginExtractionOperationAsync(
@@ -268,7 +266,7 @@ public sealed class ListeningPartBCExtractionService(
         return Convert.ToHexString(sha.Hash!).ToLowerInvariant();
     }
 
-    // ── Validation (deterministic; never trust the model) ───────────────────────
+    // Validation (deterministic; never trust the model)
 
     /// <summary>
     /// Owner-policy gate for one Part B/C extraction run. Returns the 1-based
@@ -429,7 +427,7 @@ public sealed class ListeningPartBCExtractionService(
         return string.IsNullOrWhiteSpace(cleaned) ? null : Truncate(cleaned, 1024);
     }
 
-    // ── Claude call (forced tool, no temperature for Opus 4.7/4.8) ──────────────
+    // Claude call (forced tool, no temperature for Opus 4.7/4.8)
     // Route-aware: honours the admin board toggle for
     // listening.partbc.extract (ubag route → facade + emulation, otherwise
     // the Anthropic forced-tool path byte-identical to before).
@@ -660,7 +658,7 @@ public sealed class ListeningPartBCExtractionService(
 
     private static string Truncate(string s, int max) => s.Length <= max ? s : s[..max];
 
-    // ── Prompt + tool schema ─────────────────────────────────────────────────
+    // Prompt + tool schema
 
     private const string SystemPrompt = """
 You are an expert OET (Occupational English Test) content engineer. Read OCR'd OET

@@ -10,7 +10,6 @@ using OetLearner.Api.Services.Rulebook;
 
 namespace OetLearner.Api.Services.Listening;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Listening Part A — post-submit AI advisory review (Claude Sonnet 4.6).
 //
 // ADDITIVE + NON-BLOCKING. The deterministic grader (ListeningGradingService)
@@ -36,7 +35,6 @@ namespace OetLearner.Api.Services.Listening;
 //     database leasing.
 //   • Raw provider error bodies are never persisted (they can echo candidate
 //     text); only a sanitized error class is recorded.
-// ═════════════════════════════════════════════════════════════════════════════
 
 public interface IListeningPartAAiScoringService
 {
@@ -143,7 +141,7 @@ public sealed partial class ListeningPartAAiScoringService(
         }
         if (partAAnswers.Any(a => a.AiNextAttemptAt is { } next && next > now)) return;
 
-        // ── Evidence resolution happens BEFORE any provider work ────────────────
+        // Evidence resolution happens BEFORE any provider work
         // This ordering is the incident fix: an attempt with no effective approved
         // rationale must never reach ResolveProviderAsync, let alone the network.
         var rationaleByQuestionId = await db.AssessmentRationales.AsNoTracking()
@@ -196,7 +194,7 @@ public sealed partial class ListeningPartAAiScoringService(
 
         var attemptNumber = attemptsSpent + 1;
 
-        // ── W2: durable operation BEFORE provider resolution and send ───────────
+        // W2: durable operation BEFORE provider resolution and send
         // The lease is what makes "one physical call per durable attempt" true
         // across API slots: the operation's resource slot is UNIQUE-indexed on
         // (feature, module, learner, attempt, attemptNumber), so two slots that
@@ -398,7 +396,7 @@ public sealed partial class ListeningPartAAiScoringService(
             scored, closed, partAAnswers.Count, attemptId, attemptNumber, ListeningPartAAiRetryPolicy.MaxAttempts);
     }
 
-    // ── W2 control-plane helpers ────────────────────────────────────────────────
+    // W2 control-plane helpers
 
     /// <summary>
     /// Deterministic digest of the grounding evidence that will be sent. Raw
@@ -485,7 +483,7 @@ public sealed partial class ListeningPartAAiScoringService(
             attemptId, lease.Disposition, lease.Reason, deniedRound, ListeningPartAAiRetryPolicy.MaxLeaseDeniedRounds);
     }
 
-    // ── Terminal / retry bookkeeping ────────────────────────────────────────────
+    // Terminal / retry bookkeeping
 
     /// <summary>Close answers permanently. <c>AiScoredAt</c> is deliberately left
     /// untouched (a skip is not an AI score) and no deterministic field is read
@@ -536,8 +534,6 @@ public sealed partial class ListeningPartAAiScoringService(
             "Part A AI advisory review attempt {AttemptNumber}/{MaxAttempts} failed for attempt {AttemptId} ({ErrorClass}); next attempt at {NextAttemptAt:o}.",
             attemptNumber, ListeningPartAAiRetryPolicy.MaxAttempts, attemptId, outcome.ErrorClass, nextAttemptAt);
     }
-
-    // ── Helpers ─────────────────────────────────────────────────────────────────
 
     private static string? TryReadString(string? json)
     {

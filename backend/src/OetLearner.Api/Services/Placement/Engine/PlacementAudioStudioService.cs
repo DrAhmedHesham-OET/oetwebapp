@@ -628,7 +628,7 @@ public sealed class PlacementAudioStudioService
         return found.Value;
     }
 
-    // ── Audio manifest (Free Placement Test specification of 1 Dec 2026, L-01 required evidence) ─────────────────────
+    // Audio manifest (Free Placement Test specification of 1 Dec 2026, L-01 required evidence)
 
     /// <summary>Voice names by id from the provider's voice list, for the manifest. Best effort: any failure returns
     /// null and the manifest simply lists the ids. A read of the voice list, never a generation.</summary>

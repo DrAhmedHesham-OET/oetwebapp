@@ -28,7 +28,7 @@ public static partial class Tunables
         "A job whose recorded provider cost reaches this many US dollars is stopped as blocked before its next paid step. 0 = no cap. A cap set on one job when it is created wins.",
         0, 0, 1000, "USD");
 
-    // ── Independent review engine (spec section 05) ────────────────────────
+    // Independent review engine (spec section 05)
 
     public static readonly Tunable<bool> AiccReviewEnabled = Bool(
         "aicc.review.enabled", AreaAiCommandCentre, "Run independent model reviews",
@@ -50,7 +50,7 @@ public static partial class Tunables
         "The most the AI Command Centre may spend on provider calls in one UTC day, by its own ledger (estimates, or the provider's own charge when reported). When it is reached every new generation, simulation and review call is refused until the next day or until you raise it; starting a generation or a review is also refused when today's spend plus its estimate would pass the limit. 0 = no limit. Default 25. Range 0 to 100000. The ledger and the usage report show every call.",
         25, 0, 100000, "USD");
 
-    // ── Spend controls (owner cost brief, 2 Dec 2026). Dollar limits only: there is no token limit of any kind, and none of these
+    // Spend controls (owner cost brief, 2 Dec 2026). Dollar limits only: there is no token limit of any kind, and none of these
     //    applies to live candidate marking (Command Centre calls only). ──
 
     public static readonly Tunable<double> AiccMonthlySpendCapUsd = Decimal(
@@ -133,7 +133,7 @@ public static partial class Tunables
         "Shown before 'Convert documents' and used for the spend confirmation and the daily limit: one model call (plus the repair calls aicc.wr.max_repair_calls allows) turns one uploaded Word, PDF or text file into a factory item. The ledger records the real cost (measured 8 Dec 2026: Writing about 0.44, Speaking about 0.13). Default 0.50, range 0 to 5.",
         0.50, 0, 5, "USD");
 
-    // ── Anthropic Message Batches (owner audit round 2, 2 Dec 2026). Off by default: nothing is batched until an admin switches it on. ──
+    // Anthropic Message Batches (owner audit round 2, 2 Dec 2026). Off by default: nothing is batched until an admin switches it on.
 
     public static readonly Tunable<bool> AiccBatchEnabled = Bool(
         "aicc.batch.enabled", AreaAiCommandCentre, "Offer 'Run as batch' (about half price, up to 24 h)",
@@ -155,7 +155,7 @@ public static partial class Tunables
         "A batched call with no answer after this long is cancelled and the step or reviewer fails with the reason 'the batch did not finish in time'. Default 24 (Anthropic's own limit), range 1 to 24.",
         24, 1, 24, "hours");
 
-    // ── Light-model routing (owner audit round 2). Blank model = off, so the default is today's behaviour. ──
+    // Light-model routing (owner audit round 2). Blank model = off, so the default is today's behaviour.
 
     public static readonly Tunable<string> AiccRoutingLightModel = Text(
         "aicc.routing.light_model", AreaAiCommandCentre, "Light model for simple Command Centre work",
@@ -177,7 +177,7 @@ public static partial class Tunables
         "Off (the shipped default) = independent reviewer roles always use the model their bundle names, never the light model. On = a review call whose operation is listed may use it too.",
         false);
 
-    // ── Funding and fallback (owner brief 5 Dec 2026, A-01) ───────────────
+    // Funding and fallback (owner brief 5 Dec 2026, A-01)
 
     public static readonly Tunable<bool> AiccRequireVerifiedFunding = Bool(
         "aicc.billing.require_verified_funding", AreaAiCommandCentre, "Pause paid calls whose funding is not verified",

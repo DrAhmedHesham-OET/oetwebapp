@@ -147,7 +147,7 @@ public static class AiFeatureRouteDefaults
             PromptCachingEnabled: false,
             Description: "Gemini native-audio pronunciation linguistic scoring."),
 
-        // ── Live Class Recording AI Pipeline (Wave A2) ─────────────
+        // Live Class Recording AI Pipeline (Wave A2)
         new SpeakingAiRouteDefault(
             FeatureCode: AiFeatureCodes.ClassRecordingTranscribe,
             PrimaryProviderCode: "openai",
@@ -189,7 +189,7 @@ public static class AiFeatureRouteDefaults
             PromptCachingEnabled: true,
             Description: "Post-attendance next-class recommendation (cheap tier)."),
 
-        // ── Premium tier: Claude Sonnet 5 ────────────────────────────────────
+        // Premium tier: Claude Sonnet 5
         // Owner directive 2026-08-28 AI/Cloud API plan, point 7: "Keep the
         // higher-quality Claude model for: writing official grading, speaking
         // official assessment, and appeals/quality-sensitive assessment."
@@ -224,7 +224,7 @@ public static class AiFeatureRouteDefaults
             Description: "Speaking secondary grade reviewer (Codex subscription, provider-pinned)."),
         SonnetDefault(AiFeatureCodes.PronunciationScore, "Pronunciation scoring (text) — feeds a score."),
 
-        // ── Cheap tier: Claude Haiku ──────────────────────────────────────────
+        // Cheap tier: Claude Haiku
         // "For cheaper/simpler tasks such as Reading explanations, Listening
         // explanations, vocabulary, simple Q&A, summaries, and admin/background
         // generation, please use a cheaper model where quality testing confirms

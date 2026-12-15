@@ -166,7 +166,6 @@ public class SpeakingSession
     [MaxLength(1024)]
     public string? RecommendedDrillIdsJson { get; set; }
 
-    // ─────────────────────────────────────────────────────────────────
     // WS1 — server-authoritative clock & two-role-play mock pairing
     // (Developer Implementation Notes §1.2, §13.3, §22.5).
     //
@@ -177,7 +176,6 @@ public class SpeakingSession
     // post-hoc audit of strict-mock timing, without forking the schema.
     // They are null for non-mock sessions and for the half that has not
     // started yet.
-    // ─────────────────────────────────────────────────────────────────
 
     public DateTimeOffset? Rp1PrepStartedAt { get; set; }
     public DateTimeOffset? Rp1StartedAt { get; set; }

@@ -44,7 +44,7 @@ public sealed partial class PrivateSpeakingService(
     private static string PdfCancellationPolicyText => SpeakingBookingPolicy.CancellationPolicyText();
     private const string PdfBookingPolicyText = "You may reschedule your Speaking session any time before it starts, subject to an alternative slot currently available in the tutor calendar.";
 
-    // ── Live tutor room availability (B9) ───────────────────────────────
+    // Live tutor room availability (B9)
 
     public const string AnyTutorId = "any";
     public const string TutorRoomsUnavailableCode = "tutor_rooms_unavailable";
@@ -143,8 +143,6 @@ public sealed partial class PrivateSpeakingService(
 
         return null;
     }
-
-    // ── Config ──────────────────────────────────────────────────────────
 
     public async Task<PrivateSpeakingConfig> GetConfigAsync(CancellationToken ct)
     {
@@ -276,7 +274,7 @@ public sealed partial class PrivateSpeakingService(
         return "Other";
     }
 
-    // ── No-show Sweep ───────────────────────────────────────────────────
+    // No-show Sweep
 
     /// <summary>Grace period (minutes) after a session's scheduled end before the
     /// sweep is allowed to flag a non-attending booking as a no-show. Gives late
@@ -285,8 +283,6 @@ public sealed partial class PrivateSpeakingService(
 
     /// <summary>Maximum bookings processed per sweep pass, to bound DB/notification work.</summary>
     private static int NoShowSweepBatchCap => Tunables.SpeakingLeftBookingNoShowSweepBatch.Value;
-
-    // ── Private Helpers ─────────────────────────────────────────────────
 
     private async Task<Subscription?> ResolveEligibleSpeakingSubscriptionAsync(
         string learnerUserId,
@@ -576,7 +572,7 @@ public sealed partial class PrivateSpeakingService(
     }
 }
 
-// ── DTOs ────────────────────────────────────────────────────────────────
+// DTOs
 
 public record AvailableSlot(
     string TutorProfileId,

@@ -217,9 +217,7 @@ public sealed class RulebookNotFoundException(RuleKind kind, ExamProfession prof
         $"OET rulebook not found for kind='{kind}' profession='{profession}'. " +
         "Only rulebooks with JSON files under /rulebooks/ are available.");
 
-// ---------------------------------------------------------------------------
 // Types — mirror lib/rulebook/types.ts
-// ---------------------------------------------------------------------------
 
 public enum RuleKind
 {
@@ -336,9 +334,7 @@ internal sealed class LowercaseEnumConverter<T> : JsonConverter<T> where T : str
         => writer.WriteStringValue(value.ToString().ToLowerInvariant());
 }
 
-// ---------------------------------------------------------------------------
 // Lint findings + inputs
-// ---------------------------------------------------------------------------
 
 public sealed record LintFinding(
     string RuleId,

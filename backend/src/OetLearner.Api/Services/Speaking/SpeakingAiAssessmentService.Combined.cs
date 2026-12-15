@@ -219,7 +219,7 @@ public sealed partial class SpeakingAiAssessmentService
         return sb.ToString();
     }
 
-    // ── The acoustic evidence of a whole test ────────────────────────────────────────────
+    // The acoustic evidence of a whole test
 
     /// <summary>The audio evidence a card grade stored (the reverse of the <c>_acoustic</c> payload); null when the audio
     /// stage did not run for that card.</summary>

@@ -3,7 +3,6 @@ using System.Text.Json.Serialization;
 
 namespace OetLearner.Api.Services.Placement.Engine;
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Native placement engine — shared models.
 //
 // The General English Placement Assessment (GEPA) engine was merged into the
@@ -17,7 +16,6 @@ namespace OetLearner.Api.Services.Placement.Engine;
 // learner app already reads (canDo, growthAreas, confidenceReasons ...).
 // Bands and routes are plain strings ("Pre-A1" ... "C2", "PreA1-A1" ... "C1-C2")
 // so seed files, stored state and wire bodies never need a converter.
-// ─────────────────────────────────────────────────────────────────────────────
 
 public static class PlacementJson
 {
@@ -198,7 +196,7 @@ public static class PlacementTraits
     };
 }
 
-// ── Seed item bank ───────────────────────────────────────────────────────────
+// Seed item bank
 
 public sealed class PlacementOption
 {
@@ -482,7 +480,7 @@ public static class PlacementLimits
     public const int MaxGoalDetailLength = 80;
 }
 
-// ── Candidate delivery ───────────────────────────────────────────────────────
+// Candidate delivery
 
 public sealed class PlacementItemPayload
 {
@@ -532,7 +530,7 @@ public sealed class PlacementDeliveryUnit
     }
 }
 
-// ── Routing / confirmation state ─────────────────────────────────────────────
+// Routing / confirmation state
 
 public sealed class PlacementLocatorEvent
 {
@@ -655,7 +653,7 @@ public sealed class PlacementObjectiveState
         ConfirmationStage is "lower" or "upper" or "boundary" or "extension" or "descent" or "aberrant_recheck";
 }
 
-// ── Productive modules ───────────────────────────────────────────────────────
+// Productive modules
 
 public sealed class PlacementProductiveRating
 {
@@ -746,7 +744,7 @@ public sealed class PlacementTaskMeta
     /// <summary>Writing: words in the submitted text (counted on the server).</summary>
     [JsonPropertyName("word_count")] public int WordCount { get; set; }
 
-    // ── Automated-rating retry state (owner order 2026-10-21) ──
+    // Automated-rating retry state (owner order 2026-10-21)
     // A temporary provider error never sends a response to a person: the task keeps waiting here and the
     // rating sweep retries it every 15 minutes until it is rated (or a day has passed). None of it changes a score.
 
@@ -773,7 +771,7 @@ public sealed class PlacementTaskMeta
     /// without reusing an earlier operation id (<see cref="RatingAttempts"/> keeps counting).</summary>
     [JsonPropertyName("retry_attempt_base")] public int RetryAttemptBase { get; set; }
 
-    // ── Saved intermediate output (owner brief 2 Dec 2026, B01/B02) ──
+    // Saved intermediate output (owner brief 2 Dec 2026, B01/B02)
     // The Speaking listener's report is saved as soon as it exists, so an automatic retry of the rating step reuses it and the
     // recording is never listened to (and paid for) twice. Keyed to the recording by its hash, so a different recording never
     // reuses it.
@@ -819,7 +817,7 @@ public sealed class PlacementProductiveState
     public static PlacementProductiveState Create(string module) => new() { Module = module };
 }
 
-// ── Accommodations ───────────────────────────────────────────────────────────
+// Accommodations
 
 public sealed class PlacementExtraTimeApproval
 {
@@ -851,7 +849,7 @@ public sealed class PlacementAccommodations
     }
 }
 
-// ── Session ──────────────────────────────────────────────────────────────────
+// Session
 
 public sealed class PlacementSessionState
 {
@@ -920,7 +918,7 @@ public sealed class PlacementSessionState
     };
 }
 
-// ── Result report ────────────────────────────────────────────────────────────
+// Result report
 
 public sealed class PlacementSkillResult
 {
@@ -1057,7 +1055,7 @@ public sealed class PlacementResultReport
     [JsonPropertyName("processing")] public bool Processing { get; set; }
 }
 
-// ── Review queue ─────────────────────────────────────────────────────────────
+// Review queue
 
 public sealed class PlacementReviewFlag
 {

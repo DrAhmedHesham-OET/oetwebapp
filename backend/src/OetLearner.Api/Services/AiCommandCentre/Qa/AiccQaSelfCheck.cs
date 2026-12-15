@@ -33,7 +33,7 @@ public static class AiccQaSelfCheck
         var cases = new List<AiccSelfCheckCase>();
         void Check(string area, string name, bool ok, string detail) => cases.Add(new AiccSelfCheckCase(area, name, ok, detail));
 
-        // ── Matching a finding to a planted defect ──────────────────────────
+        // Matching a finding to a planted defect
         var critical = Defect("d1", AiccFindingCategories.ClinicalError, AiccSeverities.Critical, "notes[1]");
         Check("Matching", "The same location counts",
             AiccQaMatching.Matches(Finding("f1", AiccRoles.Clinical, AiccSeverities.High, "other", "notes[1]"), critical, anchorOnly: true), "anchor notes[1] = notes[1]");
@@ -74,7 +74,7 @@ public static class AiccQaSelfCheck
         Check("Matching", "A defect planted at a broad location never takes the finding of a defect planted at exactly that finding's location",
             broadAssign[0] == -1 && broadAssign[1] == 0, "the finding at notes[1] belongs to the defect at notes[1], not the one at notes");
 
-        // ── Scoring an evaluation ───────────────────────────────────────────
+        // Scoring an evaluation
         var detectedEntry = Entry("golden:a:case", AiccQaCaseKinds.Golden, false, AiccQaEntryState.Finished, AiccAssetStatuses.NeedsRevision, false,
             [critical], [Finding("h1", AiccRoles.Clinical, AiccSeverities.High, AiccFindingCategories.ClinicalError, "notes[1]", AiccFindingStatuses.Dismissed)],
             [Validator, ClinicalReviewer, LanguageReviewer]);
@@ -131,7 +131,7 @@ public static class AiccQaSelfCheck
             && blockedScored.MachineCheckable == 1 && blockedScored.MachineCheckableCaught == 1 && blockedScored.Target.Notes.Any(note => note.Contains("not counted", StringComparison.Ordinal)),
             "no model ran on it; the validators' own catch still counts");
 
-        // ── The acceptance target (AT-W3) ───────────────────────────────────
+        // The acceptance target (AT-W3)
         Check("Target", "Five defects and five clean cases: sample too small, no pass claimed",
             AiccQaScoring.BuildVerdict(Targets, 0, 0, 5, 5, 5, 0, 0, 0).Verdict == "sample_too_small", "below 20 and 10");
         Check("Target", "18 of 20 found and 2 of 10 wrongly blocked meets the target",
@@ -145,7 +145,7 @@ public static class AiccQaSelfCheck
         Check("Target", "Reviews still running: provisional, never a verdict",
             AiccQaScoring.BuildVerdict(Targets, 2, 0, 20, 20, 10, 0, 0, 0).Verdict == "pending", "pending beats everything");
 
-        // ── Human sampling (F24) ────────────────────────────────────────────
+        // Human sampling (F24)
         Check("Sampling", "The score of a version is the same every time and changes with the period",
             AiccQaSampling.Score("v1", "p1", "s") == AiccQaSampling.Score("v1", "p1", "s") && AiccQaSampling.Score("v1", "p1", "s") != AiccQaSampling.Score("v1", "p2", "s"),
             "SHA-256 of versionId|periodKey|seed");
@@ -168,7 +168,7 @@ public static class AiccQaSelfCheck
         Check("Sampling", "The candidate digest does not depend on the order",
             AiccQaSampling.Digest(["a", "b", "c"]) == AiccQaSampling.Digest(["c", "a", "b"]) && AiccQaSampling.Digest(["a", "b"]) != AiccQaSampling.Digest(["a", "c"]), "sorted before hashing");
 
-        // ── Reading a review report ─────────────────────────────────────────
+        // Reading a review report
         const string report = "{\"rolesCompleted\":[{\"role\":\"clinical\",\"provider\":\"p\",\"model\":\"m\"}],\"rolesFailed\":[{\"role\":\"language\",\"error\":\"timeout\"}],\"severityDisagreements\":2}";
         Check("Reports", "The roles that completed, the roles that failed and the disagreement count are read from a review report",
             AiccQaReports.ParseRolesCompleted(report).Count == 1 && AiccQaReports.ParseRolesFailed(report).Count == 1 && AiccQaReports.ParseInt(report, "severityDisagreements") == 2

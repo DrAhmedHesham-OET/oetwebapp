@@ -8,7 +8,6 @@ namespace OetLearner.Api.Services.Content;
 
 public sealed record FileStorageReadResult(Stream Stream, long Length);
 
-// ═════════════════════════════════════════════════════════════════════════════
 // IFileStorage — thin abstraction in front of disk storage. Slice 2.
 //
 // Wraps the concrete file operations so Slice-8+ can swap to S3 / R2 by
@@ -17,7 +16,6 @@ public sealed record FileStorageReadResult(Stream Stream, long Length);
 //
 // Path model is "keys" — opaque, POSIX-style, rooted under LocalRootPath.
 // Implementations must guard against path traversal.
-// ═════════════════════════════════════════════════════════════════════════════
 
 public interface IFileStorage
 {
@@ -256,9 +254,7 @@ public sealed class LocalFileStorage(IWebHostEnvironment environment, IOptions<S
     }
 }
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Content-addressed path helpers
-// ═════════════════════════════════════════════════════════════════════════════
 
 public static class ContentAddressed
 {

@@ -6,7 +6,6 @@ using OetLearner.Api.Services;
 
 namespace OetLearner.Api.Services.Listening;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Listening V2 — Admin Sequence Builder (WS4).
 //
 // An OPTIONAL, admin-authored explicit exam-sequence for a Listening paper:
@@ -28,7 +27,6 @@ namespace OetLearner.Api.Services.Listening;
 // maps 1:1 onto those phases (no missing / extra / reordered sections), that
 // every audio_extract resolves to an authored extract, and that authored
 // question coverage is the canonical 42 (A=24, B=6, C=12).
-// ═════════════════════════════════════════════════════════════════════════════
 
 /// <summary>One ordered phase in a Listening exam-sequence. <see cref="Type"/>
 /// is one of: <c>instruction</c>, <c>reading_time</c>, <c>beep</c>,
@@ -76,7 +74,7 @@ public sealed class ListeningSequenceService
         _db = db;
     }
 
-    // ── Sequence item types ───────────────────────────────────────────────
+    // Sequence item types
     public const string TypeInstruction = "instruction";
     public const string TypeReadingTime = "reading_time";
     public const string TypeBeep = "beep";
@@ -98,7 +96,7 @@ public sealed class ListeningSequenceService
     public const int CanonicalPartBCount = 6;
     public const int CanonicalPartCCount = 12;
 
-    // ── Read ──────────────────────────────────────────────────────────────
+    // Read
 
     /// <summary>Parse <c>ContentPaper.ListeningSequenceJson</c>. Returns
     /// <c>null</c> when the paper is missing, the column is null/blank, or the
@@ -135,7 +133,7 @@ public sealed class ListeningSequenceService
         }
     }
 
-    // ── Backward-compat keystone ──────────────────────────────────────────
+    // Backward-compat keystone
 
     /// <summary>
     /// Produce the canonical sequence whose per-state <see cref="ListeningSequenceItem.DurationMs"/>
@@ -217,7 +215,7 @@ public sealed class ListeningSequenceService
         return null;
     }
 
-    // ── Validation ────────────────────────────────────────────────────────
+    // Validation
 
     /// <summary>
     /// Validate that <paramref name="sequence"/> maps 1:1 onto the canonical
@@ -347,7 +345,7 @@ public sealed class ListeningSequenceService
         return Validate(sequence, structure);
     }
 
-    // ── Write ─────────────────────────────────────────────────────────────
+    // Write
 
     /// <summary>
     /// Replace the paper's authored sequence. Validates first (rejecting an
@@ -423,8 +421,6 @@ public sealed class ListeningSequenceService
 
         return report;
     }
-
-    // ── Helpers ───────────────────────────────────────────────────────────
 
     private static bool ResolvesToAuthoredExtract(string partCode, IReadOnlySet<string> authored)
     {

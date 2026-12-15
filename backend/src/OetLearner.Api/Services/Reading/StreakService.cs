@@ -5,14 +5,12 @@ using OetLearner.Api.Services.Performance;
 
 namespace OetLearner.Api.Services.Reading;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Streak Service — Reading Module Pathway WS5
 //
 // Tracks daily activity streaks per learner.  A day "qualifies" when the
 // learner answers ≥8 questions.  CurrentStreak is the number of consecutive
 // qualifying days up to and including today; LongestStreak is the all-time
 // high watermark stored on the latest StreakRecord row.
-// ═════════════════════════════════════════════════════════════════════════════
 
 public interface IStreakService
 {
@@ -35,7 +33,7 @@ public sealed class StreakService(LearnerDbContext db, ILearnerStreakService str
     /// <summary>Minimum questions per day to count as a streak day.</summary>
     private static int StreakThreshold => OetLearner.Api.Services.TunableConfig.Tunables.EngagementReadingStreakMinQuestions.Value;
 
-    // ── RecordActivityAsync ───────────────────────────────────────────────────
+    // RecordActivityAsync
 
     public async Task RecordActivityAsync(string userId, int questionsAnswered, CancellationToken ct)
     {
@@ -96,7 +94,7 @@ public sealed class StreakService(LearnerDbContext db, ILearnerStreakService str
         await db.SaveChangesAsync(ct);
     }
 
-    // ── GetStreakStatusAsync ──────────────────────────────────────────────────
+    // GetStreakStatusAsync
 
     public async Task<StreakStatusDto> GetStreakStatusAsync(string userId, CancellationToken ct)
     {

@@ -17,7 +17,7 @@ namespace OetLearner.Api.Endpoints;
 
 public static partial class AdminRuntimeSettingsEndpoints
 {
-    // ── Response shaping ───────────────────────────────────────────
+    // Response shaping
 
     private static object BuildResponse(EffectiveSettings settings)
         => new
@@ -41,7 +41,7 @@ public static partial class AdminRuntimeSettingsEndpoints
                 productFromName = settings.Email.ProductFromName,
                 supportFromAddress = settings.Email.SupportFromAddress,
                 supportFromName = settings.Email.SupportFromName,
-                // ── Email partial-coverage gap (Wave 3) ──
+                // Email partial-coverage gap (Wave 3)
                 brevoWelcomeTemplateId = settings.Email.BrevoWelcomeTemplateId,
                 brevoPasswordChangedTemplateId = settings.Email.BrevoPasswordChangedTemplateId,
                 brevoMfaEnabledTemplateId = settings.Email.BrevoMfaEnabledTemplateId,
@@ -92,7 +92,7 @@ public static partial class AdminRuntimeSettingsEndpoints
                 applePrivateKey = MaskPlainSecret(settings.OAuth.ApplePrivateKey),
                 facebookAppId = settings.OAuth.FacebookAppId,
                 facebookAppSecret = MaskPlainSecret(settings.OAuth.FacebookAppSecret),
-                // ── Auth external providers (Wave 4) — LinkedIn + toggles ──
+                // Auth external providers (Wave 4) — LinkedIn + toggles
                 linkedInClientId = MaskPlainSecret(settings.OAuth.LinkedInClientId),
                 linkedInClientSecret = MaskPlainSecret(settings.OAuth.LinkedInClientSecret),
                 linkedInEnabled = settings.OAuth.LinkedInEnabled,
@@ -110,7 +110,7 @@ public static partial class AdminRuntimeSettingsEndpoints
                 vapidSubject = settings.Push.VapidSubject,
                 vapidPublicKey = settings.Push.VapidPublicKey,
                 vapidPrivateKey = MaskPlainSecret(settings.Push.VapidPrivateKey),
-                // ── Web push enablement (Wave 4) ──
+                // Web push enablement (Wave 4)
                 webPushEnabled = settings.Push.WebPushEnabled,
             },
             uploadScanner = new

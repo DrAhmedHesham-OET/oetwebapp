@@ -71,7 +71,7 @@ public sealed record CreatePriceRequest(
     string? Country = null
 );
 
-// ── Admin product editor (/v1/admin/billing/products) ────────────────────────
+// Admin product editor (/v1/admin/billing/products)
 // Field names below mirror the deployed admin UI contract exactly
 // (productCode / status / prices[].priceId), which differs from the public
 // <see cref="ProductDto"/> shape. Do not rename without changing the frontend.

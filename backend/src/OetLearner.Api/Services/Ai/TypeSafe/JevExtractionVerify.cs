@@ -150,7 +150,7 @@ public static class JevExtractionVerify
         return new ExtractionVerifyAdvisory(true, model, results, BuildFlags(results, options.CrosscheckConfidenceThreshold), null);
     }
 
-    // ── Internals ───────────────────────────────────────────────────────────
+    // Internals
 
     private static IReadOnlyList<string> BuildFlags(IReadOnlyList<ExtractionVerifyItemResult> results, double confidenceThreshold)
     {

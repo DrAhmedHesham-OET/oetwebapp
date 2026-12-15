@@ -8,7 +8,7 @@ using OetLearner.Api.Services.Planner;
 
 namespace OetLearner.Api.Services.Companion;
 
-// ── A clean, identical starting state for the Sami live response run (owner order, 15 Oct 2026) ───────
+// A clean, identical starting state for the Sami live response run (owner order, 15 Oct 2026)
 //
 // Two models compared on one learner account are only comparable when each starts from the SAME account.
 // The first comparison did not: scores, availability, plan version, journeys and preferences written by the

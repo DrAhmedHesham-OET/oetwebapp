@@ -177,7 +177,7 @@ public sealed partial class MockExamService
         };
     }
 
-    // ── Statement PDF ───────────────────────────────────────────────────────────────────────────────────────────
+    // Statement PDF
 
     public async Task<(byte[] Bytes, string FileName)> CandidateStatementPdfAsync(string userId, string sittingId, CancellationToken ct)
     {
@@ -387,7 +387,7 @@ public sealed partial class MockExamService
         return new { passed = rows.All(x => x.Pass), ranAt = DateTimeOffset.UtcNow, checks = rows.Select(x => new { check = x.Check, pass = x.Pass, detail = x.Detail }) };
     }
 
-    // ── Admin operations ────────────────────────────────────────────────────────────────────────────────────────
+    // Admin operations
 
     public async Task<object> AdminOverviewAsync(CancellationToken ct)
     {

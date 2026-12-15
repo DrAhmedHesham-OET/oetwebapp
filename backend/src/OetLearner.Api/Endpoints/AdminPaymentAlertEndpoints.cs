@@ -32,7 +32,7 @@ public static class AdminPaymentAlertEndpoints
         return app;
     }
 
-    // ── Learner: a manual method was shown for an order ───────────────
+    // Learner: a manual method was shown for an order
 
     /// <summary>
     /// <c>POST /v1/billing/manual-payments/initiate</c> { quoteId, method }. Checks the order is the caller's and still open and
@@ -221,7 +221,7 @@ public static class AdminPaymentAlertEndpoints
         };
     }
 
-    // ── Admin: payment alert log ──────────────────────────────────────
+    // Admin: payment alert log
 
     private static async Task<Ok<AdminPaymentAlertListResponse>> ListAlerts(
         LearnerDbContext db,
@@ -260,7 +260,7 @@ public static class AdminPaymentAlertEndpoints
         return TypedResults.Ok(new AdminPaymentAlertTestResponse(rows.Select(AdminPaymentAlertDto.From).ToList()));
     }
 
-    // ── Admin: payment queue filters and extra columns ────────────────
+    // Admin: payment queue filters and extra columns
 
     /// <summary>Optional queue filters: order source, submitted date range, method key and product (plan / add-on code or name).</summary>
     internal static IQueryable<ManualPaymentRequest> ApplyAdminFilters(

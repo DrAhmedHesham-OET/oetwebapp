@@ -10,7 +10,7 @@ public static partial class Tunables
 {
     private const string AreaAiccQaLab = "AI Command Centre QA Lab";
 
-    // ── Acceptance targets (AT-W3) ─────────────────────────────────────────
+    // Acceptance targets (AT-W3)
 
     public static readonly Tunable<int> AiccQaSensitivityTargetPct = Int(
         "aicc.qa.sensitivity_target_percent", AreaAiccQaLab, "Planted critical or high errors that must be found",
@@ -32,7 +32,7 @@ public static partial class Tunables
         "An evaluation needs at least this many finished clean cases before the false-alarm rate may be judged. AT-W3 uses 10.",
         10, 1, 1000, "cases");
 
-    // ── Evaluation runs ────────────────────────────────────────────────────
+    // Evaluation runs
 
     public static readonly Tunable<int> AiccQaMaxCasesPerRun = Int(
         "aicc.qa.max_cases_per_run", AreaAiccQaLab, "Most cases in one evaluation run",
@@ -44,7 +44,7 @@ public static partial class Tunables
         "How many of the most recent evaluation runs the QA Lab overview scores for its sensitivity trend.",
         12, 3, 50, "runs");
 
-    // ── Human sampling policy (F24, AT-X14) ────────────────────────────────
+    // Human sampling policy (F24, AT-X14)
 
     public static readonly Tunable<double> AiccQaSampleBasePct = Decimal(
         "aicc.qa.sample_base_percent", AreaAiccQaLab, "Base share of passed versions sent to a human",
@@ -71,7 +71,7 @@ public static partial class Tunables
         "When a period has passed versions but the hash picks fewer than this, the lowest-scoring ones are added (still reproducible) so a quiet period is never left with no human check at all. 0 = no minimum.",
         1, 0, 100, "versions");
 
-    // ── Disagreement mining (F15) ──────────────────────────────────────────
+    // Disagreement mining (F15)
 
     public static readonly Tunable<int> AiccQaDisagreementMinCount = Int(
         "aicc.qa.disagreement_min_count", AreaAiccQaLab, "Occurrences before a conflict is listed",

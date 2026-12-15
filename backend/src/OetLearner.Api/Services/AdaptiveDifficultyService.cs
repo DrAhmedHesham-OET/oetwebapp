@@ -10,7 +10,7 @@ public class AdaptiveDifficultyService(LearnerDbContext db)
     private static double KFactor => OetLearner.Api.Services.TunableConfig.Tunables.EngagementEloKFactor.Value;
     private const double DefaultRating = 1500.0;
 
-    // ── Skill profile ────────────────────────────────────────────────────
+    // Skill profile
 
     public async Task<object> GetSkillProfileAsync(string userId, string? examTypeCode, CancellationToken ct)
     {
@@ -46,7 +46,7 @@ public class AdaptiveDifficultyService(LearnerDbContext db)
         await db.SaveChangesAsync(ct);
     }
 
-    // ── Content selection ─────────────────────────────────────────────────
+    // Content selection
 
     public async Task<object> GetAdaptiveContentAsync(string userId, string examTypeCode, string subtestCode, int count, CancellationToken ct)
     {
@@ -140,7 +140,7 @@ public class AdaptiveDifficultyService(LearnerDbContext db)
         string Title,
         int EstimatedDurationMinutes);
 
-    // ── Update content difficulty after evaluation ─────────────────────────
+    // Update content difficulty after evaluation
 
     public async Task UpdateContentDifficultyAsync(string contentId, bool learnerSucceeded, double learnerRating, CancellationToken ct)
     {
@@ -154,8 +154,6 @@ public class AdaptiveDifficultyService(LearnerDbContext db)
         content.DifficultyRating = (int)Math.Max(100, Math.Min(3000, content.DifficultyRating + delta));
         await db.SaveChangesAsync(ct);
     }
-
-    // ── Private helpers ────────────────────────────────────────────────────
 
     private async Task<LearnerSkillProfile> GetOrCreateProfileAsync(string userId, string examTypeCode, string subtestCode, string? criterionCode, CancellationToken ct)
     {

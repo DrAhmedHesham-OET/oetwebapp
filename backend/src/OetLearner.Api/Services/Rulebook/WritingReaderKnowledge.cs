@@ -187,9 +187,7 @@ public static class WritingReaderKnowledge
 
     private static string Excerpt(string text) => text.Length > 140 ? text[..140] + "…" : text;
 
-    // ---------------------------------------------------------------------------------------------------------
     // Known background: review aid, never a deduction (R14.4)
-    // ---------------------------------------------------------------------------------------------------------
 
     private static readonly Regex BackgroundLabel = new(
         @"^\s*(?:(?:past\s+)?medical\s+(?:history|background|hx)|PMH|PMHx|past\s+history|social\s+(?:history|background|hx|situation)|family\s+(?:history|hx|background)|background|lifestyle|habits?|occupation|employment|hobbies|allerg(?:y|ies)|regular\s+medications?|drug\s+history)\s*[:\-]",
@@ -319,9 +317,7 @@ public static class WritingReaderKnowledge
             .ToList();
     }
 
-    // ---------------------------------------------------------------------------------------------------------
     // Prompt text: the generator (before writing) and the semantic validator (after)
-    // ---------------------------------------------------------------------------------------------------------
 
     /// <summary>The reader-aware content-selection step the Model Answer generator runs before it writes.</summary>
     public static string PromptSection(WritingReaderProfile profile)

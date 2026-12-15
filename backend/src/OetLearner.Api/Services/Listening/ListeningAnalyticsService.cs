@@ -6,7 +6,6 @@ using OetLearner.Api.Services.Content;
 
 namespace OetLearner.Api.Services.Listening;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Phase 6 + Phase 7 of LISTENING-MODULE-PLAN.md.
 //
 // One service, two views:
@@ -19,7 +18,6 @@ namespace OetLearner.Api.Services.Listening;
 // Both views merge legacy generic Listening `Attempt` rows and relational
 // `ListeningAttempt` rows. Item-level correctness is re-derived against the
 // authored 42-item map so analytics remain stable during migration.
-// ═════════════════════════════════════════════════════════════════════════════
 
 public interface IListeningAnalyticsService
 {
@@ -167,7 +165,7 @@ public sealed class ListeningAnalyticsService(LearnerDbContext db) : IListeningA
     private const string Subtest = "listening";
     private const int CanonicalRawMax = OetScoring.ListeningReadingRawMax;
 
-    // ── Student view ─────────────────────────────────────────────────────
+    // Student view
 
     public async Task<ListeningStudentAnalyticsDto> GetMyAnalyticsAsync(string userId, CancellationToken ct)
     {
@@ -410,7 +408,7 @@ public sealed class ListeningAnalyticsService(LearnerDbContext db) : IListeningA
         return plan;
     }
 
-    // ── Admin view ───────────────────────────────────────────────────────
+    // Admin view
 
     public async Task<ListeningAdminAnalyticsDto> GetAdminAnalyticsAsync(int days, CancellationToken ct)
         => await BuildAggregateAnalyticsAsync(days, scopedTeacherClassId: null, ct);
@@ -900,8 +898,6 @@ public sealed class ListeningAnalyticsService(LearnerDbContext db) : IListeningA
             HardestQuestions: [],
             DistractorHeat: [],
             CommonMisspellings: []);
-
-    // ── Helpers ──────────────────────────────────────────────────────────
 
     private static bool HasApprovedConversion(Evaluation evaluation)
         => evaluation.MaxRawScore == OetScoring.ListeningReadingRawMax

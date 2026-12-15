@@ -6,7 +6,6 @@ using OetLearner.Api.Domain;
 
 namespace OetLearner.Api.Services.Listening;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Listening structure service — Publish-gate validator
 //
 // Validates the canonical OET Listening shape before a ContentPaper flips
@@ -15,7 +14,6 @@ namespace OetLearner.Api.Services.Listening;
 //   Part A = 24 items (two consultations, 12 items each; partCode A1 / A2)
 //   Part B =  6 items (six INDEPENDENT sub-sections B1..B6, exactly 1 item each)
 //   Part C = 12 items (two presentations, 6 items each; partCode C1 / C2)
-//   ───────────────
 //   Total  = 42 items  (scaled conversion is resolved from the governed table)
 //
 // Part A uses typed responses; Part B and Part C use three-option MCQs. Audio
@@ -26,7 +24,6 @@ namespace OetLearner.Api.Services.Listening;
 // Questions are authored in ContentPaper.ExtractedTextJson under the
 // "listeningQuestions" key — the same shape the learner player consumes
 // (lib/listening-sections.ts / ListeningLearnerService.ExtractQuestions).
-// ═════════════════════════════════════════════════════════════════════════════
 
 public interface IListeningStructureService
 {
@@ -701,11 +698,9 @@ public sealed class ListeningStructureService(LearnerDbContext db) : IListeningS
     /// names already coincide with the asset part labels.</summary>
     private static string PartCodeKey(ListeningPartCode code) => code.ToString().ToUpperInvariant();
 
-    // ─────────────────────────────────────────────────────────────────────
     // WS-7c — three additive Listening publish-validation rules. Kept as
     // pure helpers so CountItemsRelationalAsync stays readable; all three
     // emit "error"-severity issues that gate IsPublishReady.
-    // ─────────────────────────────────────────────────────────────────────
 
     /// <summary>
     /// <c>listening_extract_cue_overlap</c> — within each part, the authored

@@ -6,12 +6,10 @@ using OetLearner.Api.Domain;
 
 namespace OetLearner.Api.Services.Writing;
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Admin analytics + marking quality-control DTOs (spec §16). Mirrors
 // lib/writing/types.ts WritingAdminAnalyticsDto / WritingMarkingQualityDto /
 // WritingCriteriaScoresDto. PascalCase records serialise to camelCase JSON via
 // the default ASP.NET Core (System.Text.Json Web) naming policy.
-// ─────────────────────────────────────────────────────────────────────────────
 
 public sealed record WritingCriteriaScoresDto(
     double C1,
@@ -260,14 +258,14 @@ public sealed class WritingAdminAnalyticsService : IWritingAdminAnalyticsService
             .Where(s => finalGrades.ContainsKey(s.Id))
             .ToList();
 
-        // ── totals ──
+        // totals
         var totals = new WritingAnalyticsTotalsDto(
             Tasks: tasksTotal,
             Submissions: submissions.Count,
             Reviewed: submissions.Count(s => reviewBySubmission.ContainsKey(s.Id)),
             Learners: submissions.Select(s => s.UserId).Distinct().Count());
 
-        // ── averageCriteria (mean c1..c6 across graded submissions) ──
+        // averageCriteria (mean c1..c6 across graded submissions)
         var averageCriteria = gradedSubmissions.Count == 0
             ? new WritingCriteriaScoresDto(0, 0, 0, 0, 0, 0)
             : new WritingCriteriaScoresDto(
@@ -278,7 +276,7 @@ public sealed class WritingAdminAnalyticsService : IWritingAdminAnalyticsService
                 Round2(gradedSubmissions.Average(s => finalGrades[s.Id].Criteria[4])),
                 Round2(gradedSubmissions.Average(s => finalGrades[s.Id].Criteria[5])));
 
-        // ── averageBandByProfession / averageBandByLetterType ──
+        // averageBandByProfession / averageBandByLetterType
         var byProfession = gradedSubmissions
             .Where(s => scenarioById.ContainsKey(s.ScenarioId))
             .GroupBy(s => scenarioById[s.ScenarioId].Profession)
@@ -299,7 +297,7 @@ public sealed class WritingAdminAnalyticsService : IWritingAdminAnalyticsService
             .OrderByDescending(x => x.Attempts)
             .ToList();
 
-        // ── hardestTasks (lowest mean band; min 1 attempt; top 10) ──
+        // hardestTasks (lowest mean band; min 1 attempt; top 10)
         var hardestTasks = gradedSubmissions
             .Where(s => scenarioById.ContainsKey(s.ScenarioId))
             .GroupBy(s => s.ScenarioId)
@@ -314,23 +312,23 @@ public sealed class WritingAdminAnalyticsService : IWritingAdminAnalyticsService
             .Take(TopN)
             .ToList();
 
-        // ── commonMissingContent / commonIrrelevantContent (tutor verdicts) ──
+        // commonMissingContent / commonIrrelevantContent (tutor verdicts)
         var (missingContent, irrelevantContent) =
             await AggregateContentVerdictsAsync(reviewBySubmission.Values, ct);
 
-        // ── commonLanguageErrors (canon + rule violations) ──
+        // commonLanguageErrors (canon + rule violations)
         var languageErrors = await AggregateLanguageErrorsAsync(submissionIds, ct);
 
-        // ── wordCountDistribution ──
+        // wordCountDistribution
         var wordCountDistribution = BuildWordCountDistribution(submissions);
 
-        // ── writingPhaseSeconds (avg + median TimeSpentSeconds) ──
+        // writingPhaseSeconds (avg + median TimeSpentSeconds)
         var times = submissions.Select(s => (double)s.TimeSpentSeconds).ToList();
         var writingPhase = new WritingPhaseSecondsDto(
             Average: times.Count == 0 ? 0 : Round2(times.Average()),
             Median: Round2(Median(times)));
 
-        // ── abandonmentRatePercent ──
+        // abandonmentRatePercent
         // No dedicated abandoned status exists; treat Status=="cancelled" OR a
         // word count below the threshold as abandoned (proxy — see report notes).
         var abandoned = submissions.Count(s =>
@@ -340,7 +338,7 @@ public sealed class WritingAdminAnalyticsService : IWritingAdminAnalyticsService
             ? 0
             : Round2(100.0 * abandoned / submissions.Count);
 
-        // ── resubmissionImprovementAverage (revision rawTotal − original) ──
+        // resubmissionImprovementAverage (revision rawTotal − original)
         var resubmissionImprovement = ComputeResubmissionImprovement(
             submissions, submissionById, finalGrades);
 
@@ -415,13 +413,13 @@ public sealed class WritingAdminAnalyticsService : IWritingAdminAnalyticsService
                 r.SubmittedAt))
             .ToListAsync(ct);
 
-        // ── cohort mean raw total (across all submitted reviews) ──
+        // cohort mean raw total (across all submitted reviews)
         var reviewRawTotals = reviews
             .Select(r => (double)WritingDualAssessmentService.SumOverride(r.ScoreOverrideJson))
             .ToList();
         var cohortMean = reviewRawTotals.Count == 0 ? 0 : reviewRawTotals.Average();
 
-        // ── tutorConsistency (per tutor) ──
+        // tutorConsistency (per tutor)
         var tutorIds = reviews.Select(r => r.TutorId).Distinct().ToList();
         var tutors = await _db.Users.AsNoTracking()
             .Where(u => tutorIds.Contains(u.Id))
@@ -458,12 +456,12 @@ public sealed class WritingAdminAnalyticsService : IWritingAdminAnalyticsService
             .OrderByDescending(x => x.Reviews)
             .ToList();
 
-        // ── aiVsTutorVariance (submissions having both AI grade + tutor override) ──
+        // aiVsTutorVariance (submissions having both AI grade + tutor override)
         var bothDeltas = new List<double>();
-        // ── criteriaDisagreement accumulators (per criterion) ──
+        // criteriaDisagreement accumulators (per criterion)
         var critDeltaSums = new double[6];
         var critDeltaCounts = new int[6];
-        // ── turnaround accumulator ──
+        // turnaround accumulator
         var turnaroundHours = new List<double>();
 
         foreach (var rev in reviews)
@@ -508,7 +506,7 @@ public sealed class WritingAdminAnalyticsService : IWritingAdminAnalyticsService
 
         var avgTurnaround = turnaroundHours.Count == 0 ? 0 : Round2(turnaroundHours.Average());
 
-        // ── moderationsTriggered (in-scope submissions) ──
+        // moderationsTriggered (in-scope submissions)
         var moderationsTriggered = await _db.WritingModerations.AsNoTracking()
             .Where(m => submissionIds.Contains(m.SubmissionId))
             .CountAsync(ct);
@@ -520,8 +518,6 @@ public sealed class WritingAdminAnalyticsService : IWritingAdminAnalyticsService
             CriteriaDisagreement: criteriaDisagreement,
             ModerationsTriggered: moderationsTriggered);
     }
-
-    // ── helpers ───────────────────────────────────────────────────────────────
 
     private async Task<(IReadOnlyList<WritingContentAggregateDto> Missing,
                         IReadOnlyList<WritingContentAggregateDto> Irrelevant)>
@@ -711,7 +707,7 @@ public sealed class WritingAdminAnalyticsService : IWritingAdminAnalyticsService
             .ToList(),
         ModerationsTriggered: 0);
 
-    // ── projection records (kept private to this service) ──
+    // projection records (kept private to this service)
     private sealed record ScenarioMeta(Guid Id, string Title, string Profession, string LetterType, string Status);
 
     private sealed record SubmissionMeta(

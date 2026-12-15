@@ -8,7 +8,7 @@ using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Writing;
 
-// ── DTOs surfaced to the admin endpoints ────────────────────────────────────
+// DTOs surfaced to the admin endpoints
 
 /// <summary>
 /// Per-criterion + total grade Dr Ahmed assigned (the reference truth).
@@ -68,7 +68,7 @@ public sealed record WritingCalibrationRunSummaryView(
     double MeanAbsError,
     int BandAgreementCount);
 
-// ── Service ──────────────────────────────────────────────────────────────────
+// Service
 
 public interface IWritingCalibrationService
 {
@@ -91,9 +91,7 @@ public sealed class WritingCalibrationService(
         PropertyNameCaseInsensitive = true,
     };
 
-    // ─────────────────────────────────────────────────────────────────────
     // LETTERS — list + create
-    // ─────────────────────────────────────────────────────────────────────
 
     public async Task<IReadOnlyList<WritingCalibrationLetterView>> ListLettersAsync(string adminId, CancellationToken ct)
     {
@@ -143,9 +141,7 @@ public sealed class WritingCalibrationService(
         return ToLetterView(entity);
     }
 
-    // ─────────────────────────────────────────────────────────────────────
     // RUN — grade every letter through the V2 pipeline + persist comparison
-    // ─────────────────────────────────────────────────────────────────────
 
     public async Task<WritingCalibrationRunSummaryView> RunCalibrationAsync(string adminId, CancellationToken ct)
     {
@@ -223,9 +219,7 @@ public sealed class WritingCalibrationService(
             run.Within2PointsCount, run.MeanAbsError, run.BandAgreementCount);
     }
 
-    // ─────────────────────────────────────────────────────────────────────
     // LATEST RUN + per-letter detail
-    // ─────────────────────────────────────────────────────────────────────
 
     public async Task<WritingCalibrationRunView?> GetLatestRunAsync(CancellationToken ct)
     {
@@ -275,9 +269,7 @@ public sealed class WritingCalibrationService(
             detail);
     }
 
-    // ─────────────────────────────────────────────────────────────────────
     // Helpers
-    // ─────────────────────────────────────────────────────────────────────
 
     /// <summary>
     /// Grade one calibration letter via the same Writing V2 grading

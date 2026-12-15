@@ -134,7 +134,7 @@ public static partial class SeedData
             }
         );
 
-        // ─── Writing V2 reviewable submission (WS-F5 tutor/expert marking surface) ───
+        // Writing V2 reviewable submission (WS-F5 tutor/expert marking surface)
         // A self-contained WritingScenario + content checklist + model-answer exemplar +
         // a graded WritingSubmission so the V2 marking workspace
         // (GET /v1/writing/tutor/reviews/{id}/context, behind
@@ -595,7 +595,7 @@ public static partial class SeedData
             })
         });
 
-        // ─── Expert Console Seed Data ───
+        // Expert Console Seed Data
 
         db.ExpertUsers.Add(new ExpertUser
         {
@@ -781,27 +781,27 @@ public static partial class SeedData
             })
         });
 
-        // ─── Admin / CMS Seed Data ───
+        // Admin / CMS Seed Data
 
         db.FeatureFlags.AddRange(
-            // ── Existing operational flags ──
+            // Existing operational flags
             new FeatureFlag { Id = "flg-001", Name = "AI Scoring V2", Key = "ai_scoring_v2", FlagType = FeatureFlagType.Release, Enabled = true, RolloutPercentage = 100, Description = "Enable AI scoring V2 pipeline for all subtests.", Owner = "Platform Team", CreatedAt = now.AddDays(-60), UpdatedAt = now.AddDays(-5) },
             new FeatureFlag { Id = "flg-002", Name = "Mock Exam Timer", Key = "mock_exam_timer", FlagType = FeatureFlagType.Release, Enabled = true, RolloutPercentage = 100, Description = "Show countdown timers in full mock exams.", Owner = "Product", CreatedAt = now.AddDays(-45), UpdatedAt = now.AddDays(-10) },
             new FeatureFlag { Id = "flg-003", Name = "Tutor Double Review", Key = "expert_double_review", FlagType = FeatureFlagType.Experiment, Enabled = false, RolloutPercentage = 25, Description = "A/B test: assign two tutor reviewers to each writing submission.", Owner = "QA Team", CreatedAt = now.AddDays(-14), UpdatedAt = now.AddDays(-1) },
             new FeatureFlag { Id = "flg-004", Name = "Maintenance Banner", Key = "maintenance_banner", FlagType = FeatureFlagType.Operational, Enabled = false, RolloutPercentage = 0, Description = "Show maintenance notice banner across the platform.", Owner = "DevOps", CreatedAt = now.AddDays(-90), UpdatedAt = now.AddDays(-30) },
-            // ── Phase 1 new feature flags ──
+            // Phase 1 new feature flags
             new FeatureFlag { Id = "flg-005", Name = "Multi-Exam Foundation", Key = "multi_exam_foundation", FlagType = FeatureFlagType.Release, Enabled = false, RolloutPercentage = 0, Description = "Enable multi-exam support (IELTS, PTE, Cambridge, TOEFL) alongside OET.", Owner = "Platform Team", CreatedAt = now, UpdatedAt = now },
             new FeatureFlag { Id = "flg-006", Name = "Adaptive Difficulty", Key = "adaptive_difficulty", FlagType = FeatureFlagType.Release, Enabled = false, RolloutPercentage = 0, Description = "Enable Elo-based adaptive difficulty engine for content recommendations.", Owner = "Platform Team", CreatedAt = now, UpdatedAt = now },
             new FeatureFlag { Id = "flg-007", Name = "Spaced Repetition", Key = "spaced_repetition", FlagType = FeatureFlagType.Release, Enabled = false, RolloutPercentage = 0, Description = "Enable SM-2 spaced repetition review system for mistakes and weak areas.", Owner = "Platform Team", CreatedAt = now, UpdatedAt = now },
             new FeatureFlag { Id = "flg-008", Name = "Gamification", Key = "gamification", FlagType = FeatureFlagType.Release, Enabled = true, RolloutPercentage = 100, Description = "Enable XP, streaks, achievements, and leaderboard gamification mechanics.", Owner = "Product", CreatedAt = now, UpdatedAt = now },
             new FeatureFlag { Id = "flg-009", Name = "Vocabulary Builder", Key = "vocabulary_builder", FlagType = FeatureFlagType.Release, Enabled = false, RolloutPercentage = 0, Description = "Enable medical and academic vocabulary builder with flashcards and quizzes.", Owner = "Product", CreatedAt = now, UpdatedAt = now },
             new FeatureFlag { Id = "flg-010", Name = "AI Content Generation", Key = "ai_content_generation", FlagType = FeatureFlagType.Operational, Enabled = false, RolloutPercentage = 0, Description = "Enable admin AI content generation tool.", Owner = "Content Team", CreatedAt = now, UpdatedAt = now },
-            // ── Phase 2 new feature flags ──
+            // Phase 2 new feature flags
             new FeatureFlag { Id = "flg-011", Name = "AI Conversation Practice", Key = "ai_conversation", FlagType = FeatureFlagType.Release, Enabled = true, RolloutPercentage = 100, Description = "Enable AI roleplay conversation partner for speaking practice.", Owner = "Platform Team", CreatedAt = now, UpdatedAt = now },
             new FeatureFlag { Id = "flg-012", Name = "AI Writing Coach", Key = "ai_writing_coach", FlagType = FeatureFlagType.Release, Enabled = false, RolloutPercentage = 0, Description = "Enable real-time AI writing suggestions in the writing editor.", Owner = "Platform Team", CreatedAt = now, UpdatedAt = now },
             new FeatureFlag { Id = "flg-013", Name = "Pronunciation Analysis", Key = "pronunciation_analysis", FlagType = FeatureFlagType.Release, Enabled = true, RolloutPercentage = 100, Description = "Phoneme-level pronunciation analysis, drills, recording UX, and ASR scoring.", Owner = "Platform Team", CreatedAt = now, UpdatedAt = now },
             new FeatureFlag { Id = "flg-014", Name = "Performance Prediction", Key = "performance_prediction", FlagType = FeatureFlagType.Release, Enabled = false, RolloutPercentage = 0, Description = "Enable predicted score forecasting based on practice history.", Owner = "Product", CreatedAt = now, UpdatedAt = now },
-            // ── Phase 3 new feature flags ──
+            // Phase 3 new feature flags
             new FeatureFlag { Id = "flg-015", Name = "Grammar Lessons", Key = "grammar_lessons", FlagType = FeatureFlagType.Release, Enabled = false, RolloutPercentage = 0, Description = "Enable structured grammar lesson modules.", Owner = "Content Team", CreatedAt = now, UpdatedAt = now },
             new FeatureFlag { Id = "flg-016", Name = "Video Lessons", Key = "video_lessons", FlagType = FeatureFlagType.Release, Enabled = true, RolloutPercentage = 100, Description = "Enable video lesson catalogue.", Owner = "Content Team", CreatedAt = now, UpdatedAt = now },
             new FeatureFlag { Id = "flg-017", Name = "Strategy Guides", Key = "strategy_guides", FlagType = FeatureFlagType.Release, Enabled = true, RolloutPercentage = 100, Description = "Enable written OET exam strategy guides.", Owner = "Content Team", CreatedAt = now, UpdatedAt = now },
@@ -811,11 +811,11 @@ public static partial class SeedData
             // Gradual rollout: 10% → monitor → 50% → 100% over 6 weeks.
             new FeatureFlag { Id = "flg-021", Name = "Referral Program", Key = "referral_program", FlagType = FeatureFlagType.Release, Enabled = true, RolloutPercentage = 10, Description = "Enable referral program with credit rewards.", Owner = "Growth", CreatedAt = now, UpdatedAt = now },
             new FeatureFlag { Id = "flg-022", Name = "Sponsor Dashboard", Key = "sponsor_cohorts", FlagType = FeatureFlagType.Release, Enabled = false, RolloutPercentage = 0, Description = "Enable sponsor dashboard and cohort management.", Owner = "Enterprise", CreatedAt = now, UpdatedAt = now },
-            // ── Phase 4 new feature flags ──
+            // Phase 4 new feature flags
             new FeatureFlag { Id = "flg-023", Name = "Exam Booking", Key = "exam_booking", FlagType = FeatureFlagType.Release, Enabled = false, RolloutPercentage = 0, Description = "Enable exam booking integration with official booking portals.", Owner = "Product", CreatedAt = now, UpdatedAt = now },
             new FeatureFlag { Id = "flg-024", Name = "Content Marketplace", Key = "content_marketplace", FlagType = FeatureFlagType.Release, Enabled = false, RolloutPercentage = 0, Description = "Enable content contributor marketplace.", Owner = "Platform Team", CreatedAt = now, UpdatedAt = now },
             new FeatureFlag { Id = "flg-025", Name = "Offline Mode", Key = "offline_mode", FlagType = FeatureFlagType.Release, Enabled = false, RolloutPercentage = 0, Description = "Enable offline practice mode for mobile.", Owner = "Mobile Team", CreatedAt = now, UpdatedAt = now },
-            // ── AI Learning Companion (persona "Sami") — docs/ai-learning-companion/ ──
+            // AI Learning Companion (persona "Sami") — docs/ai-learning-companion/
             // Independent switches so an incident can disable retrieval, actions or
             // credit consumption WITHOUT killing the whole surface, and without a
             // deploy. All default OFF; the owner enables them deliberately.
@@ -827,13 +827,13 @@ public static partial class SeedData
             // companion stay disabled until approved calibration exists. Criterion
             // feedback is always allowed. Do not enable without Pedagogy/AI QA sign-off.
             new FeatureFlag { Id = "flg-030", Name = "Companion Score Display", Key = "companion_score_display", FlagType = FeatureFlagType.Release, Enabled = false, RolloutPercentage = 0, Description = "GATED (TV-006/TV-007): allow the companion to state numeric Writing/Speaking band estimates. Requires approved calibration.", Owner = "Pedagogy", CreatedAt = now, UpdatedAt = now },
-            // ── Owner Agent Console (agent-console/CONTRACT.md §5) ──
+            // Owner Agent Console (agent-console/CONTRACT.md §5)
             // Kill switch read uncached + fail-closed by OwnerAgentFeatureGate: missing or
             // disabled row ⇒ every /v1/owner-agent route answers 503. Default OFF; the owner
             // enables it deliberately (production has no demo seed, so create the row with
             // this key from /admin/flags there).
             new FeatureFlag { Id = "flg-031", Name = "Owner Agent Console", Key = "owner_agent_console", FlagType = FeatureFlagType.Operational, Enabled = false, RolloutPercentage = 0, Description = "Kill switch for the owner-only agent console (/admin/agent-console). Off = every /v1/owner-agent route returns 503.", Owner = "Owner", CreatedAt = now, UpdatedAt = now },
-            // ── Secondary Writing reviewer shadow switch (writing.grade.review; WritingGradeReviewer) ──
+            // Secondary Writing reviewer shadow switch (writing.grade.review; WritingGradeReviewer)
             // Read uncached, newest row wins, unreadable = off. Only the SHADOW row is seeded (Enabled = false: inert).
             // The enforced reviewer's off switch is the key writing_ai_reviewer with Enabled = false and is deliberately
             // NOT seeded: a disabled row means OFF, so seeding it would switch the reviewer off wherever this seed ran.

@@ -392,7 +392,7 @@ public class SamiPlanTemplateSeeder(LearnerDbContext db, ILogger<SamiPlanTemplat
         };
     }
 
-    // ── F-033: 30/60/90-day plans ─────────────────────────────────────────────
+    // F-033: 30/60/90-day plans
     //
     // The register recorded this as a gap because nothing covered these horizons: the
     // 8/12-week course templates land at ~60/~90 days but are course-shaped, and the SAMI

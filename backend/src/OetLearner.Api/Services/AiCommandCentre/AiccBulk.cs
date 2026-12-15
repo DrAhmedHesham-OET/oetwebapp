@@ -97,7 +97,7 @@ public sealed class AiccBulkService(
     public const string DocumentKind = "aicc_bulk_batch";
     private const string ValidatorsProfile = "validators";
 
-    // ── Upload ──────────────────────────────────────────────────────────────
+    // Upload
 
     public async Task<AiccBulkBatchView> ImportAsync(string skill, string? title, IReadOnlyList<AiccBulkFile> files, string? profession, AiccActor actor, CancellationToken ct)
     {
@@ -345,7 +345,7 @@ public sealed class AiccBulkService(
         return $"{profession ?? "unknown"} {category ?? ""}: {(words.Length > 0 ? words : "uploaded item")}".Trim();
     }
 
-    // ── Read ────────────────────────────────────────────────────────────────
+    // Read
 
     public async Task<IReadOnlyList<AiccBulkSummary>> ListAsync(string? skill, int take, CancellationToken ct)
     {
@@ -499,7 +499,7 @@ public sealed class AiccBulkService(
         }
     }
 
-    // ── Review, retry ───────────────────────────────────────────────────────
+    // Review, retry
 
     public async Task<AiccBulkActionResult> ReviewAsync(
         string batchId, IReadOnlyList<string>? itemIds, string profile, bool confirmSpend, bool estimateOnly, AiccActor actor, CancellationToken ct)
@@ -709,7 +709,7 @@ public sealed class AiccBulkService(
         return review with { Results = results.Concat(review.Results).ToList(), Succeeded = review.Succeeded + results.Count(r => r.Ok), Skipped = review.Skipped + results.Count(r => !r.Ok) };
     }
 
-    // ── Approve, publish ────────────────────────────────────────────────────
+    // Approve, publish
 
     public async Task<AiccBulkActionResult> ApproveAsync(string batchId, IReadOnlyList<string> itemIds, AiccActor actor, CancellationToken ct)
     {
@@ -795,8 +795,6 @@ public sealed class AiccBulkService(
         await db.SaveChangesAsync(ct);
         return await ResultAsync(batchId, results, ok, 0m, false, null, ct);
     }
-
-    // ── Helpers ─────────────────────────────────────────────────────────────
 
     private static IEnumerable<AiccBulkItemView> Choose(IReadOnlyList<AiccBulkItemView> items, IReadOnlyList<string>? ids)
         => ids is null || ids.Count == 0 ? items : items.Where(i => ids.Contains(i.Id, StringComparer.Ordinal));

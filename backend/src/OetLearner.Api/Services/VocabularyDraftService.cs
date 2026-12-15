@@ -11,9 +11,7 @@ using OetLearner.Api.Services.Rulebook;
 namespace OetLearner.Api.Services;
 
 /// <summary>
-/// ============================================================================
 /// VocabularyDraftService — admin AI-assisted vocabulary authoring
-/// ============================================================================
 ///
 /// MISSION CRITICAL. Every AI-drafted vocabulary term goes through this service.
 /// Guarantees:
@@ -27,7 +25,6 @@ namespace OetLearner.Api.Services;
 ///      Accepted drafts are inserted as <c>Status="draft"</c>; admins promote to
 ///      active via the normal update flow.
 ///   5. Audit: one <see cref="AuditEvent"/> per draft generation invocation.
-/// ============================================================================
 /// </summary>
 public sealed class VocabularyDraftService(
     LearnerDbContext db,
@@ -192,7 +189,7 @@ public sealed class VocabularyDraftService(
         return createdIds;
     }
 
-    // ── Parsing ───────────────────────────────────────────────────────────
+    // Parsing
 
     private static List<AdminVocabularyDraftTerm> ParseDrafts(
         string completion,
@@ -303,7 +300,7 @@ public sealed class VocabularyDraftService(
         return sb.ToString();
     }
 
-    // ── Deterministic fallback ────────────────────────────────────────────
+    // Deterministic fallback
 
     private static List<AdminVocabularyDraftTerm> BuildFallbackDrafts(
         AdminVocabularyAiDraftRequest request,

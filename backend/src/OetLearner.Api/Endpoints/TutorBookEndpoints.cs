@@ -61,7 +61,7 @@ public static class TutorBookEndpoints
     private sealed record AudioScriptUpsertRequest(string? Id, string Chapter, string Title, string AudioUrl, string? TranscriptUrl, int DisplayOrder, bool IsPublished = true);
     private sealed record TutorBookUpdateUpsertRequest(string? Id, string Title, string BodyMarkdown, string Audience = "all", bool IsPublished = true, DateTimeOffset? PublishedAt = null);
 
-    // ── Admin: Tutor Book digital access reservations (read-only) ─────────
+    // Admin: Tutor Book digital access reservations (read-only)
 
     /// <summary>
     /// Every locked future digital-access entitlement recorded by the "Digital edition coming soon" offer, newest first, with the
@@ -102,7 +102,7 @@ public static class TutorBookEndpoints
         });
     }
 
-    // ── Learner: watermarked PDF download ────────────────────────────────
+    // Learner: watermarked PDF download
 
     private static async Task<Results<FileContentHttpResult, ForbidHttpResult, NotFound>> DownloadWatermarked(
         HttpContext http,
@@ -132,7 +132,7 @@ public static class TutorBookEndpoints
         return TypedResults.File(bytes, "application/pdf", filename);
     }
 
-    // ── Learner: audio scripts + updates + WhatsApp access ───────────────
+    // Learner: audio scripts + updates + WhatsApp access
 
     private static async Task<Results<Ok<List<AudioScriptDto>>, ForbidHttpResult>> ListLearnerAudioScripts(
         HttpContext http,
@@ -200,7 +200,7 @@ public static class TutorBookEndpoints
             $"https://wa.me/{number}?text={message}"));
     }
 
-    // ── Admin: updates CRUD ──────────────────────────────────────────────
+    // Admin: updates CRUD
 
     private static async Task<Ok<List<TutorBookUpdateDto>>> AdminListUpdates(
         LearnerDbContext db, CancellationToken ct)
@@ -268,7 +268,7 @@ public static class TutorBookEndpoints
         return TypedResults.NoContent();
     }
 
-    // ── Admin: audio scripts CRUD ────────────────────────────────────────
+    // Admin: audio scripts CRUD
 
     private static async Task<Ok<List<AudioScriptDto>>> AdminListAudioScripts(
         LearnerDbContext db, CancellationToken ct)
@@ -337,8 +337,6 @@ public static class TutorBookEndpoints
         await db.SaveChangesAsync(ct);
         return TypedResults.NoContent();
     }
-
-    // ── Helpers ──────────────────────────────────────────────────────────
 
     private static Task<bool> UserHasTutorBookAsync(LearnerDbContext db, string userId, CancellationToken ct)
     {

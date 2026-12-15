@@ -27,9 +27,7 @@ namespace OetLearner.Api.Services.Rulebook;
 /// </summary>
 public sealed partial class WritingRuleEngine
 {
-    // ---------------------------------------------------------------------
     // Shared: sentence segmentation with offsets.
-    // ---------------------------------------------------------------------
 
     // A piece that ends with a dotted abbreviation or a single capital initial
     // ("e.g.", "Dr.", "vitamin D.") is re-joined to the next piece, so an
@@ -60,9 +58,7 @@ public sealed partial class WritingRuleEngine
     private static string SaG1Clip(string text, int max)
         => text.Length > max ? text[..max] + "…" : text;
 
-    // ---------------------------------------------------------------------
     // G1a — sentence_fragment
-    // ---------------------------------------------------------------------
 
     private static readonly Regex SaG1WordRe = new(@"[A-Za-z]{2,}");
 
@@ -110,7 +106,7 @@ public sealed partial class WritingRuleEngine
     private static readonly Regex SaG1AndAuxRe = new(
         @"^(?<pre>(?:[^.;]|\.(?=\d))+?),\s*and\s+(?:was|were|is|are|has|have|had)\b");
 
-    // ---- finite-verb evidence (generous by design: evidence prevents a finding) ----
+    // finite-verb evidence (generous by design: evidence prevents a finding)
 
     private static readonly Regex SaG1AuxRe = new(
         @"\b(?:am|is|are|was|were|has|have|had|do|does|did|will|would|shall|should|can|could|may|might|must|cannot)\b|n['’]t\b",
@@ -392,14 +388,12 @@ public sealed partial class WritingRuleEngine
         }
     }
 
-    // ---------------------------------------------------------------------
     // G1b — incomplete_clinical_construction extension: gapped passive
     // auxiliary ("..., and family immunisation discussed.").
     // The noun phrase may not start with an adverb ("-ly") or a past form
     // ("-ed"), but nouns that merely end in "ly" ("family", "supply") are
     // noun-phrase heads: the first CI run showed the audited Garcia sentence
     // never matched because "family" was read as an adverb.
-    // ---------------------------------------------------------------------
 
     private static readonly Regex SaG1ElidedPassiveRe = new(
         @"(?<coord>,\s*and\s+|\band\s+|,\s+)(?<np>(?!(?:he|she|they|it|we|you|i|who|which|that|this|these|those|there|his|her|their|its|both|all|each|either|neither|no|not|with|without|as|by|to|for|in|on|at|of|from|after|before|following|then|also|first|later|since|once|twice|so|but|or|and)\b)(?!(?:[a-z]+ed|(?!(?:family|supply|assembly|belly|anomaly|rally|reply|ally|jelly|lily|italy)\b)[a-z]+ly)\b)(?:(?!(?:was|were|is|are|has|have|had|been|be)\b)[a-z][a-z'’\-]*\s+){0,3}?(?!(?:was|were|is|are|has|have|had|been|be)\b)(?<head>[a-z][a-z'’\-]*))(?<dose>,\s*\d(?:(?!\b(?:was|were|is|are|has|have|had|been|be)\b)(?:[^,.;\n]|\.(?=\d))){0,30}?,?)?\s+(?<pp>added|discussed|arranged|prescribed|given|advised|ordered|requested|performed|organised|organized|booked|scheduled|notified|informed|recommended|administered|sent|explained|offered|provided|obtained|withheld|trialled|trialed|inserted|applied|counselled|counseled|initiated|instituted|discontinued|commenced|started|ceased|stopped|continued|increased|reduced|decreased|changed|switched)\b(?=(?<follow>\s*[.;,]|\s*$|\s+(?:to|for|at|on|in|with|by|from|after|before|until|twice|once|daily|weekly|nightly|each|every|as)\b))",
@@ -532,11 +526,9 @@ public sealed partial class WritingRuleEngine
         }
     }
 
-    // ---------------------------------------------------------------------
     // G1c — incomplete_clinical_construction extension: an adjective
     // coordinated into a "with" noun list ("with a petechial rash on the
     // abdomen and legs, bruising on the left arm and unable to touch ...").
-    // ---------------------------------------------------------------------
 
     private static readonly Regex SaG1WithListAdjectiveRe = new(
         @"\bwith\b(?<span>(?:(?!\b(?:am|is|are|was|were|has|have|had|will|would|can|could|should|may|might|must)\b)(?:[^.;\n]|\.(?=\d))){1,160}?)\band\s+(?<adj>unable|able|afebrile|febrile|apyrexial|alert|orientated|oriented|disoriented|disorientated|drowsy|confused|breathless|tachycardic|bradycardic|hypotensive|jaundiced|dehydrated|lethargic|distressed|unwell|unresponsive|incontinent|immobile|reluctant|unwilling|willing)\b(?=\s+to\b|\s*[,.;]|\s*$|\s+(?:when|while|on|at|in|and|despite|throughout)\b)",
@@ -575,9 +567,7 @@ public sealed partial class WritingRuleEngine
         }
     }
 
-    // ---------------------------------------------------------------------
     // G1d — malformed_word_form: blind find/replace damage.
-    // ---------------------------------------------------------------------
 
     // "an ex-smokes", "a former smokes", and the article-less "non-drinks
     // alcohol" (Nursing, Mr Anthony Nutt).

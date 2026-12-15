@@ -249,7 +249,7 @@ public static class SpeakingGraderCalibrationMetrics
         return report with { Verdict = Evaluate(report, experts.Count, gradedIds.Count, requireAudio, pilot) };
     }
 
-    // ── Coverage ─────────────────────────────────────────────────────────
+    // Coverage
 
     private static SpeakingCalibrationCoverageStats Coverage(IReadOnlyList<SpeakingCalibrationExpert> experts)
     {
@@ -264,7 +264,7 @@ public static class SpeakingGraderCalibrationMetrics
             experts.Count(e => e.OverallScaled is >= 350 and <= NearPassHigh));
     }
 
-    // ── Per-criterion agreement ──────────────────────────────────────────
+    // Per-criterion agreement
 
     private static SpeakingCalibrationCriterionStats CriterionStats(
         string code,
@@ -289,7 +289,7 @@ public static class SpeakingGraderCalibrationMetrics
             Rate(errors.Count(e => Math.Abs(e) <= 1), errors.Count));
     }
 
-    // ── Scores through a map ─────────────────────────────────────────────
+    // Scores through a map
 
     private static SpeakingCalibrationScaledStats ScaledStats(IEnumerable<(int Ai, int Expert)> pairs)
     {
@@ -358,7 +358,7 @@ public static class SpeakingGraderCalibrationMetrics
 
     private static double Mean((double SumWy, double W, int From, int To) block) => block.SumWy / block.W;
 
-    // ── Repeatability ────────────────────────────────────────────────────
+    // Repeatability
 
     private static SpeakingCalibrationRepeatability? Repeatability(
         IReadOnlyList<SpeakingCalibrationObservation> observations,
@@ -411,7 +411,7 @@ public static class SpeakingGraderCalibrationMetrics
                 Rate(passStable, pairs));
     }
 
-    // ── The verdict ──────────────────────────────────────────────────────
+    // The verdict
 
     private static SpeakingCalibrationVerdict Evaluate(
         SpeakingCalibrationReport report, int experts, int gradedPerformances, bool requireAudio, bool pilot)
@@ -517,8 +517,6 @@ public static class SpeakingGraderCalibrationMetrics
             pilot ? "pilot" : "validation",
             advisory);
     }
-
-    // ── Helpers ──────────────────────────────────────────────────────────
 
     private static OetScoring.SpeakingCriterionScores ToScores(IReadOnlyDictionary<string, int> s)
     {

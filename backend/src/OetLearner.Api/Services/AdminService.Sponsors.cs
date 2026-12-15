@@ -20,9 +20,7 @@ namespace OetLearner.Api.Services;
 public partial class AdminService
 {
 
-    // ══════════════════════════════════════════════════════
     // B3 · Enterprise / Sponsor Channel
-    // ══════════════════════════════════════════════════════
 
     public async Task<object> GetSponsorsAsync(string? status, int page, int pageSize, CancellationToken ct)
     {

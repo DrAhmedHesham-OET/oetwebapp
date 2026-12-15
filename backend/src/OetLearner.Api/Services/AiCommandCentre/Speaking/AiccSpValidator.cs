@@ -107,7 +107,7 @@ public static class AiccSpChecks
         return issues;
     }
 
-    // ── Clinical review checks (owner brief 1 Dec 2026, Speaking Factory; safety topics and doses owner brief 5 Dec 2026, S-02) ─────
+    // Clinical review checks (owner brief 1 Dec 2026, Speaking Factory; safety topics and doses owner brief 5 Dec 2026, S-02)
     // Deterministic. The specialist-task and timing checks are advisory (medium or low). An uncovered clinical-safety topic or stated dose/result is HIGH
     // and blocks the platform card until a clinical reviewer lists it in clinicalReviewNotes (the recorded review). They are also printed in the persona
     // PDF's clinical review section. They deliberately use ordinary categories (never clinical_error).
@@ -307,7 +307,7 @@ public static class AiccSpChecks
         }
     }
 
-    // ── Production QA of 5 Dec 2026 (fixed 6 Dec 2026): the candidate card, the role-player card and the persona must agree and leak nothing early ──
+    // Production QA of 5 Dec 2026 (fixed 6 Dec 2026): the candidate card, the role-player card and the persona must agree and leak nothing early
 
     private static readonly Regex Emotion = new(
         @"\b(?:afraid|scared|fear\w*|frighten\w*|terrified|worr\w*|anxious|anxiety|panic\w*|embarrass\w*|ashamed|guilt\w*)\b",

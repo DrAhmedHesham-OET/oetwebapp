@@ -101,7 +101,7 @@ public static class SamiSelfCheck
         return new SamiSelfCheckReport(DateTimeOffset.UtcNow, failed == 0, all.Count, failed, sections);
     }
 
-    // ── 1. The bank itself ───────────────────────────────────────────────────
+    // 1. The bank itself
 
     private static SamiSelfCheckSection CheckCatalog()
     {
@@ -153,7 +153,7 @@ public static class SamiSelfCheck
         return new SamiSelfCheckSection("Registry: the canonical questions", checks);
     }
 
-    // ── 2. Every intent points at a real resource ────────────────────────────
+    // 2. Every intent points at a real resource
 
     private static SamiSelfCheckSection CheckResources()
     {
@@ -213,7 +213,7 @@ public static class SamiSelfCheck
         return new SamiSelfCheckSection("Resources: stable ids and entitlement rules", checks);
     }
 
-    // ── 3. Routes exist in the deployed web build ────────────────────────────
+    // 3. Routes exist in the deployed web build
 
     private static async Task<SamiSelfCheckSection> CheckRoutesAsync(
         ISamiRouteManifest manifest, ISamiMappingOverrides mappings, CancellationToken ct)
@@ -265,7 +265,7 @@ public static class SamiSelfCheck
         return new SamiSelfCheckSection("Routes: verified against the live web build", checks);
     }
 
-    // ── 4. Every wording lands on the right intent ───────────────────────────
+    // 4. Every wording lands on the right intent
 
     private static SamiSelfCheckSection CheckMatcher(ISamiIntentMatcher matcher)
     {
@@ -320,7 +320,7 @@ public static class SamiSelfCheck
         return new SamiSelfCheckSection("Matcher: English, Arabic and Arabic-English", checks);
     }
 
-    // ── 5. The owner's named P0 regressions ──────────────────────────────────
+    // 5. The owner's named P0 regressions
 
     private static SamiSelfCheckSection CheckP0Pack(ISamiIntentMatcher matcher)
     {
@@ -432,7 +432,7 @@ public static class SamiSelfCheck
         return new SamiSelfCheckSection("Owner regression pack (P0)", checks);
     }
 
-    // ── 6. Entitlement and package isolation (pure gate, synthetic learners) ──
+    // 6. Entitlement and package isolation (pure gate, synthetic learners)
 
     private static SamiSelfCheckSection CheckEntitlementGate()
     {
@@ -484,7 +484,7 @@ public static class SamiSelfCheck
         return new SamiSelfCheckSection("Entitlement and package isolation", checks);
     }
 
-    // ── 6. Hybrid matching: embedding stage and model fallback ───────────────
+    // 6. Hybrid matching: embedding stage and model fallback
 
     private static async Task<SamiSelfCheckSection> CheckHybridAsync(
         ISamiIntentMatcher matcher, ISamiSemanticIndex semantic, CancellationToken ct)
@@ -597,7 +597,7 @@ public static class SamiSelfCheck
             found.Best?.Score ?? fixedMatch.Best?.Score ?? 0d);
     }
 
-    // ── 7. Link guard: no model-typed URL the platform cannot verify reaches a candidate ──
+    // 7. Link guard: no model-typed URL the platform cannot verify reaches a candidate
     //
     // Pure: it feeds crafted answers through the same splitter and verifier the orchestrator uses, with a
     // fixed fixture host and no learner (static routes only). It calls no model; the two candidate models

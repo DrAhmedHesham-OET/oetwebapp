@@ -51,7 +51,7 @@ public static class MockExamScoreRelease
         return true;
     }
 
-    // ── Scoring self-check (admin click, pure; owner addendum v1.2 "test all 0-500 score/grade mappings") ──────────
+    // Scoring self-check (admin click, pure; owner addendum v1.2 "test all 0-500 score/grade mappings")
 
     public sealed record SelfCheckRow(string Check, bool Pass, string Detail);
 

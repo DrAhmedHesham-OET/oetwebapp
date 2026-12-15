@@ -195,7 +195,7 @@ public sealed class AiCostReportService(
             CacheSavings: cacheSavings);
     }
 
-    // ── Section A: API cost by provider ────────────────────────────────────
+    // Section A: API cost by provider
     private static List<AiCostReportProviderLine> BuildProviders(List<AiUsageGroup> groups) =>
         groups
             .GroupBy(g => g.ProviderId, StringComparer.Ordinal)
@@ -212,7 +212,7 @@ public sealed class AiCostReportService(
             .ThenByDescending(p => p.Calls)
             .ToList();
 
-    // ── Section C: average cost per deliverable ────────────────────────────
+    // Section C: average cost per deliverable
     private static List<AiCostReportUnitCost> BuildUnitCosts(List<AiUsageGroup> groups)
     {
         static (decimal Cost, long Successes) Bucket(IEnumerable<AiUsageGroup> gs, params string[] buckets)
@@ -244,7 +244,7 @@ public sealed class AiCostReportService(
         ];
     }
 
-    // ── Section C: live voice sessions ─────────────────────────────────────
+    // Section C: live voice sessions
     // Priced by the same service as the AI Pipelines page (connected minutes x owner rate, or reported tokens), so the
     // daily report and the page cannot disagree. Live-voice audio never flows through AiUsageRecord.
     private async Task<List<AiCostReportLiveVoiceLine>> LiveVoiceAsync(
@@ -257,7 +257,7 @@ public sealed class AiCostReportService(
             .ToList();
     }
 
-    // ── Promotional-credit coverage, per provider, for this period only ────
+    // Promotional-credit coverage, per provider, for this period only
     private static async Task<List<AiCostReportProviderLine>> WithCreditCoverageAsync(
         LearnerDbContext db, List<AiCostReportProviderLine> providers, DateTimeOffset start, DateTimeOffset end, CancellationToken ct)
     {
@@ -280,7 +280,7 @@ public sealed class AiCostReportService(
         return result;
     }
 
-    // ── Section B: subscription usage (never a charge) ─────────────────────
+    // Section B: subscription usage (never a charge)
     private async Task<List<AiCostReportSubscriptionLine>> SubscriptionLinesAsync(
         List<AiUsageGroup> groups, IReadOnlyList<ReviewerPerformance> reviewers, CancellationToken ct)
     {
@@ -367,7 +367,7 @@ public sealed class AiCostReportService(
         }
     }
 
-    // ── Section D: credits & entitlements ──────────────────────────────────
+    // Section D: credits & entitlements
     // The live grant per provider comes from AiCreditCalculator, the same calculator the guard, the admin balance and the
     // Command Centre use, so every surface shows one number. Superseded or expired grants are history, never added in.
     private async Task<List<AiCostReportEntitlementLine>> CreditLinesAsync(
@@ -464,7 +464,7 @@ public sealed class AiCostReportService(
         return lines;
     }
 
-    // ── Comparisons: the period vs the trailing 7 and 30 days ──────────────
+    // Comparisons: the period vs the trailing 7 and 30 days
     private static async Task<List<AiCostReportComparison>> ComparisonsAsync(
         LearnerDbContext db, DateTimeOffset periodStart, DateTimeOffset periodEnd, CancellationToken ct)
     {
@@ -483,7 +483,7 @@ public sealed class AiCostReportService(
         return result;
     }
 
-    // ── Alerts ─────────────────────────────────────────────────────────────
+    // Alerts
     private static List<string> BuildAlerts(
         IReadOnlyList<AiCostReportProviderLine> providers,
         AiCostReportMoney money,
@@ -578,7 +578,7 @@ public sealed class AiCostReportService(
         return summary;
     }
 
-    // ── Settings ───────────────────────────────────────────────────────────
+    // Settings
     public async Task<AiCostReportSettings> GetSettingsAsync(CancellationToken ct)
     {
         using var scope = scopeFactory.CreateScope();
@@ -648,7 +648,7 @@ public sealed class AiCostReportService(
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-    // ── Generate / send ────────────────────────────────────────────────────
+    // Generate / send
     public async Task<AiCostReportRun> GenerateAsync(string trigger, string? requestedByAdminId, CancellationToken ct)
     {
         // The report covers the SAME Cairo calendar day (00:00 up to the reporting cutoff ~23:59).
@@ -791,7 +791,7 @@ public sealed class AiCostReportService(
     private static string Truncate(string value, int max)
         => value.Length <= max ? value : value[..max];
 
-    // ── Rendering ──────────────────────────────────────────────────────────
+    // Rendering
     public string RenderEmailHtml(AiCostReport report)
     {
         var sb = new StringBuilder();

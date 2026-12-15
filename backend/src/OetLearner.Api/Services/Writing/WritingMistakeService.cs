@@ -28,7 +28,7 @@ public interface IWritingMistakeService
     Task IncrementForCanonViolationsAsync(string userId, IEnumerable<WritingCanonViolation> violations, CancellationToken ct);
     Task<WritingCommonMistakeView> UpsertAsync(string adminId, WritingCommonMistakeView mistake, CancellationToken ct);
 
-    // ── V2 endpoint contract adapters ────────────────────────────────────────
+    // V2 endpoint contract adapters
     Task<WritingCommonMistakeListResponse> ListCommonMistakesAsync(string userId, string? category, string? subSkill, CancellationToken ct);
     Task<WritingCommonMistakeResponse?> GetCommonMistakeAsync(string userId, Guid id, CancellationToken ct);
     Task<WritingLearnerMistakeListResponse> ListMyMistakesAsync(string userId, CancellationToken ct);
@@ -196,9 +196,7 @@ public sealed class WritingMistakeService(LearnerDbContext db, TimeProvider cloc
     private static WritingCommonMistakeView ToView(WritingCommonMistake row)
         => new(row.Id, row.Category, row.Summary, row.ExampleWrong, row.ExampleRight, row.CanonRuleId, row.RelatedSubSkill);
 
-    // ─────────────────────────────────────────────────────────────────────────
     // V2 endpoint adapters
-    // ─────────────────────────────────────────────────────────────────────────
 
     public async Task<WritingCommonMistakeListResponse> ListCommonMistakesAsync(string userId, string? category, string? subSkill, CancellationToken ct)
     {

@@ -3,7 +3,6 @@ using OetLearner.Api.Services.Ai.TypeSafe;
 
 namespace OetLearner.Api.Services.Listening;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Listening Part A advisory review - Jev (TypeSafe) half.
 //
 // When TypeSafe:Enabled && TypeSafe:ListeningGapVerdictEnabled, the per-gap
@@ -17,7 +16,6 @@ namespace OetLearner.Api.Services.Listening;
 // Fail back, never fail the attempt: flag off, Jev disabled/unavailable/slow,
 // low-confidence or invalid answers, or any exception all return null, and the
 // caller then runs the existing Claude/UBAG path exactly as before.
-// ═════════════════════════════════════════════════════════════════════════════
 
 public sealed partial class ListeningPartAAiScoringService
 {

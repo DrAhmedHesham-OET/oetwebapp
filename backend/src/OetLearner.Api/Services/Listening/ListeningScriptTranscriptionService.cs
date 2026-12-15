@@ -14,7 +14,6 @@ using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Listening;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Listening script recovery (owner brief, 21 Oct 2026).
 //
 // Some papers never had an Audio Script: the supplied PDF is a "this part is missing" page, a cover, or a web printout
@@ -30,7 +29,6 @@ namespace OetLearner.Api.Services.Listening;
 // an audit event. Every provider call is leased and recorded once (feature admin.listening.script_transcribe), every
 // finished section is kept as an audit draft so a re-run never pays for audio it already transcribed, and the number
 // of calls per section is bounded. The original supplied PDF is untouched: only the text cached on the paper changes.
-// ═════════════════════════════════════════════════════════════════════════════
 
 /// <summary>The outcome of one audio section: figures and flags, never the transcript itself.</summary>
 public sealed record ListeningScriptSectionOutcome(
@@ -201,7 +199,7 @@ public sealed class ListeningScriptTranscriptionService(
 
     private static int MaxInlineAudioBytes => Tunables.ListeningTranscribeMaxInlineAudioMb.Value * 1024 * 1024;
 
-    // ── Candidates ──────────────────────────────────────────────────────────
+    // Candidates
 
     public async Task<IReadOnlyList<string>> FindCandidatePaperIdsAsync(CancellationToken ct)
     {
@@ -390,7 +388,7 @@ public sealed class ListeningScriptTranscriptionService(
             && (text.Contains("Online Practice Test", StringComparison.OrdinalIgnoreCase)
                 || text.Contains("Show Transcript", StringComparison.OrdinalIgnoreCase));
 
-    // ── One paper ───────────────────────────────────────────────────────────
+    // One paper
 
     public async Task<ListeningScriptTranscriptionReport> TranscribePaperAsync(string paperId, CancellationToken ct)
     {
@@ -569,7 +567,7 @@ public sealed class ListeningScriptTranscriptionService(
         return await EndAsync("stored", null, stored: true, storedCharacters: combined.Length, parseStatus: parsed.Status);
     }
 
-    // ── Sections ────────────────────────────────────────────────────────────
+    // Sections
 
     private sealed record SectionAudio(string Code, MediaAsset Media);
 
@@ -792,7 +790,7 @@ public sealed class ListeningScriptTranscriptionService(
         _ => null,
     };
 
-    // ── Gemini ──────────────────────────────────────────────────────────────
+    // Gemini
 
     private async Task<CallResult> CallOnceAsync(
         string paperId, SectionAudio item, byte[] bytes, string mime, string sha, int callNo, CancellationToken ct)
@@ -1176,7 +1174,7 @@ public sealed class ListeningScriptTranscriptionService(
             "8. Do not translate. Do not add titles, notes, timestamps, commentary, markdown or code fences. Output only the transcript lines.");
     }
 
-    // ── Whisper cross-read ──────────────────────────────────────────────────
+    // Whisper cross-read
 
     // The audio is read in pieces by the shared reader (one call and one usage record per piece, the pieces kept so a section
     // that stops half way resumes, the recogniser's loop after a long silence cut). A null read is a piece that could not be
@@ -1194,7 +1192,7 @@ public sealed class ListeningScriptTranscriptionService(
         return result;
     }
 
-    // ── Part B announcements ────────────────────────────────────────────────
+    // Part B announcements
 
     private static readonly Regex AnnouncementNumber = new(
         @"\bquestion\s*(?:(?<n>2[5-9]|30)\b|(?:(?<thirty>thirty)|twenty[\s-]?(?<unit>five|six|seven|eight|nine))\b)",
@@ -1266,7 +1264,7 @@ public sealed class ListeningScriptTranscriptionService(
         return string.Join('\n', lines);
     }
 
-    // ── Audit trail ─────────────────────────────────────────────────────────
+    // Audit trail
 
     private async Task<SectionDraft?> FindDraftAsync(
         string paperId, string code, string sha, bool setAsideLiteDrafts, string? preferredModel, CancellationToken ct)
@@ -1412,8 +1410,6 @@ public sealed class ListeningScriptTranscriptionService(
             return 0;
         }
     }
-
-    // ── Helpers ─────────────────────────────────────────────────────────────
 
     private async Task<byte[]> ReadAudioAsync(string storagePath, CancellationToken ct)
     {

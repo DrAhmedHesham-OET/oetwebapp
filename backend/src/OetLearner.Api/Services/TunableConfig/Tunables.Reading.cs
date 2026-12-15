@@ -6,7 +6,7 @@ public static partial class Tunables
     private const string AreaReading = "Reading";
     private const string AreaReadingPromptCache = "AI prompt cache";
 
-    // ---- RD-02 Reading reasoning worker cadence (read every loop iteration: live) ----
+    // RD-02 Reading reasoning worker cadence (read every loop iteration: live)
     public static readonly Tunable<int> ReadingReasoningBusyMinutes = Int(
         "reading.reasoning_busy_minutes", AreaReading, "Reasoning worker: wait after a productive pass",
         "How long the Source Evidence worker waits before its next pass when the last pass generated or refreshed explanations.",
@@ -22,7 +22,7 @@ public static partial class Tunables
         "How long the worker waits after a pass that produced only provider failures (a spent subscription window, a refused model).",
         20, 1, 1440, "minutes");
 
-    // ---- RD-03 Reading reasoning attempts / retry / thresholds ----
+    // RD-03 Reading reasoning attempts / retry / thresholds
     public static readonly Tunable<int> ReadingReasoningMaxAttempts = Int(
         "reading.reasoning_max_attempts", AreaReading, "Reasoning attempts per question",
         "Generation attempts per question version before it stays flagged for an administrator.",
@@ -58,7 +58,7 @@ public static partial class Tunables
         "The Source Evidence backfill stops using a Claude Max account once its 5-hour or weekly usage reaches this percentage (estimate set on AI Pipelines), so Writing and Speaking grading keep headroom. A drained or quota-parked account is skipped too. 100 turns the usage guard off.",
         75, 10, 100, "percent");
 
-    // ---- RD-03 Reading reasoning: the account estimates the usage guard measures against ----
+    // RD-03 Reading reasoning: the account estimates the usage guard measures against
     // The sidecar reports its own caps only when it was started with WRITING_CLAUDE_*_TOKEN_CAP. Nothing reads those
     // from the admin panel, so the guard could never fire; these two settings are the admin-owned estimate instead.
     // They measure the WHOLE account (Writing, Speaking and Reading), which is what the subscription window is.
@@ -77,7 +77,7 @@ public static partial class Tunables
         "A scanned PDF whose text read failed because the OCR provider was unavailable is read again after this long. A PDF the OCR did read and could not make usable is not read again until it is replaced.",
         6, 1, 720, "hours");
 
-    // ---- RD-03 Reading reasoning model calls (generation and blind second reading) ----
+    // RD-03 Reading reasoning model calls (generation and blind second reading)
     public static readonly Tunable<double> ReadingReasoningTemperature = Decimal(
         "reading.reasoning_temperature", AreaReading, "Reasoning generation temperature",
         "Sampling temperature for writing the Source Evidence & Reasoning. Lower is more literal.",
@@ -103,7 +103,7 @@ public static partial class Tunables
         "Provider max_tokens request parameter for the blind confirmation when extended thinking is on.",
         8000, 512, 64000, "tokens");
 
-    // ---- RD-03 Reading reasoning: reusing the paper text between questions (owner programme 2026-10-24) ----
+    // RD-03 Reading reasoning: reusing the paper text between questions (owner programme 2026-10-24)
     public static readonly Tunable<string> ReadingReasoningPromptLayout = Choice(
         "reading.reasoning_prompt_layout", AreaReadingPromptCache, "Reasoning: where the question goes in the prompt",
         "question_first (default): every prompt starts with the question and its approved answer, then the guidance, then the paper's exam text, exactly as today. The exam text (up to the size set in 'Paper text sent to the model') follows a different start for every question, so a provider that remembers the unchanged start of a request can never reuse it. shared_first: the prompt starts with the fixed opening instructions and the paper's exam text, which are identical for every question of one part, and the question, its approved answer and the guidance follow them; the reply format and the rules stay at the end. A provider that remembers the unchanged start of a request can then reuse the exam text across the questions of a part (best together with 'Reasoning: which Max account takes a question' set to part). The facts, the rules, the checks on the reply and who answers are unchanged; only the opening line that points to the exam text says 'supplied below, before the question' instead of 'supplied at the end'. Explanations already stored are not rewritten, and switching regenerates nothing. After switching to shared_first, let the batch write a few new explanations, read three of them against the stored explanations of the same questions, then look for cached tokens on reading.explanation.v1 on the Cache tab in AI Pipelines. Switching back restores the old layout within about 20 seconds; a call already in progress finishes the way it started. It changes the request only, never the model, the effort or a limit.",
@@ -122,13 +122,13 @@ public static partial class Tunables
     public static bool ReadingReasoningAccountPinByPart
         => string.Equals(ReadingReasoningAccountPin.Value, "part", StringComparison.OrdinalIgnoreCase);
 
-    // ---- RD-04 authored-variant re-mark ----
+    // RD-04 authored-variant re-mark
     public static readonly Tunable<bool> ReadingAuthoredVariantRemarkEnabled = Bool(
         "reading.authored_variant_remark_enabled", AreaReading, "Re-mark attempts for authored alternatives",
         "Once after each start, re-marks submitted Reading attempts that lost a mark for an answer equal to an authored accepted answer. Audited, idempotent, skips hand-overridden scores. Built-in default OFF (owner hold, 10 Dec 2026: no automatic historical re-marking while the Reading Part A corrections are pending); turn it on here only on the owner's written say-so.",
         false, configKey: "Reading:AuthoredVariantRemark:Enabled");
 
-    // ---- RD-04b guarded apply of reviewed Reading corrections (owner decisions of 10 Dec 2026, R1 / gate G4) ----
+    // RD-04b guarded apply of reviewed Reading corrections (owner decisions of 10 Dec 2026, R1 / gate G4)
     public static readonly Tunable<bool> ReadingGuardedApplyEnabled = Bool(
         "reading.guarded_apply_enabled", AreaReading, "Allow the guarded apply of reviewed Reading corrections",
         "OFF (default): the guarded apply (POST /v1/admin/reading/correction-apply) only previews. Turn it on only after the owner's SEPARATE WRITTEN G4 approval, and also enter that approval's reference in 'Written approval reference'. Even then each run needs the typed confirmation, the plan hash of a fresh preview and an unchanged state of every guarded question; a rollback never needs this switch.",
@@ -139,7 +139,7 @@ public static partial class Tunables
         "Blank (default) = no approval recorded, so no production apply can run. Enter the reference of the owner's written G4 approval here; a run must quote the same reference.",
         "");
 
-    // ---- RD-05 extraction call ----
+    // RD-05 extraction call
     public static readonly Tunable<double> ReadingExtractionTemperature = Decimal(
         "reading.extraction_temperature", AreaReading, "Paper extraction temperature",
         "Sampling temperature for the admin AI draft that extracts a Reading paper's structure.",
@@ -150,7 +150,7 @@ public static partial class Tunables
         "Provider max_tokens request parameter for the paper extraction draft.",
         8000, 512, 64000, "tokens");
 
-    // ---- RD-06 Q&A / explanation calls ----
+    // RD-06 Q&A / explanation calls
     public static readonly Tunable<double> ReadingExplanationTemperature = Decimal(
         "reading.explanation_temperature", AreaReading, "Grounded explanation temperature",
         "Sampling temperature for the grounded Reading explanation call.",
@@ -176,7 +176,7 @@ public static partial class Tunables
         "Questions a learner may ask per submitted attempt and passage. A fairness limit on a free feature, not a token quota.",
         50, 1, 1000, "turns");
 
-    // ---- RD-07 attempt-expire worker (read every loop iteration: live) ----
+    // RD-07 attempt-expire worker (read every loop iteration: live)
     public static readonly Tunable<int> ReadingExpireSweepMinutes = Int(
         "reading.expire_sweep_minutes", AreaReading, "Expired-attempt sweep interval",
         "How often abandoned or timer-expired Reading attempts are closed.",
@@ -187,7 +187,7 @@ public static partial class Tunables
         "Most attempts closed in one sweep.",
         500, 10, 5000, "attempts");
 
-    // ---- RD-08 item-analysis thresholds ----
+    // RD-08 item-analysis thresholds
     public static readonly Tunable<int> ReadingAnalyticsMinSampleSize = Int(
         "reading.analytics_min_sample_size", AreaReading, "Item analysis: minimum answers",
         "Answers per question needed before analytics reports a statistic for it.",
@@ -213,7 +213,7 @@ public static partial class Tunables
         "Fraction of ranked attempts used as the upper and the lower group for the discrimination index (classic 27% rule).",
         0.27, 0.05, 0.5);
 
-    // ---- RD-09 attempt limits ----
+    // RD-09 attempt limits
     public static readonly Tunable<int> ReadingAttemptMaxElapsedMsPerSave = Int(
         "reading.attempt_max_elapsed_ms_per_save", AreaReading, "Largest time-on-question per save",
         "A single autosave may add at most this much time on a question; a larger client value is capped (guards against clock skew and hostile payloads).",

@@ -334,7 +334,7 @@ public partial class ExpertService
 
         await SubmitReviewAsync(context, reviewerId, request, ct, "Submitted Speaking Review", "expert_speaking_review_submitted");
 
-        // ── L8: Bridge speaking review → pronunciation assessment ──
+        // L8: Bridge speaking review → pronunciation assessment
         try
         {
             var criterionScores = new Dictionary<string, object?>();
@@ -587,7 +587,7 @@ public partial class ExpertService
             },
             ct);
 
-        // ── Escalation auto-trigger: compare AI vs human scores ──
+        // Escalation auto-trigger: compare AI vs human scores
         await TryCreateEscalationAsync(context, reviewerId, request.Scores, ct);
     }
 

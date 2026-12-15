@@ -5,7 +5,7 @@ public sealed class StorageOptions
     public string LocalRootPath { get; set; } = "App_Data/storage";
     public long MaxUploadBytes { get; set; } = 25L * 1024 * 1024;
 
-    // ── S3 / Object-store (DigitalOcean Spaces, Cloudflare R2, AWS S3) ───────
+    // S3 / Object-store (DigitalOcean Spaces, Cloudflare R2, AWS S3)
     // Set Provider = "s3" to activate. All four fields are required when active.
     // Works with any S3-compatible endpoint — pass EndpointUrl for DO Spaces / R2.
     // Leave EndpointUrl empty for standard AWS S3 (regional endpoint auto-resolved).
@@ -37,7 +37,7 @@ public sealed class StorageOptions
         "application/octet-stream"
     ];
 
-    // ── Content Upload (Slice 2) ──────────────────────────────────────────
+    // Content Upload (Slice 2)
     // Per-role upload limits. Tune per deployment.
     public ContentUploadOptions ContentUpload { get; set; } = new();
 }

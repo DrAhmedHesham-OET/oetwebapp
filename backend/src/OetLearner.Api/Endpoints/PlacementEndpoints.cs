@@ -31,7 +31,7 @@ public static class PlacementEndpoints
             .AddEndpointFilter<PlacementEnabledFilter>()
             .AddEndpointFilter<PlacementMetricsFilter>();
 
-        // ── Availability (used by the web app to reveal the entry) ──────
+        // Availability (used by the web app to reveal the entry)
         placement.MapGet("/status", async (
             HttpContext http, IRuntimeSettingsProvider settings, PlacementGateway gateway,
             LearnerDbContext db, CancellationToken ct) =>
@@ -57,7 +57,7 @@ public static class PlacementEndpoints
             });
         });
 
-        // ── Session lifecycle ────────────────────────────────────────────
+        // Session lifecycle
         placement.MapPost("/session", async (
             HttpContext http, PlacementGateway gateway, LearnerDbContext db, TimeProvider clock,
             ILoggerFactory loggerFactory, [FromBody] PlacementCreateSessionRequest request, CancellationToken ct) =>
@@ -208,7 +208,7 @@ public static class PlacementEndpoints
             return Results.Ok((await gateway.ReportUnitTechnicalAsync(http.UserId(), sessionId, module, request.Reason, ct)).RootElement);
         });
 
-        // ── Five ways of taking the test (landing page) ──────────────────
+        // Five ways of taking the test (landing page)
         // Where the complete test and each stand-alone skill test stand for this candidate. The literal segment
         // wins over the {sessionId} routes, so this must not be renamed.
         placement.MapGet("/overview", async (
@@ -221,7 +221,7 @@ public static class PlacementEndpoints
             Results.Ok((await gateway.FinishAttemptAsync(http.UserId(), sessionId, ct)).RootElement))
             .RequireRateLimiting("PerUserWrite");
 
-        // ── Results ──────────────────────────────────────────────────────
+        // Results
         // The report so far for an open attempt: never stored, never an overall level.
         placement.MapGet("/session/{sessionId}/result/progress", async (
             HttpContext http, PlacementGateway gateway, string sessionId, CancellationToken ct) =>
@@ -281,7 +281,7 @@ public static class PlacementEndpoints
             return Results.Content(PlacementCandidateView.Sanitise(report.RootElement.GetRawText()), "application/json");
         });
 
-        // ── Learner's result history (account-linked, survives engine
+        // Learner's result history (account-linked, survives engine
         //    retention) ──────────────────────────────────────────────────
         // Each row carries the report's version, skill profile, confidence, goal
         // and the change since the learner's previous attempt, so the history
@@ -311,7 +311,7 @@ public static class PlacementEndpoints
                 : Results.Content(PlacementCandidateView.Sanitise(row.ResultJson), "application/json");
         });
 
-        // ── Shipped audio: Listening stimuli, Speaking prompts, sound check ─
+        // Shipped audio: Listening stimuli, Speaking prompts, sound check
         // Learner-gated (the player fetches it with the learner's bearer token).
         // A shipped recording, or an APPROVED accent variant of one (the file name carries ~variantId).
         placement.MapGet("/audio/{fileName}", async (HttpContext http, PlacementGateway gateway, string fileName, CancellationToken ct) =>
@@ -326,7 +326,7 @@ public static class PlacementEndpoints
                 : Results.File(audio.Path!, audio.ContentType, enableRangeProcessing: true);
         });
 
-        // ── Speaking ─────────────────────────────────────────────────────
+        // Speaking
         placement.MapGet("/session/{sessionId}/speaking/tasks", async (
             HttpContext http, PlacementGateway gateway, string sessionId, CancellationToken ct) =>
             Results.Ok((await gateway.GetSpeakingTasksAsync(http.UserId(), sessionId, ct)).RootElement));
@@ -434,7 +434,7 @@ public static class PlacementEndpoints
             Results.Ok((await gateway.ReportSpeakingRecordingUnavailableAsync(
                 http.UserId(), sessionId, taskId, ct)).RootElement));
 
-        // ── Writing ──────────────────────────────────────────────────────
+        // Writing
         placement.MapGet("/session/{sessionId}/writing/tasks", async (
             HttpContext http, PlacementGateway gateway, string sessionId, CancellationToken ct) =>
             Results.Ok((await gateway.GetWritingTasksAsync(http.UserId(), sessionId, ct)).RootElement));
@@ -458,7 +458,7 @@ public static class PlacementEndpoints
             HttpContext http, PlacementGateway gateway, string sessionId, string taskId, CancellationToken ct) =>
             Results.Ok((await gateway.StartWritingTaskAsync(http.UserId(), sessionId, taskId, ct)).RootElement));
 
-        // ── Browser telemetry ────────────────────────────────────────────
+        // Browser telemetry
         // Counters and short machine codes for failures only the browser can see. Fire-and-forget on
         // the client; unknown event types are ignored and nothing here can fail a candidate's attempt.
         placement.MapPost("/telemetry", async (
@@ -468,7 +468,7 @@ public static class PlacementEndpoints
                 http.UserId(), request.SessionId, request.Events ?? new List<PlacementClientEvent>(), ct)).RootElement))
             .RequireRateLimiting("PerUserWrite");
 
-        // ── Reviewer / admin surface (staff never log into the engine) ──
+        // Reviewer / admin surface (staff never log into the engine)
         var adminPlacement = v1.MapGroup("/admin/placement")
             .RequireAuthorization("AdminOnly");
 
@@ -542,7 +542,7 @@ public static class PlacementEndpoints
             return Results.Ok(result.RootElement);
         }).WithAdminWrite("AdminReviewOps");
 
-        // ── Content packs (blueprint coverage, parallel forms) ──────────
+        // Content packs (blueprint coverage, parallel forms)
         // An admin can switch a loaded pack off (or back on) for NEW attempts: a FeatureFlags row, written
         // and audited here. An attempt keeps the packs it started with, so a running test never changes.
         adminPlacement.MapPost("/packs/{packId}/state", async Task<IResult> (
@@ -591,7 +591,7 @@ public static class PlacementEndpoints
             return Results.Ok(new { pack_id = packId, enabled = request.Enabled });
         }).WithAdminWrite("AdminReviewOps");
 
-        // ── Listening audio and accents ─────────────────────────────────
+        // Listening audio and accents
         // Another recording of the same script in a different, legitimate accent: made here with synthetic
         // voices, listened to by a person and approved here. Only a clip a person listened to AND approved is
         // ever played to a candidate (owner directive 2026-10-24). Runs on an admin click only.
@@ -684,7 +684,7 @@ public static class PlacementEndpoints
             return Results.File(bytes, contentType, enableRangeProcessing: true);
         }).WithAdminRead("AdminReviewOps");
 
-        // ── Extra-time accommodations (admin-approved only) ─────────────
+        // Extra-time accommodations (admin-approved only)
         // Candidates cannot enable extra time themselves; an admin grants it
         // to a learner account and every grant/revoke is audited. The grant
         // is applied server-side when the learner starts a session.
@@ -815,7 +815,7 @@ public static class PlacementEndpoints
         return app;
     }
 
-    // ── Accommodation helpers ────────────────────────────────────────
+    // Accommodation helpers
 
     /// <summary>True when the engine's create-session <c>accommodations_applied</c>
     /// echo carries the grant's percent and approval id.</summary>
@@ -1007,7 +1007,7 @@ public sealed class PlacementEnabledFilter : IEndpointFilter
     }
 }
 
-// ── DTOs ─────────────────────────────────────────────────────────────
+// DTOs
 
 /// <param name="EntryMode">"complete" (default) or a stand-alone skill test: listening, reading, speaking, writing.</param>
 public sealed record PlacementCreateSessionRequest(string? TargetGoal, string? TargetDetail, string? DeviceClass, string? EntryMode = null);

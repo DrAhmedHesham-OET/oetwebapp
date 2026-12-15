@@ -5,7 +5,6 @@ using System.Text.Json;
 
 namespace OetLearner.Api.Services.Reading;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Skill Scoring Service — Reading Module Pathway WS2
 //
 // Maintains per-user per-skill mastery scores (S1..S8) using a rolling
@@ -17,7 +16,6 @@ namespace OetLearner.Api.Services.Reading;
 // EF Core.  SkillTag information is instead carried through the practice
 // session's MetadataJson as a {stringQuestionId -> skillTag} map, written at
 // session-creation time by ReadingLearnerPathwayService.
-// ═════════════════════════════════════════════════════════════════════════════
 
 public interface ISkillScoringService
 {

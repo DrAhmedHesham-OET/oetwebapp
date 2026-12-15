@@ -94,7 +94,7 @@ public static class AiAnalyticsEndpoints
         return TypedResults.Ok(results);
     }
 
-    // ── Learner ───────────────────────────────────────────────────────
+    // Learner
 
     private static async Task<Ok<LearnerUsageSummary>> LearnerSummary(HttpContext http, IAiUsageAnalyticsService svc, [FromQuery] DateOnly? from, [FromQuery] DateOnly? to, CancellationToken ct)
     {
@@ -116,7 +116,7 @@ public static class AiAnalyticsEndpoints
         return TypedResults.Ok(await svc.ScoreUserAsync(http.UserId(), ct));
     }
 
-    // ── Admin ─────────────────────────────────────────────────────────
+    // Admin
 
     private static async Task<Ok<AdminUsageSummary>> AdminSummary(IAiUsageAnalyticsService svc, [FromQuery] DateOnly? from, [FromQuery] DateOnly? to, [FromQuery] string? feature, [FromQuery] string? provider, CancellationToken ct)
     {
@@ -163,7 +163,7 @@ public static class AiAnalyticsEndpoints
         return TypedResults.Ok($"Forecasted {n} users.");
     }
 
-    // ── FX rates ──────────────────────────────────────────────────────
+    // FX rates
 
     private static async Task<Ok<List<ExchangeRate>>> ListRates(LearnerDbContext db, [FromQuery] string? from, [FromQuery] string? to, CancellationToken ct)
     {
@@ -179,7 +179,7 @@ public static class AiAnalyticsEndpoints
         return TypedResults.Ok($"Refreshed {n} rate rows.");
     }
 
-    // ── Pricing experiments ──────────────────────────────────────────
+    // Pricing experiments
 
     private static async Task<Ok<List<PricingExperiment>>> ListExperiments(LearnerDbContext db, [FromQuery] string? status, CancellationToken ct)
     {

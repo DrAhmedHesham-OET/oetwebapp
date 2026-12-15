@@ -5,7 +5,6 @@ using OetLearner.Api.Domain;
 
 namespace OetLearner.Api.Services.Reading;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Daily Plan Service — WS3
 //
 // Generates the learner's daily study plan (up to 4 tasks/day) by applying
@@ -19,7 +18,6 @@ namespace OetLearner.Api.Services.Reading;
 //
 // Generation is idempotent: re-calling on a day with an existing plan is a no-op.
 // CarryOverIncompleteAsync merges yesterday's pending items into today (cap 6).
-// ═════════════════════════════════════════════════════════════════════════════
 
 public interface IDailyPlanService
 {
@@ -39,7 +37,7 @@ public sealed class DailyPlanService(
     private static int CarryOverCap => OetLearner.Api.Services.TunableConfig.Tunables.EngagementReadingDailyPlanCarryOverCap.Value;
     private static readonly int[] StrategyReadWeeklyMax = { 2 }; // effectively constant
 
-    // ── Estimated minutes per item type ──────────────────────────────────────
+    // Estimated minutes per item type
     private static int MinutesFor(string itemType) => itemType switch
     {
         "drill"          => 15,
@@ -51,9 +49,7 @@ public sealed class DailyPlanService(
         _                => 15,
     };
 
-    // ═══════════════════════════════════════════════════════════════════════
     // GenerateTodayAsync
-    // ═══════════════════════════════════════════════════════════════════════
 
     public async Task GenerateTodayAsync(string userId, CancellationToken ct)
     {
@@ -72,11 +68,11 @@ public sealed class DailyPlanService(
 
         var tasks = new List<(string ItemType, string? FocusSkill, string PayloadJson)>();
 
-        // ── Rule 1: always add a drill targeting the weakest sub-skill ────
+        // Rule 1: always add a drill targeting the weakest sub-skill
         var weakestSkill = await skillScoring.GetWeakestSkillAsync(userId, ct);
         tasks.Add(("drill", weakestSkill, BuildDrillPayload(weakestSkill)));
 
-        // ── Rule 2: vocab_review if cards are due today ───────────────────
+        // Rule 2: vocab_review if cards are due today
         if (tasks.Count < MaxTasksPerDay)
         {
             var endOfToday = new DateTimeOffset(today.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
@@ -87,7 +83,7 @@ public sealed class DailyPlanService(
                 tasks.Add(("vocab_review", null, JsonSerializer.Serialize(new { count = vocabDueCount })));
         }
 
-        // ── Rule 3: wrong_review if review queue ≥ 5 items ───────────────
+        // Rule 3: wrong_review if review queue ≥ 5 items
         if (tasks.Count < MaxTasksPerDay)
         {
             var reviewQueueSize = await db.ReadingQuestionAttempts
@@ -99,7 +95,7 @@ public sealed class DailyPlanService(
                 tasks.Add(("wrong_review", null, JsonSerializer.Serialize(new { queueSize = reviewQueueSize })));
         }
 
-        // ── Rule 4: strategy_read at most 2× per week ────────────────────
+        // Rule 4: strategy_read at most 2× per week
         if (tasks.Count < MaxTasksPerDay)
         {
             var weekStart = today.AddDays(-(int)today.DayOfWeek);
@@ -132,7 +128,7 @@ public sealed class DailyPlanService(
             }
         }
 
-        // ── Rule 5: lesson if stage = "foundation" and incomplete lesson ──
+        // Rule 5: lesson if stage = "foundation" and incomplete lesson
         if (tasks.Count < MaxTasksPerDay && stage == "foundation")
         {
             var completedLessonIds = await db.LearnerLessonProgresses
@@ -178,7 +174,7 @@ public sealed class DailyPlanService(
             }
         }
 
-        // ── Rule 6: mock if stage = "mastery" and no mock done this week ──
+        // Rule 6: mock if stage = "mastery" and no mock done this week
         if (tasks.Count < MaxTasksPerDay && stage == "mastery")
         {
             var weekStart = today.AddDays(-(int)today.DayOfWeek);
@@ -205,7 +201,7 @@ public sealed class DailyPlanService(
             }
         }
 
-        // ── Write plan items ──────────────────────────────────────────────
+        // Write plan items
         for (var i = 0; i < tasks.Count && i < MaxTasksPerDay; i++)
         {
             var (itemType, focusSkill, payloadJson) = tasks[i];
@@ -226,9 +222,7 @@ public sealed class DailyPlanService(
         await db.SaveChangesAsync(ct);
     }
 
-    // ═══════════════════════════════════════════════════════════════════════
     // GetTodayPlanAsync
-    // ═══════════════════════════════════════════════════════════════════════
 
     public async Task<List<ReadingDailyPlanItem>> GetTodayPlanAsync(string userId, CancellationToken ct)
     {
@@ -239,9 +233,7 @@ public sealed class DailyPlanService(
             .ToListAsync(ct);
     }
 
-    // ═══════════════════════════════════════════════════════════════════════
     // MarkItemCompletedAsync
-    // ═══════════════════════════════════════════════════════════════════════
 
     public async Task MarkItemCompletedAsync(Guid itemId, string userId, CancellationToken ct)
     {
@@ -260,9 +252,7 @@ public sealed class DailyPlanService(
         await streak.RecordActivityAsync(userId, questionsAnswered: 0, ct);
     }
 
-    // ═══════════════════════════════════════════════════════════════════════
     // SkipItemAsync
-    // ═══════════════════════════════════════════════════════════════════════
 
     public async Task SkipItemAsync(Guid itemId, string userId, string reason, CancellationToken ct)
     {
@@ -288,9 +278,7 @@ public sealed class DailyPlanService(
         await db.SaveChangesAsync(ct);
     }
 
-    // ═══════════════════════════════════════════════════════════════════════
     // CarryOverIncompleteAsync
-    // ═══════════════════════════════════════════════════════════════════════
 
     public async Task CarryOverIncompleteAsync(string userId, CancellationToken ct)
     {
@@ -343,8 +331,6 @@ public sealed class DailyPlanService(
 
         await db.SaveChangesAsync(ct);
     }
-
-    // ── Helpers ──────────────────────────────────────────────────────────────
 
     private static string BuildDrillPayload(string? skillCode)
         => JsonSerializer.Serialize(new { skill = skillCode ?? "S1" });

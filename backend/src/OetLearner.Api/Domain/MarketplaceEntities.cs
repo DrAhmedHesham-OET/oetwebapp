@@ -2,7 +2,7 @@ using System.ComponentModel.DataAnnotations;
 
 namespace OetLearner.Api.Domain;
 
-// ── Exam Booking ──
+// Exam Booking
 
 public class ExamBooking
 {
@@ -33,7 +33,7 @@ public class ExamBooking
     public DateTimeOffset CreatedAt { get; set; }
 }
 
-// ── Content Marketplace ──
+// Content Marketplace
 
 public class ContentContributor
 {

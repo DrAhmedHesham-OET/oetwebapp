@@ -242,7 +242,6 @@ public class SpeakingTutorCalibrationService(LearnerDbContext db)
         };
     }
 
-    // ────────────────────────────────────────────────────────────────────
     // Phase 7 — drift report.
     //
     // For each tutor with ≥ minSamples calibration submissions, compute:
@@ -255,7 +254,6 @@ public class SpeakingTutorCalibrationService(LearnerDbContext db)
     //
     // Result is ordered by overall MAE descending — i.e. worst-drift first
     // so admins can prioritise re-training.
-    // ────────────────────────────────────────────────────────────────────
     public async Task<TutorCalibrationDriftReport> GetDriftReportAsync(
         int minSamples,
         CancellationToken ct)

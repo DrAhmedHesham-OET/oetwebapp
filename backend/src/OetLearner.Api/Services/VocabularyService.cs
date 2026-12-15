@@ -25,7 +25,7 @@ public class VocabularyService(
     private const int QuizMaterializationCap = 200;
     private const int StreakDateScanCap = 3_660;
 
-    // ── Browse terms ─────────────────────────────────────────────────────
+    // Browse terms
 
     public async Task<VocabularyTermsPageResponse> GetTermsAsync(
         string? examTypeCode,
@@ -337,7 +337,7 @@ public class VocabularyService(
             Categories: grouped);
     }
 
-    // ── Learner vocabulary list ───────────────────────────────────────────
+    // Learner vocabulary list
 
     public async Task<IReadOnlyList<MyVocabularyItem>> GetMyVocabularyAsync(
         string userId,
@@ -440,7 +440,7 @@ public class VocabularyService(
         return new { removed = true };
     }
 
-    // ── Flashcards ──────────────────────────────────────────────────────
+    // Flashcards
 
     public async Task<IReadOnlyList<VocabularyFlashcardDto>> GetDueFlashcardsAsync(
         string userId,
@@ -500,7 +500,7 @@ public class VocabularyService(
             ReviewCount: lv.ReviewCount);
     }
 
-    // ── Daily set ───────────────────────────────────────────────────────
+    // Daily set
 
     public async Task<VocabularyDailySetResponse> GetDailySetAsync(
         string userId,
@@ -545,7 +545,7 @@ public class VocabularyService(
             Cards: cards);
     }
 
-    // ── Stats ───────────────────────────────────────────────────────────
+    // Stats
 
     public async Task<VocabularyStatsResponse> GetStatsAsync(string userId, CancellationToken ct)
     {
@@ -642,7 +642,7 @@ public class VocabularyService(
         return streak;
     }
 
-    // ── Quiz ────────────────────────────────────────────────────────────
+    // Quiz
 
     public async Task<VocabularyQuizResponse> GetQuizAsync(
         string userId,
@@ -979,7 +979,7 @@ public class VocabularyService(
         return new VocabularyQuizHistoryResponse(total, page, pageSize, items);
     }
 
-    // ── Mapping helpers ─────────────────────────────────────────────────
+    // Mapping helpers
 
     private IQueryable<MyVocabularyRow> BuildMyVocabularyQuery(
         string userId,

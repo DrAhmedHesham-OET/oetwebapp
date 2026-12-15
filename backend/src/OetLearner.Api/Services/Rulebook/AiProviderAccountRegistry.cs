@@ -5,7 +5,6 @@ using OetLearner.Api.Domain;
 
 namespace OetLearner.Api.Services.Rulebook;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Multi-account pool for Copilot-style providers (GitHub Copilot Phase 2).
 //
 // One AiProvider row → many AiProviderAccount rows. Each account holds one
@@ -26,7 +25,6 @@ namespace OetLearner.Api.Services.Rulebook;
 // so two concurrent callers cannot both win the last slot. SQLite (used
 // in tests) serialises writes at the database level, so the same code is
 // correct in unit tests.
-// ═════════════════════════════════════════════════════════════════════════════
 
 /// <summary>One reserved account slot, returned by
 /// <see cref="IAiProviderAccountRegistry.PickAndReserveAsync"/>. Plaintext

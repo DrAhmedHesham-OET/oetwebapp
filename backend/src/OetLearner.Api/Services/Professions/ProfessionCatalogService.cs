@@ -6,7 +6,6 @@ using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Professions;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Canonical profession taxonomy.
 //
 // SignupProfessionCatalog is the platform-wide source of truth: registration,
@@ -15,7 +14,6 @@ namespace OetLearner.Api.Services.Professions;
 // a mirror kept in sync from it — never author into it directly.
 //
 // Read-through cached for 5 minutes; the catalog changes only on admin CRUD.
-// ═════════════════════════════════════════════════════════════════════════════
 
 /// <param name="Id">Canonical profession id, e.g. "other-allied-health".</param>
 public sealed record ProfessionCatalogEntry(

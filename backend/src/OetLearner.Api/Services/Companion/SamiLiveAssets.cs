@@ -5,7 +5,7 @@ using QuestPDF.Infrastructure;
 
 namespace OetLearner.Api.Services.Companion;
 
-// ── Assets for the Sami live response run (owner order, 15 Oct 2026) ─────────────────────────────────
+// Assets for the Sami live response run (owner order, 15 Oct 2026)
 //
 // The 200-question run skipped every question that needs a file: 19 multimodal intents (PDF, scanned PDF,
 // screenshots, voice notes). This is what lets the SAME bytes be attached for each model under test.
@@ -459,7 +459,7 @@ internal static class SamiSyntheticAssets
         return list;
     }
 
-    // ── drawing ──────────────────────────────────────────────────────────────
+    // drawing
 
     private static string NewId() => Guid.NewGuid().ToString("N");
 

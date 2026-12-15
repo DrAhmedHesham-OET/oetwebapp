@@ -90,7 +90,6 @@ public class ConversationSettingsRow
     public double? ElevenLabsStyle { get; set; }
     public bool? ElevenLabsUseSpeakerBoost { get; set; }
 
-    // ─────────────────────────────────────────────────────────────────────
     // DEPRECATED — dead TTS-provider config. ElevenLabs is now the only TTS
     // provider; the conversation/options/admin code no longer reads or writes
     // any of the CosyVoice / ChatTTS / Qwen3 / GPT-SoVITS columns below (nor
@@ -98,7 +97,6 @@ public class ConversationSettingsRow
     // release so the live schema is unchanged during blue/green cutover
     // (expand/contract): a follow-up "drop" migration removes them once no
     // running container maps them. Do not add new readers.
-    // ─────────────────────────────────────────────────────────────────────
 
     // CosyVoice
     [MaxLength(256)] public string? CosyVoiceBaseUrl { get; set; }

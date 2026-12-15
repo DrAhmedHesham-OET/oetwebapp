@@ -211,8 +211,6 @@ public static class StripeAccountAdminEndpoints
         return TypedResults.NoContent();
     }
 
-    // ── helpers ─────────────────────────────────────────────────────
-
     private static Task<int> ClearDefaultsAsync(LearnerDbContext db, CancellationToken ct)
         => db.StripeAccountProfiles.Where(p => p.IsDefault)
             .ExecuteUpdateAsync(s => s.SetProperty(p => p.IsDefault, false), ct);

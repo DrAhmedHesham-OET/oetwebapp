@@ -51,7 +51,7 @@ public static class StudyPlanTemplateAdminEndpoints
         return app;
     }
 
-    // ── List / Get ─────────────────────────────────────────────────────────
+    // List / Get
 
     private static async Task<Ok<List<StudyPlanTemplateListItemDto>>> ListTemplates(
         LearnerDbContext db,
@@ -140,7 +140,7 @@ public static class StudyPlanTemplateAdminEndpoints
             ParseBody(template.TemplateBodyJson)));
     }
 
-    // ── Create / Update / Delete ───────────────────────────────────────────
+    // Create / Update / Delete
 
     private static async Task<Results<Created<StudyPlanTemplateDetailDto>, ApiErrorResult>> CreateTemplate(
         HttpContext http,
@@ -359,7 +359,7 @@ public static class StudyPlanTemplateAdminEndpoints
                 srcTiers, copy.UpdatedAt, ParseBody(copy.TemplateBodyJson)));
     }
 
-    // ── Validate / Preview / Bulk ──────────────────────────────────────────
+    // Validate / Preview / Bulk
 
     private static async Task<Ok<StudyPlanTemplateValidationDto>> ValidateTemplate(
         string id,
@@ -484,7 +484,7 @@ public static class StudyPlanTemplateAdminEndpoints
         return TypedResults.Ok(new StudyPlanTemplateBulkResultDto(processed));
     }
 
-    // ── Tier links ─────────────────────────────────────────────────────────
+    // Tier links
 
     private static async Task<Ok<List<string>>> GetTemplateTiers(string id, LearnerDbContext db, CancellationToken ct)
     {
@@ -532,7 +532,7 @@ public static class StudyPlanTemplateAdminEndpoints
         return TypedResults.Ok(distinct);
     }
 
-    // ── Learner plan admin ops ─────────────────────────────────────────────
+    // Learner plan admin ops
 
     // Platform-wide stale-link check (management review 8 Dec 2026: "verify the proposed database checks (templates and stale
     // IDs)"). Read-only: counts the open tasks of every learner's current plan whose stored link no longer opens a page, with the
@@ -755,8 +755,6 @@ public static class StudyPlanTemplateAdminEndpoints
         return TypedResults.Ok((object)new { item.item.Id, item.item.Title, item.item.DueDate, item.item.DurationMinutes });
     }
 
-    // ── Helpers ────────────────────────────────────────────────────────────
-
     private static IReadOnlyList<string> ParseTags(string json)
     {
         try { return JsonSerializer.Deserialize<List<string>>(json) ?? new List<string>(); }
@@ -812,7 +810,7 @@ public static class StudyPlanTemplateAdminEndpoints
     }
 }
 
-// ── DTOs ───────────────────────────────────────────────────────────────────
+// DTOs
 
 public sealed record StudyPlanTemplateListItemDto(
     string Id,

@@ -614,7 +614,7 @@ public sealed class SamiLiveRunService(
         int LatencyMs,
         decimal Cost);
 
-    // ── Service surface ──────────────────────────────────────────────────────
+    // Service surface
 
     public async Task<SamiLiveRunStartOutcome> StartAsync(
         string adminId, string adminName, SamiLiveRunStartRequest request, CancellationToken ct)
@@ -1000,7 +1000,7 @@ public sealed class SamiLiveRunService(
         return true;
     }
 
-    // ── The plan ─────────────────────────────────────────────────────────────
+    // The plan
 
     /// <summary>
     /// One item per (intent, wording). The English wording is the owner's canonical question; Arabic and
@@ -1061,7 +1061,7 @@ public sealed class SamiLiveRunService(
         _ => null,
     };
 
-    // ── The run ──────────────────────────────────────────────────────────────
+    // The run
 
     private async Task ExecuteAsync(SamiLiveRun run, IReadOnlyList<SamiLivePlanItem> plan)
     {
@@ -1309,7 +1309,7 @@ public sealed class SamiLiveRunService(
         };
     }
 
-    // ── Attachments: the extraction layer, scored apart from the model ──────
+    // Attachments: the extraction layer, scored apart from the model
 
     private sealed record PreparedAttachments(
         List<SamiLiveExtraction> Extractions,
@@ -1925,7 +1925,7 @@ public sealed class SamiLiveRunService(
     private static bool IsClassifierRow(UsageRow row) =>
         row.PolicyTrace is not null && row.PolicyTrace.Contains(ClassifierRoute, StringComparison.Ordinal);
 
-    // ── Classification ───────────────────────────────────────────────────────
+    // Classification
 
     private static (string Outcome, string? Code) Classify(
         string? failure,
@@ -1991,8 +1991,6 @@ public sealed class SamiLiveRunService(
                 return ("error", row.ErrorCode);
         }
     }
-
-    // ── Helpers ──────────────────────────────────────────────────────────────
 
     /// <summary>
     /// The id of a run that another instance may still be executing: Started inside the lookback window,

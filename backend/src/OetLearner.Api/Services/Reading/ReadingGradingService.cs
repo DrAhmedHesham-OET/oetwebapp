@@ -8,7 +8,6 @@ using OetLearner.Api.Services.Assessment;
 
 namespace OetLearner.Api.Services.Reading;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Reading Grading Service — Slice R5
 //
 // Single grading pipeline:
@@ -20,7 +19,6 @@ namespace OetLearner.Api.Services.Reading;
 //
 // MISSION CRITICAL: raw→scaled conversion happens ONLY through the complete
 // owner-approved lookup table. No formula, interpolation, or fallback exists.
-// ═════════════════════════════════════════════════════════════════════════════
 
 public interface IReadingGradingService
 {
@@ -249,7 +247,7 @@ public sealed class ReadingGradingService(
             new KeyCorrection(questionRevisionId.Trim(), newKeySnapshotJson));
     }
 
-    // ── Revision hold (incident 8 Dec 2026) ─────────────────────────────────────
+    // Revision hold (incident 8 Dec 2026)
 
     public async Task<ReadingRevisionHoldView?> GetRevisionHoldAsync(string attemptId, CancellationToken ct)
     {
@@ -1247,7 +1245,7 @@ public sealed class ReadingGradingService(
         }
     }
 
-    // ── Grader strategies ────────────────────────────────────────────────
+    // Grader strategies
 
     private (bool isCorrect, int points) GradeOne(
         ReadingQuestion q,
@@ -1695,7 +1693,7 @@ public sealed class ReadingGradingService(
         return sb.ToString();
     }
 
-    // ── Wave 1 — text normalisation shared by Part A and B/C grading ─────
+    // Wave 1 — text normalisation shared by Part A and B/C grading
 
     /// <summary>
     /// Legacy text-normalisation hook. v1.1 strict marking deliberately leaves

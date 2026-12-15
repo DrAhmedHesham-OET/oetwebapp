@@ -101,7 +101,7 @@ public static class PlacementAudioProbe
         return new PlacementAudioMetrics { Container = "unknown", MetricsProvenance = "unparsed", SizeBytes = size };
     }
 
-    // ── WAV: full PCM analysis ───────────────────────────────────────────────
+    // WAV: full PCM analysis
 
     private static PlacementAudioMetrics ProbeWav(ReadOnlySpan<byte> data, long size)
     {
@@ -230,7 +230,7 @@ public static class PlacementAudioProbe
         return false;
     }
 
-    // ── MP4 / M4A: moov > mvhd duration ──────────────────────────────────────
+    // MP4 / M4A: moov > mvhd duration
 
     private static double? ProbeMp4Duration(ReadOnlySpan<byte> data)
     {
@@ -312,7 +312,7 @@ public static class PlacementAudioProbe
         return null;
     }
 
-    // ── WebM / MKV: EBML Segment > Info > Duration ───────────────────────────
+    // WebM / MKV: EBML Segment > Info > Duration
 
     private const uint IdSegment = 0x18538067;
     private const uint IdInfo = 0x1549A966;

@@ -21,7 +21,7 @@ namespace OetLearner.Api.Services;
 
 public sealed partial class PrivateSpeakingService
 {
-    // ── Retired provider job compatibility ──────────────────────────────
+    // Retired provider job compatibility
 
     public async Task CreateZoomMeetingForBookingAsync(string bookingId, CancellationToken ct)
     {
@@ -30,7 +30,7 @@ public sealed partial class PrivateSpeakingService
             bookingId);
     }
 
-    // ── Notifications ───────────────────────────────────────────────────
+    // Notifications
 
     public async Task SendBookingConfirmationNotificationsAsync(string bookingId, CancellationToken ct)
     {
@@ -161,7 +161,7 @@ public sealed partial class PrivateSpeakingService
         }
     }
 
-    // ── Reminder Processing ─────────────────────────────────────────────
+    // Reminder Processing
 
     /// <summary>
     /// Process scheduled reminders for upcoming sessions. PDF §10 mandates reminders

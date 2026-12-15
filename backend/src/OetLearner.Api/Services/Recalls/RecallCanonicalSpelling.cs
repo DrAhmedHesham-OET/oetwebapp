@@ -24,7 +24,7 @@ namespace OetLearner.Api.Services.Recalls;
 /// </summary>
 public static class RecallCanonicalSpelling
 {
-    // ── Owner-approved forms ────────────────────────────────────────────────
+    // Owner-approved forms
     // The owner chose one site form where the source lists several (singular, plural, spaced,
     // hyphenated). Keys are <see cref="KeyOf"/> of the British text.
     private static readonly Dictionary<string, string> ApprovedForms = new(StringComparer.Ordinal)
@@ -43,7 +43,7 @@ public static class RecallCanonicalSpelling
     /// <summary>Every approved site form, for the audit report.</summary>
     public static IReadOnlyCollection<string> ApprovedDisplayForms => ApprovedForms.Values.Distinct().ToArray();
 
-    // ── Technical input normalisation (learner typing) ──────────────────────
+    // Technical input normalisation (learner typing)
 
     /// <summary>
     /// NFC, every Unicode hyphen/dash glyph to "-", every apostrophe glyph to "'", every space-like
@@ -80,7 +80,7 @@ public static class RecallCanonicalSpelling
     public static bool Matches(string? canonical, string? typed)
         => string.Equals(NormaliseInput(typed), NormaliseInput(canonical), StringComparison.OrdinalIgnoreCase);
 
-    // ── Canonical British form + duplicate key ──────────────────────────────
+    // Canonical British form + duplicate key
 
     /// <summary>The approved UK form of <paramref name="term"/> (idempotent).</summary>
     public static string Canonical(string? term)
@@ -111,7 +111,7 @@ public static class RecallCanonicalSpelling
         return sb.ToString();
     }
 
-    // ── Same word in another form (owner brief, 30 Nov 2026) ────────────────
+    // Same word in another form (owner brief, 30 Nov 2026)
 
     // Irregular plurals a spelling rule cannot find.
     private static readonly HashSet<(string, string)> IrregularPlurals =
@@ -174,7 +174,7 @@ public static class RecallCanonicalSpelling
     private static readonly Regex WordOrNumber = new("[a-z0-9]+", RegexOptions.Compiled | RegexOptions.CultureInvariant);
     private static readonly Regex EsPluralStem = new("(s|x|z|ch|sh|o)$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
-    // ── American -> British ─────────────────────────────────────────────────
+    // American -> British
 
     /// <summary>
     /// Word-by-word American-to-British fold. <paramref name="skipMidSentenceCapitals"/> leaves a

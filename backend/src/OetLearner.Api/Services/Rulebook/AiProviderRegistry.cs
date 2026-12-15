@@ -10,7 +10,6 @@ using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Rulebook;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Registry-backed providers (Slice 5). Resolve config from the DB at call
 // time so admins can rotate keys, change base URLs, and add providers
 // without a redeploy.
@@ -19,7 +18,6 @@ namespace OetLearner.Api.Services.Rulebook;
 //  • OpenAI-compatible (DigitalOcean Serverless, OpenAI Platform, OpenRouter,
 //    DeepSeek, Groq, Together, Gemini OpenAI-compat endpoint, …).
 //  • Anthropic (native Messages API).
-// ═════════════════════════════════════════════════════════════════════════════
 
 public interface IAiProviderRegistry
 {
@@ -1719,4 +1717,3 @@ public sealed class CloudflareWorkersAiProvider(
         return (baseUrl, apiKey);
     }
 }
-

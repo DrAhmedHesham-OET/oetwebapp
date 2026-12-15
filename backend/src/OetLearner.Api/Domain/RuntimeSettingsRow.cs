@@ -27,7 +27,7 @@ public class RuntimeSettingsRow
     [MaxLength(32)]
     public string Id { get; set; } = "default";
 
-    // ── Email / Brevo ──────────────────────────────────────────────
+    // Email / Brevo
     public string? BrevoApiKeyEncrypted { get; set; }
     public int? BrevoEmailVerificationTemplateId { get; set; }
     public int? BrevoPasswordResetTemplateId { get; set; }
@@ -39,7 +39,7 @@ public class RuntimeSettingsRow
     [MaxLength(256)] public string? SmtpFromAddress { get; set; }
     [MaxLength(256)] public string? SmtpFromName { get; set; }
 
-    // ── Email partial-coverage gap (Wave 3) ────────────────────────
+    // Email partial-coverage gap (Wave 3)
     // Extends the existing Email/Brevo + SMTP coverage with the remaining
     // template IDs, the Brevo webhook secret, and the Brevo/SMTP master flags.
     // Brevo:BaseUrl / FromEmail / FromName + the core SMTP host/port/etc stay as
@@ -55,7 +55,7 @@ public class RuntimeSettingsRow
     public bool? SmtpEnabled { get; set; }
     public bool? SmtpEnableSsl { get; set; }
 
-    // ── Transactional / marketing sender split ─────────────────────
+    // Transactional / marketing sender split
     [MaxLength(256)] public string? AuthFromAddress { get; set; }
     [MaxLength(256)] public string? AuthFromName { get; set; }
     [MaxLength(256)] public string? MarketingFromAddress { get; set; }
@@ -65,7 +65,7 @@ public class RuntimeSettingsRow
     [MaxLength(256)] public string? SupportFromAddress { get; set; }
     [MaxLength(256)] public string? SupportFromName { get; set; }
 
-    // ── Billing / Stripe ───────────────────────────────────────────
+    // Billing / Stripe
     public string? StripeSecretKeyEncrypted { get; set; }
     [MaxLength(256)] public string? StripePublishableKey { get; set; }
     public string? StripeWebhookSecretEncrypted { get; set; }
@@ -79,7 +79,7 @@ public class RuntimeSettingsRow
     /// </summary>
     [MaxLength(1024)] public string? BillingPublicAppBaseUrl { get; set; }
 
-    // ── Stripe Tax / Customer Portal / Radar (Wave A5) ─────────────
+    // Stripe Tax / Customer Portal / Radar (Wave A5)
     public bool? StripeTaxAutomaticEnabled { get; set; }
     /// <summary>CSV of Stripe tax registration codes (e.g., "UK_VAT,EU_OSS,AU_GST").</summary>
     [MaxLength(1024)] public string? StripeTaxRegistrationsCsv { get; set; }
@@ -100,19 +100,19 @@ public class RuntimeSettingsRow
     /// </summary>
     public bool? PayPalAdvancedCardsEnabled { get; set; }
 
-    // ── Sentry ─────────────────────────────────────────────────────
+    // Sentry
     [MaxLength(512)] public string? SentryDsn { get; set; }
     [MaxLength(64)] public string? SentryEnvironment { get; set; }
     public double? SentrySampleRate { get; set; }
 
-    // ── Backup S3 ──────────────────────────────────────────────────
+    // Backup S3
     [MaxLength(1024)] public string? BackupS3Url { get; set; }
     [MaxLength(256)] public string? BackupAwsAccessKeyId { get; set; }
     public string? BackupAwsSecretAccessKeyEncrypted { get; set; }
     public string? BackupGpgPassphraseEncrypted { get; set; }
     [MaxLength(1024)] public string? BackupAlertWebhook { get; set; }
 
-    // ── OAuth providers ────────────────────────────────────────────
+    // OAuth providers
     [MaxLength(256)] public string? GoogleClientId { get; set; }
     public string? GoogleClientSecretEncrypted { get; set; }
 
@@ -124,7 +124,7 @@ public class RuntimeSettingsRow
     [MaxLength(256)] public string? FacebookAppId { get; set; }
     public string? FacebookAppSecretEncrypted { get; set; }
 
-    // ── Push (APNs / FCM) ──────────────────────────────────────────
+    // Push (APNs / FCM)
     [MaxLength(64)] public string? ApnsKeyId { get; set; }
     [MaxLength(64)] public string? ApnsTeamId { get; set; }
     [MaxLength(256)] public string? ApnsBundleId { get; set; }
@@ -141,14 +141,14 @@ public class RuntimeSettingsRow
     [MaxLength(512)] public string? VapidPublicKey { get; set; }
     public string? VapidPrivateKeyEncrypted { get; set; }
 
-    // ── Upload scanner / ClamAV ────────────────────────────────────
+    // Upload scanner / ClamAV
     [MaxLength(32)] public string? UploadScannerProvider { get; set; }
     [MaxLength(256)] public string? UploadScannerHost { get; set; }
     public int? UploadScannerPort { get; set; }
     public int? UploadScannerTimeoutSeconds { get; set; }
     public bool? UploadScannerFailClosedOnError { get; set; }
 
-    // ── Zoom live classes ──────────────────────────────────────────
+    // Zoom live classes
     public bool? ZoomEnabled { get; set; }
     [MaxLength(256)] public string? ZoomAccountId { get; set; }
     [MaxLength(256)] public string? ZoomClientId { get; set; }
@@ -162,7 +162,7 @@ public class RuntimeSettingsRow
     public int? ZoomWebhookRetryToleranceSeconds { get; set; }
     public bool? ZoomAllowSandboxFallback { get; set; }
 
-    // ── Live Class AI Pipeline (Wave A2) ──────────────────────────
+    // Live Class AI Pipeline (Wave A2)
     /// <summary>
     /// Feature flag for the AI recording-processing pipeline (transcribe,
     /// summarise, translate, embed). When <c>null</c> or <c>false</c> the
@@ -171,7 +171,7 @@ public class RuntimeSettingsRow
     /// </summary>
     public bool? LiveClassesAiRecordingProcessingEnabled { get; set; }
 
-    // ── Speaking Whisper transcription (RULE_40 tone pipeline) ─────
+    // Speaking Whisper transcription (RULE_40 tone pipeline)
     // 2026-05-28 audit fix — Dr. Hesham asked for the Whisper API key to be
     // configurable from the admin panel. Stored encrypted via the existing
     // RuntimeSettings.Secret.v1 protector. When null the OpenAiWhisperSpeakingProvider
@@ -181,7 +181,7 @@ public class RuntimeSettingsRow
     [MaxLength(512)] public string? SpeakingWhisperBaseUrl { get; set; }
     [MaxLength(64)] public string? SpeakingWhisperModel { get; set; }
 
-    // ── Speaking LiveKit (live tutor rooms + egress recording) ─────
+    // Speaking LiveKit (live tutor rooms + egress recording)
     [MaxLength(32)] public string? SpeakingLiveKitProvider { get; set; }
     public string? SpeakingLiveKitApiKeyEncrypted { get; set; }
     public string? SpeakingLiveKitApiSecretEncrypted { get; set; }
@@ -191,29 +191,29 @@ public class RuntimeSettingsRow
     public int? SpeakingLiveKitDefaultMaxDurationSeconds { get; set; }
     public bool? SpeakingLiveKitEgressEnabled { get; set; }
 
-    // ── Speaking AI (Anthropic — scoring + patient turns) ──────────
+    // Speaking AI (Anthropic — scoring + patient turns)
     public string? SpeakingAnthropicApiKeyEncrypted { get; set; }
 
-    // ── Speaking ElevenLabs (AI patient TTS) ───────────────────────
+    // Speaking ElevenLabs (AI patient TTS)
     public string? SpeakingElevenLabsApiKeyEncrypted { get; set; }
 
-    // ── Speaking AWS S3 (recording archive) ────────────────────────
+    // Speaking AWS S3 (recording archive)
     [MaxLength(256)] public string? SpeakingAwsAccessKeyId { get; set; }
     public string? SpeakingAwsSecretAccessKeyEncrypted { get; set; }
     [MaxLength(64)] public string? SpeakingAwsRegion { get; set; }
     [MaxLength(256)] public string? SpeakingAwsBucket { get; set; }
 
-    // ── Speaking Compliance (consent versioning + retention) ───────
+    // Speaking Compliance (consent versioning + retention)
     [MaxLength(64)] public string? SpeakingComplianceCurrentConsentVersion { get; set; }
     [MaxLength(64)] public string? SpeakingComplianceCurrentLiveVideoConsentVersion { get; set; }
     public int? SpeakingComplianceRetentionDaysDefault { get; set; }
     public int? SpeakingComplianceRetentionDaysWhenTutorReviewed { get; set; }
     public int? SpeakingComplianceAuditLogRetentionDays { get; set; }
 
-    // ── Speaking Feature Flag ──────────────────────────────────────
+    // Speaking Feature Flag
     public bool? SpeakingV2Enabled { get; set; }
 
-    // ── Placement Test (private GEPA engine) ───────────────────────
+    // Placement Test (private GEPA engine)
     public bool? PlacementEnabled { get; set; }
     public bool? PlacementBetaOnly { get; set; }
     [MaxLength(2048)] public string? PlacementBetaEmails { get; set; }
@@ -229,7 +229,7 @@ public class RuntimeSettingsRow
     /// <summary>Legacy: see <see cref="PlacementSecondRaterEnabled"/>.</summary>
     [MaxLength(16)] public string? PlacementSecondRaterEffort { get; set; }
 
-    // ── Checkout.com (premium MENA + global cards) ─────────────────
+    // Checkout.com (premium MENA + global cards)
     [MaxLength(512)] public string? CheckoutComApiBaseUrl { get; set; }
     public string? CheckoutComSecretKeyEncrypted { get; set; }
     [MaxLength(256)] public string? CheckoutComPublicKey { get; set; }
@@ -238,7 +238,7 @@ public class RuntimeSettingsRow
     [MaxLength(1024)] public string? CheckoutComSuccessUrl { get; set; }
     [MaxLength(1024)] public string? CheckoutComCancelUrl { get; set; }
 
-    // ── Paymob (Egypt) ─────────────────────────────────────────────
+    // Paymob (Egypt)
     [MaxLength(512)] public string? PaymobApiBaseUrl { get; set; }
     public string? PaymobApiKeyEncrypted { get; set; }
     [MaxLength(128)] public string? PaymobMerchantId { get; set; }
@@ -249,7 +249,7 @@ public class RuntimeSettingsRow
     [MaxLength(1024)] public string? PaymobSuccessUrl { get; set; }
     [MaxLength(1024)] public string? PaymobCancelUrl { get; set; }
 
-    // ── PayTabs (Gulf/Egypt) ───────────────────────────────────────
+    // PayTabs (Gulf/Egypt)
     [MaxLength(512)] public string? PayTabsApiBaseUrl { get; set; }
     public string? PayTabsServerKeyEncrypted { get; set; }
     [MaxLength(128)] public string? PayTabsProfileId { get; set; }
@@ -257,7 +257,7 @@ public class RuntimeSettingsRow
     [MaxLength(1024)] public string? PayTabsSuccessUrl { get; set; }
     [MaxLength(1024)] public string? PayTabsCancelUrl { get; set; }
 
-    // ── EasyKash (Egypt hosted Direct-Pay) ─────────────────────────
+    // EasyKash (Egypt hosted Direct-Pay)
     [MaxLength(512)] public string? EasyKashApiBaseUrl { get; set; }
     public string? EasyKashApiKeyEncrypted { get; set; }
     public string? EasyKashHmacSecretEncrypted { get; set; }
@@ -268,7 +268,7 @@ public class RuntimeSettingsRow
     [MaxLength(1024)] public string? EasyKashSuccessUrl { get; set; }
     [MaxLength(1024)] public string? EasyKashCancelUrl { get; set; }
 
-    // ── Whop (primary Global / Outside Egypt) ──────────────────────
+    // Whop (primary Global / Outside Egypt)
     [MaxLength(512)] public string? WhopApiBaseUrl { get; set; }
     public string? WhopApiKeyEncrypted { get; set; }
     [MaxLength(128)] public string? WhopCompanyId { get; set; }
@@ -276,7 +276,7 @@ public class RuntimeSettingsRow
     [MaxLength(1024)] public string? WhopSuccessUrl { get; set; }
     [MaxLength(1024)] public string? WhopCancelUrl { get; set; }
 
-    // ── Fawaterak (secondary Global / Outside Egypt) ───────────────
+    // Fawaterak (secondary Global / Outside Egypt)
     [MaxLength(512)] public string? FawaterakApiBaseUrl { get; set; }
     public string? FawaterakHashApiKeyEncrypted { get; set; }
     [MaxLength(128)] public string? FawaterakProviderKey { get; set; }
@@ -288,7 +288,7 @@ public class RuntimeSettingsRow
     [MaxLength(256)] public string? FawaterakV3ClientId { get; set; }
     public string? FawaterakV3ClientSecretEncrypted { get; set; }
 
-    // ── Soketi (realtime websocket push) ───────────────────────────
+    // Soketi (realtime websocket push)
     [MaxLength(256)] public string? SoketiHost { get; set; }
     public int? SoketiPort { get; set; }
     [MaxLength(128)] public string? SoketiAppId { get; set; }
@@ -297,7 +297,7 @@ public class RuntimeSettingsRow
     public bool? SoketiUseTls { get; set; }
     public bool? SoketiEnabled { get; set; }
 
-    // ── Data retention sweeper (high-volume event tables) ──────────
+    // Data retention sweeper (high-volume event tables)
     // Retention windows are stored as whole days; the sweep cadence as whole
     // hours. null on any field falls back to the env/appsettings default in
     // DataRetentionOptions. A retention of 0 disables the sweep for that table.
@@ -315,7 +315,7 @@ public class RuntimeSettingsRow
     /// the forensic value decays faster than admin-action history.</summary>
     public int? DataRetentionSecurityEventsDays { get; set; }
 
-    // ── Expert auto-assignment loop (Writing review queue) ─────────
+    // Expert auto-assignment loop (Writing review queue)
     public bool? ExpertAutoAssignmentEnabled { get; set; }
     public int? ExpertAutoAssignmentPollingIntervalSeconds { get; set; }
     public int? ExpertAutoAssignmentSlaEscalationIntervalSeconds { get; set; }
@@ -325,7 +325,7 @@ public class RuntimeSettingsRow
     public int? ExpertAutoAssignmentLookbackHoursForLoad { get; set; }
     public int? ExpertAutoAssignmentBatchSize { get; set; }
 
-    // ── Password policy (complexity + HIBP breach check) ───────────
+    // Password policy (complexity + HIBP breach check)
     public int? PasswordPolicyMinimumLength { get; set; }
     public bool? PasswordPolicyRequireMixedCase { get; set; }
     public bool? PasswordPolicyRequireDigit { get; set; }
@@ -334,7 +334,7 @@ public class RuntimeSettingsRow
     [MaxLength(512)] public string? PasswordPolicyBreachApiBaseUrl { get; set; }
     public int? PasswordPolicyBreachApiTimeoutSeconds { get; set; }
 
-    // ── AI Assistant (orchestration tunables — Wave 2) ─────────────
+    // AI Assistant (orchestration tunables — Wave 2)
     // Orchestration logic knobs for the codebase AI assistant. AI provider
     // CREDENTIALS live in AiProviderRegistry, never here. AllowedRoots /
     // IndexExcludePatterns stay env-only (security boundary) and are excluded.
@@ -352,7 +352,7 @@ public class RuntimeSettingsRow
     public string? AiAssistantEmbeddingModel { get; set; }
     public int? AiAssistantMaxChunkTokens { get; set; }
 
-    // ── AI gateway / tooling knobs (Wave 2) ────────────────────────
+    // AI gateway / tooling knobs (Wave 2)
     // Non-credential AiProviderOptions (AI:*) + AiToolOptions (AiTool:*).
     // AI:ApiKey is EXCLUDED — handled by AiProviderRegistry (encrypted row).
     [MaxLength(64)] public string? AiProviderProviderId { get; set; }
@@ -385,7 +385,7 @@ public class RuntimeSettingsRow
     public int? AiProviderClaudeMaxFallbackMaxTokens { get; set; }
     [MaxLength(512)] public string? AiProviderClaudeMaxFallbackExcludedFeaturesCsv { get; set; }
 
-    // ── Writing module V2 (Wave 2) ─────────────────────────────────
+    // Writing module V2 (Wave 2)
     // Feature flags + coach/queue/OCR tunables. GcvApiKey is the only secret.
     // TessdataPath + V2Seeder.Enabled stay env-only (excluded).
     public bool? WritingCronsEnabled { get; set; }
@@ -401,7 +401,7 @@ public class RuntimeSettingsRow
     public int? WritingMaxDailyPlanRegenerationsPerDay { get; set; }
     public int? WritingGradeIdempotencyTtlHours { get; set; }
 
-    // ── Writing AI subscription provider (owner directive 2026-09-29) ──────
+    // Writing AI subscription provider (owner directive 2026-09-29)
     // Controls which subscription-backed provider serves Writing AI calls.
     // Mode: "auto" (Claude 20x primary, Codex fallback) | "claude" | "codex".
     // Warn/Failover are weekly-utilisation percentages for the Claude 20x
@@ -412,12 +412,12 @@ public class RuntimeSettingsRow
     public double? WritingAiFailoverPct { get; set; }
     public DateTimeOffset? WritingAiClaudeQuotaExceededUntil { get; set; }
 
-    // ── Platform (public host URLs — Wave 2) ───────────────────────
+    // Platform (public host URLs — Wave 2)
     [MaxLength(1024)] public string? PublicApiBaseUrl { get; set; }
     [MaxLength(1024)] public string? PublicWebBaseUrl { get; set; }
     [MaxLength(256)] public string? FallbackEmailDomain { get; set; }
 
-    // ── Messaging (Twilio SMS / WhatsApp Business Cloud — Wave 3) ───
+    // Messaging (Twilio SMS / WhatsApp Business Cloud — Wave 3)
     // Billing notification channels. AuthToken / AccessToken are SECRETS
     // (encrypted at rest). AccountSid is a public identifier (not encrypted).
     public bool? TwilioEnabled { get; set; }
@@ -432,7 +432,7 @@ public class RuntimeSettingsRow
     [MaxLength(256)] public string? WhatsAppPhoneNumberId { get; set; }
     [MaxLength(256)] public string? WhatsAppFallbackTemplateName { get; set; }
 
-    // ── FX / Currency (Wave 4) ─────────────────────────────────────
+    // FX / Currency (Wave 4)
     // FxOptions (Fx:*). ApiKey is the only secret. BaseCurrency/ApiBaseUrl/
     // DynamicPricingEnabled are plain.
     [MaxLength(3)] public string? FxBaseCurrency { get; set; }
@@ -440,7 +440,7 @@ public class RuntimeSettingsRow
     [MaxLength(512)] public string? FxApiBaseUrl { get; set; }
     public bool? FxDynamicPricingEnabled { get; set; }
 
-    // ── Billing Core (non-gateway — Wave 4) ────────────────────────
+    // Billing Core (non-gateway — Wave 4)
     // Extends the existing Stripe/PayPal/Checkout/Paymob/PayTabs gateway fields
     // above with the core billing knobs. Billing:AllowSandboxFallbacks stays
     // env-only (prod guard) and is intentionally NOT a column.
@@ -455,7 +455,7 @@ public class RuntimeSettingsRow
     public bool? PayPalUseSandbox { get; set; }
     [MaxLength(512)] public string? PayPalApiBaseUrl { get; set; }
 
-    // ── Storage (S3 / object store — Wave 4) ───────────────────────
+    // Storage (S3 / object store — Wave 4)
     // StorageOptions (Storage:*) + ContentUpload limits. AccessKeyId and
     // SecretAccessKey are SECRETS. Filesystem paths (LocalRootPath/*Subpath)
     // stay env-only (security boundary) and are intentionally NOT columns.
@@ -477,7 +477,7 @@ public class RuntimeSettingsRow
     public long? StorageContentUploadChunkSizeBytes { get; set; }
     public int? StorageContentUploadStagingTtlHours { get; set; }
 
-    // ── PDF Extraction & Pronunciation (Wave 4) ────────────────────
+    // PDF Extraction & Pronunciation (Wave 4)
     // PdfExtractionOptions (PdfExtraction:*) — Azure key is the only secret.
     // PronunciationOptions (Pronunciation:*) — NON-credential knobs only;
     // the Azure/Whisper/Gemini API keys are registry-backed (AiProviderRegistry
@@ -498,7 +498,7 @@ public class RuntimeSettingsRow
     public int? PronunciationFreeTierWeeklyAttemptLimit { get; set; }
     public int? PronunciationFreeTierWindowDays { get; set; }
 
-    // ── Auth — External providers (LinkedIn) + per-provider toggles (Wave 4) ─
+    // Auth — External providers (LinkedIn) + per-provider toggles (Wave 4)
     // Extends the existing OAuth group. LinkedIn ClientId + ClientSecret are
     // SECRETS (encrypted). Google/Facebook ClientId/Secret already exist above;
     // these are just the genuine LinkedIn gap + per-provider Enabled toggles.
@@ -509,7 +509,7 @@ public class RuntimeSettingsRow
     public bool? GoogleAuthEnabled { get; set; }
     public bool? FacebookAuthEnabled { get; set; }
 
-    // ── Auth tokens (safe AuthTokenOptions subset — Wave 4) ────────
+    // Auth tokens (safe AuthTokenOptions subset — Wave 4)
     // Lifetimes stored as whole seconds; AuthenticatorIssuer is the label shown
     // in authenticator apps. Signing keys / Issuer / Audience stay env-only.
     public int? AuthTokenAccessTokenLifetimeSeconds { get; set; }
@@ -517,7 +517,7 @@ public class RuntimeSettingsRow
     public int? AuthTokenOtpLifetimeSeconds { get; set; }
     [MaxLength(512)] public string? AuthTokenAuthenticatorIssuer { get; set; }
 
-    // ── Web push enablement (Wave 4) ───────────────────────────────
+    // Web push enablement (Wave 4)
     // Extends the existing Push group. VAPID keys are already in Push above; this
     // is just the WebPush:Enabled master toggle.
     public bool? WebPushEnabled { get; set; }
@@ -527,7 +527,7 @@ public class RuntimeSettingsRow
     // Null = client uses built-in defaults (zero behaviour change until set).
     public string? CatalogPresentationJson { get; set; }
 
-    // ── Bunny Stream (Video Library CDN) ───────────────────────────
+    // Bunny Stream (Video Library CDN)
     // Video hosting + HLS delivery for the Video Library. ApiKey (Bunny
     // Stream library API key), TokenAuthKey (CDN token-auth signing key) and
     // WebhookSecret are SECRETS (encrypted at rest). LibraryId / CdnHostname /
@@ -541,7 +541,7 @@ public class RuntimeSettingsRow
     public int? BunnyStreamPlaybackTokenTtlSeconds { get; set; }
     public bool? BunnyStreamEnabled { get; set; }
 
-    // ── Video Library playback attestation keys ────────────────────
+    // Video Library playback attestation keys
     // Encrypted JSON map of "{platform}:{keyId}" → lowercase-hex HMAC secret,
     // e.g. {"tauri:v1":"<hex>","capacitor-android:v1":"<hex>","capacitor-ios:v1":"<hex>"}.
     // Playback sessions are issued ONLY to clients that can produce a valid
@@ -637,7 +637,7 @@ public class RuntimeSettingsRow
     /// <summary>Encrypted Cloudflare Turnstile secret key. Server-only; never returned to a client.</summary>
     public string? SecurityTurnstileSecretKeyEncrypted { get; set; }
 
-    // ── Support (WhatsApp proof channel) ───────────────────────────
+    // Support (WhatsApp proof channel)
     // Public support number offered next to every package ("send your proof on
     // WhatsApp"). Not a secret — it is printed in the learner UI. Null falls back
     // to the PLATFORM_WHATSAPP constant in lib/billing/whatsapp.ts.
@@ -646,7 +646,7 @@ public class RuntimeSettingsRow
     /// placeholders the proof button substitutes (name / course / reference).</summary>
     [MaxLength(1000)] public string? SupportWhatsAppProofTemplate { get; set; }
 
-    // ── Firebase OTP (SMS transport only; not the login authority) ─
+    // Firebase OTP (SMS transport only; not the login authority)
     public bool? FirebaseOtpEnabled { get; set; }
     public bool? FirebaseOtpSmsEnabled { get; set; }
     public bool? FirebaseOtpEmailLinksEnabled { get; set; }
@@ -655,7 +655,7 @@ public class RuntimeSettingsRow
     [MaxLength(256)] public string? FirebaseOtpAuthDomain { get; set; }
     public string? FirebaseOtpWebApiKeyEncrypted { get; set; }
 
-    // ── Audit ──────────────────────────────────────────────────────
+    // Audit
     [MaxLength(64)]
     public string? UpdatedByUserId { get; set; }
 

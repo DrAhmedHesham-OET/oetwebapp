@@ -140,7 +140,7 @@ public sealed partial class FreePracticeService
         return others.Any(IsEffectivelyActive);
     }
 
-    // ── Reads ────────────────────────────────────────────────────────────────────
+    // Reads
 
     public async Task<FreePracticeOverview> GetOverviewAsync(CancellationToken ct)
     {
@@ -194,7 +194,7 @@ public sealed partial class FreePracticeService
         return await BuildDetailAsync(db, campaignId, ct);
     }
 
-    // ── Create / edit ────────────────────────────────────────────────────────────
+    // Create / edit
 
     public async Task<FreePracticeCampaignDetail> CreateCampaignAsync(
         FreePracticeCampaignCreate request, FreePracticeActor actor, CancellationToken ct)
@@ -410,7 +410,7 @@ public sealed partial class FreePracticeService
         return await BuildDetailAsync(db, campaign.Id, ct);
     }
 
-    // ── Activation ───────────────────────────────────────────────────────────────
+    // Activation
 
     public async Task<FreePracticeActivationPreview> PreviewActivationAsync(string campaignId, bool startNow, CancellationToken ct)
     {
@@ -697,7 +697,7 @@ public sealed partial class FreePracticeService
         }
     }
 
-    // ── Pause / resume / end ─────────────────────────────────────────────────────
+    // Pause / resume / end
 
     public async Task<FreePracticeCampaignDetail> PauseAsync(string campaignId, bool confirm, FreePracticeActor actor, CancellationToken ct)
         => await ChangeStateAsync(campaignId, confirm, actor, "pause", ct);
@@ -820,7 +820,7 @@ public sealed partial class FreePracticeService
             new { campaignId = campaign.Id, waveId = wave?.Id, endedAt = now, reason }, now);
     }
 
-    // ── Policy (allowance, window, prices) ───────────────────────────────────────
+    // Policy (allowance, window, prices)
 
     public async Task<FreePracticePolicyPreview> PreviewPolicyAsync(
         string campaignId, int allowance, string? period, string? cohort, CancellationToken ct)

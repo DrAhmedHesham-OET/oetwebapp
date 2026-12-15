@@ -2,7 +2,6 @@ using System.ComponentModel.DataAnnotations;
 
 namespace OetLearner.Api.Domain;
 
-// ─────────────────────────────────────────────────────────────────────────────
 // OET Writing exam-faithful closure (spec §4/§6/§9/§12/§14/§15/§17).
 //
 // These entities extend the existing Writing V2 module so that an admin-authored
@@ -11,7 +10,6 @@ namespace OetLearner.Api.Domain;
 // trail, and tutors can persist span-level annotations, double-mark, moderate,
 // and gate result visibility. String status fields (not C# enums) are used to
 // match the rest of the Writing V2 module (e.g. WritingSubmission.Status).
-// ─────────────────────────────────────────────────────────────────────────────
 
 /// <summary>
 /// Forensic event trail for a Writing attempt (spec §17.7, table

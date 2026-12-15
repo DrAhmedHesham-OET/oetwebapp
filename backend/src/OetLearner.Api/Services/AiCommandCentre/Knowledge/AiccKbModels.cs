@@ -109,7 +109,7 @@ public static class AiccKbSlotStatus
         => approvedSources > 0 ? Approved : draftSources > 0 ? DraftOnly : NotSupplied;
 }
 
-// ── Stored bodies ───────────────────────────────────────────────────────────
+// Stored bodies
 
 public sealed record AiccKbProvenance(
     string SuppliedBy, DateTimeOffset? SuppliedAt, string? Origin, string? FileName, string? Format,
@@ -131,7 +131,7 @@ public sealed record AiccKbRuleBody(
     string? SuggestedAuthority, string? GoldenSetRunRef, string? ActivatedBy, string? ActivatedByName, DateTimeOffset? ActivatedAt,
     DateTimeOffset? SupersededAt, string? DiscardedReason);
 
-// ── API views and requests ──────────────────────────────────────────────────
+// API views and requests
 
 public sealed record AiccKbVersionView(
     string SourceId, int VersionNumber, string DocumentId, string Status, string? VersionLabel, string Title, string Kind, string Skill, string? Profession,

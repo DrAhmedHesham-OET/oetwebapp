@@ -11,9 +11,7 @@ using WritingLetterTypeTaxonomy = OetLearner.Api.Services.Writing.WritingLetterT
 namespace OetLearner.Api.Services.Rulebook;
 
 /// <summary>
-/// ============================================================================
 /// AI Gateway — SINGLE ENTRY POINT for every AI call in the .NET backend
-/// ============================================================================
 ///
 /// MISSION CRITICAL. Every AI invocation — OpenAI, Anthropic, Google Gemini,
 /// any future provider — MUST flow through this gateway. The gateway refuses
@@ -35,7 +33,6 @@ namespace OetLearner.Api.Services.Rulebook;
 /// (OpenAI, Anthropic, Gemini, …) implement <see cref="IAiModelProvider"/>
 /// and are selected based on the configured AIConfigVersion in the admin
 /// CMS. Replacing providers never touches this grounding code.
-/// ============================================================================
 /// </summary>
 public interface IAiGatewayService
 {
@@ -272,7 +269,7 @@ public sealed class AiGatewayService(
             throw new MockAssessmentForbiddenException(featureCode);
         }
 
-        // ── Grounding invariant: physically refuse ungrounded prompts ────────
+        // Grounding invariant: physically refuse ungrounded prompts
         // The throw still happens (contract preserved), but we also record
         // the refusal so the admin explorer can surface "ungrounded attempts"
         // as a signal of a bug or an unsafe caller.
@@ -304,7 +301,7 @@ public sealed class AiGatewayService(
                 "SystemPrompt does not carry the rulebook grounding header. Build it via AiGatewayService.BuildGroundedPrompt.");
         }
 
-        // ── Feature policy gate (W2 remediation) ─────────────────────────────
+        // Feature policy gate (W2 remediation)
         // Every call must resolve a USABLE AiFeaturePolicy before a provider
         // is ever selected. In Production this fails closed for: a blank or
         // `unclassified` feature code, a code nobody ever registered, and —
@@ -340,7 +337,7 @@ public sealed class AiGatewayService(
             }
         }
 
-        // ── Provider selection ───────────────────────────────────────────────
+        // Provider selection
         IAiModelProvider? provider = null;
         string? routedModel = null;
         string? selectedProviderCode = null;
@@ -516,7 +513,7 @@ public sealed class AiGatewayService(
             ? request.Model
             : routedModel ?? selectedProviderDefaultModel ?? string.Empty;
 
-        // ── Credential resolution (Slice 4) ──────────────────────────────────
+        // Credential resolution (Slice 4)
         // Decide BYOK vs platform before quota enforcement — BYOK short-circuits
         // the quota check, so the resolver's decision must come first. Feature
         // routes are resolved above so BYOK matching is constrained to the
@@ -537,7 +534,7 @@ public sealed class AiGatewayService(
             throw new InvalidOperationException("BYOK-only AI access requires a saved provider key before this feature can call an AI provider.");
         }
 
-        // ── Quota / policy enforcement (Slice 2) ─────────────────────────────
+        // Quota / policy enforcement (Slice 2)
         // Skipped when the gateway is constructed without a quota service
         // (backward compatibility + pure-rulebook tests).
         AiQuotaDecision? quotaDecision = null;
@@ -649,7 +646,7 @@ public sealed class AiGatewayService(
             }
         }
 
-        // ── W3 platform budget reservation ───────────────────────────────────
+        // W3 platform budget reservation
         // Atomic (see AiBudgetService), and — critically — the LAST gate before
         // any provider call: nothing after this point may fail closed without
         // releasing the reservation. BYOK calls spend the learner's own key,
@@ -701,7 +698,7 @@ public sealed class AiGatewayService(
             }
         }
 
-        // ── Provider call + outcome recording ────────────────────────────────
+        // Provider call + outcome recording
         var userPrompt = BuildUserMessage(request, out var userCachePrefixChars);
         var context = BuildUsageContext(request, featureCode, startedAt, request.Prompt.SystemPrompt, userPrompt);
 
@@ -719,7 +716,7 @@ public sealed class AiGatewayService(
             catch { tools = Array.Empty<AiToolDefinition>(); }
         }
 
-        // ── Allow-listed result cache (owner programme 2026-10-24) ───────────
+        // Allow-listed result cache (owner programme 2026-10-24)
         // Placed after every refusal gate above (feature policy, kill switch and per-feature kill list, per-user AI disable,
         // plan feature check, mock refusal, credit balance, budget) and before the first provider call, so a stored answer
         // never skips one. The default allow-list (ai.result_cache.features) is empty, which skips all of this. A hit is not a
@@ -790,7 +787,7 @@ public sealed class AiGatewayService(
         string? loopTrace = null;
         var aiUsageRecordIdForTools = Guid.NewGuid().ToString("N");
 
-        // ── W2: one physical provider invocation == one AiUsageRecord ────────
+        // W2: one physical provider invocation == one AiUsageRecord
         // Every turn below persists its OWN row with only THAT turn's tokens
         // and cost, so N provider calls can never collapse into one billing
         // row (and prior turns are never re-counted onto a later failure
@@ -1712,9 +1709,7 @@ public sealed class AiGatewayService(
     }
 }
 
-// ---------------------------------------------------------------------------
 // Grounded prompt builder (mirror of lib/rulebook/ai-prompt.ts)
-// ---------------------------------------------------------------------------
 
 public sealed class RulebookPromptBuilder(IRulebookLoader loader)
 {
@@ -2677,9 +2672,7 @@ public sealed class RulebookPromptBuilder(IRulebookLoader loader)
     }
 }
 
-// ---------------------------------------------------------------------------
 // Types
-// ---------------------------------------------------------------------------
 
 public enum AiTaskMode { Score, Coach, Correct, Summarise, GenerateFeedback, GenerateContent, GenerateGrammarLesson, ScorePronunciationAttempt, GeneratePronunciationDrill, GeneratePronunciationFeedback, GenerateVocabularyTerm, GenerateVocabularyGloss, GenerateConversationOpening, GenerateConversationReply, EvaluateConversation, GenerateConversationScenario, GenerateListeningStructure, GenerateListeningExplanation, AnswerListeningQuestion, GenerateReadingStructure, GenerateReadingExplanation, AnswerReadingPassageQuestion, ReviewWriting, GenerateReadingReasoning, ReviewContent, GenerateAssetContent, RateContent }
 
@@ -3008,9 +3001,7 @@ public sealed class MockAssessmentForbiddenException(string featureCode)
     public string FeatureCode { get; } = featureCode;
 }
 
-// ---------------------------------------------------------------------------
 // Provider contract — implement per model vendor
-// ---------------------------------------------------------------------------
 
 public interface IAiModelProvider
 {

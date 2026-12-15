@@ -17,7 +17,7 @@ public static class WritingResultVisibilityEndpoints
 {
     public static IEndpointRouteBuilder MapWritingResultVisibilityEndpoints(this IEndpointRouteBuilder app)
     {
-        // ── Learner: gated feedback (owner-checked in service) ──────────────────────
+        // Learner: gated feedback (owner-checked in service)
         var learner = app.MapGroup("/v1/writing/submissions")
             .RequireAuthorization("LearnerOnly")
             .RequireRateLimiting("PerUser");
@@ -33,7 +33,7 @@ public static class WritingResultVisibilityEndpoints
         })
         .WithName("GetWritingSubmissionFeedback");
 
-        // ── Learner: effective result-visibility for a scenario (or global) ─────────
+        // Learner: effective result-visibility for a scenario (or global)
         app.MapGet("/v1/writing/result-visibility", async (
             [FromQuery] Guid? scenarioId,
             IWritingResultVisibilityService service,
@@ -46,7 +46,7 @@ public static class WritingResultVisibilityEndpoints
         .RequireRateLimiting("PerUser")
         .WithName("GetWritingEffectiveResultVisibility");
 
-        // ── Admin: result-visibility config get/upsert ──────────────────────────────
+        // Admin: result-visibility config get/upsert
         var admin = app.MapGroup("/v1/admin/writing/result-visibility")
             .RequireAuthorization("AdminOnly")
             .RequireRateLimiting("PerUser")

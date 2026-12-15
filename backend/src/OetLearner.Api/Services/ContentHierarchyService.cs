@@ -6,7 +6,7 @@ namespace OetLearner.Api.Services;
 
 public class ContentHierarchyService(LearnerDbContext db)
 {
-    // ── Programs ──
+    // Programs
 
     public async Task<object> GetProgramsAsync(string? type, string? language, string? status, int page, int pageSize, CancellationToken ct)
     {
@@ -53,7 +53,7 @@ public class ContentHierarchyService(LearnerDbContext db)
         return existing;
     }
 
-    // ── Tracks ──
+    // Tracks
 
     public async Task<List<ContentTrack>> GetTracksAsync(string programId, CancellationToken ct)
         => await db.ContentTracks.Where(t => t.ProgramId == programId).OrderBy(t => t.DisplayOrder).ToListAsync(ct);
@@ -79,7 +79,7 @@ public class ContentHierarchyService(LearnerDbContext db)
         return existing;
     }
 
-    // ── Modules ──
+    // Modules
 
     public async Task<List<ContentModule>> GetModulesAsync(string trackId, CancellationToken ct)
         => await db.ContentModules.Where(m => m.TrackId == trackId).OrderBy(m => m.DisplayOrder).ToListAsync(ct);
@@ -106,7 +106,7 @@ public class ContentHierarchyService(LearnerDbContext db)
         return existing;
     }
 
-    // ── Lessons ──
+    // Lessons
 
     public async Task<List<ContentLesson>> GetLessonsAsync(string moduleId, CancellationToken ct)
         => await db.ContentLessons.Where(l => l.ModuleId == moduleId).OrderBy(l => l.DisplayOrder).ToListAsync(ct);
@@ -134,7 +134,7 @@ public class ContentHierarchyService(LearnerDbContext db)
         return existing;
     }
 
-    // ── Packages ──
+    // Packages
 
     public async Task<object> GetPackagesAsync(string? type, string? status, int page, int pageSize, CancellationToken ct)
     {
@@ -180,7 +180,7 @@ public class ContentHierarchyService(LearnerDbContext db)
         return existing;
     }
 
-    // ── Package Content Rules ──
+    // Package Content Rules
 
     public async Task<List<PackageContentRule>> GetPackageRulesAsync(string packageId, CancellationToken ct)
         => await db.PackageContentRules.Where(r => r.PackageId == packageId).ToListAsync(ct);
@@ -202,7 +202,7 @@ public class ContentHierarchyService(LearnerDbContext db)
         return true;
     }
 
-    // ── Package Access Resolution ──
+    // Package Access Resolution
 
     /// <summary>
     /// The learner's plan ids plus, for an Ultimate plan, the plan id(s) of the Full Course(s) it includes and of the
@@ -431,7 +431,7 @@ public class ContentHierarchyService(LearnerDbContext db)
         return accessibleContentIds;
     }
 
-    // ── Import Batches ──
+    // Import Batches
 
     public async Task<object> GetImportBatchesAsync(int page, int pageSize, CancellationToken ct)
     {
@@ -470,7 +470,7 @@ public class ContentHierarchyService(LearnerDbContext db)
         return true;
     }
 
-    // ── Free Preview Assets ──
+    // Free Preview Assets
 
     public async Task<List<FreePreviewAssetLearnerDto>> GetFreePreviewAssetsAsync(CancellationToken ct)
         => await db.FreePreviewAssets
@@ -489,7 +489,7 @@ public class ContentHierarchyService(LearnerDbContext db)
                 a.CreatedAt))
             .ToListAsync(ct);
 
-    // ── Testimonials ──
+    // Testimonials
 
     public async Task<object> GetTestimonialsAsync(int page, int pageSize, CancellationToken ct)
     {
@@ -510,7 +510,7 @@ public class ContentHierarchyService(LearnerDbContext db)
         return testimonial;
     }
 
-    // ── Foundation Resources ──
+    // Foundation Resources
 
     public async Task<List<FoundationResource>> GetFoundationResourcesAsync(string? type, CancellationToken ct)
     {

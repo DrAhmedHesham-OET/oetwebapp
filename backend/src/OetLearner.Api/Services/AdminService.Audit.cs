@@ -20,9 +20,7 @@ namespace OetLearner.Api.Services;
 public partial class AdminService
 {
 
-    // ════════════════════════════════════════════
     //  Audit Logs
-    // ════════════════════════════════════════════
 
     public async Task<object> GetAuditEventsAsync(string? action, string? actor, string? search,
         int page, int pageSize, CancellationToken ct)
@@ -101,9 +99,7 @@ public partial class AdminService
         return (Encoding.UTF8.GetBytes(builder.ToString()), $"audit-logs-{DateTime.UtcNow:yyyyMMddHHmmss}.csv");
     }
 
-    // ════════════════════════════════════════════
     //  Audit Log Detail  (B9)
-    // ════════════════════════════════════════════
 
     public async Task<object> GetAuditEventDetailAsync(string eventId, CancellationToken ct)
     {

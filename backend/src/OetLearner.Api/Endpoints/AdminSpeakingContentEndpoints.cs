@@ -32,7 +32,7 @@ public static class AdminSpeakingContentEndpoints
             .RequireRateLimiting("PerUser")
             .WithTags("Admin Speaking Role-Play Cards");
 
-        // ── Role-play card CRUD ───────────────────────────────────────────
+        // Role-play card CRUD
 
         group.MapGet("", async (
             AdminService service,
@@ -94,7 +94,7 @@ public static class AdminSpeakingContentEndpoints
                 AdminId(http), AdminName(http), id, ct)))
             .WithAdminWrite("AdminContentWrite");
 
-        // ── Bulk lifecycle (publish | archive) ────────────────────────────
+        // Bulk lifecycle (publish | archive)
         //
         // One atomic transaction + one audit row over a set of cards. Duplicate
         // is intentionally NOT bulk-able. The action-specific permission gate
@@ -112,7 +112,7 @@ public static class AdminSpeakingContentEndpoints
                 AdminId(http), AdminName(http), request.Action, request.Ids, ct)))
             .WithAdminWrite("AdminContentWrite");
 
-        // ── Phase 11 (G.11) — AI-assisted draft ───────────────────────────
+        // Phase 11 (G.11) — AI-assisted draft
         //
         // Routes through the grounded gateway via
         // `AdminService.AiDraftRolePlayCardAsync`. Persists a Draft card +
@@ -130,7 +130,7 @@ public static class AdminSpeakingContentEndpoints
                 gateway, AdminId(http), AdminName(http), request, ct)))
             .WithAdminWrite("AdminContentWrite");
 
-        // ── WS9 (SPK-007) — scanned/text PDF import → structured draft ─────
+        // WS9 (SPK-007) — scanned/text PDF import → structured draft
         //
         // Admin uploads a source paper (scanned or text PDF). The source is
         // persisted via IFileStorage (provenance) and text is extracted; a
@@ -176,7 +176,7 @@ public static class AdminSpeakingContentEndpoints
             .RequireRateLimiting("PerUserWrite")
             .WithAdminWrite("AdminContentWrite");
 
-        // ── Hidden interlocutor script ────────────────────────────────────
+        // Hidden interlocutor script
         //
         // GET returns the script, or 404 when none exists yet — the
         // typed frontend client `lib/api/speaking-role-play-cards.ts`
@@ -200,7 +200,7 @@ public static class AdminSpeakingContentEndpoints
                 AdminId(http), AdminName(http), id, request, ct)))
             .WithAdminWrite("AdminContentWrite");
 
-        // ── Hidden card types (2026-06-11 rebuild) — fully configurable CRUD ──
+        // Hidden card types (2026-06-11 rebuild) — fully configurable CRUD
         var cardTypes = app.MapGroup("/v1/admin/speaking/card-types")
             .RequireAuthorization("AdminContentRead")
             .RequireRateLimiting("PerUser")
@@ -228,7 +228,7 @@ public static class AdminSpeakingContentEndpoints
             Results.Ok(await service.DeleteSpeakingCardTypeAsync(AdminId(http), AdminName(http), id, ct)))
             .WithAdminWrite("AdminContentWrite");
 
-        // ── $0 full-corpus compatibility harness (PDF §10B/§10C) ──────────
+        // $0 full-corpus compatibility harness (PDF §10B/§10C)
         //
         // Runs every published card through the real Speaking path inside a
         // rolled-back transaction with a canned grader: zero provider calls,

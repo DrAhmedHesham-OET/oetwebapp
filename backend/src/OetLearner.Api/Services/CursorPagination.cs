@@ -61,7 +61,7 @@ public static class CursorPagination
 
     private sealed record CursorPayload(DateTimeOffset Timestamp, string Id);
 
-    // ── Ranked cursor ────────────────────────────────────────────────────────
+    // Ranked cursor
     // Keyset position for lists ordered by `rank DESC, title ASC, id ASC` (content search:
     // QualityScore; learner paper list: Priority). The (timestamp, id) cursor above cannot
     // express that order. The payload names its id `Key`, not `Id`, so a cursor of one shape

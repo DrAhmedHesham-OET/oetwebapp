@@ -264,7 +264,7 @@ public sealed class AiccQaIncidentService(LearnerDbContext db, IAiccTransaction 
         return new AiccQaEscapeReport(days, confirmed.Count, reported, released, released == 0 ? null : (double)escapedVersions / released, byRole, incidentRows, notes);
     }
 
-    // ── Attribution (pure over loaded rows) ────────────────────────────────
+    // Attribution (pure over loaded rows)
 
     private static IReadOnlyList<AiccQaParticipant> ParticipantsOf(AiccReviewRun run)
         => run.Profile == AiccQaConstants.ValidatorsProfile

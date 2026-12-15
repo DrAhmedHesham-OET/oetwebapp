@@ -151,7 +151,7 @@ public sealed class CompanionCalendarService(
 
     private static string CacheKey(string userId) => $"companion-calendar-busy:{userId}";
 
-    // ── status ───────────────────────────────────────────────────────────────
+    // status
 
     public async Task<CompanionCalendarStatus> GetStatusAsync(string userId, CancellationToken ct)
     {
@@ -173,7 +173,7 @@ public sealed class CompanionCalendarService(
             syncEnabled, !syncEnabled);
     }
 
-    // ── connect ──────────────────────────────────────────────────────────────
+    // connect
 
     public async Task<CompanionCalendarConnectResult> BuildConnectUrlAsync(string userId, CancellationToken ct)
     {
@@ -279,7 +279,7 @@ public sealed class CompanionCalendarService(
         cache.Remove(CacheKey(payload.UserId));
     }
 
-    // ── disconnect ───────────────────────────────────────────────────────────
+    // disconnect
 
     public async Task DisconnectAsync(string userId, CancellationToken ct)
     {
@@ -312,7 +312,7 @@ public sealed class CompanionCalendarService(
         }
     }
 
-    // ── busy time ────────────────────────────────────────────────────────────
+    // busy time
 
     private sealed record BusyWindow(
         bool Connected,
@@ -360,7 +360,7 @@ public sealed class CompanionCalendarService(
         return (int)Math.Round(minutes);
     }
 
-    // ── two-way sync ─────────────────────────────────────────────────────────
+    // two-way sync
 
     /// <summary>Where our own events are marked, so a learner's own events are never touched.</summary>
     private const string ItemProperty = "oetStudyPlanItemId";
@@ -683,7 +683,7 @@ public sealed class CompanionCalendarService(
         }
     }
 
-    // ── Google plumbing ──────────────────────────────────────────────────────
+    // Google plumbing
 
     private string BuildCallbackUrl()
         // The redirect URI the tutor calendar already registered with Google, so a learner connecting

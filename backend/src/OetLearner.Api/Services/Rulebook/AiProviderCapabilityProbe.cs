@@ -140,7 +140,7 @@ public sealed class AiProviderCapabilityProbe(
             return Failed(model, chat.Failure, notes);
         }
 
-        // ── Streaming ─────────────────────────────────────────────────────────
+        // Streaming
         // Asked for explicitly rather than inferred: whether a vendor accepts stream=true and
         // whether it emits tool-call deltas is exactly the kind of thing docs get wrong.
         var stream = await SendAsync(row, apiKey, new Dictionary<string, object?>
@@ -154,7 +154,7 @@ public sealed class AiProviderCapabilityProbe(
         var supportsStreaming = stream.Failure is null && stream.SawEventStream;
         if (!supportsStreaming) notes.Add($"streaming: {stream.Failure ?? "no text/event-stream response"}");
 
-        // ── Tool calling ──────────────────────────────────────────────────────
+        // Tool calling
         var tools = await SendAsync(row, apiKey, new Dictionary<string, object?>
         {
             ["model"] = model,
@@ -186,7 +186,7 @@ public sealed class AiProviderCapabilityProbe(
         var supportsTools = tools.Failure is null && tools.SawToolCalls;
         if (!supportsTools) notes.Add($"tools: {tools.Failure ?? "accepted the request but returned no tool call"}");
 
-        // ── JSON mode ─────────────────────────────────────────────────────────
+        // JSON mode
         // The single most load-bearing flag: many strict-JSON call sites depend on it, and Z.AI's
         // published schema for the multimodal GLM models omits response_format entirely.
         var json = await SendAsync(row, apiKey, new Dictionary<string, object?>
@@ -200,7 +200,7 @@ public sealed class AiProviderCapabilityProbe(
         var supportsJsonMode = json.Failure is null && json.SawJson;
         if (!supportsJsonMode) notes.Add($"json mode: {json.Failure ?? "accepted the request but returned no parseable JSON"}");
 
-        // ── Vision ────────────────────────────────────────────────────────────
+        // Vision
         // A 1x1 transparent PNG. A model that cannot take images rejects the content part outright,
         // which is a clean signal.
         const string OnePixelPng =
@@ -226,7 +226,7 @@ public sealed class AiProviderCapabilityProbe(
         var supportsVision = vision.Failure is null && !string.IsNullOrWhiteSpace(vision.Content);
         if (!supportsVision) notes.Add($"vision: {vision.Failure ?? "accepted the image part but returned no content"}");
 
-        // ── Thinking ──────────────────────────────────────────────────────────
+        // Thinking
         // Asked twice: once to switch thinking OFF. A model that accepts enabled-only tells us the
         // control must be rendered locked, which is the whole point of not faking the dropdown.
         var thinkingOff = await SendAsync(row, apiKey, new Dictionary<string, object?>
@@ -243,7 +243,7 @@ public sealed class AiProviderCapabilityProbe(
         if (!thinkingAccepted)
             notes.Add($"thinking: cannot be disabled ({Shorten(thinkingOff.Failure ?? "rejected")})");
 
-        // ── Embeddings ────────────────────────────────────────────────────────
+        // Embeddings
         // Separate endpoint entirely; many chat vendors have none.
         var embeddings = await ProbeEmbeddingsAsync(row, apiKey, model, ct);
         if (!embeddings) notes.Add("embeddings: no vector-embedding endpoint");

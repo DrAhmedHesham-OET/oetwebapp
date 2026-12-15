@@ -41,7 +41,7 @@ public static class AiccSpeakingEndpoints
 
     public static RouteGroupBuilder MapAiccSpeaking(this RouteGroupBuilder g)
     {
-        // ── Readiness and analysis ──────────────────────────────────────────
+        // Readiness and analysis
         g.MapGet("/speaking/readiness", async (IAiccSpScenarioService scenarios, CancellationToken ct)
                 => Results.Ok(await scenarios.ReadinessAsync(ct)))
             .WithAdminRead("AdminAiccReview");
@@ -66,7 +66,7 @@ public static class AiccSpeakingEndpoints
                 => Results.Ok(scenarios.AnalyseContent(body.Profession, body.ContentJson ?? "")))
             .WithAdminWrite("AdminAiccReview");
 
-        // ── Generation, batches and persona variants ───────────────────────
+        // Generation, batches and persona variants
         g.MapPost("/speaking/generate", async (AiccSpGenerateRequest body, HttpContext http, IAiccSpScenarioService scenarios, CancellationToken ct)
                 => Results.Ok(new { items = await scenarios.QueueGenerationAsync(body, AiccActor.FromPrincipal(http.User), ct) }))
             .WithAdminWrite("AdminAiccEdit");
@@ -88,7 +88,7 @@ public static class AiccSpeakingEndpoints
                 => Results.Ok(new { items = await variants.ListVariantsAsync(versionId, ct) }))
             .WithAdminRead("AdminAiccReview");
 
-        // ── Simulations (stored by the conversation QA role) and transcript replay (F21, stored simulations only) ──
+        // Simulations (stored by the conversation QA role) and transcript replay (F21, stored simulations only)
         g.MapGet("/speaking/versions/{versionId}/simulations", async (string versionId, IAiccSpSimulationService simulations, CancellationToken ct)
                 => Results.Ok(new { items = await simulations.ListTranscriptsAsync(versionId, ct) }))
             .WithAdminRead("AdminAiccReview");
@@ -101,7 +101,7 @@ public static class AiccSpeakingEndpoints
                 => Results.Ok(await simulations.ReplayAsync(body.SourceTranscriptId, body.VersionId, AiccActor.FromPrincipal(http.User), ct)))
             .WithAdminWrite("AdminAiccEdit");
 
-        // ── Test this card (text test; the real-audio live test is pending staging acceptance and owner approval) ──
+        // Test this card (text test; the real-audio live test is pending staging acceptance and owner approval)
         g.MapPost("/speaking/versions/{versionId}/card-tests", async (string versionId, HttpContext http, IAiccSpCardTestService tests, CancellationToken ct)
                 => Results.Ok(await tests.StartAsync(versionId, AiccActor.FromPrincipal(http.User), ct)))
             .WithAdminWrite("AdminAiccEdit");
@@ -142,7 +142,7 @@ public static class AiccSpeakingEndpoints
                 => Results.Ok(await tests.AbandonAsync(testId, AiccActor.FromPrincipal(http.User), ct)))
             .WithAdminWrite("AdminAiccEdit");
 
-        // ── Test this card live: a real spoken conversation with the patient on the live voice provider (admin only, no candidate record or credit) ──
+        // Test this card live: a real spoken conversation with the patient on the live voice provider (admin only, no candidate record or credit)
         g.MapPost("/speaking/versions/{versionId}/live-tests", async (string versionId, LiveStartRequest body, HttpContext http, IAiccSpLiveTestService live, CancellationToken ct)
                 => Results.Ok(await live.StartAsync(versionId, body.Sdp, AiccActor.FromPrincipal(http.User), ct, body.Profile)))
             .WithAdminWrite("AdminAiccEdit");
@@ -190,7 +190,7 @@ public static class AiccSpeakingEndpoints
                 => Results.Ok(await live.AbandonAsync(testId, AiccActor.FromPrincipal(http.User), ct)))
             .WithAdminWrite("AdminAiccEdit");
 
-        // ── Voice assignment and the opening-line preview of a version ─────
+        // Voice assignment and the opening-line preview of a version
         g.MapGet("/speaking/versions/{versionId}/voice-check", async (string versionId, IAiccSpVoiceService voices, CancellationToken ct)
                 => Results.Ok(await voices.CheckScenarioAsync(versionId, ct)))
             .WithAdminRead("AdminAiccReview");
@@ -203,7 +203,7 @@ public static class AiccSpeakingEndpoints
                 => Results.Ok(Audio(await voices.OpeningPreviewAsync(versionId, AiccActor.FromPrincipal(http.User), ct))))
             .WithAdminWrite("AdminAiccEdit");
 
-        // ── Publication: the platform card, then the Command Centre's own publish endpoint with the chosen targets ──
+        // Publication: the platform card, then the Command Centre's own publish endpoint with the chosen targets
         g.MapGet("/speaking/versions/{versionId}/publish-plan", async (string versionId, IAiccSpPublishService publish, CancellationToken ct)
                 => Results.Ok(await publish.PlanAsync(versionId, ct)))
             .WithAdminRead("AdminAiccReview");
@@ -216,7 +216,7 @@ public static class AiccSpeakingEndpoints
         g.MapPost("/speaking/exposure-check", () => Results.Ok(AiccSpExposureCheck.Run()))
             .WithAdminWrite("AdminAiccReview");
 
-        // ── Voice Studio ───────────────────────────────────────────────────
+        // Voice Studio
         g.MapGet("/voice/live-voices", () => Results.Ok(new
             {
                 voices = AiccSpVoiceMapper.LiveVoices(),

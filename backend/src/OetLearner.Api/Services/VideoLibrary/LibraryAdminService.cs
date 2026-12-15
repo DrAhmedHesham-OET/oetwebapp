@@ -6,12 +6,10 @@ using OetLearner.Api.Services.Content;
 
 namespace OetLearner.Api.Services.VideoLibrary;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Admin control of the independent libraries (owner brief 9 Dec 2026, Physiotherapy as an independent video library;
 // docs/PHYSIOTHERAPY-VIDEO-LIBRARY-2026-12-09.md). An item is either NATIVE to a library (a video whose VisibilityScope is
 // the library's scope, a materials folder scoped to its profession) or a MEMBER (a LibraryMemberships row: another library's
 // item added to it, keeping its id and its own library). Nothing here changes a Medicine learner's view: copying only adds rows.
-// ═════════════════════════════════════════════════════════════════════════════
 
 public sealed record LibraryCopyRequest(
     string? SourceScope,
@@ -114,7 +112,7 @@ public sealed class LibraryAdminService(LearnerDbContext db)
             "Kind must be video, collection, materialFolder or materialFile.");
     }
 
-    // ── Reads ────────────────────────────────────────────────────────────────
+    // Reads
 
     public async Task<IReadOnlyList<LibrarySummaryDto>> ListLibrariesAsync(CancellationToken ct)
     {
@@ -340,7 +338,7 @@ public sealed class LibraryAdminService(LearnerDbContext db)
         return new LibraryMaterialsDto(path, children, files);
     }
 
-    // ── Writes ───────────────────────────────────────────────────────────────
+    // Writes
 
     /// <summary>
     /// Bulk copy of one library's published videos (and optionally named materials folders) into a library. Idempotent: rows that
@@ -521,8 +519,6 @@ public sealed class LibraryAdminService(LearnerDbContext db)
         }
         return new LibraryItemResult(kind, itemId, false, rows.Count > 0, removeVideos.Count);
     }
-
-    // ── Helpers ──────────────────────────────────────────────────────────────
 
     private static string RequireItemId(string? itemId)
     {

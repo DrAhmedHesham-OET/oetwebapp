@@ -10,13 +10,11 @@ using OetLearner.Api.Services.Rulebook;
 
 namespace OetLearner.Api.Services.AiTools.Tools;
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Phase 5 v1 tool catalog. Seven implementations:
 //   4 read    : LookupRulebookRule, LookupVocabularyTerm, GetUserRecentAttempts, SearchRecallSet
 //   2 self-write: SaveUserNote, BookmarkRecallTerm
 //   1 ext-net : FetchDictionaryDefinition  (api.dictionaryapi.dev)
 // Catalog rows seeded by AiToolRegistry on first read; grants are deny-by-default.
-// ─────────────────────────────────────────────────────────────────────────────
 
 public sealed class LookupRulebookRuleTool : IAiToolExecutor
 {

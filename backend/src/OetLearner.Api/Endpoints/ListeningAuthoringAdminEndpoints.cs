@@ -120,7 +120,7 @@ public static class ListeningAuthoringAdminEndpoints
             return Results.Ok(report);
         });
 
-        // ── Part B/C source-stem recovery ─────────────────────────────────
+        // Part B/C source-stem recovery
         // Restores the printed question above each Part B/C item from the
         // paper's own question-paper text. Needed because migration
         // 20261128000000 replaced every sentinel stem with one generic heading
@@ -431,7 +431,7 @@ public static class ListeningAuthoringAdminEndpoints
             return Results.Ok(new { extracts = doc });
         });
 
-        // ─── Part A AI-assisted data entry (Mistral OCR + Claude) ──────────
+        // Part A AI-assisted data entry (Mistral OCR + Claude)
         //
         // POST   .../listening/extract — OCR the uploaded QuestionPaper +
         //        AnswerKey PDFs and stage a Pending draft (synchronous; ~20-40s).
@@ -639,7 +639,7 @@ public static class ListeningAuthoringAdminEndpoints
             return Results.Ok(new { ok = true });
         });
 
-        // ─── WS5: spec §19 manifest import / export ────────────────────────
+        // WS5: spec §19 manifest import / export
         //
         // GET  /v1/admin/papers/{id}/listening/manifest — export the current
         //      authored structure + extracts as a §19 manifest (round-trips).
@@ -690,7 +690,7 @@ public static class ListeningAuthoringAdminEndpoints
             }
         });
 
-        // ─── Transcript Segment CRUD ───────────────────────────────────────
+        // Transcript Segment CRUD
 
         group.MapGet("/extracts/{extractId}/transcript", async (
             string paperId,
@@ -894,7 +894,7 @@ public static class ListeningAuthoringAdminEndpoints
         .WithName("GetListeningTtsJobStatus")
         .WithSummary("Poll TTS synthesis job status.");
 
-        // ─── Bulk validate (not scoped to a single paperId) ───────────────
+        // Bulk validate (not scoped to a single paperId)
         app.MapPost("/v1/admin/papers/listening/bulk-validate", async (
             BulkValidateRequest body,
             IListeningStructureService svc,
@@ -945,7 +945,7 @@ public static class ListeningAuthoringAdminEndpoints
         .WithName("BulkValidateListeningPapers")
         .WithSummary("Validate multiple papers for publish readiness.");
 
-        // ─── QA: STT-transcribe an uploaded audio window ───────────────────
+        // QA: STT-transcribe an uploaded audio window
         //
         // Powers the Listening audio-boundary audit (scripts/listening/
         // fix-audio-boundaries.mjs): Extract Two cue detection needs a
@@ -1004,7 +1004,7 @@ public static class ListeningAuthoringAdminEndpoints
         .WithName("QaTranscribeListeningWindow")
         .WithSummary("Transcribe an uploaded audio window through the platform speech-to-text provider (QA tooling).");
 
-        // ─── WS4: Admin Sequence Builder ───────────────────────────────────
+        // WS4: Admin Sequence Builder
         //
         // Optional explicit exam-sequence (ordered FSM phases + per-phase
         // window durations) authored per paper. Consumed by the session FSM
@@ -1101,7 +1101,7 @@ public static class ListeningAuthoringAdminEndpoints
             return Results.Ok(report);
         });
 
-        // ── Fleet-wide Part B/C source recovery ────────────────────────────
+        // Fleet-wide Part B/C source recovery
         // The per-paper routes above are keyed on {paperId}; these sweep the
         // whole Listening catalogue in one call. Restoring ~46 Atlas/Nova papers
         // one at a time is exactly the kind of manual loop that leaves a gap,
@@ -1188,7 +1188,7 @@ public static class ListeningAuthoringAdminEndpoints
         }
     }
 
-    // ─── Bulk validate DTOs ──────────────────────────────────────────────────
+    // Bulk validate DTOs
     public sealed record BulkValidateRequest(IReadOnlyList<string> PaperIds);
     public sealed record BulkValidateResult(string PaperId, string? Title, string Status, bool IsPublishReady, IReadOnlyList<string> Issues);
     public sealed record BulkValidateSummary(int Total, int Ready, int NotReady);

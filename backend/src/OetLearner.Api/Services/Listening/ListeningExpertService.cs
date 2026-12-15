@@ -6,9 +6,7 @@ using OetLearner.Api.Services.Assessment;
 
 namespace OetLearner.Api.Services.Listening;
 
-// ─────────────────────────────────────────────────────────────────────────────
 // DTOs
-// ─────────────────────────────────────────────────────────────────────────────
 
 public sealed record ListeningExpertAttemptsPagedResponse(
     IReadOnlyList<ListeningExpertAttemptSummary> Items,
@@ -116,9 +114,7 @@ public sealed record ListeningExpertFeedbackRequest(
     int? RawScoreOverride,
     string? ScoreOverrideReason);
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Interface
-// ─────────────────────────────────────────────────────────────────────────────
 
 public sealed record ListeningExpertMyReviewsPagedResponse(
     IReadOnlyList<ListeningExpertMyReviewSummary> Items,
@@ -155,9 +151,7 @@ public interface IListeningExpertService
         string expertId, string attemptId, CancellationToken ct);
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Implementation
-// ─────────────────────────────────────────────────────────────────────────────
 
 public sealed class ListeningExpertService(
     LearnerDbContext db,
@@ -171,7 +165,7 @@ public sealed class ListeningExpertService(
 
     private static readonly JsonSerializerOptions JsonOpts = new(JsonSerializerDefaults.Web);
 
-    // ── Paginated attempt list ────────────────────────────────────────────────
+    // Paginated attempt list
 
     public async Task<ListeningExpertAttemptsPagedResponse> GetAttemptsPagedAsync(
         string expertId, int page, int pageSize, string? learnerId, string? paperId, string? search, CancellationToken ct)
@@ -280,7 +274,7 @@ public sealed class ListeningExpertService(
         return new ListeningExpertAttemptsPagedResponse(items, total, page, pageSize);
     }
 
-    // ── My reviews (paginated) ────────────────────────────────────────────────
+    // My reviews (paginated)
 
     public async Task<ListeningExpertMyReviewsPagedResponse> GetMyReviewsPagedAsync(
         string expertId, int page, int pageSize, CancellationToken ct)
@@ -358,7 +352,7 @@ public sealed class ListeningExpertService(
         return new ListeningExpertMyReviewsPagedResponse(items, total, page, pageSize);
     }
 
-    // ── Full review bundle ────────────────────────────────────────────────────
+    // Full review bundle
 
     public async Task<ListeningExpertReviewBundle> GetReviewBundleAsync(
         string expertId, string attemptId, CancellationToken ct)
@@ -480,7 +474,7 @@ public sealed class ListeningExpertService(
         return new ListeningExpertReviewBundle(meta, answerItems, existing is null ? null : MapFeedback(existing));
     }
 
-    // ── Submit / update feedback ──────────────────────────────────────────────
+    // Submit / update feedback
 
     // Listening expert review is assignment-bound: an expert may only review
     // submitted attempts attached to an active Listening review assignment.
@@ -622,7 +616,7 @@ public sealed class ListeningExpertService(
         return MapFeedback(existing);
     }
 
-    // ── Get existing feedback ─────────────────────────────────────────────────
+    // Get existing feedback
 
     private static bool HasOwnerConvertedScore(ListeningAttempt attempt)
         => attempt.MaxRawScore == OetScoring.ListeningReadingRawMax
@@ -648,8 +642,6 @@ public sealed class ListeningExpertService(
 
         return feedback is null ? null : MapFeedback(feedback);
     }
-
-    // ── Helpers ───────────────────────────────────────────────────────────────
 
     private async Task EnsureActiveExpertAsync(string expertId, CancellationToken ct)
     {
@@ -723,7 +715,7 @@ public sealed class ListeningExpertService(
         return $"%{escaped}%";
     }
 
-    // ── WORK-STREAM 7a: distractor / speaker-attitude surfacing ───────────────
+    // WORK-STREAM 7a: distractor / speaker-attitude surfacing
 
     /// <summary>
     /// Builds the per-option distractor breakdown for an MCQ question. Returns

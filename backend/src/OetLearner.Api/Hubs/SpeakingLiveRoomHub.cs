@@ -43,9 +43,7 @@ public sealed class SpeakingLiveRoomHub : Hub
 
     public static string LiveRoomGroup(string liveRoomId) => $"live-room:{liveRoomId}";
 
-    // ─────────────────────────────────────────────────────────────────
     // Client → server: join a room as an authenticated participant.
-    // ─────────────────────────────────────────────────────────────────
     public async Task JoinRoom(string liveRoomId)
     {
         if (string.IsNullOrWhiteSpace(liveRoomId))
@@ -100,9 +98,7 @@ public sealed class SpeakingLiveRoomHub : Hub
             Context.ConnectionAborted);
     }
 
-    // ─────────────────────────────────────────────────────────────────
     // Tutor-only: raise a cue from the interlocutor script.
-    // ─────────────────────────────────────────────────────────────────
     public async Task BroadcastCue(string liveRoomId, string cueIndex)
     {
         if (string.IsNullOrWhiteSpace(liveRoomId))
@@ -147,9 +143,7 @@ public sealed class SpeakingLiveRoomHub : Hub
             cueIndex);
     }
 
-    // ─────────────────────────────────────────────────────────────────
     // Owner or tutor: end the room.
-    // ─────────────────────────────────────────────────────────────────
     public async Task EndRoom(string liveRoomId)
     {
         if (string.IsNullOrWhiteSpace(liveRoomId))
@@ -187,9 +181,7 @@ public sealed class SpeakingLiveRoomHub : Hub
             userId);
     }
 
-    // ─────────────────────────────────────────────────────────────────
     // Helpers
-    // ─────────────────────────────────────────────────────────────────
 
     private bool IsParticipant(SpeakingSession session, string userId)
     {
@@ -212,10 +204,8 @@ public sealed class SpeakingLiveRoomHub : Hub
            ?? Context.User?.FindFirstValue("sub");
 }
 
-// ─────────────────────────────────────────────────────────────────────
 // Wire-format records — keep field names in lock-step with the
 // frontend SignalR client.
-// ─────────────────────────────────────────────────────────────────────
 
 public sealed record SpeakingLiveRoomSnapshot(
     string LiveRoomId,

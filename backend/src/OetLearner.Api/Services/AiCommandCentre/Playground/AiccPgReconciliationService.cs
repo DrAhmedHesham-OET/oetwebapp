@@ -439,7 +439,7 @@ public sealed class AiccPgReconciliationService(LearnerDbContext db, IAiccTransa
         }, ct);
     }
 
-    // ── internals ───────────────────────────────────────────────────────────
+    // internals
 
     /// <summary>The comparison rule: the difference is measured against the provider's own figure. A zero statement against a non-zero ledger is always flagged.</summary>
     public static (decimal Diff, double? Pct, bool Flagged) Compare(decimal statement, decimal ledgerTotal, double tolerancePct)

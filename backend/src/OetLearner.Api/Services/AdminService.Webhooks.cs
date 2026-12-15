@@ -20,9 +20,7 @@ namespace OetLearner.Api.Services;
 public partial class AdminService
 {
 
-    // ════════════════════════════════════════════
     //  Webhook Monitoring
-    // ════════════════════════════════════════════
 
     public async Task<object> GetWebhookEventsAsync(
         string? gateway, string? status, int page, int pageSize, CancellationToken ct)

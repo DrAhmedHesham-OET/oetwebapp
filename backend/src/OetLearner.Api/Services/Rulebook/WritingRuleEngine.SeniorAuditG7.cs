@@ -12,7 +12,6 @@ namespace OetLearner.Api.Services.Rulebook;
 /// </summary>
 public sealed partial class WritingRuleEngine
 {
-    // ---------------------------------------------------------------------
     // re_line_age_when_no_dob (new) — OA3-03 / OA4 §1: "aged X" is the Re:
     // line identification when the source gives an age but no DOB. Live
     // misses: "Re: Mr Allen Mathis" (notes "61 years old"), "Re: Miss Cathy
@@ -20,7 +19,6 @@ public sealed partial class WritingRuleEngine
     // "Re: Ms Betty Johnson" (81), "Re: Ms Louise Geller" (25), "Re: Mr David
     // Taylor" (38). The patient's age comes from WritingPatientAgeExtractor,
     // so relatives' ages, age lists and past-event ages never count.
-    // ---------------------------------------------------------------------
 
     // Any date-of-birth marker in the notes hands the Re: line to
     // re_line_dob_priority (DOB has priority), including "born on" wording
@@ -74,7 +72,6 @@ public sealed partial class WritingRuleEngine
             Quote: reLine.Trim(), FixSuggestion: fix.Trim());
     }
 
-    // ---------------------------------------------------------------------
     // address_content_unsupported (new) — DECISIONS §C16: the address block is
     // exactly the task's recipient content. (a) Every line before the date
     // must be supported by the Writing Task or the case notes (case- and
@@ -87,7 +84,6 @@ public sealed partial class WritingRuleEngine
     // "London"). Source-gated on a task that actually addresses a letter to
     // someone ("letter ... to", "write to"), so a task with no recipient
     // instruction can never prove an address invented.
-    // ---------------------------------------------------------------------
 
     private static readonly Regex SaG7LetterToRe = new(
         @"\b(?:letter\b[^.\n]{0,80}?|write\s+)\bto\b", RegexOptions.IgnoreCase);
@@ -269,7 +265,6 @@ public sealed partial class WritingRuleEngine
         }
     }
 
-    // ---------------------------------------------------------------------
     // role_salutation_matches_task (extension, Model Answer only) — OA2-17 /
     // HouseStyle rule 4a: "When the task gives a named ROLE but no person
     // name, the salutation uses that exact role." The existing detector only
@@ -278,7 +273,6 @@ public sealed partial class WritingRuleEngine
     // "Dear Doctor,". This branch emits ONLY the bare-role shape: the first
     // recipient line is the role itself, the task corroborates the role and
     // names no person holding it.
-    // ---------------------------------------------------------------------
 
     private static readonly Regex SaG7BareRoleRecipientLineRe = new(
         @"^(?!The\b)(?<role>[A-Z][A-Za-z]+(?:\s+[A-Za-z]+){0,3}?\s+(?:Officer|Manager|Coordinator|Co-ordinator|Registrar|Director|Secretary|Lead|Practitioner))\s*$");

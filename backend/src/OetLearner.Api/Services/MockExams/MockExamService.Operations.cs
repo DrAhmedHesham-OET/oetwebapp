@@ -15,7 +15,7 @@ public sealed partial class MockExamService
 {
     private const int ZoomMaxAttempts = 6;
 
-    // ── Outbox ──────────────────────────────────────────────────────────────────────────────────────────────────
+    // Outbox
 
     private async Task<bool> QueueMessageAsync(string? sittingId, string? bookingId, string kind, string dedupeKey, string? recipientUserId,
         string? email, string subject, string body, object? extra, CancellationToken ct)
@@ -233,7 +233,7 @@ public sealed partial class MockExamService
         return new { queued = true };
     }
 
-    // ── Zoom ────────────────────────────────────────────────────────────────────────────────────────────────────
+    // Zoom
 
     public async Task<int> ProvisionZoomAsync(CancellationToken ct)
     {
@@ -328,7 +328,7 @@ public sealed partial class MockExamService
         return new { booking.Id, booking.ZoomStatus };
     }
 
-    // ── Reminders, notices, escalation, expiry ──────────────────────────────────────────────────────────────────
+    // Reminders, notices, escalation, expiry
 
     private static List<int> ReminderOffsets()
         => Tunables.MockExamsReminderOffsetsMinutes.Value

@@ -115,7 +115,7 @@ public static class JevSpeakingAdvisor
     public static IReadOnlyList<string> CrosscheckCriteria(SpeakingCrosscheckSchema schema) =>
         SpecsFor(schema).Select(s => s.Code).ToArray();
 
-    // ── Text builders ───────────────────────────────────────────────────────
+    // Text builders
 
     /// <summary>Speaker-labelled transcript text from a segments JSON array
     /// (<c>{speaker, text, ...}</c>). Empty on malformed input.</summary>
@@ -178,7 +178,7 @@ public static class JevSpeakingAdvisor
         return Clip(sb.ToString().TrimEnd(), MaxCardChars);
     }
 
-    // ── Readiness (pre-grade) ───────────────────────────────────────────────
+    // Readiness (pre-grade)
 
     /// <summary>
     /// Three parallel Nouls over the transcript and card summary: on task, gibberish
@@ -260,7 +260,7 @@ public static class JevSpeakingAdvisor
         }
     }
 
-    // ── Cross-check (post-grade) ────────────────────────────────────────────
+    // Cross-check (post-grade)
 
     /// <summary>
     /// ONE call: a Score per text-assessable criterion (concrete level descriptions) plus a
@@ -392,7 +392,7 @@ public static class JevSpeakingAdvisor
         }
     }
 
-    // ── Persistence helpers ─────────────────────────────────────────────────
+    // Persistence helpers
 
     /// <summary>The advisory as a plain object for JSON storage: signals, codes, verdicts and
     /// rounded numbers only, never transcript or quote text. Null when no call produced a result.</summary>
@@ -452,7 +452,7 @@ public static class JevSpeakingAdvisor
         Details = JsonSerializer.Serialize(payload),
     };
 
-    // ── Internals ───────────────────────────────────────────────────────────
+    // Internals
 
     private static async Task<(JevJudgmentResult? Result, string? Reason)> AskBoxedAsync(
         ITypeSafeJudgmentService judgments,

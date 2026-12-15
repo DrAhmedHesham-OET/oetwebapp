@@ -214,9 +214,7 @@ public sealed class SpeakingSessionService(
             LiveVoiceAvailable: IsLiveVoiceAvailable());
     }
 
-    // ─────────────────────────────────────────────────────────────────
     // Warm-up transitions (Phase 3)
-    // ─────────────────────────────────────────────────────────────────
 
     /// <summary>
     /// Marks the warm-up window as started. Idempotent — calling twice
@@ -812,9 +810,7 @@ public sealed class SpeakingSessionService(
         return await GetSessionForLearnerAsync(userId, sessionId, ct);
     }
 
-    // ─────────────────────────────────────────────────────────────────
     // WS1 — server-authoritative clock & technical-issue reporting
-    // ─────────────────────────────────────────────────────────────────
 
     /// <summary>
     /// Computes the authoritative session clock entirely server-side from
@@ -1055,9 +1051,7 @@ public sealed class SpeakingSessionService(
     private static int ResolveRoleplayIndex(SpeakingSession session)
         => session.Rp2PrepStartedAt is not null || session.Rp2StartedAt is not null ? 2 : 1;
 
-    // ─────────────────────────────────────────────────────────────────
     // Helpers
-    // ─────────────────────────────────────────────────────────────────
 
     private async Task<SpeakingSession> LoadOwnedSessionAsync(
         string userId,

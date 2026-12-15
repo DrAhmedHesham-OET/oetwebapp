@@ -9,7 +9,7 @@ public static partial class Tunables
 {
     private const string AreaAiccLibrary = "AI Command Centre library";
 
-    // ── Duplicate / originality guard (F08) ─────────────────────────────────
+    // Duplicate / originality guard (F08)
 
     public static readonly Tunable<double> AiccLibDuplicateThreshold = Decimal(
         "aicc.library.duplicate_threshold", AreaAiccLibrary, "Near-duplicate similarity",
@@ -31,14 +31,14 @@ public static partial class Tunables
         "On (the shipped default) = a version that is a near-duplicate of an already published asset cannot be published until a Super Admin records a written override. Off = the duplicate check is advisory only.",
         true);
 
-    // ── Export fidelity (F04) ───────────────────────────────────────────────
+    // Export fidelity (F04)
 
     public static readonly Tunable<bool> AiccLibFidelityGateEnabled = Bool(
         "aicc.library.fidelity_gate_enabled", AreaAiccLibrary, "Require a passing export check before publication",
         "On = a version can be published only after its PDF, editable document, JSON and Markdown exports were checked against the approved text and all matched (run the check on the Library tab). Off (the shipped default) = the check is available but not required.",
         false);
 
-    // ── Coverage map (F16) ──────────────────────────────────────────────────
+    // Coverage map (F16)
 
     public static readonly Tunable<IReadOnlyList<string>> AiccLibCoverageSkills = Csv(
         "aicc.library.coverage_skills", AreaAiccLibrary, "Skills in the coverage grid",
@@ -70,7 +70,7 @@ public static partial class Tunables
         "The coverage map lists at most this many missing cells with a prefilled generation request; the count of all missing cells is always shown.",
         200, 10, 2000, "cells");
 
-    // ── Clinical currency (F17) ─────────────────────────────────────────────
+    // Clinical currency (F17)
 
     public static readonly Tunable<int> AiccLibCurrencyDefaultReviewDays = Int(
         "aicc.library.currency_default_review_days", AreaAiccLibrary, "Default guideline review period",
@@ -82,7 +82,7 @@ public static partial class Tunables
         "The currency scan lists tags whose review date falls within this many days as due soon. 0 = no early warning.",
         30, 0, 365, "days");
 
-    // ── Mock assembler (F20) ────────────────────────────────────────────────
+    // Mock assembler (F20)
 
     public static readonly Tunable<int> AiccLibAssemblerMaxItems = Int(
         "aicc.library.assembler_max_items", AreaAiccLibrary, "Most items in one assembled mock",
@@ -94,7 +94,7 @@ public static partial class Tunables
         "An item that went into an approved mock within this many days is put behind every item that did not. 0 = recent use is ignored and only the total use count decides.",
         30, 0, 365, "days");
 
-    // ── Library search, bulk actions, Tutor Book ────────────────────────────
+    // Library search, bulk actions, Tutor Book
 
     public static readonly Tunable<int> AiccLibSearchMaxPage = Int(
         "aicc.library.search_max_page", AreaAiccLibrary, "Most rows per library search page",

@@ -27,7 +27,7 @@ public static class AiccFdSelfCheck
         var listeningJson = AiccFdJson.Serialize(listening);
         var media = listening.AudioSegments.Select(s => s.AudioFileName).ToList();
 
-        // ── Neutral fixtures and schema round trip (AT-R0, AT-L0) ───────────
+        // Neutral fixtures and schema round trip (AT-R0, AT-L0)
         var readingReport = AiccFdValidators.ValidateReading(reading);
         var listeningReport = AiccFdValidators.ValidateListening(listening, media);
         Check("Neutral schemas", "The Reading fixture has Part A 20, Part B 6, Part C 16 and passes", ErrorFree(readingReport) && readingReport.Counts is { PartA: 20, PartB: 6, PartC: 16, Total: 42 }, $"{readingReport.Errors} error(s), {readingReport.Warnings} warning(s)");
@@ -44,11 +44,11 @@ public static class AiccFdSelfCheck
             listeningAgain is not null && AiccFdJson.Serialize(listeningAgain) == listeningJson && listeningAgain.AudioSegments.Count == listening.AudioSegments.Count, $"{listening.AudioSegments.Count} segment(s)");
         Check("Neutral schemas", "Content that is not in the schema is reported, never guessed", Has(AiccFdValidators.ValidateReading("{\"hello\":1}"), "schema_version") || Has(AiccFdValidators.ValidateReading("not json"), "schema_unreadable"), "unreadable or wrong version");
 
-        // ── The JSON Schema documents match the shapes ──────────────────────
+        // The JSON Schema documents match the shapes
         Check("JSON Schema documents", "Both documents are valid JSON and every required property they list is present in the serialised fixture",
             RequiredPresent(AiccFdJsonSchemas.ReadingExamV1, readingJson) && RequiredPresent(AiccFdJsonSchemas.ListeningExamV1, listeningJson), "root and part level checked");
 
-        // ── The neutral structure agrees with the platform's own ────────────
+        // The neutral structure agrees with the platform's own
         var platformShape = OetLearner.Api.Services.Reading.ReadingStructureService.CanonicalShape;
         Check("Platform agreement", "The neutral Reading structure equals the platform's published 20/6/16",
             platformShape.TryGetValue(ReadingPartCode.A, out var pa) && platformShape.TryGetValue(ReadingPartCode.B, out var pb) && platformShape.TryGetValue(ReadingPartCode.C, out var pc)
@@ -58,7 +58,7 @@ public static class AiccFdSelfCheck
             && OetLearner.Api.Services.Listening.ListeningStructureService.CanonicalPartBCount == AiccFdConstants.ListeningPartB
             && OetLearner.Api.Services.Listening.ListeningStructureService.CanonicalPartCCount == AiccFdConstants.ListeningPartC, "no drift");
 
-        // ── Generic validators catch broken Reading copies ──────────────────
+        // Generic validators catch broken Reading copies
         AiccFdReadingExam MutateReading(int partIndex, Func<AiccFdReadingPart, AiccFdReadingPart> change)
             => reading with { Parts = reading.Parts.Select((p, i) => i == partIndex ? change(p) : p).ToList() };
         AiccFdReadingPart MutateQuestion(AiccFdReadingPart p, int index, Func<AiccFdReadingQuestion, AiccFdReadingQuestion> change)
@@ -77,7 +77,7 @@ public static class AiccFdSelfCheck
         Check("Reading validators", "A missing part is detected", Has(AiccFdValidators.ValidateReading(reading with { Parts = reading.Parts.Take(2).ToList() }), "part_missing"), "part_missing");
         Check("Reading validators", "A wrong schema version is detected", Has(AiccFdValidators.ValidateReading(reading with { SchemaVersion = "other/9" }), "schema_version"), "schema_version");
 
-        // ── Generic validators catch broken Listening copies (LISTEN-BASE-05) ─
+        // Generic validators catch broken Listening copies (LISTEN-BASE-05)
         AiccFdListeningExam MutateListening(Func<AiccFdListeningExam, AiccFdListeningExam> change) => change(listening);
         var manifest = AiccFdJson.ManifestOf(listening);
         bool ManifestHas(AiccFdAudioManifest m, string code, IReadOnlyCollection<string>? mediaList = null)
@@ -102,7 +102,7 @@ public static class AiccFdSelfCheck
         Check("Listening validators", "An evidence timestamp that is only half given is detected",
             Has(AiccFdValidators.ValidateListening(MutateListening(e => e with { Parts = e.Parts.Select((p, i) => i == 0 ? p with { Items = p.Items.Select((it, ii) => ii == 0 ? it with { Evidence = [it.Evidence![0] with { EndSeconds = null }] } : it).ToList() } : p).ToList() }), media), "evidence_time_incomplete"), "evidence_time_incomplete");
 
-        // ── Deterministic question-only leakage heuristics ──────────────────
+        // Deterministic question-only leakage heuristics
         var settings = AiccFdLeakSettings.Default;
         AiccFdLeakItem Item(string stem, string key, params string[] texts)
             => new("x", stem, texts.Select((t, i) => new AiccFdOption(((char)('A' + i)).ToString(), t)).ToList(), key);
@@ -117,7 +117,7 @@ public static class AiccFdSelfCheck
         Check("Leakage heuristics", "The neutral fixtures show no answer-position run", !AiccFdLeakCheck.CheckExam(AiccFdLeakCheck.ItemsOf(reading), settings).Any(s => s.Code == "answer_position_run")
             && !AiccFdLeakCheck.CheckExam(AiccFdLeakCheck.ItemsOf(listening), settings).Any(s => s.Code == "answer_position_run"), "keys rotate");
 
-        // ── The solvers never receive the key (SIGN-04, READ-04, READ-05) ───
+        // The solvers never receive the key (SIGN-04, READ-04, READ-05)
         var secret = "ZZ-SECRET-KEY-7";
         var spiked = reading with
         {
@@ -138,7 +138,7 @@ public static class AiccFdSelfCheck
         Check("Solver isolation", "A neutral Listening exam builds a solver input from its transcript", AiccFdSolver.BuildSet(AiccSkills.Listening, listeningJson) is { Parts.Count: 3 }, "3 parts");
         Check("Solver isolation", "An asset that is not in the neutral schema is not solved", AiccFdSolver.BuildSet(AiccSkills.Reading, "{\"notes\":[\"x\"]}") is null, "no guessing");
 
-        // ── Reading a solver's answer and comparing it with the key ─────────
+        // Reading a solver's answer and comparing it with the key
         var good = AiccFdSolver.ParseAnswers("{\"answers\":[{\"itemId\":\"r-A-1\",\"answer\":\"alpha1\",\"quote\":\"q\",\"confidence\":0.9}]}");
         Check("Solver answers", "A valid solver answer is read", good.Ok && good.Answers.Count == 1 && good.Answers[0].Confidence == 0.9, "1 answer");
         Check("Solver answers", "JSON wrapped in prose is still read", AiccFdSolver.ParseAnswers("Here:\n{\"answers\":[]}\nDone").Ok, "extracted");
@@ -179,7 +179,7 @@ public static class AiccFdSelfCheck
         var wrongOnly = AiccFdSolver.CompareQuestionOnly(onlyItem0, [Answer(wrong, null, "stem_or_options", 0.95)], readingLines, AiccRoles.QuestionOnly, "p", "m", 0.7, settings);
         Check("Question-only comparison", "A wrong answer without the source raises no finding", wrongOnly.Findings.Count == 0, "no leakage shown");
 
-        // ── Documents with missing parts, speakers or segments are reported, never a server error ──
+        // Documents with missing parts, speakers or segments are reported, never a server error
         static bool NoThrow(Func<object?> run)
         {
             try
@@ -202,14 +202,14 @@ public static class AiccFdSelfCheck
         Check("Missing parts", "A speaker with no id does not stop the transcript from being read for a solver",
             AiccFdSolver.BuildSet(AiccSkills.Listening, AiccFdJson.Serialize(nullSpeaker)) is { Parts.Count: 3 }, "3 parts");
 
-        // ── A turn rendered as several segments (LISTEN-BASE-05) ────────────
+        // A turn rendered as several segments (LISTEN-BASE-05)
         var firstSegment = manifest.Segments[0];
         var halves = new List<AiccFdAudioSegment> { firstSegment with { SegmentId = "seg-a", EndSeconds = 2.0, Alignment = null }, firstSegment with { SegmentId = "seg-b", StartSeconds = 2.0, Alignment = null } };
         var splitTurn = manifest with { Segments = halves.Concat(manifest.Segments.Skip(1)).ToList() };
         Check("Listening validators", "Evidence anywhere in a turn that is split over several segments is found inside its audio",
             !AiccFdValidators.ValidateAudioManifest(splitTurn, media).Any(i => i.Code == "evidence_outside_segment"), "the whole stretch of the turn is used");
 
-        // ── The structure checks also run in the code-validation stage ──────
+        // The structure checks also run in the code-validation stage
         var stageValidator = new AiccFdAssetValidator();
         var readingAsset = new AiccAsset { Skill = AiccSkills.Reading, AssetType = AiccFdConstants.FixtureAssetType };
         var brokenReading = AiccFdJson.Serialize(MutateReading(0, p => p with { Questions = p.Questions.Skip(1).ToList() }));

@@ -4,7 +4,6 @@ using OetLearner.Api.Domain;
 
 namespace OetLearner.Api.Services.Listening;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Pronunciation Library Service — Listening Phase 4 (OET_LISTENING_MODULE_PATHWAY §15)
 //
 // Manages per-learner spaced-repetition pronunciation cards for the Listening
@@ -27,7 +26,6 @@ namespace OetLearner.Api.Services.Listening;
 //     can practice them in the same session they were added.
 //   • RetentionScore evolves additively (clamped 0..100) rather than being
 //     recomputed from `quality / 5 * 100` each review.
-// ═════════════════════════════════════════════════════════════════════════════
 
 /// <summary>
 /// Listening pronunciation library — manages master pronunciation cards and
@@ -63,9 +61,7 @@ public interface IPronunciationService
     Task RemoveCardAsync(string userId, Guid cardId, CancellationToken ct);
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // DTOs
-// ─────────────────────────────────────────────────────────────────────────────
 
 /// <summary>Flattened projection of a learner's pronunciation card joined to
 /// its master row. Sent over the wire by the GET endpoints.</summary>
@@ -103,9 +99,7 @@ public sealed record PronunciationStatsDto(
     int Struggling,
     int DueToday);
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Service implementation
-// ─────────────────────────────────────────────────────────────────────────────
 
 public sealed class PronunciationService(
     LearnerDbContext db,
@@ -114,7 +108,7 @@ public sealed class PronunciationService(
 {
     private static int MaxReviewCap => OetLearner.Api.Services.TunableConfig.Tunables.ContentLeftListeningPronunciationReviewCap.Value;
 
-    // ── AddCardAsync ────────────────────────────────────────────────────────
+    // AddCardAsync
 
     public async Task<LearnerPronunciationCard> AddCardAsync(
         string userId, string word, string source, CancellationToken ct)
@@ -157,7 +151,7 @@ public sealed class PronunciationService(
         return card;
     }
 
-    // ── GetUserCardsAsync ───────────────────────────────────────────────────
+    // GetUserCardsAsync
 
     public async Task<IReadOnlyList<PronunciationCardDto>> GetUserCardsAsync(
         string userId, CancellationToken ct)
@@ -193,7 +187,7 @@ public sealed class PronunciationService(
         return rows;
     }
 
-    // ── GetDueForReviewAsync ────────────────────────────────────────────────
+    // GetDueForReviewAsync
 
     public async Task<IReadOnlyList<PronunciationCardDto>> GetDueForReviewAsync(
         string userId, int max, CancellationToken ct)
@@ -231,7 +225,7 @@ public sealed class PronunciationService(
         return rows;
     }
 
-    // ── SubmitReviewAsync ───────────────────────────────────────────────────
+    // SubmitReviewAsync
 
     public async Task<PronunciationReviewResult> SubmitReviewAsync(
         string userId, Guid cardId, int quality, CancellationToken ct)
@@ -295,7 +289,7 @@ public sealed class PronunciationService(
             RetentionScore: card.RetentionScore);
     }
 
-    // ── GetStatsAsync ───────────────────────────────────────────────────────
+    // GetStatsAsync
 
     public async Task<PronunciationStatsDto> GetStatsAsync(string userId, CancellationToken ct)
     {
@@ -325,7 +319,7 @@ public sealed class PronunciationService(
             DueToday: dueToday);
     }
 
-    // ── EnsureCardExistsAsync ───────────────────────────────────────────────
+    // EnsureCardExistsAsync
 
     public async Task<PronunciationCard> EnsureCardExistsAsync(string word, CancellationToken ct)
     {
@@ -373,7 +367,7 @@ public sealed class PronunciationService(
         return card;
     }
 
-    // ── RemoveCardAsync ─────────────────────────────────────────────────────
+    // RemoveCardAsync
 
     public async Task RemoveCardAsync(string userId, Guid cardId, CancellationToken ct)
     {

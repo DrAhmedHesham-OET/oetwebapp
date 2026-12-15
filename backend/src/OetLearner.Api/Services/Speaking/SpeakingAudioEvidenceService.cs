@@ -354,7 +354,7 @@ public sealed class SpeakingAudioEvidenceService(
         }, budget.Token);
     }
 
-    // ── What the candidate said, and which clip carries it ───────────────────────────────
+    // What the candidate said, and which clip carries it
 
     internal sealed record CandidateTurn(string Text, int StartMs, int EndMs, string? RecordingId);
 
@@ -442,7 +442,7 @@ public sealed class SpeakingAudioEvidenceService(
     private static int SpeechSeconds(IReadOnlyList<CandidateTurn> turns)
         => (int)Math.Round(turns.Sum(t => Math.Max(0, t.EndMs - t.StartMs)) / 1000.0);
 
-    // ── The request ───────────────────────────────────────────────────────────────────────
+    // The request
 
     internal static string BuildUserPrompt(int clipCount, int candidateTurns, int speechSeconds, string nonce)
     {
@@ -491,7 +491,7 @@ public sealed class SpeakingAudioEvidenceService(
         return sb.ToString();
     }
 
-    // ── The answer ────────────────────────────────────────────────────────────────────────
+    // The answer
 
     /// <summary>Parses and verifies the model's reply. Pure: unit-tested directly.</summary>
     internal static SpeakingAudioEvidence ParseResponse(

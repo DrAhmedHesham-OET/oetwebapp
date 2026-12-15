@@ -13,7 +13,6 @@ using QuestPDF.Infrastructure;
 
 namespace OetLearner.Api.Services.Listening;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Per-part script PDFs (owner brief, 21 Oct 2026): for each Atlas exam, one clearly named readable file per part,
 //   "Atlas 11 — Part A Script (A1, A2)", "Atlas 11 — Part B Script (B1–B6)", "Atlas 11 — Part C Script (C1, C2)".
 //
@@ -24,7 +23,6 @@ namespace OetLearner.Api.Services.Listening;
 // The files are written through IFileStorage under listening-script-pdfs/{paperId}/ and each render is an audit event.
 // They are not attached to the paper's assets: a paper has exactly one Audio Script asset and the learner review reads
 // it by role.
-// ═════════════════════════════════════════════════════════════════════════════
 
 public sealed record ListeningScriptPdfFile(
     string PaperId,

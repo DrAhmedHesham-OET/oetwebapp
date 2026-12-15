@@ -89,7 +89,7 @@ public static class SpeakingGraderCalibrationEndpoints
             .WithSummary("Mark a performance unusable (with a reason); it is kept for audit and never reported.")
             .WithAdminWrite("AdminContentWrite");
 
-        // ── Full Mock samples: one whole two-card test, one expert mark ──
+        // Full Mock samples: one whole two-card test, one expert mark
 
         group.MapGet("/mocks", async (SpeakingGraderCalibrationService service, CancellationToken ct)
                 => Results.Ok(await service.GetMockOverviewAsync(ct)))

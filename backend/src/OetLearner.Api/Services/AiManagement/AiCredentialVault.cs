@@ -7,13 +7,11 @@ using OetLearner.Api.Services.Rulebook;
 
 namespace OetLearner.Api.Services.AiManagement;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // BYOK credential vault — Slice 3
 //
 // Encrypts keys at rest with purpose-scoped ASP.NET Data Protection.
 // Keys are NEVER returned to the client after save (only a KeyHint).
 // Validate-on-save pings the provider once before storing.
-// ═════════════════════════════════════════════════════════════════════════════
 
 public interface IAiCredentialVault
 {
@@ -81,7 +79,7 @@ public sealed class AiCredentialVault(
 
         providerCode = providerCode.Trim().ToLowerInvariant();
 
-        // ── Validate-on-save ────────────────────────────────────────────────
+        // Validate-on-save
         if (!skipValidation)
         {
             var (ok, validationError) = await ValidateKeyAsync(providerCode, plaintextKey, ct);
@@ -92,7 +90,7 @@ public sealed class AiCredentialVault(
             }
         }
 
-        // ── Upsert ──────────────────────────────────────────────────────────
+        // Upsert
         var row = await db.UserAiCredentials
             .FirstOrDefaultAsync(x => x.UserId == userId && x.ProviderCode == providerCode, ct);
 

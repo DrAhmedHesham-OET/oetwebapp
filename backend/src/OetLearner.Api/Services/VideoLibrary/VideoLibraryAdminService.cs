@@ -8,7 +8,7 @@ using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.VideoLibrary;
 
-// ── Admin contracts ──────────────────────────────────────────────────────────
+// Admin contracts
 
 public sealed record AdminVideoSummaryDto(
     string VideoId,
@@ -261,7 +261,7 @@ public sealed class VideoLibraryAdminService(
         await db.SaveChangesAsync(ct);
     }
 
-    // ── Bunny upload lifecycle ──────────────────────────────────────────────
+    // Bunny upload lifecycle
 
     public async Task<BunnyTusAuthorization> CreateUploadAuthorizationAsync(
         LibraryVideo video, string adminId, CancellationToken ct)
@@ -371,7 +371,7 @@ public sealed class VideoLibraryAdminService(
             : null;
     }
 
-    // ── Publish gate + lifecycle ────────────────────────────────────────────
+    // Publish gate + lifecycle
 
     public async Task<VideoPublishGateResult> EvaluatePublishGateAsync(LibraryVideo video, CancellationToken ct)
     {
@@ -574,7 +574,7 @@ public sealed class VideoLibraryAdminService(
         return report;
     }
 
-    // ── Projections ────────────────────────────────────────────────────────
+    // Projections
 
     public async Task<AdminVideoDetailDto> BuildDetailAsync(LibraryVideo video, CancellationToken ct)
     {
@@ -684,7 +684,7 @@ public sealed class VideoLibraryAdminService(
         }
     }
 
-    // ── Internals ──────────────────────────────────────────────────────────
+    // Internals
 
     private async Task ReplaceCategoriesAsync(string videoId, IReadOnlyList<string> categoryIds, CancellationToken ct)
     {

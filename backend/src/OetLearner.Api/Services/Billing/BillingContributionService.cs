@@ -82,7 +82,7 @@ public sealed class BillingContributionService : IBillingContributionService
     public async Task<BillingContributionResponse> GetContributionAsync(
         DateTimeOffset from, DateTimeOffset to, CancellationToken ct)
     {
-        // ── Revenue leg: cash basis ─────────────────────────────────────────
+        // Revenue leg: cash basis
         // Gross counts payments COMPLETED in the window. Refunds count money
         // returned in the window from OrderRefund — the only place a partial
         // refund's amount exists (a partial refund never flips the payment
@@ -113,7 +113,7 @@ public sealed class BillingContributionService : IBillingContributionService
             })
             .ToListAsync(ct);
 
-        // ── FX conversion, per native currency ─────────────────────────────
+        // FX conversion, per native currency
         // Rates are the latest stored (refreshed on demand) — NOT the
         // window-start rate — so a window spanning a rate move is an
         // approximation, labelled in FxBasis. An unresolvable currency nulls
@@ -161,7 +161,7 @@ public sealed class BillingContributionService : IBillingContributionService
             : null;
         decimal? netUsd = grossUsd is null || refundsUsd is null ? null : grossUsd - refundsUsd;
 
-        // ── AI cost leg ────────────────────────────────────────────────────
+        // AI cost leg
         // Platform-keyed calls only: a BYOK call spends the learner's key, not
         // platform money. Where the rate-card supersede is missing the
         // call-time estimate stands in, and the fallback row count is reported
@@ -187,7 +187,7 @@ public sealed class BillingContributionService : IBillingContributionService
             aiAggregate?.EstimatedRows ?? 0,
             aiAggregate?.ByokCallsExcluded ?? 0);
 
-        // ── The untracked cost legs ────────────────────────────────────────
+        // The untracked cost legs
         // Payment processor fees, support handling cost and refund fees have
         // no fields in the schema. They are reported as null with an explicit
         // incomplete marker: a zero here would read as "processing is free".

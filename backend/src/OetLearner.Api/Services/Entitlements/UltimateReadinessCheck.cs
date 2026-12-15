@@ -86,7 +86,7 @@ public static class UltimateReadinessCheck
         return new UltimateReadinessReport(clock.GetUtcNow(), Overall(professions.Select(p => p.Overall)), professions, alliedRows);
     }
 
-    // ── plan ─────────────────────────────────────────────────────────────
+    // plan
 
     private static async Task AddPlanChecksAsync(
         LearnerDbContext db, (string Code, string Profession, string Label, string Track) sku,
@@ -122,7 +122,7 @@ public static class UltimateReadinessCheck
             : new("plan", "Plan exists and is configured", "FAIL", string.Join("; ", problems) + "."));
     }
 
-    // ── Full Course content, video scope, shared papers ─────────────────
+    // Full Course content, video scope, shared papers
 
     private static async Task AddContentChecksAsync(
         LearnerDbContext db, (string Code, string Profession, string Label, string Track) sku,
@@ -182,7 +182,7 @@ public static class UltimateReadinessCheck
             $"Candidate-visible published papers: Listening {listening}, Reading {reading}."));
     }
 
-    // ── Basic English Course gift (owner order 2026-10-21) ──────────────
+    // Basic English Course gift (owner order 2026-10-21)
 
     private static async Task AddBasicEnglishGiftCheckAsync(
         LearnerDbContext db, (string Code, string Profession, string Label, string Track) sku,
@@ -236,7 +236,7 @@ public static class UltimateReadinessCheck
             && p.CandidateVisible
             && (p.AppliesToAllProfessions || p.ProfessionId == profession), ct);
 
-    // ── Writing ──────────────────────────────────────────────────────────
+    // Writing
 
     private static async Task AddWritingChecksAsync(
         LearnerDbContext db, (string Code, string Profession, string Label, string Track) sku,
@@ -282,7 +282,7 @@ public static class UltimateReadinessCheck
             $"{book.Rules.Count} rules ({ratio:P0} of Medicine's {medicineRules}); profession-specific rules: {specific}."));
     }
 
-    // ── Speaking ─────────────────────────────────────────────────────────
+    // Speaking
 
     private static async Task AddSpeakingChecksAsync(
         LearnerDbContext db, (string Code, string Profession, string Label, string Track) sku,
@@ -313,7 +313,7 @@ public static class UltimateReadinessCheck
 
     private static string? ExpectedTrackId(string track) => PrivateSpeakingService.ProfessionIdForTrack(track);
 
-    // ── TutorBook and Sami ───────────────────────────────────────────────
+    // TutorBook and Sami
 
     private static async Task AddTutorBookChecksAsync(
         LearnerDbContext db, (string Code, string Profession, string Label, string Track) sku,
@@ -334,8 +334,6 @@ public static class UltimateReadinessCheck
     private static UltimateReadinessItem Sami((string Code, string Profession, string Label, string Track) sku)
         => new("sami", "Sami chatbot uses the candidate's profession", "PASS",
             $"Profession comes from the candidate's account ('{sku.Profession}'); with none set Sami asks the candidate to confirm it and does not assume Medicine.");
-
-    // ── helpers ──────────────────────────────────────────────────────────
 
     private static int RuleCount(IRulebookLoader loader, RuleKind kind, ExamProfession profession)
     {

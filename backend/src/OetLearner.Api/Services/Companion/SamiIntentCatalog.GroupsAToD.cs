@@ -8,7 +8,7 @@ public static partial class SamiIntentCatalog
 {
     private static IEnumerable<SamiIntent> GroupsAToD()
     {
-        // ── A. Account, access and basic navigation ──────────────────────────
+        // A. Account, access and basic navigation
         yield return NavAs(
             1, "NAV_SAMI_LOCATION", true, "companion", "sami_location",
             "Where do I find Sami in the web app?",
@@ -320,7 +320,7 @@ public static partial class SamiIntentCatalog
             "أفتح ايه كأول task النهارده؟",
             "ايه أول حاجة أعملها today؟");
 
-        // ── B. Resource location, materials and deep links ───────────────────
+        // B. Resource location, materials and deep links
         yield return Nav(
             26, "NAV_LISTENING_RECALLS", true, "listening.recalls",
             "Where are the Listening Recalls?",
@@ -757,7 +757,7 @@ public static partial class SamiIntentCatalog
             "انا في الـ page دي، اضغط على ايه بعد كده؟",
             "أروح فين بعد كده من الـ page دي؟");
 
-        // ── C. Listening study and coaching ──────────────────────────────────
+        // C. Listening study and coaching
         yield return Assist(
             61, "CCH_LISTENING_TODAY", false, SamiIntentKind.Coaching, "listening.practice",
             "companion_next_best_action,companion_continue_last_activity,companion_learning_fingerprint",
@@ -1020,7 +1020,7 @@ public static partial class SamiIntentCatalog
             "احفظلي الـ mistakes اللي بتتكرر في الـ Listening",
             "خزن الـ Listening errors بتاعتي عشان بعدين");
 
-        // ── D. Reading study and coaching ────────────────────────────────────
+        // D. Reading study and coaching
         yield return Assist(
             81, "CCH_READING_TODAY", false, SamiIntentKind.Coaching, "reading.practice",
             "companion_next_best_action,companion_continue_last_activity",

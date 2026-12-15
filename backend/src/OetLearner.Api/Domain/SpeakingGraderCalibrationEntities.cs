@@ -81,7 +81,7 @@ public class SpeakingGraderCalibrationSample
     public DateTimeOffset UpdatedAt { get; set; }
 }
 
-// ── The Full Mock sample (owner request 7 Oct 2026): one whole two-card test as one performance ──
+// The Full Mock sample (owner request 7 Oct 2026): one whole two-card test as one performance
 //
 // The combined grader (speaking.score.v3-combined) makes ONE judgement over both role-plays, so it is
 // calibrated against ONE expert mark of the whole test, not two card marks. Same rules as a card sample:
@@ -151,7 +151,7 @@ public class SpeakingGraderCalibrationMockSample
     public DateTimeOffset UpdatedAt { get; set; }
 }
 
-// ── The harness: grading the labelled performances with the grader under test ──
+// The harness: grading the labelled performances with the grader under test
 //
 // A run grades every labelled performance `Repeats` times with the CURRENT grader (the same grader core a learner's grade
 // uses) and keeps only numbers: nothing here is a learner-facing result, no credit is touched and no assessment row is

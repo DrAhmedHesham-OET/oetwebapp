@@ -70,7 +70,7 @@ public class LearnerUser
     [MaxLength(32)]
     public string AccountStatus { get; set; } = "active";
 
-    // ── Admin-set master access expiry ──
+    // Admin-set master access expiry
     // When set and elapsed, login (and token refresh) is refused with
     // ApiException.Forbidden("subscription_expired", …) — see
     // AuthService.EnsureAccountCanAuthenticateAsync. Null == never expires.
@@ -84,7 +84,7 @@ public class LearnerUser
     // and never extends it — lifting the cap is an explicit admin action.
     public bool AccessExpiresAtIsAdminCap { get; set; }
 
-    // ── Engagement tracking ──
+    // Engagement tracking
     public int CurrentStreak { get; set; }
     public int LongestStreak { get; set; }
     public DateTimeOffset? LastPracticeDate { get; set; }
@@ -92,7 +92,7 @@ public class LearnerUser
     public int TotalPracticeSessions { get; set; }
     public string? WeeklyActivityJson { get; set; }
 
-    // ── Multi-exam ──
+    // Multi-exam
     // NOTE: canonical exam-type code is "OET" (upper). All read paths normalize via
     // ExamCodes.Normalize / NormalizeOrNull. Keep default uppercase to match canonical.
     [MaxLength(16)]
@@ -268,7 +268,7 @@ public class ContentItem
     public DateTimeOffset? PublishedAt { get; set; }
     public DateTimeOffset? ArchivedAt { get; set; }
 
-    // ── Multi-exam discriminator ──
+    // Multi-exam discriminator
     [MaxLength(16)]
     public string ExamFamilyCode { get; set; } = "oet";
 
@@ -277,7 +277,7 @@ public class ContentItem
 
     public int DifficultyRating { get; set; } = 1500;    // Elo-style difficulty for adaptive engine
 
-    // ── Content source and QA ──
+    // Content source and QA
     [MaxLength(32)]
     public string SourceType { get; set; } = "manual";
 
@@ -291,7 +291,7 @@ public class ContentItem
 
     public string? PerformanceMetricsJson { get; set; }
 
-    // ── Content migration / hierarchy fields ──
+    // Content migration / hierarchy fields
 
     [MaxLength(8)]
     public string InstructionLanguage { get; set; } = "en";   // "en", "ar", "ar+en"
@@ -555,7 +555,7 @@ public class StudyPlan
     [MaxLength(16)]
     public string ExamTypeCode { get; set; } = "oet";
 
-    // ── Planner engine fields (additive May 2026) ──
+    // Planner engine fields (additive May 2026)
     [MaxLength(64)]
     public string? DiagnosticAttemptId { get; set; }
 
@@ -613,7 +613,7 @@ public class StudyPlanItem
     [MaxLength(32)]
     public string ItemType { get; set; } = default!;
 
-    // ── Planner engine fields (additive May 2026) ──
+    // Planner engine fields (additive May 2026)
     [MaxLength(64)]
     public string? SourceContentId { get; set; }
 
@@ -856,7 +856,7 @@ public class Subscription
     /// <summary>Phase 5: while in dunning grace, access continues until this timestamp.</summary>
     public DateTimeOffset? GracePeriodUntil { get; set; }
 
-    // ── OET 2026 catalog entitlement counters (Wave 1 — 27-SKU portfolio) ───────────
+    // OET 2026 catalog entitlement counters (Wave 1 — 27-SKU portfolio)
     public DateTimeOffset? ExpiresAt { get; set; }
     public int WritingAssessmentsRemaining { get; set; }
     public int SpeakingSessionsRemaining { get; set; }
@@ -1257,7 +1257,7 @@ public class IdempotencyRecord
     public DateTimeOffset CreatedAt { get; set; }
 }
 
-// ── Multi-Exam Reference ──
+// Multi-Exam Reference
 
 public class ExamType
 {

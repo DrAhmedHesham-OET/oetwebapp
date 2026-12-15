@@ -4,7 +4,7 @@ public static partial class SamiIntentCatalog
 {
     private static IEnumerable<SamiIntent> GroupsEToJ()
     {
-        // ── E. Writing support within Sami boundaries ──
+        // E. Writing support within Sami boundaries
         yield return Assist(101, "CCH_WRITING_TODAY", false, SamiIntentKind.Coaching,
             "writing.practice", "companion_next_best_action,get_user_recent_attempts",
             "How should I study Writing today?",
@@ -161,7 +161,7 @@ public static partial class SamiIntentCatalog
             "احفظلي الغلط ده في الرايتنج وحطه في خطتي الجايه", "احفظ هذا الخطا في الكتابه ضمن خطتي التاليه",
             "احفظ Writing mistake دي في study plan بتاعي", "remember الغلط ده في Writing وخلي next plan بتاعي يغطيه");
 
-        // ── F. Speaking support within Sami boundaries ──
+        // F. Speaking support within Sami boundaries
         yield return Assist(121, "CCH_SPEAKING_TODAY", false, SamiIntentKind.Coaching,
             "speaking.practice", "companion_next_best_action,get_user_recent_attempts",
             "How should I study Speaking today?",
@@ -278,7 +278,7 @@ public static partial class SamiIntentCatalog
             "اتدرب على ايه قبل سيشن السبيكنج الجاي؟", "ماذا اتدرب قبل حصه التحدث التاليه؟",
             "اتدرب على ايه قبل next Speaking session؟", "اعمل drills ايه قبل Speaking session الجاي؟");
 
-        // ── G. Personalised study planning and next-best action ──
+        // G. Personalised study planning and next-best action
         yield return Assist(136, "PLN_EXAM_IN_30_DAYS", true, SamiIntentKind.Planning,
             "study.plan", "companion_preview_study_plan,companion_create_study_plan,companion_get_study_plan",
             "My exam is in 30 days. Make me a study plan.",
@@ -479,7 +479,7 @@ public static partial class SamiIntentCatalog
             "بعد ما اخلص التاسك دي اذاكر ايه بعدها؟", "ماذا ادرس بعد الانتهاء من هذه المهمه؟",
             "بعد ما اخلص task دي، اذاكر ايه next؟", "بعد task دي، اعمل ايه next؟");
 
-        // ── H. Results, learner memory and progress ──
+        // H. Results, learner memory and progress
         yield return Assist(161, "PRG_REMEMBERED_SCORES", true, SamiIntentKind.Progress,
             null, "get_user_recent_attempts",
             "What scores do you remember for me?",
@@ -600,7 +600,7 @@ public static partial class SamiIntentCatalog
             "رفعت سكرينشوت النتيجه، احفظ السكورات", "رفعت صوره النتيجه، احفظ الدرجات",
             "رفعت screenshot للنتيجه، احفظ scores بتاعتي", "uploaded result screenshot، save السكورات من فضلك");
 
-        // ── I. Images, PDFs, scanned PDFs and voice notes ──
+        // I. Images, PDFs, scanned PDFs and voice notes
         yield return Assist(176, "MM_SCREENSHOT_SCORES", true, SamiIntentKind.Multimodal,
             null, "companion_record_scores,companion_confirm_scores",
             "Read this screenshot and tell me my four OET scores.",
@@ -721,7 +721,7 @@ public static partial class SamiIntentCatalog
             "حلل الصوره او PDF او الصوت بدون ما تحفظ الملف", "حلل هذه الصوره او ملف PDF او الصوت بدون تخزين الملف الاصلي",
             "analyse الصوره او PDF او audio بدون ما تحفظ raw file", "analyze image دي بدون saving file بتاعها");
 
-        // ── J. Troubleshooting, entitlement, safety and anti-hallucination ──
+        // J. Troubleshooting, entitlement, safety and anti-hallucination
         yield return Trust(191, "TRU_STALE_LINK", true, "stale_link", null,
             "The link you gave me does not open. What now?",
             "Re-resolve the live resource/route; do not repeat a stale URL.",

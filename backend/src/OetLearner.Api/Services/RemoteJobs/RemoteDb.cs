@@ -137,7 +137,7 @@ internal static class RemoteDb
         return value is DBNull ? null : value;
     }
 
-    // ── reader helpers (by column name, nullable aware) ──────────────────────
+    // reader helpers (by column name, nullable aware)
 
     public static string Str(NpgsqlDataReader r, string name) => r.GetString(r.GetOrdinal(name));
 

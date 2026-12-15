@@ -234,7 +234,7 @@ public sealed class AiccPgIntakeService(LearnerDbContext db, IAiccTransaction tx
         }, ct);
     }
 
-    // ── internals ───────────────────────────────────────────────────────────
+    // internals
 
     /// <summary>A candidate issue is about an item, not a person. Personal-data patterns (email, phone, ID numbers) are refused so a candidate's identity is never stored here; asset and
     /// version ids are fine. The fixture text is stricter (<paramref name="includeIdentifiers"/>): it is pasted content, so candidate or attempt identifiers are refused there as well,

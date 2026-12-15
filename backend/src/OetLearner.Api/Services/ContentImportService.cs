@@ -218,7 +218,7 @@ public class ContentImportService(LearnerDbContext db)
     }
 }
 
-// ── DTOs ──
+// DTOs
 
 public class ContentImportRow
 {

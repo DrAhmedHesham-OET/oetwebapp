@@ -110,9 +110,7 @@ public partial class AdminService
         return new { total, page, pageSize, items };
     }
 
-    // ════════════════════════════════════════════
     //  Subscription lifecycle (admin manual actions)
-    // ════════════════════════════════════════════
     //
     // These endpoints expose the same Subscription state transitions that normally
     // happen through the checkout / webhook pipeline (see LearnerService.ApplyCheckoutCompletionAsync)

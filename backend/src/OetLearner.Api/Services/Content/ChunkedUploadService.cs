@@ -7,7 +7,6 @@ using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Content;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Chunked Upload Service — Slice 2.
 //
 // Lifecycle:
@@ -20,7 +19,6 @@ namespace OetLearner.Api.Services.Content;
 //   4. AbortAsync(sessionId) → deletes staging, marks session Aborted.
 //
 // The staging cleanup worker deletes Expired sessions + their parts.
-// ═════════════════════════════════════════════════════════════════════════════
 
 public interface IChunkedUploadService
 {

@@ -314,7 +314,7 @@ public sealed partial class InvoicePdfService : IInvoicePdfService
         return includeCode ? $"{symbol}{value} {currencyCode}" : $"{symbol}{value}";
     }
 
-    // ── Vector artwork (pure shapes — no SVG text, so rendering never depends on fonts) ──
+    // Vector artwork (pure shapes — no SVG text, so rendering never depends on fonts)
 
     private const string AvatarSvg =
         """

@@ -277,7 +277,7 @@ public sealed class AdsCheckoutService(
         }
     }
 
-    // ── internals ────────────────────────────────────────────────────────
+    // internals
 
     private void EnsureEnabled()
     {

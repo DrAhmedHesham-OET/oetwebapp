@@ -293,8 +293,6 @@ public sealed class TutorService(
         => await db.Tutors.FirstOrDefaultAsync(t => t.UserId == userId, ct)
             ?? throw ApiException.NotFound("tutor_not_found", "Tutor profile not found.");
 
-    // -- helpers -----------------------------------------------------------
-
     private static TutorProfileDto MapTutor(Tutor tutor)
         => new(
             tutor.Id,

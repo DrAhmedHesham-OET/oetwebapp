@@ -176,7 +176,7 @@ public static class JevAnswerKeyTriage
         return hints;
     }
 
-    // ── Evidence helpers (public so the report service and tests share one definition) ──
+    // Evidence helpers (public so the report service and tests share one definition)
 
     public static bool HasEvidence(AnswerKeyTriageInput input) =>
         input.Evidence is { Length: > 0 } && input.Evidence.Length <= MaxEvidenceChars || !string.IsNullOrWhiteSpace(input.Explanation);
@@ -231,7 +231,7 @@ public static class JevAnswerKeyTriage
         }
     }
 
-    // ── Internals ───────────────────────────────────────────────────────────
+    // Internals
 
     private static string SummaryFor(string cause, double equivalence)
     {

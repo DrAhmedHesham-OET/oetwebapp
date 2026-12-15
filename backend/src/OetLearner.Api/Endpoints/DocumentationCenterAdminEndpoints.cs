@@ -214,7 +214,7 @@ public static class DocumentationCenterAdminEndpoints
         return app;
     }
 
-    // ── Assembly helpers ────────────────────────────────────────────
+    // Assembly helpers
 
     private static DocumentationExportMode ParseMode(string? mode)
         => string.Equals(mode, "external", StringComparison.OrdinalIgnoreCase)
@@ -378,7 +378,7 @@ public static class DocumentationCenterAdminEndpoints
         => httpContext.User.FindFirstValue(ClaimTypes.Name) ?? "Admin";
 }
 
-// ── Response DTOs ───────────────────────────────────────────────────
+// Response DTOs
 
 public sealed record DocumentationModuleSummary(
     string Code, string Title, string Description,

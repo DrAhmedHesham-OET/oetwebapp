@@ -1301,11 +1301,9 @@ public sealed partial class WritingSubmissionEvaluationPipeline(
         }
     }
 
-    // -----------------------------------------------------------------
     // Secondary review (writing.grade.review): pipeline side. The reviewer
     // service proposes and the deterministic applier decides (Review/*); this
     // class only hands it the primary result and writes its outcome back.
-    // -----------------------------------------------------------------
 
     /// <summary>
     /// The feedback check of a handwritten letter (incident 10 Nov 2026, RC-03): a correction that quotes printed booklet wording,
@@ -3510,10 +3508,8 @@ private async Task AttachTaskModelAnswerAsync(
         return "content";
     }
 
-    // -----------------------------------------------------------------
     // Tolerant DTOs for the canonical grounded scoring contract. Only the
     // fields this pipeline consumes are mapped; names match case-insensitively.
-    // -----------------------------------------------------------------
 
     private sealed record RubricAiResponse
     {

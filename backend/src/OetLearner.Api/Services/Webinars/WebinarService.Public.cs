@@ -51,7 +51,7 @@ public sealed partial class WebinarService
         }
     }
 
-    // ── Directory ────────────────────────────────────────────────────────
+    // Directory
 
     public async Task<IReadOnlyList<WebinarPublicCard>> PublicListAsync(string? view, CancellationToken ct)
     {
@@ -138,7 +138,7 @@ public sealed partial class WebinarService
             .ToDictionaryAsync(x => x.Key, x => x.Count, ct);
     }
 
-    // ── Registration ─────────────────────────────────────────────────────
+    // Registration
 
     public async Task<WebinarRegisterResult> RegisterAsync(string slug, WebinarRegisterRequest request, WebinarViewer viewer, string? ip, CancellationToken ct)
     {
@@ -376,7 +376,7 @@ public sealed partial class WebinarService
         return answer;
     }
 
-    // ── The personal join address ────────────────────────────────────────
+    // The personal join address
 
     /// <summary>Where the personal fallback address leads: the registrant's current Zoom link, or the event page with the reason.</summary>
     public async Task<string> JoinTargetAsync(string token, CancellationToken ct)
@@ -406,7 +406,7 @@ public sealed partial class WebinarService
         return string.IsNullOrWhiteSpace(url) ? (null, "unavailable") : (url, "ok");
     }
 
-    // ── Candidate account ────────────────────────────────────────────────
+    // Candidate account
 
     private IQueryable<WebinarRegistration> MineQuery(WebinarViewer viewer)
     {

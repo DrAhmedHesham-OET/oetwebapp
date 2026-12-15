@@ -111,7 +111,7 @@ public sealed class WritingTaskProjectionService(LearnerDbContext db, ILogger<Wr
         return scenario;
     }
 
-    // ----- serialization helpers (camelCase, mirrors the authoring service columns) -----
+    // serialization helpers (camelCase, mirrors the authoring service columns)
 
     private static string SerializeFixedInstructions(IReadOnlyDictionary<string, object?> structure)
     {
@@ -130,7 +130,7 @@ public sealed class WritingTaskProjectionService(LearnerDbContext db, ILogger<Wr
         return (ReadInt(structure, "wordGuideMin"), ReadInt(structure, "wordGuideMax"));
     }
 
-    // ----- dictionary readers (the structure is a JSON-derived object graph) -----
+    // dictionary readers (the structure is a JSON-derived object graph)
 
     private static object? ReadValue(IReadOnlyDictionary<string, object?> source, params string[] keys)
     {

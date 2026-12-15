@@ -14,9 +14,7 @@ namespace OetLearner.Api.Contracts;
 /// V2 shapes use the <c>V2</c> suffix where their structure diverges from V1.
 /// </summary>
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Onboarding & profile
-// ─────────────────────────────────────────────────────────────────────────────
 
 public sealed record WritingAccommodationProfileDto(
     decimal ExtendedTimerMultiplier,
@@ -71,9 +69,7 @@ public sealed record WritingBudgetAssessmentResponse(
     int TotalMinutes,
     IReadOnlyList<string> ConflictsWithOtherModules);
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Pathway V2 / today
-// ─────────────────────────────────────────────────────────────────────────────
 
 public sealed record WritingPathwayItemResponse(
     Guid Id,
@@ -123,9 +119,7 @@ public sealed record WritingTodayPlanResponseV2(
     int CompletedCount,
     int RegenerationsRemaining);
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Submissions / grades / appeals / disputes
-// ─────────────────────────────────────────────────────────────────────────────
 
 public sealed record WritingSubmissionCreateRequest(
     [property: Required] Guid ScenarioId,
@@ -313,9 +307,7 @@ public sealed record WritingAssessmentV11ReportResponse(
     IReadOnlyList<WritingAssessmentV11FactResponse> Facts,
     WritingAssessmentV11ModelAnswerResponse? ModelAnswer);
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Drafts V2
-// ─────────────────────────────────────────────────────────────────────────────
 
 /// <summary>
 /// <see cref="ExpectedVersion"/>: 0 = create-only, n = compare-and-set (409
@@ -349,9 +341,7 @@ public sealed record WritingDraftV2Response(
     int? WritingSecondsRemaining,
     DateTimeOffset? AttemptStartedAt);
 
-// ─────────────────────────────────────────────────────────────────────────────
 // My work (Post Submissions) — lib/writing/types.ts WritingMyWork*
-// ─────────────────────────────────────────────────────────────────────────────
 
 /// <summary>Kind: resume | wait | retry | open_result | view_letter.</summary>
 public sealed record WritingMyWorkActionResponse(string Kind, string Href);
@@ -391,9 +381,7 @@ public sealed record WritingMyWorkResponse(
     // One server clock for the whole list, so every row's countdown is anchored to it.
     DateTimeOffset? ServerNow = null);
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Case-note highlights (persist per user + scenario across attempts)
-// ─────────────────────────────────────────────────────────────────────────────
 
 public sealed record WritingHighlightsUpsertRequest(
     [property: Required, StringLength(200_000)] string HighlightsJson);
@@ -409,9 +397,7 @@ public sealed record WritingCaseNotesResponse(
     string? StimulusPdfDownloadPath,
     string CaseNoteHighlightsJson);
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Scenarios
-// ─────────────────────────────────────────────────────────────────────────────
 
 public sealed record WritingScenarioStructuredSentenceResponse(
     int Index,
@@ -466,9 +452,7 @@ public sealed record WritingScenarioGenerateRequest(
     [property: StringLength(500)] string? Topic,
     [property: StringLength(500)] string? Instructions);
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Drills
-// ─────────────────────────────────────────────────────────────────────────────
 
 public sealed record WritingDrillResponse(
     Guid Id,
@@ -519,9 +503,7 @@ public sealed record WritingDrillUpsertRequest(
     [property: Required, StringLength(16)] string GradingMethod,
     [property: StringLength(16)] string? Status);
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Case-note drills
-// ─────────────────────────────────────────────────────────────────────────────
 
 public sealed record WritingCaseNoteDrillSentenceResponseV2(
     int Index,
@@ -556,9 +538,7 @@ public sealed record WritingCaseNoteDrillAttemptResultResponseV2(
     int ScorePercent,
     IReadOnlyList<WritingCaseNoteDrillSentenceVerdictResponse> PerSentence);
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Lessons V2
-// ─────────────────────────────────────────────────────────────────────────────
 
 public sealed record WritingLessonQuizQuestionResponseV2(
     string Id,
@@ -602,9 +582,7 @@ public sealed record WritingLessonUpsertRequest(
     IReadOnlyList<WritingLessonQuizQuestionResponseV2>? QuizQuestions,
     [property: StringLength(16)] string? Status);
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Mocks
-// ─────────────────────────────────────────────────────────────────────────────
 
 public sealed record WritingMockResponse(
     Guid Id,
@@ -652,9 +630,7 @@ public sealed record WritingMockResultsResponse(
     DateTimeOffset? ReleaseAt = null,
     DateTimeOffset? ServerNow = null);
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Coach (Haiku 4.5 hints)
-// ─────────────────────────────────────────────────────────────────────────────
 
 public sealed record WritingCoachHintRequest(
     [property: Required] string SessionId,
@@ -704,9 +680,7 @@ public sealed record WritingCoachCompareResponse(
     string StrongerVersion,
     IReadOnlyList<string> Reasons);
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Stats & readiness
-// ─────────────────────────────────────────────────────────────────────────────
 
 public sealed record WritingReadinessSubScoresResponse(
     int MockAverage,
@@ -788,9 +762,7 @@ public sealed record WritingStatsCalendarResponse(IReadOnlyList<WritingStatsCale
 
 public sealed record WritingStatsExportResponse(string Url);
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Canon library
-// ─────────────────────────────────────────────────────────────────────────────
 
 public sealed record WritingCanonRuleResponseV2(
     string Id,
@@ -849,9 +821,7 @@ public sealed record WritingCanonRuleTestResponse(
     bool Triggered,
     IReadOnlyList<WritingCanonViolationResponse> Violations);
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Mistakes
-// ─────────────────────────────────────────────────────────────────────────────
 
 public sealed record WritingCommonMistakeResponse(
     Guid Id,
@@ -889,9 +859,7 @@ public sealed record WritingMistakeUpsertRequest(
     [property: StringLength(8)] string? CanonRuleId,
     [property: StringLength(4)] string? RelatedSubSkill);
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Tutor review (learner-facing)
-// ─────────────────────────────────────────────────────────────────────────────
 
 public sealed record WritingTutorReviewResponse(
     Guid Id,
@@ -907,9 +875,7 @@ public sealed record WritingTutorReviewResponse(
 public sealed record WritingTutorReviewRequestPayload(
     [property: StringLength(16)] string? Priority);
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Tutor portal
-// ─────────────────────────────────────────────────────────────────────────────
 
 public sealed record WritingTutorQueueItemResponse(
     Guid SubmissionId,
@@ -941,9 +907,7 @@ public sealed record WritingTutorCalibrationResponse(
     bool RequiresRecalibration,
     DateTimeOffset? LastCalibratedAt);
 
-// ─────────────────────────────────────────────────────────────────────────────
 // OCR
-// ─────────────────────────────────────────────────────────────────────────────
 
 public sealed record WritingOcrJobResponse(
     Guid Id,
@@ -957,9 +921,7 @@ public sealed record WritingOcrJobResponse(
     DateTimeOffset CreatedAt,
     DateTimeOffset? CompletedAt);
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Showcase
-// ─────────────────────────────────────────────────────────────────────────────
 
 public sealed record WritingShowcasePostResponse(
     Guid Id,
@@ -975,9 +937,7 @@ public sealed record WritingShowcaseListResponse(
     IReadOnlyList<WritingShowcasePostResponse> Items,
     int Total);
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Tools (rewrite / paraphrase / ask / outline)
-// ─────────────────────────────────────────────────────────────────────────────
 
 public sealed record WritingRewriteRequest(
     [property: Required] string Text,
@@ -1031,9 +991,7 @@ public sealed record WritingOutlineResultResponse(
     Guid ScenarioId,
     IReadOnlyList<WritingOutlineParagraphResponse> Outline);
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Admin content audit
-// ─────────────────────────────────────────────────────────────────────────────
 
 public sealed record WritingContentAuditEntryResponse(
     Guid Id,

@@ -39,7 +39,7 @@ public static class ListeningScriptParser
 
     private static Regex Rx(string pattern, RegexOptions options) => new(pattern, options, MatchTimeout);
 
-    // ── Cleaning ────────────────────────────────────────────────────────────
+    // Cleaning
     private static readonly Regex PageOf = Rx(@"[ \t]*\bPage\s+\d+\s+of\s+\d+\b[ \t]*", Ci);
     private static readonly Regex FurnitureLine = Rx(@"^.*(?:occupationalenglishtest\.org|Cambridge Boxhill|ABN 51 988 559 414|Scanned (?:by|with) CamScanner).*$", CiMultiline);
     // Printed-book page footer left by a scan: "62 PRACTICE TEST 1" or "PRACTICE TEST 1 69".
@@ -57,10 +57,10 @@ public static class ListeningScriptParser
     private static readonly Regex Whitespace = Rx(@"\s+", Ci);
     private static readonly Regex MultiSpace = Rx(@"[ \t]{2,}", Ci);
 
-    // ── Timed speaker captions ─────────────────────────────────────────────
+    // Timed speaker captions
     private static readonly Regex CaptionToken = Rx(@"(\d{2}:\d{2}:\d{2})\s+SPK_(\d+)\s+", Ci);
 
-    // ── Part anchors ───────────────────────────────────────────────────────
+    // Part anchors
     private static readonly Regex SixExtracts = Rx(@"six\s+different\s+extracts", Ci);
     private static readonly Regex TwoExtracts = Rx(@"two\s+different\s+extracts", Ci);
     private static readonly Regex PartBLabel = Rx(@"par\s?t\s*b\b", Ci);
@@ -84,7 +84,7 @@ public static class ListeningScriptParser
         Rx(@"questions?\W{0,3}\s*37\s*(?:to|-|–)\s*42", Ci),
     };
 
-    // ── Speaker turns ──────────────────────────────────────────────────────
+    // Speaker turns
     // Upper-case only on purpose (no IgnoreCase): splits "NURSE A: ... NURSE B: ..." that a printed script
     // sometimes runs together on one line, without touching ordinary sentences that contain a colon.
     private static readonly Regex InlineLabelSplit = new(
@@ -248,7 +248,7 @@ public static class ListeningScriptParser
         return new ListeningScriptSection(code, part, title, lines);
     }
 
-    // ── Cleaning ───────────────────────────────────────────────────────────
+    // Cleaning
     private static string Clean(string raw)
     {
         var t = raw
@@ -326,7 +326,7 @@ public static class ListeningScriptParser
 
     private static string Collapse(string value) => Whitespace.Replace(value, " ").Trim();
 
-    // ── Anchors ────────────────────────────────────────────────────────────
+    // Anchors
     private static (int? B, int? C) FindPartAnchors(string text)
     {
         int? b = null;
@@ -463,7 +463,7 @@ public static class ListeningScriptParser
         return match.Groups["label"].Value.Trim() + ": ";
     }
 
-    // ── Lines ──────────────────────────────────────────────────────────────
+    // Lines
     private static List<ListeningScriptLine> BuildLines(string block)
     {
         var lines = new List<ListeningScriptLine>();

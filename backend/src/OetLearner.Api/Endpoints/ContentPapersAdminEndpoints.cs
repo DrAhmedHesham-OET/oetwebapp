@@ -36,7 +36,7 @@ public static class ContentPapersAdminEndpoints
             .RequireAuthorization("AdminContentRead")
             .RequireRateLimiting("PerUser");
 
-        // ── List / get ─────────────────────────────────────────────────────
+        // List / get
         group.MapGet("", async (
             IContentPaperService svc, HttpContext http, CancellationToken ct,
             string? subtest, string? profession, string? status,
@@ -96,7 +96,7 @@ public static class ContentPapersAdminEndpoints
             return paper is null ? Results.NotFound() : Results.Ok(ProjectPaper(paper));
         });
 
-        // ── Create / update / archive ──────────────────────────────────────
+        // Create / update / archive
         group.MapPost("", async (
             ContentPaperCreate dto, IContentPaperService svc, HttpContext http, CancellationToken ct) =>
         {
@@ -151,7 +151,7 @@ public static class ContentPapersAdminEndpoints
         .RequireAuthorization("AdminContentWrite")
         .RequireRateLimiting("PerUserWrite");
 
-        // ── Publish ────────────────────────────────────────────────────────
+        // Publish
         group.MapPost("/{id}/publish", async (
             string id, IContentPaperService svc, HttpContext http, CancellationToken ct) =>
         {
@@ -168,7 +168,7 @@ public static class ContentPapersAdminEndpoints
         .RequireAuthorization("AdminContentPublish")
         .RequireRateLimiting("PerUserWrite");
 
-        // ── Unpublish (revert to Draft) ───────────────────────────────────
+        // Unpublish (revert to Draft)
         group.MapPost("/{id}/unpublish", async (
             string id, IContentPaperService svc, HttpContext http, CancellationToken ct) =>
         {
@@ -183,7 +183,7 @@ public static class ContentPapersAdminEndpoints
         .RequireAuthorization("AdminContentPublish")
         .RequireRateLimiting("PerUserWrite");
 
-        // ── Candidate visibility toggle (Master Catalogue §5) ─────────────
+        // Candidate visibility toggle (Master Catalogue §5)
         // Explicit publish+visible control: hidden papers stay published in
         // admin but are removed from every candidate surface and start route.
         group.MapPost("/{id}/candidate-visible", async (
@@ -219,7 +219,7 @@ public static class ContentPapersAdminEndpoints
         .RequireAuthorization("AdminContentWrite")
         .RequireRateLimiting("PerUserWrite");
 
-        // ── Draft → InReview → Published workflow (spec §1E) ──────────────
+        // Draft → InReview → Published workflow (spec §1E)
         group.MapPost("/{id}/submit-for-review", async (
             string id, IContentPaperService svc, HttpContext http, CancellationToken ct) =>
         {
@@ -287,7 +287,7 @@ public static class ContentPapersAdminEndpoints
         .RequireAuthorization("AdminContentPublish")
         .RequireRateLimiting("PerUserWrite");
 
-        // ── Bulk workflow actions (T1) ─────────────────────────────────────
+        // Bulk workflow actions (T1)
         // ONE transaction + ONE summary audit row, delegating to the per-item
         // service methods. Permission is split per action (see below) because a
         // single route can't carry two RequireAuthorization policies.
@@ -489,7 +489,7 @@ public static class ContentPapersAdminEndpoints
         .RequireAuthorization("AdminContentWrite")
         .RequireRateLimiting("PerUserWrite");
 
-        // ── Asset attach / remove ──────────────────────────────────────────
+        // Asset attach / remove
         group.MapPost("/{id}/assets", async (
             string id, ContentPaperAssetAttach dto,
             IContentPaperService svc, HttpContext http, CancellationToken ct) =>
@@ -512,14 +512,14 @@ public static class ContentPapersAdminEndpoints
         .RequireAuthorization("AdminContentWrite")
         .RequireRateLimiting("PerUserWrite");
 
-        // ── Required roles (helper for the editor UI) ──────────────────────
+        // Required roles (helper for the editor UI)
         group.MapGet("/required-roles/{subtest}", (string subtest, IContentPaperService svc) =>
         {
             var roles = svc.RequiredRolesFor(subtest).Select(r => r.ToString()).ToArray();
             return Results.Ok(new { subtest, required = roles });
         });
 
-        // ── Chunked upload endpoints ───────────────────────────────────────
+        // Chunked upload endpoints
         var uploads = app.MapGroup("/v1/admin/uploads")
             .RequireAuthorization("AdminContentWrite")
             .RequireRateLimiting("PerUserWrite");
@@ -564,7 +564,7 @@ public static class ContentPapersAdminEndpoints
             return Results.NoContent();
         });
 
-        // ── Bulk ZIP import (Slice 5) ──────────────────────────────────────
+        // Bulk ZIP import (Slice 5)
         var imports = app.MapGroup("/v1/admin/imports")
             .RequireAuthorization("AdminContentWrite")
             .RequireRateLimiting("PerUserWrite");

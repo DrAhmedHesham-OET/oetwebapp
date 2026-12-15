@@ -65,9 +65,7 @@ public sealed class LiveKitCloudGateway : ILiveKitGateway
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
 
-    // ─────────────────────────────────────────────────────────────────
     // Room creation
-    // ─────────────────────────────────────────────────────────────────
 
     public async Task<LiveKitRoomCreationResult> CreateRoomAsync(string roomName, int maxDurationSeconds, CancellationToken ct)
     {
@@ -126,9 +124,7 @@ public sealed class LiveKitCloudGateway : ILiveKitGateway
         }
     }
 
-    // ─────────────────────────────────────────────────────────────────
     // Token mint
-    // ─────────────────────────────────────────────────────────────────
 
     /// <summary>
     /// Mint a LiveKit access token (HS256 JWT). The <c>video</c> custom
@@ -219,9 +215,7 @@ public sealed class LiveKitCloudGateway : ILiveKitGateway
         return Task.FromResult(encoded);
     }
 
-    // ─────────────────────────────────────────────────────────────────
     // Egress lifecycle
-    // ─────────────────────────────────────────────────────────────────
 
     public async Task<string> StartEgressAsync(string roomName, string outputUrl, CancellationToken ct)
     {
@@ -355,9 +349,7 @@ public sealed class LiveKitCloudGateway : ILiveKitGateway
         }
     }
 
-    // ─────────────────────────────────────────────────────────────────
     // Webhook signature verification
-    // ─────────────────────────────────────────────────────────────────
 
     /// <summary>
     /// Verify the HMAC-SHA256 signature attached to an inbound LiveKit
@@ -459,9 +451,7 @@ public sealed class LiveKitCloudGateway : ILiveKitGateway
         }
     }
 
-    // ─────────────────────────────────────────────────────────────────
     // Helpers
-    // ─────────────────────────────────────────────────────────────────
 
     private async Task<HttpClient> PrepareClientAsync(HttpClient client, LiveKitOptions opts)
     {
@@ -598,10 +588,8 @@ public sealed class LiveKitCloudGateway : ILiveKitGateway
         }
     }
 
-    // ─────────────────────────────────────────────────────────────────
     // Request / response shapes. JsonPropertyName uses the canonical
     // protobuf JSON field names shown in the LiveKit API documentation.
-    // ─────────────────────────────────────────────────────────────────
 
     private sealed record CreateRoomRequest(
         [property: JsonPropertyName("name")] string Name,

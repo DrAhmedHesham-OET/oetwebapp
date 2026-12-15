@@ -159,7 +159,7 @@ public class LearnerAccessActivation
 
     public int Attempts { get; set; }
 
-    // ── Resolved at delivery from the saved catalogue / entitlement ───────────────────────────────
+    // Resolved at delivery from the saved catalogue / entitlement
 
     [MaxLength(64)]
     public string? ProductCode { get; set; }
@@ -181,7 +181,7 @@ public class LearnerAccessActivation
 
     public DateTimeOffset? ExpiresAt { get; set; }
 
-    // ── Delivery evidence ────────────────────────────────────────────────────────────────────────
+    // Delivery evidence
 
     /// <summary>The in-app (bell / feed) notification event for this item.</summary>
     [MaxLength(64)]

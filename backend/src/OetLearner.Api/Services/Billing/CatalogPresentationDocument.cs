@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 
 namespace OetLearner.Api.Services.Billing;
 
-// ── Wire contracts for the catalog presentation editors ───────────────────────
+// Wire contracts for the catalog presentation editors
 // Typed DTOs double as the allow-list: System.Text.Json ignores unknown members,
 // so anything the editors do not own never reaches the stored document.
 
@@ -217,7 +217,7 @@ public static class CatalogPresentationDocument
     private static readonly string[] StorefrontRootKeys ={ "accent", "hero", "categories", "professionLabels", "legend", "sections", "cta" };
     private static readonly string[] CardKeys = { "tagline", "featureBullets", "iconKey", "imageUrl", "featured", "badgeLabel", "accent", "displayOrder" };
 
-    // ── Parse / revisions ─────────────────────────────────────────────────
+    // Parse / revisions
 
     public static JsonObject Parse(string? json)
     {
@@ -334,7 +334,7 @@ public static class CatalogPresentationDocument
         return list;
     }
 
-    // ── Text sanitising ───────────────────────────────────────────────────
+    // Text sanitising
 
     /// <summary>
     /// Normalises line breaks to <c>\n</c>, strips control characters, zero-width and bidi
@@ -396,7 +396,7 @@ public static class CatalogPresentationDocument
         if (!droppedCodes.Contains(code)) droppedCodes.Add(code);
     }
 
-    // ── Website packages ──────────────────────────────────────────────────
+    // Website packages
 
     /// <summary>
     /// Validates and canonicalises the <c>websitePackages</c> subtree. Over-limit values are
@@ -631,7 +631,7 @@ public static class CatalogPresentationDocument
     private static ApiFieldError TooLong(string field, string label, int length, int limit)
         => new(field, "too_long", $"{label} is {length} characters; the limit is {limit}.");
 
-    // ── Package placement ─────────────────────────────────────────────────
+    // Package placement
 
     /// <summary>
     /// Validates the placement map (code -> [{ section, order }]). A null list means "no saved placement" and is skipped;
@@ -738,7 +738,7 @@ public static class CatalogPresentationDocument
         return array;
     }
 
-    // ── Storefront + per-card presentation ────────────────────────────────
+    // Storefront + per-card presentation
 
     /// <summary>
     /// Allow-lists the storefront config and the per-card overlays. Unknown card codes are dropped,

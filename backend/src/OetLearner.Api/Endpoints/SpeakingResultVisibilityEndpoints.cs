@@ -15,7 +15,7 @@ public static class SpeakingResultVisibilityEndpoints
 {
     public static IEndpointRouteBuilder MapSpeakingResultVisibilityEndpoints(this IEndpointRouteBuilder app)
     {
-        // ── Learner: effective result-visibility for a card (or global) ─────────────
+        // Learner: effective result-visibility for a card (or global)
         app.MapGet("/v1/speaking/result-visibility", async (
             [FromQuery] string? rolePlayCardId,
             ISpeakingResultVisibilityService service,
@@ -28,7 +28,7 @@ public static class SpeakingResultVisibilityEndpoints
         .WithTags("Speaking results")
         .WithName("GetSpeakingEffectiveResultVisibility");
 
-        // ── Admin: result-visibility config get/upsert ──────────────────────────────
+        // Admin: result-visibility config get/upsert
         var admin = app.MapGroup("/v1/admin/speaking/result-visibility")
             .RequireAuthorization("AdminOnly")
             .WithTags("SpeakingResultVisibilityAdmin");

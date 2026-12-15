@@ -9,7 +9,6 @@ using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Content;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Course Materials downloads (owner brief 23 Nov 2026).
 //
 // Root cause measured on production (read-only): every material file exists in storage with the
@@ -18,7 +17,6 @@ namespace OetLearner.Api.Services.Content;
 // memory, then base64 through the app bridge), plus a folder ZIP built in the browser's memory.
 // Downloads are therefore now short-lived signed links the device can stream straight to disk,
 // with HTTP Range / ETag for resume, and folder ZIPs prepared on the server (ZIP64 capable).
-// ═════════════════════════════════════════════════════════════════════════════
 
 public sealed record MaterialTicketPayload(string Kind, string Id, string UserId);
 
@@ -245,7 +243,7 @@ public sealed class MaterialArchiveService(
 
     public static string StorageKey(string id) => ZipKey(id);
 
-    // ── Build ─────────────────────────────────────────────────────────────────
+    // Build
 
     private async Task BuildAsync(ArchivePlan plan)
     {
@@ -452,7 +450,7 @@ public sealed class MaterialArchiveService(
         }
     }
 
-    // ── Persistence ───────────────────────────────────────────────────────────
+    // Persistence
 
     private async Task<bool> PersistAsync(MaterialArchiveStatus status, CancellationToken ct)
     {
@@ -486,7 +484,7 @@ public sealed class MaterialArchiveService(
         }
     }
 
-    // ── Clean-up ──────────────────────────────────────────────────────────────
+    // Clean-up
 
     /// <summary>Deletes expired ZIPs, ZIPs whose build died, and orphaned parts. Safe to run in every process.</summary>
     public async Task SweepAsync(CancellationToken ct)
@@ -553,8 +551,6 @@ public sealed class MaterialArchiveService(
             logger.LogInformation("Material archive clean-up removed {Count} expired or abandoned archive(s).", removed);
         }
     }
-
-    // ── Helpers ───────────────────────────────────────────────────────────────
 
     private static bool IsSafeId(string id)
         => id.Length == 32 && id.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f');

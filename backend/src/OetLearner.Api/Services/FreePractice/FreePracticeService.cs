@@ -83,7 +83,7 @@ public interface IFreePracticeService
     /// </summary>
     Task RecordFundingAsync(string userId, string skill, string mode, string attemptKey, string fundingSource, CancellationToken ct);
 
-    // ── Admin: campaign manager (brief of 11 Nov 2026) ───────────────────────────────────────────────
+    // Admin: campaign manager (brief of 11 Nov 2026)
 
     Task<FreePracticeOverview> GetOverviewAsync(CancellationToken ct);
     Task<FreePracticeCampaignDetail> GetCampaignAsync(string campaignId, CancellationToken ct);
@@ -157,7 +157,7 @@ public sealed partial class FreePracticeService(
     private static string DefaultPeriod
         => FreePracticePeriod.IsAdminChoice(Tunables.FreePracticeWindowPeriod.Value) ? Tunables.FreePracticeWindowPeriod.Value : FreePracticePeriod.Day;
 
-    // ── Rules live in FreePracticeRules (pure); these only map stored rows to and from them ──────────
+    // Rules live in FreePracticeRules (pure); these only map stored rows to and from them
 
     private static FreePracticeWindowState ToState(FreePracticeWindow window)
         => new(window.WindowStartedAt, window.UsedCount, window.EighthUsedAt, window.CooldownUntil, window.PolicyVersion);
@@ -208,7 +208,7 @@ public sealed partial class FreePracticeService(
         foreach (var key in memo.Keys.Where(k => k.StartsWith(prefix, StringComparison.Ordinal)).ToList()) memo.Remove(key);
     }
 
-    // ── Policy ───────────────────────────────────────────────────────────────────
+    // Policy
 
     private static async Task<Dictionary<int, FreePracticePolicy>> LoadPoliciesAsync(
         LearnerDbContext db, string campaignId, CancellationToken ct)
@@ -236,7 +236,7 @@ public sealed partial class FreePracticeService(
             ? null
             : policies.TryGetValue(window.PolicyVersion, out var found) ? found : FreePracticePolicy.Launch;
 
-    // ── Reads ────────────────────────────────────────────────────────────────────
+    // Reads
 
     private sealed record ActiveContext(FreePracticeCampaign Campaign, FreePracticeActivationWave Wave);
 
@@ -419,7 +419,7 @@ public sealed partial class FreePracticeService(
     private static Task<bool> IsExcludedAsync(LearnerDbContext db, string campaignId, string userId, CancellationToken ct)
         => db.FreePracticeExclusions.AsNoTracking().AnyAsync(e => e.CampaignId == campaignId && e.UserId == userId, ct);
 
-    // ── Reservation ──────────────────────────────────────────────────────────────
+    // Reservation
 
     private static async Task<IDbContextTransaction?> BeginLockedAsync(LearnerDbContext db, string lockKey, CancellationToken ct)
     {

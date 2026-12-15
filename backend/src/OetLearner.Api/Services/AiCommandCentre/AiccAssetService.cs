@@ -33,7 +33,7 @@ public sealed record AiccWhereUsedItem(string PublicationId, string AssetVersion
 
 public sealed record AiccPublishTarget(string Kind, string Ref);
 
-// ── Approval status of one version (owner brief /07, 2 Dec 2026). Read-only: it reports what the rules below already decide and changes none of them. ──
+// Approval status of one version (owner brief /07, 2 Dec 2026). Read-only: it reports what the rules below already decide and changes none of them.
 
 /// <summary>One reason the version is not a clean approval, in the state machine's own words. <paramref name="NeverOverridable"/> = no override can set it aside.</summary>
 public sealed record AiccApprovalBlocker(string Message, bool NeverOverridable);
@@ -273,7 +273,7 @@ public sealed class AiccAssetService(
         var medium = Open(AiccSeverities.Medium);
         var low = Open(AiccSeverities.Low);
 
-        // ── Checks ──
+        // Checks
         var checks = new List<AiccStatusCheck>();
         if (hashOk) checks.Add(new AiccStatusCheck("content_hash", "ok", "The content matches its recorded hash."));
         else checks.Add(new AiccStatusCheck("content_hash", "failed", "The content no longer matches its recorded hash. This version cannot be approved, staged or published."));
@@ -338,7 +338,7 @@ public sealed class AiccAssetService(
             }
         }
 
-        // ── Actions (each mirrors the refusal order of the method that performs it) ──
+        // Actions (each mirrors the refusal order of the method that performs it)
         var superAdmin = actor.IsSuperAdmin;
         string? approvalsShort = null;
         if (!hashOk) approvalsShort = "The version content no longer matches its recorded hash.";
@@ -719,7 +719,7 @@ public sealed class AiccAssetService(
         return pubs.Select(p => new AiccWhereUsedItem(p.Id, p.AssetVersionId, versions[p.AssetVersionId], p.TargetKind, p.TargetRef, p.Status)).ToList();
     }
 
-    // ── internals ───────────────────────────────────────────────────────────
+    // internals
 
     /// <summary>Runs the registered destination adapter for a target kind (none registered = the publication is only recorded).</summary>
     private async Task ApplyTargetAsync(bool publish, AiccAsset asset, AiccAssetVersion version, string kind, string reference, AiccActor actor, CancellationToken ct)

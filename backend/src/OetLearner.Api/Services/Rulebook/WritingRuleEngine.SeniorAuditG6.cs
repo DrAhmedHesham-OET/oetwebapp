@@ -27,9 +27,7 @@ namespace OetLearner.Api.Services.Rulebook;
 /// </summary>
 public sealed partial class WritingRuleEngine
 {
-    // ---------------------------------------------------------------------
     // Shared date reading (G6a/G6b/G6d)
-    // ---------------------------------------------------------------------
 
     // dd/mm/yy, dd.mm.yy, d/m/yyyy. The same separator must appear twice, so
     // ranges ("03-05/03/15"), times ("10.30am"), ratios and blood pressures
@@ -249,9 +247,7 @@ public sealed partial class WritingRuleEngine
             Quote: dateLine, FixSuggestion: SaG6Format(ceilingDate));
     }
 
-    // ---------------------------------------------------------------------
     // narrated_chronology_contradiction (G6b-body, G6c)
-    // ---------------------------------------------------------------------
 
     // Decimal-safe sentence splitter (same as DetectSemicolonOveruse).
     private static readonly Regex SaG6SentenceRe = new(@"[^.!?\n]+(?:\.(?=\d)[^.!?\n]*)*[.!?]?");
@@ -364,9 +360,7 @@ public sealed partial class WritingRuleEngine
         }
     }
 
-    // ---------------------------------------------------------------------
     // owner_required_fact_missing (G6e)
-    // ---------------------------------------------------------------------
 
     // Owner-confirmed must-keep facts. Never inferred: a new entry needs an
     // owner decision. An entry applies when the patient surname is on the Re:

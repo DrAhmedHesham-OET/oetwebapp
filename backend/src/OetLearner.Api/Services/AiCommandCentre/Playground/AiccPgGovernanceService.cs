@@ -162,7 +162,7 @@ public sealed class AiccPgGovernanceService(LearnerDbContext db, IAiccTransactio
         }, ct);
     }
 
-    // ── internals ───────────────────────────────────────────────────────────
+    // internals
 
     private static AiccPgRegisterDef Require(string key)
         => AiccPgRegisters.Find(key) ?? throw ApiException.NotFound("aicc_register_not_found", "That register does not exist (retention, processors, backups or restores).");

@@ -56,7 +56,7 @@ public sealed class SpeakingRuleEngine(IRulebookLoader loader)
         _ => null,
     };
 
-    // -- detectors ---------------------------------------------------------
+    // detectors
 
     private static IEnumerable<LintFinding> DetectJargon(OetRule rule, SpeakingAuditInput input, OetRulebook book)
     {

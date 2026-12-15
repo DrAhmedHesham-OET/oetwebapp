@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace OetLearner.Api.Domain;
 
-// ── Certificates ──
+// Certificates
 
 public class Certificate
 {
@@ -37,7 +37,7 @@ public class Certificate
     public DateTimeOffset IssuedAt { get; set; }
 }
 
-// ── Referral Program ──
+// Referral Program
 
 public class ReferralCode
 {
@@ -84,7 +84,7 @@ public class Referral
     public DateTimeOffset? CreditedAt { get; set; }
 }
 
-// ── Sponsor & Cohorts ──
+// Sponsor & Cohorts
 
 public class SponsorAccount
 {
@@ -173,7 +173,7 @@ public class CohortMember
     public DateTimeOffset EnrolledAt { get; set; }
 }
 
-// ── Sponsorship (self-service by sponsor) ──
+// Sponsorship (self-service by sponsor)
 
 public class Sponsorship
 {
@@ -196,7 +196,7 @@ public class Sponsorship
     public DateTimeOffset? RevokedAt { get; set; }
 }
 
-// ── Sponsor Seat Packs (institutional billing) ──
+// Sponsor Seat Packs (institutional billing)
 
 /// <summary>A purchased bundle of learner seats that a sponsor can assign.
 /// Seat packs are the billing unit for institutional sponsors — they buy N

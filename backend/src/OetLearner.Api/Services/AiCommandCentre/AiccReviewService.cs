@@ -103,7 +103,7 @@ public sealed class AiccReviewService(
     private sealed record RoleOutcome(
         string Role, string? Provider, string? Model, bool Ok, IReadOnlyList<AiccFindingDraft> Drafts, string? Error, bool FallbackServed = false, bool FallbackWithheld = false);
 
-    // ── Validators (QA-01, QA-02) ───────────────────────────────────────────
+    // Validators (QA-01, QA-02)
 
     public async Task<AiccValidationOutcome> ValidateAsync(string versionId, AiccActor actor, CancellationToken ct)
     {
@@ -180,7 +180,7 @@ public sealed class AiccReviewService(
 
     private static bool IsBlocking(string severity) => severity is AiccSeverities.Critical or AiccSeverities.High;
 
-    // ── Review start (QA-03) ────────────────────────────────────────────────
+    // Review start (QA-03)
 
     public async Task<AiccReviewEstimate> EstimateReviewAsync(string versionId, string profile, string? bundleId, CancellationToken ct, bool batch = false)
     {
@@ -246,7 +246,7 @@ public sealed class AiccReviewService(
             resumed, decimal.Round(withFallback, 4), batch);
     }
 
-    // ── Resuming a review that stopped for an unapproved fallback (owner audit round 2, item 3) ──
+    // Resuming a review that stopped for an unapproved fallback (owner audit round 2, item 3)
 
     /// <summary>The document kind that keeps one reviewer's successful answer (its findings) for its run, so a resumed or restarted run never pays for it again.</summary>
     private const string RoleOutcomeKind = "aicc_review_role";
@@ -499,7 +499,7 @@ public sealed class AiccReviewService(
         }, ct);
     }
 
-    // ── Stop a review (22 Nov 2026) ─────────────────────────────────────────
+    // Stop a review (22 Nov 2026)
 
     public async Task<AiccReviewRunView> StopReviewAsync(string versionId, string? reason, AiccActor actor, CancellationToken ct)
     {
@@ -650,7 +650,7 @@ public sealed class AiccReviewService(
         return reviewed + 1;
     }
 
-    // ── Worker side (QA-03, QA-05, QA-06) ───────────────────────────────────
+    // Worker side (QA-03, QA-05, QA-06)
 
     public async Task<bool> ProcessNextQueuedAsync(CancellationToken ct)
     {
@@ -1234,7 +1234,7 @@ public sealed class AiccReviewService(
         };
     }
 
-    // ── Reading the results ─────────────────────────────────────────────────
+    // Reading the results
 
     public async Task<AiccReviewDetail> GetReviewsAsync(string versionId, bool includeSnapshots, CancellationToken ct)
     {
@@ -1290,7 +1290,7 @@ public sealed class AiccReviewService(
         }).ToList();
     }
 
-    // ── Human adjudication (QA-05) ──────────────────────────────────────────
+    // Human adjudication (QA-05)
 
     public async Task<AiccFindingView> AdjudicateAsync(string findingId, string decision, string reason, AiccActor actor, CancellationToken ct)
     {
@@ -1337,8 +1337,6 @@ public sealed class AiccReviewService(
             return ToFindingView(finding);
         }, ct);
     }
-
-    // ── helpers ─────────────────────────────────────────────────────────────
 
     private static string Clip(string value, int max) => value.Length <= max ? value : value[..max];
 

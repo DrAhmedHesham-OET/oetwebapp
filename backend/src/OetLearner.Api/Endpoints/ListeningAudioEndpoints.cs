@@ -2,7 +2,6 @@ using OetLearner.Api.Services.Content;
 
 namespace OetLearner.Api.Endpoints;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Listening diagnostic audio serving — capability-by-SHA.
 //
 // The diagnostic player renders a bare <audio src={url}> element. A browser
@@ -20,7 +19,6 @@ namespace OetLearner.Api.Endpoints;
 // The route is rate-limited (PerUser falls back to per-IP for anonymous
 // callers) and only resolves keys under the `listening/tts` published root, so
 // it cannot be used to probe arbitrary storage keys.
-// ═════════════════════════════════════════════════════════════════════════════
 
 public static class ListeningAudioEndpoints
 {

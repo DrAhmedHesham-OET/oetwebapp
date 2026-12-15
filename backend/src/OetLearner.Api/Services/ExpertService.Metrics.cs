@@ -93,9 +93,7 @@ public partial class ExpertService
             DateTimeOffset.UtcNow);
     }
 
-    // ══════════════════════════════════════════════════════
     // X3 · Expert Scoring Quality Metrics
-    // ══════════════════════════════════════════════════════
 
     public async Task<object> GetScoringQualityMetricsAsync(string reviewerId, int days, CancellationToken ct)
     {

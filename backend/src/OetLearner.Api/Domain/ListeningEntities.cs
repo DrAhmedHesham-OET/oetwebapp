@@ -4,7 +4,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace OetLearner.Api.Domain;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Listening Module — Phase 2 of LISTENING-MODULE-PLAN.md.
 //
 // Mirrors the Reading entity shape but tuned for OET Listening:
@@ -27,7 +26,6 @@ namespace OetLearner.Api.Domain;
 // Authored ContentPaper listening now prefers these relational source and
 // attempt tables at runtime. JSON authoring/backfill remains supported as a
 // migration fallback for legacy and not-yet-backfilled papers.
-// ═════════════════════════════════════════════════════════════════════════════
 
 [JsonConverter(typeof(JsonStringEnumConverter))]
 public enum ListeningPartCode
@@ -535,12 +533,10 @@ public class ListeningAttempt
     /// shape: <c>{"kind":"drill","questionIds":[…],"label":"…","minutes":N}</c>).</summary>
     public string? ScopeJson { get; set; }
 
-    // ─────────────────────────────────────────────────────────────────────
     // Listening V2 additive columns. All nullable / opt-in. None are
     // LINQ-queried (per repo memory ef-core-sqlite-translation.md). Mapped
     // as jsonb on Postgres, plain TEXT on SQLite via conditional config in
     // LearnerDbContext.OnModelCreating.
-    // ─────────────────────────────────────────────────────────────────────
 
     /// <summary>Listening V2 FSM state snapshot:
     /// <c>{"state":"a1_preview","locks":["a1_preview"],"flags":{...}}</c>.
@@ -636,7 +632,7 @@ public class ListeningAnswer
 
     public DateTimeOffset AnsweredAt { get; set; }
 
-    // ── Part A AI scoring (Claude Sonnet 4.6) ───────────────────────────────────
+    // Part A AI scoring (Claude Sonnet 4.6)
     // ADDITIVE + ADVISORY: the deterministic grade (IsCorrect / PointsEarned)
     // remains the score of record. These columns hold evidence-bound tutor
     // metadata only; they can never award credit or alter the learner result.
@@ -661,7 +657,7 @@ public class ListeningAnswer
     [MaxLength(64)]
     public string? AiModel { get; set; }
 
-    // ── Part A AI advisory scheduling / terminal state (W0, 2026-08-27) ─────────
+    // Part A AI advisory scheduling / terminal state (W0, 2026-08-27)
     // Cost-incident fix: the scorer could POST an evidence-free prompt, never
     // stamp AiScoredAt, and be re-selected by the 20 s worker forever. These
     // columns give the worker an explicit terminal state and a bounded, durable
@@ -764,11 +760,9 @@ public class ListeningPolicy
     public int RetainAttemptHeadersDays { get; set; } = 3650;
     public bool AnonymiseOnAccountDelete { get; set; } = true;
 
-    // ─────────────────────────────────────────────────────────────────────
     // Listening V2 — R05/R06/R07/R08/R10 policy columns. All nullable; the
     // FSM in ListeningSessionService falls back to ListeningPolicyDefaults
     // when null (per planner Wave 2 §1(a)). All times in ms.
-    // ─────────────────────────────────────────────────────────────────────
 
     // R05 — preview windows (silence period before audio starts).
     public int? PreviewWindowMsA1 { get; set; }
@@ -921,11 +915,9 @@ public class ListeningExtractionDraft
 }
 
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Listening V2 — Pathway + Teacher Class + Attempt Notes (PRD §5.2 new tables).
 // TeacherClass is intentionally cross-skill (no Listening prefix) so Reading,
 // Writing, and Speaking can attach without a second class table.
-// ═════════════════════════════════════════════════════════════════════════════
 
 [JsonConverter(typeof(JsonStringEnumConverter))]
 public enum ListeningPathwayStageStatus
@@ -1024,9 +1016,7 @@ public class TeacherClassMember
     public TeacherClass? Class { get; set; }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Wave 4 — TTS background job queue
-// ─────────────────────────────────────────────────────────────────────────────
 
 public enum ListeningTtsJobStatus
 {

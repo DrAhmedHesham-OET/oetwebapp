@@ -33,7 +33,7 @@ public static class BillingExpansionEndpoints
     {
         var v1 = app.MapGroup("/v1");
 
-        // ── Learner-facing ─────────────────────────────────────────
+        // Learner-facing
         var billing = v1.MapGroup("/billing").RequireAuthorization();
         // Upload first (private, validated, returns a proof id), then submit the claim with that id (PAY-03).
         billing.MapPost("/manual-payments/proofs", UploadManualPaymentProof).RequireRateLimiting("PerUserWrite").DisableAntiforgery();
@@ -48,7 +48,7 @@ public static class BillingExpansionEndpoints
         // Admin > Billing > Orders > All orders: the one ledger of every order, with the repair actions.
         app.MapAdminLandingOrderEndpoints();
 
-        // ── Admin: manual payments ─────────────────────────────────
+        // Admin: manual payments
         var adminMp = v1.MapGroup("/admin/billing/manual-payments");
         adminMp.MapGet("/", ListManualPayments).RequireAuthorization("AdminBillingRead");
         adminMp.MapGet("/{id}/proof", GetManualPaymentProof).RequireAuthorization("AdminBillingRead");
@@ -58,13 +58,13 @@ public static class BillingExpansionEndpoints
         adminMp.MapPost("/{id}/waive-proof", WaiveManualPaymentProof).WithAdminWrite("AdminBillingMarkPaidWrite");
         adminMp.MapPost("/{id}/reopen", ReopenManualPayment).WithAdminWrite("AdminBillingRefundWrite");
 
-        // ── Admin: manual fulfilment queue ─────────────────────────
+        // Admin: manual fulfilment queue
         var adminFul = v1.MapGroup("/admin/billing/fulfilment");
         adminFul.MapGet("/", ListPendingFulfilment).RequireAuthorization("AdminBillingRead");
         adminFul.MapPost("/subscriptions/{id}/mark-fulfilled", MarkSubscriptionFulfilled).WithAdminWrite("AdminBillingMarkPaidWrite");
         adminFul.MapPost("/subscriptions/{id}/ensure-invoice", EnsureSubscriptionInvoice).RequireAuthorization("AdminBillingRead");
 
-        // ── Admin: existing-buyer access audit (read-only) and its guarded repair ──
+        // Admin: existing-buyer access audit (read-only) and its guarded repair
         var adminAccessAudit = v1.MapGroup("/admin/billing/access-audit");
         adminAccessAudit.MapGet("/", async (PaidAccessAuditService audit, CancellationToken ct)
             => Results.Ok(await audit.AuditAsync(ct))).RequireAuthorization("AdminBillingRead");
@@ -76,19 +76,19 @@ public static class BillingExpansionEndpoints
             => Results.Ok(await audit.ReconcileAsync(http.AdminId(), http.AdminName(), request?.UserIds, ct)))
             .WithAdminWrite("AdminBillingMarkPaidWrite");
 
-        // ── Admin: scholarships ────────────────────────────────────
+        // Admin: scholarships
         var adminSc = v1.MapGroup("/admin/billing/scholarships");
         adminSc.MapGet("/", ListScholarships).RequireAuthorization("AdminBillingRead");
         adminSc.MapPost("/", GrantScholarship).WithAdminWrite("AdminBillingCatalogWrite");
         adminSc.MapPost("/{id}/revoke", RevokeScholarship).WithAdminWrite("AdminBillingCatalogWrite");
 
-        // ── Admin: affiliates ──────────────────────────────────────
+        // Admin: affiliates
         var adminAf = v1.MapGroup("/admin/billing/affiliates");
         adminAf.MapGet("/", ListAffiliates).RequireAuthorization("AdminBillingRead");
         adminAf.MapPost("/", CreateAffiliate).WithAdminWrite("AdminBillingCatalogWrite");
         adminAf.MapPut("/{id}", UpdateAffiliate).WithAdminWrite("AdminBillingCatalogWrite");
 
-        // ── Admin: dunning + metrics ───────────────────────────────
+        // Admin: dunning + metrics
         var adminDun = v1.MapGroup("/admin/billing/dunning");
         adminDun.MapGet("/", ListDunningCampaigns).RequireAuthorization("AdminBillingRead");
 
@@ -99,7 +99,7 @@ public static class BillingExpansionEndpoints
         return app;
     }
 
-    // ── Manual payments ────────────────────────────────────────────
+    // Manual payments
 
     /// <summary>
     /// Stores a transfer screenshot / receipt (multipart field <c>file</c>) privately and returns its proof id.
@@ -450,7 +450,7 @@ public static class BillingExpansionEndpoints
         }
     }
 
-    // ── Manual fulfilment queue ────────────────────────────────────
+    // Manual fulfilment queue
 
     /// <summary>Orders that are paid but await an admin hand-over (WhatsApp access,
     /// manual web release, physical material). New purchases stay Pending; legacy orders
@@ -1209,7 +1209,7 @@ public static class BillingExpansionEndpoints
         return Results.File(bytes, contentType);
     }
 
-    // ── Scholarships ───────────────────────────────────────────────
+    // Scholarships
 
     private static async Task<Ok<List<Scholarship>>> ListScholarships(LearnerDbContext db, [FromQuery] string? status, CancellationToken ct)
     {
@@ -1254,7 +1254,7 @@ public static class BillingExpansionEndpoints
         return TypedResults.Ok(sc);
     }
 
-    // ── Affiliates ─────────────────────────────────────────────────
+    // Affiliates
 
     private static async Task<Ok<List<Affiliate>>> ListAffiliates(LearnerDbContext db, CancellationToken ct)
     {
@@ -1309,7 +1309,7 @@ public static class BillingExpansionEndpoints
         return TypedResults.Ok(row);
     }
 
-    // ── Dunning + metrics (read-only) ──────────────────────────────
+    // Dunning + metrics (read-only)
 
     private static async Task<Ok<List<DunningCampaign>>> ListDunningCampaigns(LearnerDbContext db, [FromQuery] string? status, CancellationToken ct)
     {
@@ -1332,7 +1332,7 @@ public static class BillingExpansionEndpoints
     }
 }
 
-// ── DTOs ────────────────────────────────────────────────────────────
+// DTOs
 
 /// <summary>
 /// A manual-payment claim. <c>Method</c> and a finished proof upload are required on the SERVER:

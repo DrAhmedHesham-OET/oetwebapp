@@ -29,7 +29,7 @@ public static class SpeakingDrillEndpoints
 {
     public static IEndpointRouteBuilder MapSpeakingDrillEndpoints(this IEndpointRouteBuilder app)
     {
-        // ── Learner-facing routes ───────────────────────────────────────────
+        // Learner-facing routes
         var learner = app.MapGroup("/v1/speaking/drills")
             .RequireAuthorization("LearnerOnly")
             .RequireRateLimiting("PerUser")
@@ -92,7 +92,7 @@ public static class SpeakingDrillEndpoints
             CancellationToken ct) =>
             Results.Ok(await service.ScoreAttemptAsync(LearnerId(http), aid, ct)));
 
-        // ── Admin-facing routes ─────────────────────────────────────────────
+        // Admin-facing routes
         var admin = app.MapGroup("/v1/admin/speaking/drills")
             .RequireAuthorization("AdminContentRead")
             .RequireRateLimiting("PerUser")
@@ -167,7 +167,7 @@ public static class SpeakingDrillEndpoints
                 AdminId(http), AdminName(http), id, ct)))
             .WithAdminWrite("AdminSystemAdmin");
 
-        // ── Bulk action (publish | archive | delete) ────────────────────────
+        // Bulk action (publish | archive | delete)
         //
         // T3: one atomic endpoint over a set of drills. The route enforces the
         // shared minimum (AdminContentWrite); the service additionally requires
@@ -183,7 +183,7 @@ public static class SpeakingDrillEndpoints
                 AdminId(http), AdminName(http), request.Action, request.Ids, ct)))
             .WithAdminWrite("AdminContentWrite");
 
-        // ── Phase 11 (G.11) — AI-assisted draft ─────────────────────────────
+        // Phase 11 (G.11) — AI-assisted draft
         //
         // Routes through the grounded gateway via
         // `AdminService.AiDraftSpeakingDrillAsync`. Persists a Draft

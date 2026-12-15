@@ -58,7 +58,7 @@ public static partial class SeedData
                 UpdatedAt = DateTimeOffset.UtcNow,
             };
 
-        // ── SYMPTOMS (80 terms) ──────────────────────────────────────────
+        // SYMPTOMS (80 terms)
         yield return V("dysphagia", "Difficulty in swallowing.", "She was referred for evaluation of progressive dysphagia over six months.", "symptoms", ipa: "/dɪsˈfeɪdʒə/", synonyms: new[] { "swallowing difficulty" }, collocations: new[] { "progressive dysphagia", "oropharyngeal dysphagia" });
         yield return V("dysphasia", "Impairment of the ability to produce or understand speech.", "He developed expressive dysphasia following the stroke.", "symptoms", ipa: "/dɪsˈfeɪʒə/", synonyms: new[] { "speech disturbance" }, collocations: new[] { "expressive dysphasia", "receptive dysphasia" });
         yield return V("dysarthria", "Difficult or unclear articulation of speech that is otherwise linguistically normal.", "On examination, she had mild dysarthria and right-sided facial weakness.", "symptoms", ipa: "/dɪsˈɑːθriə/", collocations: new[] { "mild dysarthria", "flaccid dysarthria" });
@@ -142,7 +142,7 @@ public static partial class SeedData
         yield return V("cachexia", "Marked weight loss, muscle atrophy, and weakness seen in chronic disease.", "Cachexia was evident, with weight loss of 12 kg over three months.", "symptoms", ipa: "/kəˈkɛksiə/");
         yield return V("anorexia", "Loss of appetite.", "Persistent anorexia and early satiety prompted gastroscopy.", "symptoms", ipa: "/ˌænəˈrɛksiə/", contextNotes: "Also denotes 'anorexia nervosa' — the context disambiguates.");
 
-        // ── CONDITIONS (80 terms) ──────────────────────────────────────────
+        // CONDITIONS (80 terms)
         yield return V("asthma", "A chronic inflammatory airway disease causing reversible airflow obstruction.", "His asthma has been poorly controlled since a recent upper respiratory tract infection.", "conditions", ipa: "/ˈæsmə/", collocations: new[] { "exacerbation of asthma", "brittle asthma" });
         yield return V("bronchitis", "Inflammation of the bronchi, commonly due to viral infection.", "Acute bronchitis resolved with conservative management.", "conditions", ipa: "/brɒŋˈkaɪtɪs/");
         yield return V("pneumonia", "Inflammation of the lung tissue, typically caused by infection.", "Community-acquired pneumonia was treated with oral amoxicillin.", "conditions", ipa: "/njuːˈməʊniə/", collocations: new[] { "community-acquired pneumonia", "aspiration pneumonia" });
@@ -224,7 +224,7 @@ public static partial class SeedData
         yield return V("glaucoma", "A group of eye conditions damaging the optic nerve, often due to raised intraocular pressure.", "Primary open-angle glaucoma was treated with timolol eye drops.", "conditions");
         yield return V("cataract", "A clouding of the lens of the eye causing blurred vision.", "Bilateral cataracts were treated sequentially with phacoemulsification.", "conditions");
 
-        // ── ANATOMY (60 terms) ──────────────────────────────────────────
+        // ANATOMY (60 terms)
         yield return V("thorax", "The part of the body between the neck and the abdomen.", "Examination of the thorax revealed decreased breath sounds on the right.", "anatomy", ipa: "/ˈθɔːræks/", related: new[] { "chest" });
         yield return V("abdomen", "The part of the body between the thorax and the pelvis.", "The abdomen was soft and non-tender on palpation.", "anatomy", ipa: "/ˈæbdəmən/");
         yield return V("pelvis", "The bony structure supporting the spinal column and containing pelvic organs.", "A pelvic fracture was evident on the AP pelvic X-ray.", "anatomy");
@@ -286,7 +286,7 @@ public static partial class SeedData
         yield return V("tympanic membrane", "The eardrum, separating the external and middle ear.", "The tympanic membrane appeared erythematous and bulging.", "anatomy");
         yield return V("sinus", "An air-filled cavity within the cranial bones.", "The maxillary sinus was opacified on CT.", "anatomy");
 
-        // ── PHARMACOLOGY (80 terms) ──────────────────────────────────────────
+        // PHARMACOLOGY (80 terms)
         yield return V("analgesia", "The relief of pain without loss of consciousness.", "Adequate analgesia was provided with paracetamol and a weak opioid.", "pharmacology", ipa: "/ˌænəlˈdʒiːziə/");
         yield return V("analgesic", "A medication that relieves pain.", "A simple analgesic was trialled before escalating to opioids.", "pharmacology", synonyms: new[] { "painkiller" });
         yield return V("antipyretic", "A medication that reduces fever.", "Paracetamol was administered as an antipyretic.", "pharmacology");

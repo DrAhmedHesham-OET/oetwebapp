@@ -376,7 +376,7 @@ public partial class AdminService
     private static decimal? ReadNumber(JsonNode? node)
         => node is JsonValue value && value.TryGetValue<decimal>(out var number) ? number : null;
 
-    // ── Failed attempts ─────────────────────────────────────────────────────────
+    // Failed attempts
 
     private const string DiscountFailedAttemptsNote =
         "Refused code entries (a code that is unknown, paused, not started or expired, a limit reached, a product that is not eligible, or a minimum order not met), counted by reason. "
@@ -482,7 +482,7 @@ public partial class AdminService
         return parts.Count == 0 ? "none" : string.Join("; ", parts);
     }
 
-    // ── Summary ─────────────────────────────────────────────────────────────────
+    // Summary
 
     private sealed class MoneyBucket
     {
@@ -620,7 +620,7 @@ public partial class AdminService
         };
     }
 
-    // ── Export ──────────────────────────────────────────────────────────────────
+    // Export
 
     private static readonly string[] DiscountExportHeaders =
     [

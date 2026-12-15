@@ -6,7 +6,6 @@ using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Listening;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Listening integrity — on-demand admin evidence (owner spec, 21 Oct 2026).
 //
 //   • BuildReportAsync       — per paper: is its script readable and split into A / B / C,
@@ -20,7 +19,6 @@ namespace OetLearner.Api.Services.Listening;
 // Runs only when an admin asks (or, for the re-mark, once after deploy through
 // ListeningAuthoredVariantRemarkWorker). It calls no AI provider, never runs in CI, and
 // writes nothing except the re-mark of the attempts it reports.
-// ═════════════════════════════════════════════════════════════════════════════
 
 public sealed record ListeningScriptSectionSummary(string Code, int Characters, int Lines);
 
@@ -134,7 +132,7 @@ public sealed class ListeningIntegrityService(
     private const int MaxFailuresReported = 200;
     private const string GenericPartAStem = "what does the speaker identify as the main clinical priority?";
 
-    // ── Report ─────────────────────────────────────────────────────────────
+    // Report
     public async Task<ListeningIntegrityReport> BuildReportAsync(CancellationToken ct)
     {
         var papers = await db.ContentPapers.AsNoTracking()
@@ -349,7 +347,7 @@ public sealed class ListeningIntegrityService(
         }
     }
 
-    // ── Grading self-check ─────────────────────────────────────────────────
+    // Grading self-check
     public async Task<ListeningGradingSelfCheckReport> RunGradingSelfCheckAsync(CancellationToken ct)
     {
         var questions = await db.ListeningQuestions.AsNoTracking()
@@ -463,7 +461,7 @@ public sealed class ListeningIntegrityService(
             failures);
     }
 
-    // ── Re-mark ────────────────────────────────────────────────────────────
+    // Re-mark
     public async Task<ListeningRemarkPreview> PreviewRemarkAsync(CancellationToken ct)
     {
         var (candidates, answers, held) = await FindAffectedAsync(ct);
@@ -587,7 +585,6 @@ public sealed class ListeningIntegrityService(
         return (candidates, answerCount, held);
     }
 
-    // ── Helpers ────────────────────────────────────────────────────────────
     private static bool IsShortAnswer(ListeningQuestion q)
         => q.QuestionType is ListeningQuestionType.ShortAnswer or ListeningQuestionType.FillInBlank;
 

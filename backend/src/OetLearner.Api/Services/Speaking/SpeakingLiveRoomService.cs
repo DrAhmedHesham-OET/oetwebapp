@@ -53,9 +53,7 @@ public sealed class SpeakingLiveRoomService
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
 
-    // ─────────────────────────────────────────────────────────────────
     // Room creation
-    // ─────────────────────────────────────────────────────────────────
 
     /// <summary>Provision a live-tutor room for the given session. The
     /// caller MUST be the session's owner (the learner) — interlocutor
@@ -202,9 +200,7 @@ public sealed class SpeakingLiveRoomService
         return new SpeakingLiveRoomCreationResult(liveRoomId, _options.Value.WssUrl, roomName);
     }
 
-    // ─────────────────────────────────────────────────────────────────
     // Token issuance
-    // ─────────────────────────────────────────────────────────────────
 
     /// <summary>Mint a participant token for an existing room. Throws
     /// <see cref="SpeakingLiveRoomForbiddenException"/> when the
@@ -377,9 +373,7 @@ public sealed class SpeakingLiveRoomService
         }
     }
 
-    // ─────────────────────────────────────────────────────────────────
     // Recording lifecycle
-    // ─────────────────────────────────────────────────────────────────
 
     public async Task<SpeakingLiveRoomRecordingResult> StartRecordingAsync(string liveRoomId, CancellationToken ct)
     {
@@ -519,11 +513,8 @@ public sealed class SpeakingLiveRoomService
         return stopped;
     }
 
-    // ─────────────────────────────────────────────────────────────────
     // End-of-room
-    // ─────────────────────────────────────────────────────────────────
 
-    // ─────────────────────────────────────────────────────────────────
     // Booking → room glue (P6 task 4)
     //
     // Spec: when a MockBooking confirms a SubtestCode == "speaking"
@@ -533,7 +524,6 @@ public sealed class SpeakingLiveRoomService
     //
     // The hosted lifecycle worker calls this method shortly before the
     // scheduled booking and on every retry until the room is available.
-    // ─────────────────────────────────────────────────────────────────
 
     public async Task<SpeakingLiveRoomCreationResult?> ProvisionForBookingAsync(
         string bookingId,
@@ -800,9 +790,7 @@ public sealed class SpeakingLiveRoomService
         }
     }
 
-    // ─────────────────────────────────────────────────────────────────
     // Webhook handler
-    // ─────────────────────────────────────────────────────────────────
 
     /// <summary>
     /// Append a verified provider webhook event to the room's
@@ -1232,9 +1220,7 @@ public sealed class SpeakingLiveRoomService
     private sealed record WebhookEventEntry(string EventType, DateTimeOffset ReceivedAt, string PayloadJson);
 }
 
-// ─────────────────────────────────────────────────────────────────────
 // Result + exception types
-// ─────────────────────────────────────────────────────────────────────
 
 public sealed record SpeakingLiveRoomCreationResult(string LiveRoomId, string LivekitWssUrl, string RoomName);
 

@@ -28,7 +28,7 @@ public sealed partial class WebinarService(
 
     private static ApiException NotFound() => ApiException.NotFound("webinar_not_found", "That webinar does not exist.");
 
-    // ── Overview and list ─────────────────────────────────────────────────
+    // Overview and list
 
     public async Task<WebinarReadiness> ReadinessAsync(CancellationToken ct)
     {
@@ -120,7 +120,7 @@ public sealed partial class WebinarService(
         return await ToViewAsync(webinar, ct);
     }
 
-    // ── Create, edit, duplicate ───────────────────────────────────────────
+    // Create, edit, duplicate
 
     public async Task<WebinarAdminView> CreateAsync(WebinarAdmin admin, WebinarCreateRequest request, CancellationToken ct)
     {
@@ -340,7 +340,7 @@ public sealed partial class WebinarService(
         return await ToViewAsync(copy, ct);
     }
 
-    // ── Lifecycle ────────────────────────────────────────────────────────
+    // Lifecycle
 
     public async Task<WebinarAdminView> PublishAsync(WebinarAdmin admin, string id, CancellationToken ct)
     {
@@ -531,7 +531,7 @@ public sealed partial class WebinarService(
         return await IssuesAsync(webinar, ct);
     }
 
-    // ── Zoom linking ─────────────────────────────────────────────────────
+    // Zoom linking
 
     public async Task<WebinarAdminView> ConfigureZoomAsync(WebinarAdmin admin, string id, WebinarZoomRequest request, CancellationToken ct)
     {
@@ -760,7 +760,7 @@ public sealed partial class WebinarService(
     internal const string ReprovisionNotify = "reprovision_notify";
     internal const string ReprovisionSilent = "reprovision_silent";
 
-    // ── Images ───────────────────────────────────────────────────────────
+    // Images
 
     public async Task<WebinarAdminView> SetImageAsync(WebinarAdmin admin, string id, string kind, Stream content, CancellationToken ct)
     {
@@ -814,7 +814,7 @@ public sealed partial class WebinarService(
         return null;
     }
 
-    // ── Audit ────────────────────────────────────────────────────────────
+    // Audit
 
     public async Task<IReadOnlyList<WebinarAuditView>> AuditAsync(string id, CancellationToken ct)
     {
@@ -843,7 +843,7 @@ public sealed partial class WebinarService(
             OccurredAt = clock.GetUtcNow(),
         });
 
-    // ── Validation (publish gate) ────────────────────────────────────────
+    // Validation (publish gate)
 
     private async Task<List<WebinarIssue>> IssuesAsync(Webinar w, CancellationToken ct)
     {
@@ -939,7 +939,7 @@ public sealed partial class WebinarService(
         return issues;
     }
 
-    // ── Mapping ──────────────────────────────────────────────────────────
+    // Mapping
 
     private static readonly WebinarCounts EmptyCounts = new(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
 
@@ -999,7 +999,7 @@ public sealed partial class WebinarService(
             w.UpdatedAt, links.BuildWebUrl($"/webinars/{w.Slug}"), counts, issues);
     }
 
-    // ── Small helpers ────────────────────────────────────────────────────
+    // Small helpers
 
     private void ScheduleAttendanceSync(Webinar webinar)
     {

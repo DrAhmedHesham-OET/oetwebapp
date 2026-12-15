@@ -115,8 +115,6 @@ public sealed class GrammarPublishGateService(
             ReviewItemsCreated: reviewItems);
     }
 
-    // ---------------------------------------------------------------------
-
     private static GrammarPublishGateResult EvaluateEntity(GrammarLesson entity)
     {
         var errors = new List<string>();

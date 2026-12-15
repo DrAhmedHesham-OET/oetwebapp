@@ -7,7 +7,6 @@ using OetLearner.Api.Services;
 
 namespace OetLearner.Api.Services.Listening;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Listening authoring service — admin-side CRUD for the 42-item question map.
 //
 // Until the relational ListeningPart/ListeningQuestion entities ship (Phase 2),
@@ -23,7 +22,6 @@ namespace OetLearner.Api.Services.Listening;
 //
 // All admin callers (ListeningAuthoringAdminEndpoints) are gated by the
 // AdminContentWrite policy and the PerUserWrite rate limit upstream.
-// ═════════════════════════════════════════════════════════════════════════════
 
 public interface IListeningAuthoringService
 {
@@ -243,7 +241,7 @@ public sealed record ListeningAuthoredSpeaker(
     string? Gender,                                    // m | f | nb | null
     string? Accent);
 
-// ── WS5: spec §19 import/export manifest ────────────────────────────────────
+// WS5: spec §19 import/export manifest
 //
 // Mirrors `ReadingStructureManifest` but follows the §19 Listening shape:
 // a test-level header plus per-part extract arrays. Part A extracts carry
@@ -625,7 +623,7 @@ public sealed class ListeningAuthoringService(
         return await ReplaceStructureAsync(paperId, questions, adminId, ct);
     }
 
-    // ── WS5: spec §19 manifest import / export ───────────────────────────
+    // WS5: spec §19 manifest import / export
 
     public async Task<ListeningStructureImportResult> ImportManifestAsync(
         string paperId,
@@ -717,7 +715,7 @@ public sealed class ListeningAuthoringService(
         return BuildManifest(paper.Title, structure.Questions, extracts);
     }
 
-    // ── WS5: manifest ↔ authored-shape normalisation ─────────────────────
+    // WS5: manifest ↔ authored-shape normalisation
 
     /// <summary>
     /// Flatten a §19 manifest into the authored question + extract lists the
@@ -1038,7 +1036,7 @@ public sealed class ListeningAuthoringService(
             OptionDistractorCategory: q.OptionDistractorCategory?.ToList());
     }
 
-    // ── Phase 5 tail: extract metadata (accent + speakers) ──────────────
+    // Phase 5 tail: extract metadata (accent + speakers)
 
     private const string ExtractsKey = "listeningExtracts";
 
@@ -1343,8 +1341,6 @@ public sealed class ListeningAuthoringService(
         _ => 99,
     };
 
-    // ── Helpers ──────────────────────────────────────────────────────────
-
     private static List<Dictionary<string, object?>> ReadQuestionsArray(string? extractedTextJson)
     {
         if (string.IsNullOrWhiteSpace(extractedTextJson)) return [];
@@ -1585,7 +1581,7 @@ public sealed class ListeningAuthoringService(
         return new ListeningValidationCounts(a, b, c, a + b + c);
     }
 
-    // ── Gap B6: per-question + per-extract PATCH ─────────────────────────
+    // Gap B6: per-question + per-extract PATCH
 
     private static readonly JsonSerializerOptions CamelJson = new()
     {

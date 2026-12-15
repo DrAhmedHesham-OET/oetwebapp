@@ -23,9 +23,7 @@ namespace OetLearner.Api.Services;
 public partial class LearnerService
 {
 
-    // ══════════════════════════════════════════════════════
     // L3 · Profession-Specific Learning Paths
-    // ══════════════════════════════════════════════════════
 
     public async Task<object> GetLearningPathAsync(string userId, string? professionId, string examTypeCode, CancellationToken ct)
     {
@@ -87,9 +85,7 @@ public partial class LearnerService
         };
     }
 
-    // ══════════════════════════════════════════════════════
     // L5 · Adaptive Weak-Area Remediation
-    // ══════════════════════════════════════════════════════
 
     public async Task<object> GetRemediationProfileAsync(string userId, CancellationToken ct)
     {
@@ -210,9 +206,7 @@ public partial class LearnerService
         };
     }
 
-    // ══════════════════════════════════════════════════════
     // E1 · Smart Next Best Action
-    // ══════════════════════════════════════════════════════
 
     public async Task<object> GetNextBestActionsAsync(string userId, CancellationToken ct)
     {
@@ -359,9 +353,7 @@ public partial class LearnerService
         };
     }
 
-    // ═══════════════════════════════════════════════════════════════
     // E4: Speaking Fluency Timeline
-    // ═══════════════════════════════════════════════════════════════
 
     public async Task<object> GetFluencyTimelineAsync(string userId, string attemptId, CancellationToken ct)
     {
@@ -450,9 +442,7 @@ public partial class LearnerService
         };
     }
 
-    // ═══════════════════════════════════════════════════════════════
     // E5: Progress — Comparative Analytics & Percentile Ranking
-    // ═══════════════════════════════════════════════════════════════
 
     public async Task<object> GetComparativeAnalyticsAsync(string userId, CancellationToken ct)
     {
@@ -550,9 +540,7 @@ public partial class LearnerService
         return new { subtests = results, generatedAt = DateTimeOffset.UtcNow };
     }
 
-    // ═══════════════════════════════════════════════════════════════
     // E6: Mock — Exam Simulation Configuration
-    // ═══════════════════════════════════════════════════════════════
 
     public async Task<object> GetExamSimulationConfigAsync(string userId, CancellationToken ct)
     {
@@ -593,9 +581,7 @@ public partial class LearnerService
         };
     }
 
-    // ═══════════════════════════════════════════════════════════════
     // E9: Study Plan — Auto-Regeneration on Drift Detection
-    // ═══════════════════════════════════════════════════════════════
 
     public async Task<object> DetectStudyPlanDriftAsync(string userId, CancellationToken ct)
     {
@@ -687,9 +673,7 @@ public partial class LearnerService
         };
     }
 
-    // ═══════════════════════════════════════════════════════════════
     // E10: Billing Upgrade Path Visibility
-    // ═══════════════════════════════════════════════════════════════
 
     public async Task<object> GetBillingUpgradePathAsync(string userId, CancellationToken ct)
     {
@@ -760,9 +744,7 @@ public partial class LearnerService
         };
     }
 
-    // ═══════════════════════════════════════════════════════════════
     // L9: Interleaved Practice Mode
-    // ═══════════════════════════════════════════════════════════════
 
     public async Task<object> GetInterleavedPracticeSessionAsync(string userId, int durationMinutes, CancellationToken ct)
     {

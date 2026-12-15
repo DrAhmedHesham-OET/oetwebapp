@@ -77,9 +77,7 @@ public partial class AdminService(
             "unlimited", "one_per_lifetime", "one_per_renewal_period", "paid_per_use", "disabled",
         };
 
-    // ════════════════════════════════════════════
     //  Transaction + Audit helpers
-    // ════════════════════════════════════════════
 
     private async Task<IDbContextTransaction?> BeginTransactionIfNeededAsync(CancellationToken ct)
     {
@@ -354,7 +352,7 @@ public partial class AdminService(
 
     private static readonly BillingCatalogVersionMetadata EmptyBillingCatalogVersionMetadata = new(0, null, null);
 
-    // ── Bulk User Import ─────────────────────────────────
+    // Bulk User Import
 
     private const int MaxImportFileBytes = 5 * 1024 * 1024; // 5 MB
     private const int MaxImportRows = 1000;

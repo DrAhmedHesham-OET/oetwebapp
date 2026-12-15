@@ -24,7 +24,6 @@ internal static class ListeningTtsProviderPolicy
     }
 }
 
-// ═════════════════════════════════════════════════════════════════════════════
 // ListeningTtsService — Wave 4 of the OET Listening gap-fill plan.
 //
 // Synthesises section audio from the author-supplied transcript segments on a
@@ -45,7 +44,6 @@ internal static class ListeningTtsProviderPolicy
 // Real ElevenLabs synthesis plugs into the same `IListeningTtsSynthesisProvider`
 // seam via ElevenLabsListeningTtsSynthesisProvider (selected when
 // Listening:TtsProvider=elevenlabs).
-// ═════════════════════════════════════════════════════════════════════════════
 
 public interface IListeningTtsService
 {
@@ -244,9 +242,7 @@ public sealed class ListeningTtsService(
             SegmentCount: segments.Count);
     }
 
-    // ─────────────────────────────────────────────────────────────────────
     // Helpers
-    // ─────────────────────────────────────────────────────────────────────
 
     // Synthesising again a transcript nobody edited since the last successful run asks for a fresh take, so the audio cache is
     // skipped and the new take replaces the stored one. After an edit, segments whose text and settings are unchanged are reused.

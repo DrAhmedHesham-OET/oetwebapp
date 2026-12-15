@@ -87,7 +87,7 @@ public sealed class ReadinessComputationService(
     private static SemaphoreSlim ComputeGateFor(string userId)
         => ComputeGates[(StringComparer.Ordinal.GetHashCode(userId) & int.MaxValue) % ComputeGateStripes];
 
-    // ── The learner's live view ──────────────────────────────────────────────────────────────────
+    // The learner's live view
 
     /// <summary>Always computed from the live evidence. Refreshes the stored mirror at most once a minute, never blocking the read.</summary>
     public async Task<ReadinessEvidenceView> GetLiveAsync(string userId, string? clientTimeZone, CancellationToken ct)
@@ -113,7 +113,7 @@ public sealed class ReadinessComputationService(
         return view;
     }
 
-    // ── The stored mirror (admin pages, bootstrap, background refresh) ───────────────────────────
+    // The stored mirror (admin pages, bootstrap, background refresh)
 
     public async Task<ReadinessSnapshot> GetOrComputeAsync(string userId, CancellationToken ct)
     {
@@ -170,7 +170,7 @@ public sealed class ReadinessComputationService(
     private static bool IsCurrentPayload(ReadinessSnapshot snapshot)
         => snapshot.PayloadJson.Contains($"\"version\":{PayloadVersion}", StringComparison.Ordinal);
 
-    // ── View ─────────────────────────────────────────────────────────────────────────────────────
+    // View
 
     private static ReadinessEvidenceView ToView(LearnerPerformance facts, DateTimeOffset now)
     {
@@ -263,7 +263,7 @@ public sealed class ReadinessComputationService(
         return actions;
     }
 
-    // ── Stored mirror ────────────────────────────────────────────────────────────────────────────
+    // Stored mirror
 
     private async Task<ReadinessSnapshot?> GetLatestSnapshotAsync(string userId, CancellationToken ct, bool tracked = true)
     {

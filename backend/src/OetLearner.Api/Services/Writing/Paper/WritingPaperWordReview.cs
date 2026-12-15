@@ -240,7 +240,7 @@ internal static class WritingPaperWordRules
         return false;
     }
 
-    // ── memory keys ───────────────────────────────────────────────────────────
+    // memory keys
 
     /// <summary>The key a word pattern is matched on: its kind and the normalised, sorted readings the reads gave ("date|13/06/2020|18/06/2020").</summary>
     public static string AltKey(string kind, IEnumerable<string?> readings)
@@ -283,7 +283,7 @@ internal static class WritingPaperWordRules
     public static string BoxKey(int[]? box)
         => box is { Length: 4 } ? string.Join(",", box.Select(v => Math.Clamp(v, 0, 1000) / 20)) : "none";
 
-    // ── locating a word in the transcript ─────────────────────────────────────
+    // locating a word in the transcript
 
     private static bool IsWordChar(char c) => char.IsLetterOrDigit(c);
 

@@ -5,7 +5,6 @@ using OetLearner.Api.Domain;
 
 namespace OetLearner.Api.Services.Listening;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Listening backfill service — Phase 2 follow-up.
 //
 // Reads the JSON-blob authored shape stored under
@@ -25,7 +24,6 @@ namespace OetLearner.Api.Services.Listening;
 // source of truth for grading until a separate "switch reads to relational"
 // slice ships — this service exists so Ops can pre-populate the relational
 // tables ahead of that switch.
-// ═════════════════════════════════════════════════════════════════════════════
 
 public interface IListeningBackfillService
 {
@@ -425,7 +423,7 @@ public sealed class ListeningBackfillService(LearnerDbContext db) : IListeningBa
             Warnings: warnings.Count > 0 ? warnings : null);
     }
 
-    // ── JSON parsing ────────────────────────────────────────────────────
+    // JSON parsing
 
     private static (List<AuthoredQuestion> questions, List<AuthoredExtract> extracts, List<AuthoredSegment> transcript)
         ParseAuthoredJson(string? extractedTextJson)
@@ -760,7 +758,7 @@ public sealed class ListeningBackfillService(LearnerDbContext db) : IListeningBa
         return string.IsNullOrWhiteSpace(raw) ? null : raw.Trim();
     }
 
-    // ── Answer-key change detection ─────────────────────────────────────
+    // Answer-key change detection
     //
     // Compares existing relational questions against the incoming authored
     // JSON. Returns true if any answer-key-affecting change is detected:
@@ -830,7 +828,7 @@ public sealed class ListeningBackfillService(LearnerDbContext db) : IListeningBa
         return false;
     }
 
-    // ── Internal projection records ─────────────────────────────────────
+    // Internal projection records
 
     private static string OptionKeyForIndex(int index)
     {

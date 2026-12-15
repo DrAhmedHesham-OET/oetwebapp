@@ -60,7 +60,7 @@ public sealed class AdminPaymentAlertService(
         return false;
     }
 
-    // ── Scan ─────────────────────────────────────────────────────────
+    // Scan
 
     /// <summary>Finds new payment events and queues their alerts. Returns how many events were queued.</summary>
     public async Task<int> ScanAsync(CancellationToken ct)
@@ -436,7 +436,7 @@ public sealed class AdminPaymentAlertService(
         return bar < 0 ? dedupeKey : dedupeKey[..bar];
     }
 
-    // ── Send ─────────────────────────────────────────────────────────
+    // Send
 
     /// <summary>A row claimed long ago and never finished: marked failed "unconfirmed", never re-sent automatically.</summary>
     public async Task<int> SweepStaleAsync(CancellationToken ct)
@@ -634,7 +634,7 @@ public sealed class AdminPaymentAlertService(
         return text.Trim();
     }
 
-    // ── Admin actions ────────────────────────────────────────────────
+    // Admin actions
 
     /// <summary>Queues a copy of an alert under a new key and tries it at once. Null when the alert does not exist.</summary>
     public async Task<AdminPaymentAlert?> ResendAsync(string id, string adminId, string adminName, CancellationToken ct)

@@ -9,7 +9,7 @@ public static partial class Tunables
 {
     private const string AreaWorkers = "Workers and jobs";
 
-    // ── WK-01 BackgroundJobProcessor ────────────────────────────────────────────────────────────
+    // WK-01 BackgroundJobProcessor
     public static readonly Tunable<int> WorkerJobClaimBatchSize = Int(
         "worker.job_claim_batch_size", AreaWorkers, "Jobs claimed per pass",
         "How many queued background jobs one process claims in a pass and runs one after another. Lower keeps bursts spread across processes.",
@@ -106,7 +106,7 @@ public static partial class Tunables
         "worker.freeze_active_pause_check_minutes", AreaWorkers, "Frozen-account pause check interval",
         "How often every running freeze is checked for access added while it runs (for example a package granted by an administrator), so that new access is paused too. Purchases made by the candidate are paused straight away.", 15, 1, 240, "minutes");
 
-    // ── WK-02 scheduling extras (billing dunning dispatch, Private Speaking sweeps) ────────────
+    // WK-02 scheduling extras (billing dunning dispatch, Private Speaking sweeps)
     public static readonly Tunable<int> WorkerDunningDispatchMinutes = Int(
         "worker.dunning_dispatch_minutes", AreaWorkers, "Dunning retry dispatch interval",
         "How often due billing dunning retries are queued.", 5, 1, 60, "minutes");
@@ -127,7 +127,7 @@ public static partial class Tunables
         "worker.private_speaking_reservation_expiry_minutes", AreaWorkers, "Unpaid reservation expiry sweep",
         "How often unpaid Private Speaking reservations are expired.", 2, 1, 60, "minutes");
 
-    // ── WK-03 auth data retention ──────────────────────────────────────────────────────────────
+    // WK-03 auth data retention
     public static readonly Tunable<int> WorkerAuthOtpRetentionDays = Int(
         "worker.auth_otp_retention_days", AreaWorkers, "Expired sign-in code retention",
         "Expired e-mail one-time codes are deleted this many days after they expire.", 30, 1, 365, "days");
@@ -144,7 +144,7 @@ public static partial class Tunables
         "worker.auth_retention_sweep_hours", AreaWorkers, "Auth retention sweep interval",
         "How often expired codes, revoked tokens and idle sessions are cleaned up.", 12, 1, 168, "hours");
 
-    // ── WK-04 cleanup workers ──────────────────────────────────────────────────────────────────
+    // WK-04 cleanup workers
     public static readonly Tunable<int> WorkerAdminUploadCleanupMinutes = Int(
         "worker.admin_upload_cleanup_minutes", AreaWorkers, "Admin upload cleanup interval",
         "How often incomplete admin uploads past their time limit are expired and their staging files removed.", 60, 5, 1440, "minutes");
@@ -173,7 +173,7 @@ public static partial class Tunables
         "worker.pronunciation_audio_sweep_batch", AreaWorkers, "Pronunciation audio per sweep",
         "Most pronunciation attempts whose audio is deleted per sweep.", 200, 10, 5000, "attempts");
 
-    // ── WK-05 AI cost and credit workers ───────────────────────────────────────────────────────
+    // WK-05 AI cost and credit workers
     public static readonly Tunable<int> WorkerAiCostReportTickSeconds = Int(
         "worker.ai_cost_report_tick_seconds", AreaWorkers, "AI cost report check interval",
         "How often the daily AI cost report worker checks whether the report is due or a delivery needs a retry.", 60, 10, 3600, "seconds");
@@ -194,7 +194,7 @@ public static partial class Tunables
         "worker.ai_account_quota_reset_minutes", AreaWorkers, "AI account counter reset check",
         "How often per-account monthly request counters are reset after the month changes.", 60, 5, 1440, "minutes");
 
-    // ── WK-09 vocabulary audio worker ──────────────────────────────────────────────────────────
+    // WK-09 vocabulary audio worker
     public static readonly Tunable<int> WorkerVocabAudioConcurrency = Int(
         "worker.vocab_audio_concurrency", AreaWorkers, "Vocabulary audio jobs at once",
         "How many vocabulary audio syntheses run at the same time. Applies after the next restart.", 1, 1, 8, "jobs", restartRequired: true);
@@ -223,7 +223,7 @@ public static partial class Tunables
         "worker.vocab_audio_sweep_cap", AreaWorkers, "Vocabulary audio queued per re-scan",
         "Most terms queued per re-scan.", 500, 1, 5000, "terms");
 
-    // ── WK-10 short-cycle workers ──────────────────────────────────────────────────────────────
+    // WK-10 short-cycle workers
     public static readonly Tunable<int> WorkerAccessActivationPollSeconds = Int(
         "worker.access_activation_poll_seconds", AreaWorkers, "Access activation poll",
         "How often the access-activation e-mail queue is drained. Keep it short so a new grant is announced within a minute.", 10, 2, 300, "seconds");
@@ -244,7 +244,7 @@ public static partial class Tunables
         "worker.video_challenge_retention_minutes", AreaWorkers, "Attestation challenge retention",
         "Expired video attestation challenges older than this are deleted.", 60, 5, 1440, "minutes");
 
-    // ── WK-07 per-user state cache ─────────────────────────────────────────────────────────────
+    // WK-07 per-user state cache
     public static readonly Tunable<int> WorkerUserCacheTtlSeconds = Int(
         "worker.user_cache_ttl_seconds", AreaWorkers, "Per-user state cache lifetime",
         "How long the per-user liveness, entitlement and freeze cache is reused. It is also the longest a change made by another process can stay hidden. Shorter is safer, longer is faster.",
@@ -258,7 +258,7 @@ public static partial class Tunables
         "worker.user_cache_switch_poll_seconds", AreaWorkers, "Cache kill-switch poll",
         "How often the user_state_cache feature flag is re-read, so the cache can be switched off without a deploy.", 30, 5, 600, "seconds");
 
-    // ── WK-11 other cache lifetimes ────────────────────────────────────────────────────────────
+    // WK-11 other cache lifetimes
     public static readonly Tunable<int> WorkerProfessionCacheMinutes = Int(
         "worker.profession_cache_minutes", AreaWorkers, "Profession list cache",
         "How long the profession catalogue and learner reference lists are cached (an admin edit clears it at once).", 5, 1, 60, "minutes");
@@ -283,7 +283,7 @@ public static partial class Tunables
         "worker.access_link_fail_cache_minutes", AreaWorkers, "Access link check (failing)",
         "How long a failing access-confirmation link check is remembered before it is re-checked.", 5, 1, 60, "minutes");
 
-    // ── WK-06 remote worker jobs (RemoteJobs:*; master and per-kind switches stay feature flags) ─
+    // WK-06 remote worker jobs (RemoteJobs:*; master and per-kind switches stay feature flags)
     public static readonly Tunable<int> WorkerRemoteLeaseSeconds = Int(
         "worker.remote_lease_seconds", AreaWorkers, "Remote job lease",
         "How long a helper holds a job before it must report back or lose it.", 120, 30, 900, "seconds", configKey: "RemoteJobs:LeaseSeconds");

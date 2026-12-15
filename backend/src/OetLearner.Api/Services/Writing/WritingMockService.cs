@@ -33,7 +33,7 @@ public interface IWritingMockService
     Task<WritingMockSessionView> SubmitSessionAsync(string userId, Guid sessionId, Guid submissionId, CancellationToken ct);
     Task<WritingMockSessionView> AbandonSessionAsync(string userId, Guid sessionId, CancellationToken ct);
 
-    // ── V2 endpoint contract adapters ────────────────────────────────────────
+    // V2 endpoint contract adapters
     Task<WritingMockListResponse> ListMocksAsync(string userId, CancellationToken ct);
     Task<WritingMockSessionResponse> StartMockAsync(string userId, WritingMockStartRequest request, CancellationToken ct);
     Task<WritingMockSessionResponse?> BeginMockWritingAsync(string userId, Guid sessionId, CancellationToken ct);
@@ -341,9 +341,7 @@ public sealed class WritingMockService(
             session.IsPractice);
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
     // V2 endpoint adapters
-    // ─────────────────────────────────────────────────────────────────────────
 
     public async Task<WritingMockListResponse> ListMocksAsync(string userId, CancellationToken ct)
     {

@@ -19,7 +19,7 @@ internal static class VideoLibraryCollectionEndpoints
 {
     internal static RouteGroupBuilder MapVideoLibraryCollectionEndpoints(this RouteGroupBuilder admin)
     {
-        // ── Collections ─────────────────────────────────────────────────────
+        // Collections
 
         admin.MapGet("/collections", async (
             [FromQuery] int? page,
@@ -104,7 +104,7 @@ internal static class VideoLibraryCollectionEndpoints
         })
         .WithAdminWrite("AdminSystemAdmin");
 
-        // ── Videos inside a collection ───────────────────────────────────────
+        // Videos inside a collection
 
         admin.MapGet("/collections/{collectionId}/videos", async (
             string collectionId,

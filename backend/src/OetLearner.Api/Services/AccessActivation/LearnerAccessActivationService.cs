@@ -179,7 +179,7 @@ public sealed class LearnerAccessActivationService(
         public static Resolution Skip(string reason) => new(Outcome.Skip, reason, null, null);
     }
 
-    // ── Worker entry point ───────────────────────────────────────────────────────────────────────
+    // Worker entry point
 
     /// <summary>Delivers every due activation. Returns the number of rows that left the Pending state.</summary>
     public async Task<int> DeliverDueAsync(CancellationToken ct)
@@ -730,7 +730,7 @@ public sealed class LearnerAccessActivationService(
         }
     }
 
-    // ── Resolution: live entitlement + saved catalogue ───────────────────────────────────────────
+    // Resolution: live entitlement + saved catalogue
 
     private async Task<Resolution> ResolveAsync(LearnerAccessActivation row, DateTimeOffset now, CancellationToken ct)
     {
@@ -901,7 +901,7 @@ public sealed class LearnerAccessActivationService(
         => db.BillingPlans.AsNoTracking()
             .FirstOrDefaultAsync(p => p.Code == planCodeOrId || p.Id == planCodeOrId, ct);
 
-    // ── Product classification: honest wording and a real destination per product type ──────────
+    // Product classification: honest wording and a real destination per product type
 
     internal static (string Category, string Path, string Label) ClassifyPlan(string? productCategory, string? planCode)
     {
@@ -989,7 +989,7 @@ public sealed class LearnerAccessActivationService(
             _ => "Package",
         };
 
-    // ── Wording ──────────────────────────────────────────────────────────────────────────────────
+    // Wording
 
     // Newly activated access is "Access Granted" / "now active"; every modification (restored, extended, content or
     // package changes, dates) is "Your Access Has Been Updated" (owner decision, 20 Oct 2026).
@@ -1069,7 +1069,7 @@ public sealed class LearnerAccessActivationService(
     private static string Truncate(string value, int max)
         => value.Length <= max ? value : value[..max];
 
-    // ── Learner reads ────────────────────────────────────────────────────────────────────────────
+    // Learner reads
 
     /// <summary>
     /// Everything the learner can use right now (started, within expiry, entitlement released, access-granting status),
@@ -1459,7 +1459,7 @@ public sealed class LearnerAccessActivationService(
         return await query.ExecuteUpdateAsync(s => s.SetProperty(a => a.AcknowledgedAt, (DateTimeOffset?)now), ct);
     }
 
-    // ── Admin monitoring ─────────────────────────────────────────────────────────────────────────
+    // Admin monitoring
 
     public async Task<AccessActivationLedgerResponse> ListLedgerAsync(
         string? status,

@@ -13,7 +13,7 @@ public sealed partial class PlacementProductiveService
 
     private const string ProfileInconsistencyFlag = "profile_inconsistency";
 
-    // ── Skill inputs ─────────────────────────────────────────────────────────
+    // Skill inputs
 
     /// <summary>RD/LSN status: no outcome = not measured; an outcome with neither
     /// band nor range (the technical close) = insufficient evidence.</summary>
@@ -147,7 +147,7 @@ public sealed partial class PlacementProductiveService
         };
     }
 
-    // ── Language Systems diagnostics ─────────────────────────────────────────
+    // Language Systems diagnostics
 
     /// <summary>Construct strengths / weaknesses from the Language Systems answers
     /// (shared by the receptive and the full result).</summary>
@@ -322,7 +322,7 @@ public sealed partial class PlacementProductiveService
         return true;
     }
 
-    // ── Receptive profile ────────────────────────────────────────────────────
+    // Receptive profile
 
     private PlacementResultReport BuildReceptiveReport(PlacementSessionState session, PlacementSeedBank bank)
     {
@@ -373,7 +373,7 @@ public sealed partial class PlacementProductiveService
         return box[0] ?? throw new InvalidOperationException("The receptive profile was not computed.");
     }
 
-    // ── Full result ──────────────────────────────────────────────────────────
+    // Full result
 
     /// <param name="profileTypeOverride">"partial" for a progress report that is shown but never stored; otherwise the
     /// profile type follows what the attempt covered: "full" only when it covered all four skills.</param>
@@ -577,7 +577,7 @@ public sealed partial class PlacementProductiveService
         return done;
     }
 
-    // ── Progress ─────────────────────────────────────────────────────────────
+    // Progress
 
     /// <summary>Progress of the automatic assessment. Counts are COMMITTED results only (a validated score or an honest "could
     /// not be assessed" outcome); a queued, running or held task is never counted. The deadline is the persisted server clock.</summary>

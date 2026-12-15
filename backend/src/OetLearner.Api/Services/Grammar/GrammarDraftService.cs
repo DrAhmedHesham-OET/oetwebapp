@@ -11,9 +11,7 @@ using OetLearner.Api.Services.Rulebook;
 namespace OetLearner.Api.Services.Grammar;
 
 /// <summary>
-/// ============================================================================
 /// GrammarDraftService — single entry-point for AI-assisted grammar authoring
-/// ============================================================================
 ///
 /// MISSION CRITICAL. Every grammar lesson draft produced with AI assistance
 /// goes through this service. Guarantees:
@@ -29,7 +27,6 @@ namespace OetLearner.Api.Services.Grammar;
 ///      and publishes via the existing admin flow.
 ///   5. Audit: one <see cref="AuditEvent"/> row per draft, regardless of
 ///      whether AI succeeded or the template was used.
-/// ============================================================================
 /// </summary>
 public interface IGrammarDraftService
 {
@@ -190,9 +187,7 @@ public sealed class GrammarDraftService(
             Warning: warning);
     }
 
-    // ---------------------------------------------------------------------
     // Parsing + validation
-    // ---------------------------------------------------------------------
 
     private static string BuildUserMessage(GrammarDraftRequest request)
     {
@@ -390,9 +385,7 @@ public sealed class GrammarDraftService(
         return string.IsNullOrEmpty(slug) ? "grammar_topic" : slug;
     }
 
-    // ---------------------------------------------------------------------
     // Fallback template — deterministic starter lesson grounded in the rulebook
-    // ---------------------------------------------------------------------
 
     private static ParsedLessonDraft BuildFallbackDraft(GrammarDraftRequest request, OetRulebook rulebook)
     {
@@ -537,9 +530,7 @@ public sealed class GrammarDraftService(
     private static string Truncate(string raw, int max)
         => string.IsNullOrEmpty(raw) ? "" : (raw.Length <= max ? raw : raw[..max].TrimEnd() + "…");
 
-    // ---------------------------------------------------------------------
     // Intermediate records
-    // ---------------------------------------------------------------------
 
     private sealed record ParsedLessonDraft(
         string Title,

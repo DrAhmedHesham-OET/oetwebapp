@@ -9,7 +9,7 @@ public static partial class Tunables
 {
     private const string AreaAiCore = "AI core";
 
-    // ── AI-01 operation coordinator ──────────────────────────────────────────────────────────────────────────────────
+    // AI-01 operation coordinator
     public static readonly Tunable<bool> AiCoordinationEnabled = Bool(
         "ai.coordination_enabled", AreaAiCore, "Coordinated AI gateway",
         "Opens a durable operation around every AI call (duplicate protection, replay window). Switching it off falls back to the direct gateway path; usage is still recorded per provider call.",
@@ -25,7 +25,7 @@ public static partial class Tunables
         "How many replay slots one AI request may walk before it is told the work already exists. Applies to the coordinated gateway and to direct AI calls.",
         5, 1, 10, "rounds", configKey: "Ai:Coordination:MaxReplayRounds");
 
-    // ── AI-02 base spend ceilings (enforced only while the admin spend switch is on; spend is always booked) ───────────
+    // AI-02 base spend ceilings (enforced only while the admin spend switch is on; spend is always booked)
     public static readonly Tunable<double> AiScoringDailyLimitUsd = Decimal(
         "ai.scoring_daily_limit_usd", AreaAiCore, "Scoring daily ceiling",
         "Daily dollar ceiling for grading calls (Writing, Speaking, Listening scoring). Refuses calls only while the dollar-spend switch is on.",
@@ -56,19 +56,19 @@ public static partial class Tunables
         "Monthly platform cap used when the AI global policy has no monthly budget set. Refuses calls only while the dollar-spend switch is on.",
         50.00, 0.01, 1000000, "USD");
 
-    // ── AI-03 per-call budget hold ───────────────────────────────────────────────────────────────────────────────────
+    // AI-03 per-call budget hold
     public static readonly Tunable<double> AiDefaultReservationEstimateUsd = Decimal(
         "ai.default_reservation_estimate_usd", AreaAiCore, "Budget hold per AI call",
         "Dollar amount held against the budget before a call's real cost is known; trued up to the real cost right after the call.",
         0.10, 0.01, 100, "USD");
 
-    // ── AI-04 platform concurrency gate (re-read on every acquire: live) ─────────────────────────────────────────────
+    // AI-04 platform concurrency gate (re-read on every acquire: live)
     public static readonly Tunable<int> AiPlatformMaxInFlight = Int(
         "ai.platform_max_in_flight", AreaAiCore, "Platform AI concurrency",
         "Maximum simultaneous platform-key provider calls in this process. Applies live: raising it takes effect as calls finish; lowering it never aborts calls already running.",
         5, 1, 64, "calls");
 
-    // ── AI-05 retry policy ───────────────────────────────────────────────────────────────────────────────────────────
+    // AI-05 retry policy
     public static readonly Tunable<int> AiMaxProviderRetries = Int(
         "ai.max_provider_retries", AreaAiCore, "Provider retries per call",
         "How many times a provider call is retried after a rate limit, server error or pre-send connection failure. Also the cap for the retry back-off steps.",
@@ -84,7 +84,7 @@ public static partial class Tunables
         "A provider's Retry-After longer than this is capped to it, so a request thread is never pinned for minutes.",
         30, 1, 600, "seconds");
 
-    // ── AI-06 circuit breaker ────────────────────────────────────────────────────────────────────────────────────────
+    // AI-06 circuit breaker
     public static readonly Tunable<int> AiCircuitOpenMinutes = Int(
         "ai.circuit_open_minutes", AreaAiCore, "Circuit open time",
         "How long a provider or credential circuit stays open after it trips before a single probe call is let through.",
@@ -105,7 +105,7 @@ public static partial class Tunables
         "Consecutive provider failures inside the failure window that open the circuit. The Claude Max route never opens regardless of this value.",
         5, 1, 100, "failures");
 
-    // ── AI-07 operation worker and leasing (read every tick: live) ───────────────────────────────────────────────────
+    // AI-07 operation worker and leasing (read every tick: live)
     public static readonly Tunable<int> AiOperationClaimBatchSize = Int(
         "ai.operation_claim_batch_size", AreaAiCore, "AI worker claim batch",
         "How many leased AI operations the ai-worker claims per tick.",
@@ -121,7 +121,7 @@ public static partial class Tunables
         "How often the ai-worker looks for AI operations to resume.",
         2, 1, 300, "seconds");
 
-    // ── AI-09 / AI-10 grading call shape ─────────────────────────────────────────────────────────────────────────────
+    // AI-09 / AI-10 grading call shape
     public static readonly Tunable<int> AiGradingMaxOutputTokens = Int(
         "ai.grading_max_output_tokens", AreaAiCore, "Grading output token ceiling",
         "The max_tokens request parameter sent on Writing and Speaking grading calls (thinking tokens count against it). The default is the Claude 5 output maximum.",
@@ -148,7 +148,7 @@ public static partial class Tunables
         "The reasoning depth of a retry made for a feature in the list above. It runs inside grading, so it is lower than the general Claude Max retry effort.",
         "medium", OetLearner.Api.Services.AiPipeline.AiPipelineEffort.Allowed);
 
-    // ── AI-11 provider HTTP timeouts (read per call) ─────────────────────────────────────────────────────────────────
+    // AI-11 provider HTTP timeouts (read per call)
     public static readonly Tunable<int> AiSubscriptionSidecarTimeoutSeconds = Int(
         "ai.subscription_sidecar_timeout_seconds", AreaAiCore, "Subscription sidecar call timeout",
         "Outer timeout of one call to a keyless subscription sidecar over the OpenAI-compatible route (the Codex accounts). Each caller still sets its own, usually shorter, budget. Keep it at or above the Codex sidecar's limit (900 s).",
@@ -174,7 +174,7 @@ public static partial class Tunables
         "The outer timeout of the shared AI provider HTTP clients; each call sets its own, shorter timeout inside it.",
         30, 1, 120, "minutes");
 
-    // ── AI-12 OpenCode lane ──────────────────────────────────────────────────────────────────────────────────────────
+    // AI-12 OpenCode lane
     public static readonly Tunable<int> AiOpenCodeMaxInFlight = Int(
         "ai.opencode_max_in_flight", AreaAiCore, "OpenCode lane capacity",
         "Maximum simultaneous OpenCode gateway calls in this process. Applies live. One max-effort Sami turn holds a slot across several sequential gateway calls.",
@@ -205,7 +205,7 @@ public static partial class Tunables
         "Comma-separated max_tokens values tried in order when an OpenCode answer is cut off by the length limit (one retry per value, then the honest failure).",
         "32768,65536");
 
-    // ── AI-16 shared reviewer (Writing + Speaking, Codex first then API) ─────────────────────────────────────────────
+    // AI-16 shared reviewer (Writing + Speaking, Codex first then API)
     public static readonly Tunable<int> AiReviewerMaxConcurrency = Int(
         "ai.reviewer_max_concurrency", AreaAiCore, "Reviewer concurrency",
         "Maximum simultaneous Codex reviewer jobs across Writing and Speaking in one process. Applies live. Each Codex account is also one serial sidecar lane.",
@@ -256,7 +256,7 @@ public static partial class Tunables
         "Model the reviewer uses on the API fallback route.",
         "claude-opus-5-5", configKey: "Reviewer:Shared:ApiFallbackModel");
 
-    // ── AI-17 API credit guard ───────────────────────────────────────────────────────────────────────────────────────
+    // AI-17 API credit guard
     public static readonly Tunable<string> AiCreditGuardProviderCode = Text(
         "ai.credit_guard_provider_code", AreaAiCore, "Guarded API provider",
         "Provider row (code) whose operator-entered API-credit grant the credit guard watches.",

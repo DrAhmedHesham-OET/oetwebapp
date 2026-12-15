@@ -4,7 +4,7 @@ namespace OetLearner.Api.Services;
 
 public static partial class SeedData
 {
-    // ── OET LINKERS ─────────────────────────────────────────────────────
+    // OET LINKERS
     private static void AddOetLinkerLessons(List<GrammarSeedSpec> list)
     {
         list.Add(new GrammarSeedSpec(
@@ -200,7 +200,7 @@ public static partial class SeedData
             }));
     }
 
-    // ── OET PREPOSITIONS ────────────────────────────────────────────────
+    // OET PREPOSITIONS
     private static void AddOetPrepositionLessons(List<GrammarSeedSpec> list)
     {
         list.Add(new GrammarSeedSpec(
@@ -348,7 +348,7 @@ public static partial class SeedData
             }));
     }
 
-    // ── OET CONCESSION ──────────────────────────────────────────────────
+    // OET CONCESSION
     private static void AddOetConcessionLessons(List<GrammarSeedSpec> list)
     {
         list.Add(new GrammarSeedSpec(
@@ -400,7 +400,7 @@ public static partial class SeedData
             }));
     }
 
-    // ── OET NUMERACY ────────────────────────────────────────────────────
+    // OET NUMERACY
     private static void AddOetNumeracyLessons(List<GrammarSeedSpec> list)
     {
         list.Add(new GrammarSeedSpec(
@@ -604,7 +604,7 @@ public static partial class SeedData
             }));
     }
 
-    // ── OET REPORTED SPEECH ─────────────────────────────────────────────
+    // OET REPORTED SPEECH
     private static void AddOetReportedSpeechLessons(List<GrammarSeedSpec> list)
     {
         list.Add(new GrammarSeedSpec(

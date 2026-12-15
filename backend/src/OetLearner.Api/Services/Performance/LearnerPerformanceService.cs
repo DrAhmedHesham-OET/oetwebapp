@@ -93,7 +93,7 @@ public sealed class LearnerPerformanceService(
             now);
     }
 
-    // ── Shared composition ───────────────────────────────────────────────────────────────────────
+    // Shared composition
 
     private static int? NormaliseTarget(int? target) => target is > 0 ? target : null;
 
@@ -207,7 +207,7 @@ public sealed class LearnerPerformanceService(
         _ => string.Join(", ", names.Take(names.Count - 1)) + " and " + names[^1],
     };
 
-    // ── Weak areas from the learner's own evidenced errors ───────────────────────────────────────
+    // Weak areas from the learner's own evidenced errors
 
     private async Task<Dictionary<string, List<string>>> LoadWeakPatternsAsync(string userId, CancellationToken ct)
     {
@@ -245,7 +245,7 @@ public sealed class LearnerPerformanceService(
     private static IReadOnlyList<string> WeakFor(IReadOnlyDictionary<string, List<string>> map, string subtest)
         => map.TryGetValue(subtest, out var list) ? list : Array.Empty<string>();
 
-    // ── Listening and Reading: the paper attempts, deterministically marked ──────────────────────
+    // Listening and Reading: the paper attempts, deterministically marked
 
     public async Task<IReadOnlySet<string>> GetUncountedBlankAttemptIdsAsync(string userId, string subtest, CancellationToken ct)
     {
@@ -544,7 +544,7 @@ public sealed class LearnerPerformanceService(
             .ToDictionaryAsync(p => p.Id, p => p.Title, StringComparer.Ordinal, ct);
     }
 
-    // ── Writing: released, scored letters only ───────────────────────────────────────────────────
+    // Writing: released, scored letters only
 
     private async Task<SubtestPerformance> WritingAsync(string userId, int? target, DateTimeOffset now, CancellationToken ct)
     {
@@ -652,7 +652,7 @@ public sealed class LearnerPerformanceService(
             "Your submitted letters; only letters whose result has been released and carries a score are counted as results.");
     }
 
-    // ── Speaking: the same results the History page shows ────────────────────────────────────────
+    // Speaking: the same results the History page shows
 
     private async Task<SubtestPerformance> SpeakingAsync(
         string userId,

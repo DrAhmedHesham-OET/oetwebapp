@@ -88,11 +88,11 @@ public static class SpeakingDrillSeed
         await db.SaveChangesAsync(ct);
     }
 
-    // ─── Drill catalogue — 2 per kind × 12 kinds = 24 drills ─────────────
+    // Drill catalogue — 2 per kind × 12 kinds = 24 drills
 
     private static IEnumerable<DrillSeedData> DrillSeeds() => new[]
     {
-        // ── Opening (2) ───────────────────────────────────────────────────
+        // Opening (2)
         new DrillSeedData(
             Slug: "opening-01",
             Kind: SpeakingDrillKind.Opening,
@@ -110,7 +110,7 @@ public static class SpeakingDrillSeed
             TargetCriteria: new[] { "appropriateness", "structure", "patientPerspective" },
             RecommendedBelow: 4),
 
-        // ── Empathy (2) ───────────────────────────────────────────────────
+        // Empathy (2)
         new DrillSeedData(
             Slug: "empathy-01",
             Kind: SpeakingDrillKind.Empathy,
@@ -128,7 +128,7 @@ public static class SpeakingDrillSeed
             TargetCriteria: new[] { "patientPerspective", "relationshipBuilding", "appropriateness" },
             RecommendedBelow: 3),
 
-        // ── Ice (Ideas / Concerns / Expectations) (2) ─────────────────────
+        // Ice (Ideas / Concerns / Expectations) (2)
         new DrillSeedData(
             Slug: "ice-01",
             Kind: SpeakingDrillKind.Ice,
@@ -146,7 +146,7 @@ public static class SpeakingDrillSeed
             TargetCriteria: new[] { "informationGathering", "patientPerspective" },
             RecommendedBelow: 3),
 
-        // ── OpenQuestion (2) ──────────────────────────────────────────────
+        // OpenQuestion (2)
         new DrillSeedData(
             Slug: "open-question-01",
             Kind: SpeakingDrillKind.OpenQuestion,
@@ -164,7 +164,7 @@ public static class SpeakingDrillSeed
             TargetCriteria: new[] { "informationGathering", "patientPerspective" },
             RecommendedBelow: 4),
 
-        // ── LayLanguage (2) ───────────────────────────────────────────────
+        // LayLanguage (2)
         new DrillSeedData(
             Slug: "lay-language-01",
             Kind: SpeakingDrillKind.LayLanguage,
@@ -182,7 +182,7 @@ public static class SpeakingDrillSeed
             TargetCriteria: new[] { "informationGiving", "patientPerspective" },
             RecommendedBelow: 4),
 
-        // ── Signposting (2) ───────────────────────────────────────────────
+        // Signposting (2)
         new DrillSeedData(
             Slug: "signposting-01",
             Kind: SpeakingDrillKind.Signposting,
@@ -200,7 +200,7 @@ public static class SpeakingDrillSeed
             TargetCriteria: new[] { "structure", "appropriateness" },
             RecommendedBelow: 4),
 
-        // ── CheckingUnderstanding (2) ─────────────────────────────────────
+        // CheckingUnderstanding (2)
         new DrillSeedData(
             Slug: "checking-understanding-01",
             Kind: SpeakingDrillKind.CheckingUnderstanding,
@@ -218,7 +218,7 @@ public static class SpeakingDrillSeed
             TargetCriteria: new[] { "patientPerspective", "informationGiving" },
             RecommendedBelow: 4),
 
-        // ── Reassurance (2) ───────────────────────────────────────────────
+        // Reassurance (2)
         new DrillSeedData(
             Slug: "reassurance-01",
             Kind: SpeakingDrillKind.Reassurance,
@@ -236,7 +236,7 @@ public static class SpeakingDrillSeed
             TargetCriteria: new[] { "relationshipBuilding", "informationGiving" },
             RecommendedBelow: 3),
 
-        // ── Closing (2) ───────────────────────────────────────────────────
+        // Closing (2)
         new DrillSeedData(
             Slug: "closing-01",
             Kind: SpeakingDrillKind.Closing,
@@ -254,7 +254,7 @@ public static class SpeakingDrillSeed
             TargetCriteria: new[] { "appropriateness", "relationshipBuilding" },
             RecommendedBelow: 3),
 
-        // ── Pronunciation (2) ─────────────────────────────────────────────
+        // Pronunciation (2)
         new DrillSeedData(
             Slug: "pronunciation-01",
             Kind: SpeakingDrillKind.Pronunciation,
@@ -272,7 +272,7 @@ public static class SpeakingDrillSeed
             TargetCriteria: new[] { "intelligibility" },
             RecommendedBelow: 4),
 
-        // ── Fluency (2) ───────────────────────────────────────────────────
+        // Fluency (2)
         new DrillSeedData(
             Slug: "fluency-01",
             Kind: SpeakingDrillKind.Fluency,
@@ -290,7 +290,7 @@ public static class SpeakingDrillSeed
             TargetCriteria: new[] { "fluency", "structure" },
             RecommendedBelow: 4),
 
-        // ── Grammar (2) ───────────────────────────────────────────────────
+        // Grammar (2)
         new DrillSeedData(
             Slug: "grammar-01",
             Kind: SpeakingDrillKind.Grammar,

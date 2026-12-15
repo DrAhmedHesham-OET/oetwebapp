@@ -34,7 +34,7 @@ public sealed class SpeakingComplianceService(
 {
     private readonly SpeakingComplianceOptions _options = options.Value;
 
-    // ── Consent ──────────────────────────────────────────────────────────
+    // Consent
 
     /// <summary>Records a new consent row for the given learner. If an
     /// active row already exists for the same (UserId, ConsentType) it is
@@ -163,7 +163,7 @@ public sealed class SpeakingComplianceService(
         return new ConsentHistoryResponse(rows.Select(Project).ToArray());
     }
 
-    // ── Recordings ───────────────────────────────────────────────────────
+    // Recordings
 
     /// <summary>Learner-initiated GDPR erasure of a single recording.
     /// Performs an ownership check via the session, deletes the blob
@@ -288,7 +288,7 @@ public sealed class SpeakingComplianceService(
         return recording;
     }
 
-    // ── My recordings (Phase 10 P10.1) ────────────────────────────────
+    // My recordings (Phase 10 P10.1)
 
     /// <summary>List the caller's own speaking recordings, joined with
     /// the owning session + role-play card so the My-Recordings UI can
@@ -323,7 +323,7 @@ public sealed class SpeakingComplianceService(
         return new MyRecordingsResponse(rows.ToArray());
     }
 
-    // ── Admin recording-access audit (Phase 10 P10.2) ─────────────────
+    // Admin recording-access audit (Phase 10 P10.2)
 
     /// <summary>Project the AuditEvent rows that record admin / tutor
     /// access to learner recordings (and learner-initiated deletions)
@@ -447,7 +447,7 @@ public sealed class SpeakingComplianceService(
         return new SpeakingAccessAuditResponse(rows);
     }
 
-    // ── Erasure preflight (Phase 10 P10.3) ────────────────────────────
+    // Erasure preflight (Phase 10 P10.3)
 
     /// <summary>Build the inventory of consent + recording + assessment
     /// rows the caller currently owns, without deleting anything. The
@@ -490,7 +490,7 @@ public sealed class SpeakingComplianceService(
             assessments.ToArray());
     }
 
-    // ── Retention helpers (used by SpeakingAudioRetentionWorker) ────────
+    // Retention helpers (used by SpeakingAudioRetentionWorker)
 
     /// <summary>Phase 7 default retention window. If the session has at
     /// least one tutor assessment row, returns the extended window;
@@ -515,7 +515,7 @@ public sealed class SpeakingComplianceService(
             : SpeakingConsentVersions.Effective(_options.CurrentConsentVersion);
     }
 
-    // ── Internals ────────────────────────────────────────────────────────
+    // Internals
 
     private async Task<bool> TryDeleteBlobAsync(SpeakingRecording recording, CancellationToken ct)
     {

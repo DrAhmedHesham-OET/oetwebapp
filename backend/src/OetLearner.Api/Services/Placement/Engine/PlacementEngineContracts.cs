@@ -2,7 +2,6 @@ using System.Text.Json.Serialization;
 
 namespace OetLearner.Api.Services.Placement.Engine;
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Native placement engine — service contracts.
 //
 // Layering (every class lives in OetLearner.Api.Services.Placement.Engine):
@@ -17,7 +16,6 @@ namespace OetLearner.Api.Services.Placement.Engine;
 //     └─ IPlacementRecordingStore     candidate recordings (IFileStorage)
 //
 // All timestamps are RFC 3339 strings (DateTimeOffset.UtcNow.ToString("o")).
-// ─────────────────────────────────────────────────────────────────────────────
 
 /// <summary>A session row plus the version counter needed to write it back as a
 /// compare-and-swap.</summary>
@@ -156,7 +154,7 @@ public sealed class PlacementNextUnitResult
     [JsonPropertyName("state_version")] public long StateVersion { get; set; }
 }
 
-// ── Speaking / Writing ───────────────────────────────────────────────────────
+// Speaking / Writing
 
 /// <summary>Outcome of storing one recording attempt.</summary>
 public sealed class PlacementUploadResult
@@ -228,7 +226,7 @@ public sealed class PlacementSkillProgress
     [JsonPropertyName("state")] public string State { get; set; } = "waiting";
 }
 
-// ── Rating ───────────────────────────────────────────────────────────────────
+// Rating
 
 public sealed class PlacementSpeakingRatingRequest
 {

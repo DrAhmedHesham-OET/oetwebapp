@@ -225,7 +225,7 @@ public static class SpeakingRolePlayCardSeed
         return "first-visit-routine";
     }
 
-    // ─── Nursing cards (6) ────────────────────────────────────────────────
+    // Nursing cards (6)
 
     private static IEnumerable<SeedCardData> NursingCards() => new[]
     {
@@ -536,7 +536,7 @@ public static class SpeakingRolePlayCardSeed
         ),
     };
 
-    // ─── Medicine cards (6) ──────────────────────────────────────────────
+    // Medicine cards (6)
 
     private static IEnumerable<SeedCardData> MedicineCards() => new[]
     {

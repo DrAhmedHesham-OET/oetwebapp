@@ -1153,7 +1153,7 @@ public sealed class LiveVoiceService(
             "The realtime provider session is not valid for this Speaking session.");
     }
 
-    // ── Provider failure handling ────────────────────────────────────
+    // Provider failure handling
 
     /// <summary>One provider-side failure, reduced to what may be logged and counted. The provider's
     /// own text is only ever present in <c>ProviderText</c>, and only for the hosts and statuses
@@ -1366,7 +1366,7 @@ public sealed class LiveVoiceService(
         }
     }
 
-    // ── Provider-side hang-up ────────────────────────────────────────
+    // Provider-side hang-up
 
     /// <inheritdoc />
     public async Task<int> CloseProviderSessionsAsync(string speakingSessionId, CancellationToken ct)

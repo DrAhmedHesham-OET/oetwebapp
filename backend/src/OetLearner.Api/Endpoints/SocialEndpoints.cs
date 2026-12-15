@@ -13,7 +13,7 @@ public static class SocialEndpoints
     {
         var v1 = app.MapGroup("/v1").RequireAuthorization("LearnerOnly");
 
-        // ── Certificates ──────────────────────────────────────────────────
+        // Certificates
         var certs = v1.MapGroup("/certificates");
 
         certs.MapGet("/", async (HttpContext http, LearnerDbContext db, CancellationToken ct) =>
@@ -29,7 +29,7 @@ public static class SocialEndpoints
             return Results.Ok(new { valid = true, userDisplayName = cert.UserDisplayName, type = cert.Type, title = cert.Title, issuedAt = cert.IssuedAt });
         });
 
-        // ── Referrals ─────────────────────────────────────────────────────
+        // Referrals
         var referrals = v1.MapGroup("/referrals");
 
         referrals.MapGet("/my-code", async (HttpContext http, LearnerDbContext db, CancellationToken ct) =>
@@ -93,7 +93,7 @@ public static class SocialEndpoints
             return Results.Ok(new { applied = true });
         });
 
-        // ── Exam Booking ──────────────────────────────────────────────────
+        // Exam Booking
         var bookings = v1.MapGroup("/exam-bookings");
 
         bookings.MapGet("/", async (HttpContext http, LearnerDbContext db, CancellationToken ct) =>
@@ -130,7 +130,7 @@ public static class SocialEndpoints
             return Results.Ok(new { deleted = true });
         });
 
-        // ── Tutoring ──────────────────────────────────────────────────────
+        // Tutoring
         var tutoring = v1.MapGroup("/tutoring");
 
         tutoring.MapGet("/sessions", async (HttpContext http, LearnerDbContext db, CancellationToken ct) =>

@@ -12,9 +12,7 @@ using OetLearner.Api.Services.TunableConfig;
 namespace OetLearner.Api.Services.Writing;
 
 /// <summary>
-/// ============================================================================
 /// WritingDraftService — single entry-point for AI-assisted writing authoring
-/// ============================================================================
 ///
 /// Mirrors <see cref="OetLearner.Api.Services.Grammar.IGrammarDraftService"/>:
 ///
@@ -28,7 +26,6 @@ namespace OetLearner.Api.Services.Writing;
 ///      Admin edits and publishes via the existing content CMS flow.
 ///   5. Audit: one <see cref="AuditEvent"/> row per draft, regardless of
 ///      whether AI succeeded or the deterministic template was used.
-/// ============================================================================
 /// </summary>
 public interface IWritingDraftService
 {
@@ -225,9 +222,7 @@ public sealed class WritingDraftService(
             Warning: warning);
     }
 
-    // ---------------------------------------------------------------------
     // Parsing + validation
-    // ---------------------------------------------------------------------
 
     private static string BuildUserMessage(WritingDraftRequest request, string letterType, string difficulty)
     {
@@ -351,9 +346,7 @@ public sealed class WritingDraftService(
     private static string Truncate(string raw, int max)
         => string.IsNullOrEmpty(raw) ? "" : (raw.Length <= max ? raw : raw[..max].TrimEnd() + "…");
 
-    // ---------------------------------------------------------------------
     // Fallback template — deterministic starter draft grounded in the rulebook
-    // ---------------------------------------------------------------------
 
     private static ParsedWritingDraft BuildFallbackDraft(
         WritingDraftRequest request,
@@ -455,9 +448,7 @@ public sealed class WritingDraftService(
         return string.Join(' ', parts.Select(p => char.ToUpperInvariant(p[0]) + p[1..]));
     }
 
-    // ---------------------------------------------------------------------
     // Intermediate records
-    // ---------------------------------------------------------------------
 
     private sealed record ParsedWritingDraft(
         string Title,

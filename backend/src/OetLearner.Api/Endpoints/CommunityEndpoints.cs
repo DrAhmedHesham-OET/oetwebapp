@@ -28,7 +28,7 @@ public static class CommunityEndpoints
         var v1 = app.MapGroup("/v1").RequireAuthorization("LearnerOnly");
         var community = v1.MapGroup("/community");
 
-        // ── Forum categories ─────────────────────────────────────────────
+        // Forum categories
         community.MapGet("/categories", async (
             [FromQuery] string? examTypeCode,
             LearnerDbContext db, CancellationToken ct) =>
@@ -40,7 +40,7 @@ public static class CommunityEndpoints
             return Results.Ok(cats.Select(c => new { id = c.Id, examTypeCode = c.ExamTypeCode, name = c.Name, description = c.Description, sortOrder = c.SortOrder }));
         });
 
-        // ── Forum threads ────────────────────────────────────────────────
+        // Forum threads
         community.MapGet("/threads", async (
             HttpContext http,
             [FromQuery] string? categoryId,
@@ -99,7 +99,7 @@ public static class CommunityEndpoints
             return Results.Ok(new { id = thread.Id });
         }).RequireRateLimiting("PerUserWrite");
 
-        // ── Forum replies ────────────────────────────────────────────────
+        // Forum replies
         community.MapGet("/threads/{threadId}/replies", async (
             string threadId,
             [FromQuery] int page,
@@ -140,7 +140,7 @@ public static class CommunityEndpoints
             return Results.Ok(new { id = reply.Id });
         }).RequireRateLimiting("PerUserWrite");
 
-        // ── Study groups ─────────────────────────────────────────────────
+        // Study groups
         // page/pageSize are optional: the learner page lists the first page, and a
         // required int answered 400 to every call that left them out.
         community.MapGet("/study-groups", async (

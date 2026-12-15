@@ -27,7 +27,7 @@ public static class RemediationCatalog
 {
     private static readonly Dictionary<string, RemediationDrillRef[]> Map = new(StringComparer.OrdinalIgnoreCase)
     {
-        // ── Coarse, sub-test level ──────────────────────────────────────────
+        // Coarse, sub-test level
         ["low_listening"] = new[]
         {
             new RemediationDrillRef("listening.partB.dialogue", "Listening Part B drill", "Two short workplace dialogues with focused note-taking.", "listening", "/listening", 1),
@@ -53,7 +53,7 @@ public static class RemediationCatalog
             new RemediationDrillRef("speaking.fluency.loop", "Fluency loop", "60-second 'patient explanation' loops, 3 reps.", "speaking", "/speaking", 3),
         },
 
-        // ── Fine-grained, part/skill level ──────────────────────────────────
+        // Fine-grained, part/skill level
         ["listening_partA_spelling"] = new[]
         {
             new RemediationDrillRef("listening.partA.spelling", "Listening Part A spelling drill", "Type the high-risk clinical terms you misspell most often, dictated at exam pace.", "listening", "/recalls/words", 1),

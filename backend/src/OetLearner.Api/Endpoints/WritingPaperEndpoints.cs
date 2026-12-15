@@ -32,7 +32,7 @@ public static class WritingPaperEndpoints
     private static string AdminId(HttpContext http)
         => http.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "system";
 
-    // ── Learner ────────────────────────────────────────────────────────────────
+    // Learner
 
     private static void MapLearner(IEndpointRouteBuilder app)
     {
@@ -124,7 +124,7 @@ public static class WritingPaperEndpoints
         }).WithName("GetWritingPaperAttemptBySubmission");
     }
 
-    // ── Phone handoff (anonymous; the token IS the authorisation) ──────────────
+    // Phone handoff (anonymous; the token IS the authorisation)
 
     private static void MapHandoff(IEndpointRouteBuilder app)
     {
@@ -165,7 +165,7 @@ public static class WritingPaperEndpoints
         }).RequireRateLimiting("writing-paper-handoff-read").WithName("GetWritingPaperHandoffPageContent");
     }
 
-    // ── Admin ──────────────────────────────────────────────────────────────────
+    // Admin
 
     private static void MapAdmin(IEndpointRouteBuilder app)
     {
@@ -249,7 +249,7 @@ public static class WritingPaperEndpoints
             => Results.Ok(await admin.BookletAuditAsync(ct)));
     }
 
-    // ── Admin: the owner's word-level review (owner directive 13 Nov 2026) ─────────────────────────────
+    // Admin: the owner's word-level review (owner directive 13 Nov 2026)
 
     /// <summary>
     /// One to a few unclear handwriting words at a time, for the owner only (Super Admin). Every route requires a system administrator; no
@@ -301,7 +301,7 @@ public static class WritingPaperEndpoints
     private static WritingPaperAccessRuleResponse ToRuleResponse(OetLearner.Api.Domain.WritingPaperAccessRule r)
         => new(r.Id, r.Scope, r.Key, r.Enabled, r.Note, r.UpdatedAt, r.UpdatedBy);
 
-    // ── Upload parsing ─────────────────────────────────────────────────────────
+    // Upload parsing
 
     /// <summary>Reads the single <c>file</c> part into memory (bounded) with its optional client-side quality hints.</summary>
     private static async Task<WritingPaperUpload> ReadUploadAsync(HttpRequest req, CancellationToken ct)

@@ -93,7 +93,7 @@ public sealed class AiccSetupService(
         IReadOnlyList<string> PolicyProviders, IReadOnlySet<string> Allowed, IReadOnlyList<Keyed> Keyed, AiccSetupPlan Plan, decimal Spent, double Cap,
         string? RulebookVersion, string? RulebookProblem);
 
-    // ── Report ──────────────────────────────────────────────────────────────
+    // Report
 
     public async Task<AiccSetupReport> ReportAsync(string factory, CancellationToken ct)
     {
@@ -236,7 +236,7 @@ public sealed class AiccSetupService(
 
     private static AiccSetupItem Warn(string id, string title, string reason, AiccSetupFix? fix) => new(id, title, "warning", reason, false, fix);
 
-    // ── Gather ──────────────────────────────────────────────────────────────
+    // Gather
 
     private async Task<Ctx> GatherAsync(string factory, CancellationToken ct)
     {
@@ -312,7 +312,7 @@ public sealed class AiccSetupService(
         return (roles, providerCodes.Distinct().ToList());
     }
 
-    // ── Apply ───────────────────────────────────────────────────────────────
+    // Apply
 
     public async Task<AiccSetupApplyResult> ApplyAsync(AiccSetupApplyRequest request, AiccActor actor, CancellationToken ct)
     {
@@ -469,7 +469,7 @@ public sealed class AiccSetupService(
         return new JsonObject { ["reviewers"] = reviewers }.ToJsonString();
     }
 
-    // ── Tunable writes (the same rules as Admin > Settings > All backend tunables) ──
+    // Tunable writes (the same rules as Admin > Settings > All backend tunables)
 
     private async Task SetTunableAsync(string key, string value, AiccActor actor, string reason, CancellationToken ct)
     {

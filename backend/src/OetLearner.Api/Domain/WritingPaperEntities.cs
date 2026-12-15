@@ -85,7 +85,7 @@ public class WritingPaperAttempt
     [MaxLength(512)]
     public string? StatusReason { get; set; }
 
-    // ── Server-authoritative clock ────────────────────────────────────────────
+    // Server-authoritative clock
     public DateTimeOffset ReadingStartedAt { get; set; }
 
     /// <summary>Snapshots of the windows at start, so a later settings change never moves a running clock.</summary>
@@ -102,7 +102,7 @@ public class WritingPaperAttempt
     /// <summary>The upload arrived after the upload window (recovered upload). Never lowers a grade.</summary>
     public bool SubmittedLate { get; set; }
 
-    // ── Verified transcript (the text the grader receives) ────────────────────
+    // Verified transcript (the text the grader receives)
     public string? TranscriptText { get; set; }
 
     [MaxLength(24)]
@@ -126,7 +126,7 @@ public class WritingPaperAttempt
     [MaxLength(160)]
     public string? CreditReference { get; set; }
 
-    // ── Processing bookkeeping ────────────────────────────────────────────────
+    // Processing bookkeeping
     public int ProcessAttempts { get; set; }
     public DateTimeOffset? ProcessingClaimedAt { get; set; }
     public DateTimeOffset? NextProcessAt { get; set; }

@@ -14,7 +14,7 @@ namespace OetLearner.Api.Endpoints;
 /// </summary>
 internal static class VideoLibraryAdminAnalyticsEndpoints
 {
-    // ── Categories ─────────────────────────────────────────────────────────
+    // Categories
 
     internal static RouteGroupBuilder MapVideoLibraryCategoryEndpoints(this RouteGroupBuilder admin)
     {
@@ -231,7 +231,7 @@ internal static class VideoLibraryAdminAnalyticsEndpoints
         return admin;
     }
 
-    // ── Analytics (AdminQualityAnalytics) ──────────────────────────────────
+    // Analytics (AdminQualityAnalytics)
 
     internal static RouteGroupBuilder MapVideoLibraryAnalyticsEndpoints(this RouteGroupBuilder admin)
     {
@@ -436,8 +436,6 @@ internal static class VideoLibraryAdminAnalyticsEndpoints
 
         return admin;
     }
-
-    // ── Helpers ────────────────────────────────────────────────────────────
 
     private static string Slugify(string title)
     {

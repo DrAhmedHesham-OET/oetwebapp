@@ -20,9 +20,7 @@ namespace OetLearner.Api.Services;
 public partial class AdminService
 {
 
-    // ════════════════════════════════════════════
     //  Admin Permissions (RBAC)
-    // ════════════════════════════════════════════
 
     public async Task<object> GetAdminPermissionsAsync(string userId, CancellationToken ct)
     {
@@ -104,9 +102,7 @@ public partial class AdminService
         return new { userId, permissions = request.Permissions, updated = true };
     }
 
-    // ════════════════════════════════════════════
     //  Permission Templates
-    // ════════════════════════════════════════════
 
     public object GetAllPermissions()
     {

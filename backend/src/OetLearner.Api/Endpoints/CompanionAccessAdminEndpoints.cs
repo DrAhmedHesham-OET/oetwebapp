@@ -37,7 +37,7 @@ public static class CompanionAccessAdminEndpoints
             .RequireAuthorization("AdminAiConfig")
             .RequireRateLimiting("PerUser");
 
-        // ── Per-plan effective companion state ────────────────────────────
+        // Per-plan effective companion state
         group.MapGet("/", async (LearnerDbContext db, CancellationToken ct) =>
         {
             var plans = await db.BillingPlans
@@ -78,7 +78,7 @@ public static class CompanionAccessAdminEndpoints
             return Results.Ok(new { items });
         });
 
-        // ── Grant or revoke (upsert override) ─────────────────────────────
+        // Grant or revoke (upsert override)
         group.MapPost("/", async (
             CompanionPlanAccessRequest request,
             HttpContext http,
@@ -141,7 +141,7 @@ public static class CompanionAccessAdminEndpoints
             return Results.Ok(new { planCode, enabled = request.Enabled, updatedByAdminId = adminId });
         });
 
-        // ── Free Sami Trial roster (D-016) ────────────────────────────────────
+        // Free Sami Trial roster (D-016)
         // Every learner who has used the 10 free messages: state (active / exhausted / converted), X of 10, whether
         // they now have Full Sami and which package did it. Read-only; the counter is never edited from here.
         group.MapGet("/trial", async (
@@ -212,7 +212,7 @@ public static class CompanionAccessAdminEndpoints
             return Results.Ok(new { summary, total = filtered.Count, items });
         });
 
-        // ── Per-USER effective companion state (SAMI §9) ──────────────────────
+        // Per-USER effective companion state (SAMI §9)
         // Reads the SAME decision the learner sees, so an operator can answer
         // "why can/can't this person talk to Sami" without guessing at plan rows.
         group.MapGet("/users/{userId}", async (
@@ -231,7 +231,7 @@ public static class CompanionAccessAdminEndpoints
             return Results.Ok(await BuildUserAccessItemAsync(db, access, entitlements, userId, ct));
         });
 
-        // ── Per-user enable / disable (upsert, with provenance) ───────────────
+        // Per-user enable / disable (upsert, with provenance)
         // enabled=true grants even when the package does not include the
         // companion; enabled=false denies even when the package does. Either way
         // the coarse checks underneath (account AI disable, kill switch, quota
@@ -338,7 +338,7 @@ public static class CompanionAccessAdminEndpoints
             return Results.Ok(await BuildUserAccessItemAsync(db, access, entitlements, userId, ct));
         });
 
-        // ── Clear the per-user override (back to package truth) ───────────────
+        // Clear the per-user override (back to package truth)
         group.MapDelete("/users/{userId}", async (
             string userId,
             HttpContext http,
@@ -375,7 +375,7 @@ public static class CompanionAccessAdminEndpoints
             return Results.Ok(await BuildUserAccessItemAsync(db, access, entitlements, userId, ct));
         });
 
-        // ── Tutor/support handoff queue (F-123) ────────────────────────────
+        // Tutor/support handoff queue (F-123)
         group.MapGet("/handoffs", async (
             OetLearner.Api.Services.Companion.ICompanionHandoffService handoffs,
             CancellationToken ct,
@@ -393,7 +393,7 @@ public static class CompanionAccessAdminEndpoints
             return updated is null ? Results.NotFound() : Results.Ok(updated);
         }).RequireRateLimiting("PerUserWrite");
 
-        // ── Reset to manifest truth (delete override) ─────────────────────
+        // Reset to manifest truth (delete override)
         group.MapDelete("/{planCode}", async (
             string planCode,
             HttpContext http,
@@ -609,4 +609,3 @@ public sealed record CompanionPlanAccessItem(
     DateTimeOffset? UpdatedAt);
 
 public sealed record CompanionHandoffStatusRequest(string Status);
-

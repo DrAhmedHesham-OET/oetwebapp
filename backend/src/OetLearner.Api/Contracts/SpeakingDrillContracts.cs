@@ -14,7 +14,7 @@ namespace OetLearner.Api.Contracts;
 // Learners consume `DrillSummary`/`DrillAttemptDetail`/`DrillScoringResponse`
 // via `SpeakingDrillService`.
 
-// ── Admin requests ───────────────────────────────────────────────────────
+// Admin requests
 
 /// <summary>Create a new speaking drill. Wraps a fresh `ContentItem`
 /// (ContentType="speaking_drill", SubtestCode="speaking", Status=Draft)
@@ -44,7 +44,7 @@ public record AdminDrillUpdateRequest(
 /// exactly one audit entry (mirrors the vocabulary bulk surface).</summary>
 public sealed record SpeakingDrillBulkRequest(string Action, string[] Ids);
 
-// ── Learner-facing response shapes ───────────────────────────────────────
+// Learner-facing response shapes
 
 /// <summary>Compact drill record for the learner-facing list. Includes
 /// per-learner state (has the learner attempted this drill before, and

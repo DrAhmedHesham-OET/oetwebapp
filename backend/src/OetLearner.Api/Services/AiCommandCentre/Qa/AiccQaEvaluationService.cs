@@ -61,7 +61,7 @@ public sealed class AiccQaEvaluationService(
 
     private sealed record LedgerRow(string Id, string ReviewRunId, string Provider, string? Model, decimal Estimated, decimal? Actual, int LatencyMs, string Status);
 
-    // ── Preview and start ───────────────────────────────────────────────────
+    // Preview and start
 
     public async Task<AiccQaEvaluationPreview> PreviewAsync(AiccQaEvaluationRequest request, CancellationToken ct)
     {
@@ -254,7 +254,7 @@ public sealed class AiccQaEvaluationService(
         return new Plan(profile, bundleId, entries, rows, blockers, modelCalls, total, spent, cap);
     }
 
-    // ── Reading ─────────────────────────────────────────────────────────────
+    // Reading
 
     public async Task<IReadOnlyList<AiccQaEvaluationSummary>> ListAsync(int take, CancellationToken ct)
     {
@@ -368,7 +368,7 @@ public sealed class AiccQaEvaluationService(
         return items;
     }
 
-    // ── Cleanup and conversion ──────────────────────────────────────────────
+    // Cleanup and conversion
 
     public async Task<AiccQaArchiveOutcome> ArchiveCasesAsync(string id, AiccActor actor, CancellationToken ct)
     {
@@ -493,7 +493,7 @@ public sealed class AiccQaEvaluationService(
         return await cases.CreateRegressionAsync(input, actor, ct);
     }
 
-    // ── Facts ───────────────────────────────────────────────────────────────
+    // Facts
 
     private static string EntryKey(AiccQaEvalEntry entry) => $"{entry.CaseKind}:{entry.CaseId}:{entry.Variant}";
 

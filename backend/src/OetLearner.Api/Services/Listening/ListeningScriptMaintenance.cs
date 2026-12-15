@@ -10,7 +10,6 @@ using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Listening;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Listening script maintenance (owner brief, 21 Oct 2026).
 //
 //   • Known corrections  — a supplied script that carries a proven defect (a stray extract from another paper, a legacy
@@ -22,7 +21,6 @@ namespace OetLearner.Api.Services.Listening;
 //   • Script PDFs        — see ListeningScriptPdfService.
 //
 // Nothing here invents script text: a correction only removes or renames text already in the supplied script.
-// ═════════════════════════════════════════════════════════════════════════════
 
 /// <summary>One proven defect in a supplied script, with the exact edit that removes it.</summary>
 /// <param name="ReplaceAll">False: the pattern must match exactly once. True: every match is replaced (a misspelt name), and at least one is required.</param>

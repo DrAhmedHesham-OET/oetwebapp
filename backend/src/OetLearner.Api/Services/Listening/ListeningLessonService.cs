@@ -5,7 +5,6 @@ using OetLearner.Api.Domain;
 
 namespace OetLearner.Api.Services.Listening;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // ListeningLessonService — Phase 2 of OET_LISTENING_MODULE_PATHWAY.md §7.
 //
 // Manages the 8 foundation lessons (one per L1..L8 sub-skill). Each lesson is
@@ -28,7 +27,6 @@ namespace OetLearner.Api.Services.Listening;
 // The Drill/Quiz id arrays are stored on ListeningLesson as JSON-serialised
 // string arrays (DrillQuestionIdsJson / QuizQuestionIdsJson). We deserialise
 // them on the way out so the DTO carries materialised IReadOnlyList<string>.
-// ═════════════════════════════════════════════════════════════════════════════
 
 public interface IListeningLessonService
 {
@@ -93,7 +91,7 @@ public sealed class ListeningLessonService(LearnerDbContext db) : IListeningLess
     /// <summary>Minimum quiz score (out of 5) to count the lesson as completed.</summary>
     private static int QuizPassThreshold => OetLearner.Api.Services.TunableConfig.Tunables.ContentLeftListeningLessonQuizPassScore.Value;
 
-    // ── ListAsync ────────────────────────────────────────────────────────────
+    // ListAsync
 
     public async Task<IReadOnlyList<LessonDto>> ListAsync(
         string userId,
@@ -152,7 +150,7 @@ public sealed class ListeningLessonService(LearnerDbContext db) : IListeningLess
             .ToList();
     }
 
-    // ── GetBySlugAsync ───────────────────────────────────────────────────────
+    // GetBySlugAsync
 
     public async Task<LessonDetailDto?> GetBySlugAsync(
         string userId,
@@ -200,7 +198,7 @@ public sealed class ListeningLessonService(LearnerDbContext db) : IListeningLess
             progress);
     }
 
-    // ── UpdateProgressAsync ─────────────────────────────────────────────────
+    // UpdateProgressAsync
 
     public async Task<LearnerListeningLessonProgress> UpdateProgressAsync(
         string userId,
@@ -292,8 +290,6 @@ public sealed class ListeningLessonService(LearnerDbContext db) : IListeningLess
         await db.SaveChangesAsync(ct);
         return progress;
     }
-
-    // ── Helpers ─────────────────────────────────────────────────────────────
 
     /// <summary>
     /// Defensive JSON deserialisation for the DrillQuestionIdsJson and

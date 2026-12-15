@@ -472,7 +472,7 @@ public sealed class OpenCodeGoLiveCheck(
         await db.SaveChangesAsync();
     }
 
-    // ── one model ─────────────────────────────────────────────────────────────────────────────
+    // one model
 
     private static (string Path, Dictionary<string, object?> Payload, Action<HttpRequestHeaders>? Headers) ProbeRequest(
         string protocol, string apiKey, string model, string prompt, string? effort)
@@ -833,7 +833,7 @@ public sealed class OpenCodeGoLiveCheck(
         }
     }
 
-    // ── raw call ──────────────────────────────────────────────────────────────────────────────
+    // raw call
 
     private sealed record RawCall(
         bool Ok, string? Error, string? Content, string? Reasoning, int? CompletionTokens, int? ReasoningTokens,
@@ -981,7 +981,7 @@ public sealed class OpenCodeGoLiveCheck(
         return new RawCall(ok, ok ? null : "no streamed data", content.ToString(), reasoning.ToString(), null, null, false, (int)sw.ElapsedMilliseconds);
     }
 
-    // ── persistence ───────────────────────────────────────────────────────────────────────────
+    // persistence
 
     /// <summary>Upserts the minimum the gateway needs before a Sami turn: protocol and tool support.</summary>
     private async Task RecordCapabilityAsync(string model, string protocol, bool supportsTools)

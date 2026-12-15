@@ -23,7 +23,7 @@ public static partial class SeedData
         return list.ToArray();
     }
 
-    // ── OET TENSES ──────────────────────────────────────────────────────
+    // OET TENSES
     private static void AddOetTenseLessons(List<GrammarSeedSpec> list)
     {
         list.Add(new GrammarSeedSpec(
@@ -329,7 +329,7 @@ public static partial class SeedData
             }));
     }
 
-    // ── OET PASSIVE ─────────────────────────────────────────────────────
+    // OET PASSIVE
     private static void AddOetPassiveLessons(List<GrammarSeedSpec> list)
     {
         list.Add(new GrammarSeedSpec(
@@ -431,7 +431,7 @@ public static partial class SeedData
             }));
     }
 
-    // ── OET ARTICLES ────────────────────────────────────────────────────
+    // OET ARTICLES
     private static void AddOetArticleLessons(List<GrammarSeedSpec> list)
     {
         list.Add(new GrammarSeedSpec(

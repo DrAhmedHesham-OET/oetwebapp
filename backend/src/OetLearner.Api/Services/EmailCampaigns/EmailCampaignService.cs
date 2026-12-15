@@ -26,7 +26,7 @@ public sealed class EmailCampaignService(
     private const int MaxBodyLength = 20000;
     private const string AuditType = "EmailCampaign";
 
-    // ── Reads ────────────────────────────────────────────────────────────────
+    // Reads
 
     public async Task<IReadOnlyList<EmailCampaignListItem>> ListAsync(bool templatesOnly, CancellationToken ct)
     {
@@ -117,7 +117,7 @@ public sealed class EmailCampaignService(
             Tunables.EmailCampaignImageMaxKb.Value, "/admin/settings/tunables");
     }
 
-    // ── Create, edit, copy, delete ───────────────────────────────────────────
+    // Create, edit, copy, delete
 
     public async Task<EmailCampaignView> CreateAsync(EmailCampaignAdmin admin, EmailCampaignInput input, CancellationToken ct)
     {
@@ -201,7 +201,7 @@ public sealed class EmailCampaignService(
         await db.SaveChangesAsync(ct);
     }
 
-    // ── Poster ───────────────────────────────────────────────────────────────
+    // Poster
 
     public async Task<EmailCampaignView> SetImageAsync(EmailCampaignAdmin admin, string id, Stream content, CancellationToken ct)
     {
@@ -260,7 +260,7 @@ public sealed class EmailCampaignService(
         return null;
     }
 
-    // ── Preview and test ─────────────────────────────────────────────────────
+    // Preview and test
 
     /// <summary>Renders what a recipient would see. Works on unsaved edits: the page sends its current fields.</summary>
     public async Task<EmailCampaignPreview> PreviewAsync(string? id, EmailCampaignInput? input, CancellationToken ct)
@@ -394,7 +394,7 @@ public sealed class EmailCampaignService(
         return text + ".";
     }
 
-    // ── Validation ───────────────────────────────────────────────────────────
+    // Validation
 
     public async Task<IReadOnlyList<EmailCampaignIssue>> ValidateAsync(EmailCampaign campaign, DateTimeOffset at, bool probeLinks, CancellationToken ct)
     {
@@ -477,7 +477,7 @@ public sealed class EmailCampaignService(
         return new EmailCampaignIssue("couponId", "coupon_not_active", $"Discount code {coupon.Code.ToUpperInvariant()} {reason}. Fix the code on Admin > Marketing > Discount Codes, or choose another.", true);
     }
 
-    // ── Planning and approving a send round ──────────────────────────────────
+    // Planning and approving a send round
 
     public async Task<EmailCampaignPlan> PlanAsync(string id, EmailCampaignPlanRequest request, CancellationToken ct)
     {
@@ -739,8 +739,6 @@ public sealed class EmailCampaignService(
         await db.SaveChangesAsync(ct);
         return await RoundViewAsync(roundId, ct);
     }
-
-    // ── Helpers ──────────────────────────────────────────────────────────────
 
     private async Task<EmailCampaignRoundView> RoundViewAsync(string roundId, CancellationToken ct)
     {

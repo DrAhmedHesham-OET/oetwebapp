@@ -21,13 +21,11 @@ namespace OetLearner.Api.Services.Rulebook;
 /// </summary>
 public sealed partial class WritingRuleEngine
 {
-    // ---------------------------------------------------------------------
     // G2-a — malformed "today" phrases (audit §3.2; decisions §C.20):
     // "presented on today", "At review on today", "by her last period of
     // today", "By today, attacks had become ...". The repair tooling produced
     // these by swapping a body date for "today" and leaving the preposition.
     // "on/at today's review", "as of today", "from today" stay valid.
-    // ---------------------------------------------------------------------
 
     private static readonly Regex SaG2MalformedTodayRe = new(
         @"(?<!\b(?:later|carry|carried|carries|carrying)\s)\b(?:on|at|since)\s+today\b(?!['’])" +
@@ -52,7 +50,6 @@ public sealed partial class WritingRuleEngine
         }
     }
 
-    // ---------------------------------------------------------------------
     // G2-b — missing possessive after a patient name (audit §3.3): "Mrs
     // Clarke temperature", "Mrs MacIntyre history", "Ms Johnson right total
     // knee replacement", "Erika fasting sugars". A lowercase possessed noun
@@ -64,7 +61,6 @@ public sealed partial class WritingRuleEngine
     // ("help Mrs X care", "gave Mr X ...") and coordinated subjects are
     // excluded by lookbehind.
     // ponytail: closed lexicon; possessed nouns outside it need human review.
-    // ---------------------------------------------------------------------
 
     private const string SaG2PossHeads =
         "temperature|pulse|blood|weight|height|oxygen|observations|glucose|sugars?|cholesterol|haemoglobin|urine|history|conditions?|diagnosis|symptoms?"
@@ -139,7 +135,6 @@ public sealed partial class WritingRuleEngine
         }
     }
 
-    // ---------------------------------------------------------------------
     // G2-c — intro_adverbial_comma extension (OA4-02 + decisions §C.11). The
     // legacy IntroAdverbialNoCommaRe only fires when the NEXT word is
     // capitalised and only knows month-first dates, so "On examination she
@@ -148,7 +143,6 @@ public sealed partial class WritingRuleEngine
     // phrase ("On review in July 2019,", "On examination today,", "In 2011
     // and 2012,") never fires: the next word must be capitalised or a
     // clause-subject word. Legacy matches are skipped (reported once).
-    // ---------------------------------------------------------------------
 
     private const string SaG2Months = "January|February|March|April|May|June|July|August|September|October|November|December";
 
@@ -182,7 +176,6 @@ public sealed partial class WritingRuleEngine
         }
     }
 
-    // ---------------------------------------------------------------------
     // G2-d — number_style_words_vs_digits extension (OA2-15 + decisions §C.8,
     // §C.9): mixed digit/word ranges ("30 to thirty-five cigarettes",
     // "5-six"), digit ranges on descriptive counts ("after 20-30 minutes"),
@@ -192,7 +185,6 @@ public sealed partial class WritingRuleEngine
     // -> "at age fifteen"; identification ages such as "aged 61" stay digits).
     // Doses, dates, vitals, lab values, gestation and measurements never match.
     // Any span the legacy DescriptiveNumberRes already covers is skipped.
-    // ---------------------------------------------------------------------
 
     private const string SaG2NumberWord =
         "(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen"
@@ -248,11 +240,9 @@ public sealed partial class WritingRuleEngine
         }
     }
 
-    // ---------------------------------------------------------------------
     // G2-e + G2-f2 — value_unit_spacing extension (decisions §C.10): the time
     // "8am" -> "8 am" and ASCII exponents "kg/m2" -> "kg/m²", "per mm3" ->
     // "per mm³". The legacy ValueUnitNoSpaceRe knows neither shape.
-    // ---------------------------------------------------------------------
 
     private static readonly Regex SaG2TimeNoSpaceRe = new(
         @"(?<![\w.:])(?<value>\d{1,2}(?:[.:]\d{2})?)(?<suffix>am|pm)\b",
@@ -281,7 +271,6 @@ public sealed partial class WritingRuleEngine
         }
     }
 
-    // ---------------------------------------------------------------------
     // G2-f1 — numerical_values_have_units extension (OA-15 + decisions
     // §C.10): in a Model Answer every vital sign carries its unit directly
     // after the value — blood pressure mmHg, pulse/heart rate bpm, respiratory
@@ -290,7 +279,6 @@ public sealed partial class WritingRuleEngine
     // blood pressure 110/70" passed on the NEXT vital's ratio. "degrees
     // Celsius" / "38 C" are a unit-style question, never a missing unit.
     // Occurrences the legacy window already reports are skipped.
-    // ---------------------------------------------------------------------
 
     private static readonly Regex SaG2VitalValueRe = new(
         @"\b(?<vital>blood pressure|BP|pulse(?: rate)?|heart rate|respiratory rate|temperature)\b"
@@ -334,7 +322,6 @@ public sealed partial class WritingRuleEngine
         }
     }
 
-    // ---------------------------------------------------------------------
     // G2-g — conditions_lowercase extension (house rule 19 "generic names
     // lowercase"; audit §4 bullet 22 "Indomethacin"). A curated generic
     // lexicon in Title case, mid-sentence only (after a lowercase word,
@@ -342,7 +329,6 @@ public sealed partial class WritingRuleEngine
     // capitalised word ("Paracetamol Osteo" is a product name). Trade names
     // are not in the lexicon.
     // ponytail: closed lexicon; generics outside it need human review.
-    // ---------------------------------------------------------------------
 
     private static readonly string[] SaG2GenericDrugNames =
     {
@@ -381,7 +367,6 @@ public sealed partial class WritingRuleEngine
         }
     }
 
-    // ---------------------------------------------------------------------
     // G2-h — typographic corruption left by blind find/replace repairs:
     // a space before punctuation ("medial aspect ."), a doubled word
     // ("diabetes mellitus mellitus"; "had had" and "that that" are valid) and
@@ -389,7 +374,6 @@ public sealed partial class WritingRuleEngine
     // ellipses, "e.g./i.e./a.m." and camel-case tokens (eGFR, pH) never fire.
     // Word-form artefacts ("ex-smokes", "social drinks alcohol") belong to the
     // G1 malformed_word_form detector and are deliberately not repeated here.
-    // ---------------------------------------------------------------------
 
     private static readonly Regex SaG2SpaceBeforePunctuationRe = new(
         @"(?<word>\S*[A-Za-z0-9%)\]])[ \t]+(?<p>[.,;!?])(?=\s|$)",

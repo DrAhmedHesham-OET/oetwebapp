@@ -2,7 +2,6 @@ using System.Buffers.Binary;
 
 namespace OetLearner.Api.Services.Content;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Content validation + scanner hook — Slice 8 hardening.
 //
 // Trust-no-client principle: every uploaded byte is verified by content-type
@@ -12,7 +11,6 @@ namespace OetLearner.Api.Services.Content;
 // The scanner is pluggable so ClamAV / S3 AV / Azure Defender can drop in
 // later. Default is a no-op that accepts everything but logs a warning if no
 // real scanner is wired in production.
-// ═════════════════════════════════════════════════════════════════════════════
 
 public interface IUploadContentValidator
 {
@@ -215,9 +213,7 @@ public sealed class MagicByteValidator : IUploadContentValidator
     }
 }
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Scanner hook — Slice 8
-// ═════════════════════════════════════════════════════════════════════════════
 
 public interface IUploadScanner
 {

@@ -334,7 +334,7 @@ public sealed class JevWritingPilot(
         (Clip(message, 400) ?? string.Empty)
             .Replace('`', '\'').Replace('"', '\'').Replace('\r', ' ').Replace('\n', ' ');
 
-    // ── Guard ───────────────────────────────────────────────────────────────
+    // Guard
 
     public async Task<WritingGuardResult> GuardSubmissionAsync(string letterText, string task, string? userId, CancellationToken ct, int? resourceVersion = null)
     {
@@ -419,7 +419,7 @@ public sealed class JevWritingPilot(
             NoulCriteria = new Dictionary<string, string?> { ["true"] = yes, ["false"] = no },
         };
 
-    // ── Route ───────────────────────────────────────────────────────────────
+    // Route
 
     public async Task<WritingRouteResult> RouteWritingRequestAsync(string task, string? letterText, string? userId, CancellationToken ct)
     {
@@ -507,7 +507,7 @@ public sealed class JevWritingPilot(
         _ => original,
     };
 
-    // ── Verify ──────────────────────────────────────────────────────────────
+    // Verify
 
     public async Task<WritingVerifyResult> VerifyFindingsAsync(string letterText, IReadOnlyList<WritingFindingInput> findings, string? userId, CancellationToken ct, int? resourceVersion = null)
     {
@@ -612,7 +612,7 @@ public sealed class JevWritingPilot(
         }
     }
 
-    // ── Criteria (advisory) ─────────────────────────────────────────────────
+    // Criteria (advisory)
 
     public async Task<WritingCriteriaResult> ScoreCriteriaAsync(string letterText, string letterType, string? userId, CancellationToken ct, int? resourceVersion = null)
     {
@@ -667,7 +667,7 @@ public sealed class JevWritingPilot(
         }
     }
 
-    // ── Criteria divergence (pure) ──────────────────────────────────────────
+    // Criteria divergence (pure)
 
     public WritingCriteriaDivergence AssessCriteriaDivergence(IReadOnlyDictionary<string, int> graderScores, WritingCriteriaResult advisory)
     {
@@ -709,7 +709,7 @@ public sealed class JevWritingPilot(
         return new WritingCriteriaDivergence(flags, divergent);
     }
 
-    // ── Outcome cross-check ─────────────────────────────────────────────────
+    // Outcome cross-check
 
     /// <summary>True when Jev answers confidently against the grader's verdict:
     /// P(grade B) at or above the threshold while the grader failed the letter, or at
@@ -786,7 +786,7 @@ public sealed class JevWritingPilot(
         }
     }
 
-    // ── Findings classification ─────────────────────────────────────────────
+    // Findings classification
 
     public async Task<WritingFindingsResult> ClassifyFindingsAsync(string letterText, IReadOnlyList<WritingFindingInput> findings, string? userId, CancellationToken ct, int? resourceVersion = null)
     {

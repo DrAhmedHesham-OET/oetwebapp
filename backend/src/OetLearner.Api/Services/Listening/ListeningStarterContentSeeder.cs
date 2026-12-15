@@ -7,7 +7,6 @@ using OetLearner.Api.Domain;
 
 namespace OetLearner.Api.Services.Listening;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // ListeningStarterContentSeeder — Wave 5b of the OET Listening gap-fill plan.
 //
 // Idempotently materialises hand-authored 42-question fixtures from
@@ -23,7 +22,6 @@ namespace OetLearner.Api.Services.Listening;
 //
 // Enable via:   Seed:ListeningStarter:Enabled = true
 // Skip on CI / production:   leave Enabled = false (the default).
-// ═════════════════════════════════════════════════════════════════════════════
 
 public interface IListeningStarterContentSeeder
 {

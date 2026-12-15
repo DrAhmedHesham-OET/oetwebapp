@@ -303,8 +303,6 @@ public sealed class CodexAccessTokenStore(
         }
     }
 
-    // ── helpers ──────────────────────────────────────────────────────────
-
     private static async Task<AiProviderAccount?> FindAccountAsync(LearnerDbContext db, string code, bool track, CancellationToken ct)
     {
         // Two queries on purpose: AsNoTracking() anywhere in one query (the provider side of a join) makes the whole query

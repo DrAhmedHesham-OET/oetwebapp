@@ -46,9 +46,7 @@ public static class ClinicalAbbreviationGlossary
         new("Administration", "SC", "", "subcutaneously"),
     ];
 
-    // ---------------------------------------------------------------------
     // Frequency keys: the meaning of a frequency, independent of how it was written.
-    // ---------------------------------------------------------------------
 
     public const string OnceDaily = "1/d";
     public const string TwiceDaily = "2/d";
@@ -240,9 +238,7 @@ public static class ClinicalAbbreviationGlossary
         ("s.o.s", "if necessary"),
     ];
 
-    // ---------------------------------------------------------------------
     // Prompt block
-    // ---------------------------------------------------------------------
 
     /// <summary>
     /// The glossary and the source-truth rules, for the system prompt of every Writing AI call.

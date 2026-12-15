@@ -36,8 +36,6 @@ public sealed class FulfillmentService : IFulfillmentService
         _notifier = notifier;
     }
 
-    // ── Public API ─────────────────────────────────────────────────────────
-
     public Task FulfillAsync(string stripeSessionId, CancellationToken ct = default)
         => FulfillCheckoutAsync(stripeSessionId, ct);
 
@@ -390,8 +388,6 @@ public sealed class FulfillmentService : IFulfillmentService
             userId, reason, activeSubs.Count);
     }
 
-    // ── Helpers ────────────────────────────────────────────────────────────
-
     private async Task UpsertCustomerSubscriptionAsync(
         string userId, string stripeSubId, BillingPrice price, Guid productId, CancellationToken ct)
     {
@@ -649,7 +645,7 @@ public sealed class FulfillmentService : IFulfillmentService
             payload: new { stripeSubscriptionId, queuedAt = DateTimeOffset.UtcNow });
     }
 
-    // ── Metadata parsing ───────────────────────────────────────────────────
+    // Metadata parsing
 
     private record ProductMeta(
         int Credits,

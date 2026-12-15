@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace OetLearner.Api.Domain;
 
-// ── Content Hierarchy: Program → Track → Module → Lesson / Reference ──
+// Content Hierarchy: Program → Track → Module → Lesson / Reference
 
 [Index(nameof(Status), nameof(DisplayOrder))]
 [Index(nameof(ProgramType), nameof(InstructionLanguage))]
@@ -154,7 +154,7 @@ public class ContentReference
     public ContentStatus Status { get; set; }
 }
 
-// ── Packages & Entitlements ──
+// Packages & Entitlements
 
 [Index(nameof(Code), IsUnique = true)]
 [Index(nameof(Status), nameof(DisplayOrder))]
@@ -230,7 +230,7 @@ public class PackageContentRule
     public string TargetType { get; set; } = default!;  // program, track, module, content_item
 }
 
-// ── Media Assets ──
+// Media Assets
 
 [Index(nameof(Status))]
 public class MediaAsset
@@ -284,7 +284,7 @@ public class MediaAsset
     public DateTimeOffset? ProcessedAt { get; set; }
 }
 
-// ── Testimonials & Marketing ──
+// Testimonials & Marketing
 
 [Index(nameof(DisplayApproved), nameof(DisplayOrder))]
 public class TestimonialAsset
@@ -373,7 +373,7 @@ public class FreePreviewAsset
     public DateTimeOffset CreatedAt { get; set; }
 }
 
-// ── Foundation / Remediation Resources ──
+// Foundation / Remediation Resources
 
 [Index(nameof(ResourceType), nameof(Status))]
 public class FoundationResource
@@ -406,7 +406,7 @@ public class FoundationResource
     public DateTimeOffset UpdatedAt { get; set; }
 }
 
-// ── Cohort Content Release Overlay ──
+// Cohort Content Release Overlay
 
 [Index(nameof(ProgramId), nameof(CohortCode))]
 public class ContentCohortOverlay
@@ -436,7 +436,7 @@ public class ContentCohortOverlay
     public DateTimeOffset UpdatedAt { get; set; }
 }
 
-// ── Content Import / Migration ──
+// Content Import / Migration
 
 [Index(nameof(Status), nameof(CreatedAt))]
 public class ContentImportBatch

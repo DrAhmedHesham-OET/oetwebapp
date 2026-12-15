@@ -276,7 +276,7 @@ public static class ExpertEndpoints
         expert.MapGet("/metrics", async (HttpContext http, ExpertService service, CancellationToken ct, int? days)
             => Results.Ok(await service.GetMetricsAsync(http.ExpertId(), days ?? 7, ct)));
 
-        // ── Annotation Templates ────────────────────────
+        // Annotation Templates
 
         expert.MapGet("/annotation-templates", async (HttpContext http, ExpertService service, CancellationToken ct, string? subtestCode, string? criterionCode, string? search)
             => Results.Ok(await service.GetAnnotationTemplatesAsync(http.ExpertId(), subtestCode, criterionCode, search, ct)));
@@ -293,22 +293,22 @@ public static class ExpertEndpoints
             => Results.Ok(await service.DeleteAnnotationTemplateAsync(templateId, http.ExpertId(), ct)))
             .RequireRateLimiting("PerUserWrite");
 
-        // ── X3: Scoring Quality Metrics ─────────────────
+        // X3: Scoring Quality Metrics
 
         expert.MapGet("/scoring-quality", async (HttpContext http, [FromQuery] int? days, ExpertService service, CancellationToken ct)
             => Results.Ok(await service.GetScoringQualityMetricsAsync(http.ExpertId(), days ?? 30, ct)));
 
-        // ── XE1: Queue Priority Visibility ──────────────
+        // XE1: Queue Priority Visibility
 
         expert.MapGet("/queue-priority", async (HttpContext http, ExpertService service, CancellationToken ct)
             => Results.Ok(await service.GetQueueWithPriorityReasonsAsync(http.ExpertId(), ct)));
 
-        // ── XE2: AI Pre-Fill for Reviews ────────────────
+        // XE2: AI Pre-Fill for Reviews
 
         expert.MapGet("/reviews/{reviewRequestId}/ai-prefill", async (string reviewRequestId, HttpContext http, ExpertService service, CancellationToken ct)
             => Results.Ok(await service.GetAiPreFillForReviewAsync(http.ExpertId(), reviewRequestId, ct)));
 
-        // ── E7: Expert Q&A — Verified Reply to Community Thread ─────────
+        // E7: Expert Q&A — Verified Reply to Community Thread
 
         expert.MapGet("/community/ask-an-expert", async (
             [FromQuery] int page, [FromQuery] int pageSize,

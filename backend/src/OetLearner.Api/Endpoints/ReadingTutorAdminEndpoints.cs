@@ -56,7 +56,7 @@ public static class ReadingTutorAdminEndpoints
 
     private static void MapShared(RouteGroupBuilder group, bool isAdmin)
     {
-        // ── Manual override ──────────────────────────────────────────────
+        // Manual override
         Write(group.MapPost("/attempts/{attemptId}/override", async (
             string attemptId,
             ReadingScoreOverrideRequest body,
@@ -86,7 +86,7 @@ public static class ReadingTutorAdminEndpoints
             return review is null ? Results.NotFound() : Results.Ok(review);
         }), isAdmin);
 
-        // ── Accepted-answer recalculation ────────────────────────────────
+        // Accepted-answer recalculation
         Write(group.MapPost("/papers/{paperId}/recalc", async (
             string paperId,
             ReadingRecalcRequest body,
@@ -117,7 +117,7 @@ public static class ReadingTutorAdminEndpoints
             }
         }), isAdmin);
 
-        // ── Privileged (non-redacted) attempt review ─────────────────────
+        // Privileged (non-redacted) attempt review
         Read(group.MapGet("/attempts/{attemptId}", async (
             string attemptId, HttpContext http, IReadingTutorService svc, CancellationToken ct) =>
         {
@@ -128,7 +128,7 @@ public static class ReadingTutorAdminEndpoints
             return review is null ? Results.NotFound() : Results.Ok(review);
         }), isAdmin);
 
-        // ── Feedback CRUD ────────────────────────────────────────────────
+        // Feedback CRUD
         Read(group.MapGet("/attempts/{attemptId}/feedback", async (
             string attemptId, HttpContext http, IReadingTutorService svc, CancellationToken ct) =>
         {
@@ -187,10 +187,10 @@ public static class ReadingTutorAdminEndpoints
             return removed ? Results.NoContent() : Results.NotFound();
         }), isAdmin);
 
-        // ── Assignment workflow ──────────────────────────────────────────
+        // Assignment workflow
         if (isAdmin)
         {
-            // ── Revision hold (incident 8 Dec 2026) ──────────────────────
+            // Revision hold (incident 8 Dec 2026)
             // An attempt whose paper was republished after it started and that has no stored answer-key snapshot is held
             // (no mark, answers / time / credits untouched). GET shows the revision ids and a one-to-one mapping of every
             // answered question to the current paper; POST releases it against a reviewed key for EVERY answered question.
@@ -270,7 +270,7 @@ public static class ReadingTutorAdminEndpoints
                 }
             }), isAdmin);
 
-            // ── Read-only revision / answer-data export (pre-release gate G3, 9 Dec 2026) ─────────────────────
+            // Read-only revision / answer-data export (pre-release gate G3, 9 Dec 2026)
             // The exact question ids, published revision ids, visibility and stored answer data (key + ordered variants) of
             // Reading papers, with per-revision attempt COUNTS and the stored answer-key snapshots. No learner data. Writes
             // one audit row; changes nothing. ?paperIds=a,b,c (omitted = every Reading paper).
@@ -313,7 +313,7 @@ public static class ReadingTutorAdminEndpoints
                 }
             }), isAdmin);
 
-            // ── Read-only safety evidence (final verification, 9 Dec 2026, items 4 and 6) ─────────────────────────
+            // Read-only safety evidence (final verification, 9 Dec 2026, items 4 and 6)
             // Is automatic re-marking EFFECTIVELY off in this running instance, does every published Reading paper hold an
             // answer-key snapshot, and how many attempts are open or held. Counts only; changes nothing.
             Read(group.MapGet("/revision-safety", async (
@@ -321,7 +321,7 @@ public static class ReadingTutorAdminEndpoints
                 CancellationToken ct) =>
                 Results.Json(await ReadingRevisionSafetyReport.BuildAsync(db, ct), RevisionExportJson)), isAdmin);
 
-            // ── Held-attempt review plan (owner decision R5, 10 Dec 2026) ───────────────────────────────────────
+            // Held-attempt review plan (owner decision R5, 10 Dec 2026)
             // One row per attempt that is held because its paper was republished mid-attempt: where it stands and what the next
             // step is. Ids, states and counts only (no learner identity, answer or key). Read-only; each release stays a separate,
             // reviewed, audited action (POST .../revision-hold/release): there is no batch release.
@@ -377,7 +377,7 @@ public static class ReadingTutorAdminEndpoints
                 }, RevisionExportJson);
             }), isAdmin);
 
-            // ── Safe coverage of the published papers' stored revision copies (gate G1) ─────────────────────────
+            // Safe coverage of the published papers' stored revision copies (gate G1)
             // dryRun (the default) reports what would be written; applying also needs the typed confirmation. A paper whose
             // rows cannot be proved unchanged since it was published is reported unsafe and left alone: nothing is invented,
             // unless capture_current_rows_paper_ids names it (its current rows are then stored, labelled as not proven).
@@ -394,7 +394,7 @@ public static class ReadingTutorAdminEndpoints
                 return Results.Json(result, RevisionExportJson);
             }), isAdmin);
 
-            // ── Guarded apply of reviewed corrections, with backup and rollback (owner decision R1; gate G4) ────
+            // Guarded apply of reviewed corrections, with backup and rollback (owner decision R1; gate G4)
             // Preview by default. An apply needs reading.guarded_apply_enabled ON, the recorded written-approval reference, the
             // typed confirmation and the plan hash of a fresh preview. Off by default; see ReadingCorrectionApplyService.
             Write(group.MapPost("/correction-apply", async (
@@ -431,7 +431,7 @@ public static class ReadingTutorAdminEndpoints
                 }
             }), isAdmin);
 
-            // ── Guarded DRY RUN of the Part A correction package (owner hold, 9 Dec 2026) ───────────────────────
+            // Guarded DRY RUN of the Part A correction package (owner hold, 9 Dec 2026)
             // Posts the package proposal rows, compares them with the live stored data and reports what a guarded apply WOULD
             // do or why it is blocked. No apply path exists; it changes nothing (two audit rows only).
             Read(group.MapPost("/correction-dry-run", async (

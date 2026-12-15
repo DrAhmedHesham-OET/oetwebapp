@@ -2,13 +2,11 @@ using System.Text;
 
 namespace OetLearner.Api.Services.Placement.Engine;
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Pure routing, scoring and evidence rules (no I/O, no clock, no randomness).
 // Port of the engine's shared crate: routing.rs, objective_scoring.rs,
 // productive_route.rs and evidence_rules.rs. Behaviour is deliberately
 // identical; every threshold below is a pre-calibration operational hypothesis
 // (seed/routing_ruleset_v2beta.json), not a validated cut score.
-// ─────────────────────────────────────────────────────────────────────────────
 
 /// <summary>Result of advancing the §4.1 locator by one scored unit.</summary>
 public sealed class PlacementLocatorStep

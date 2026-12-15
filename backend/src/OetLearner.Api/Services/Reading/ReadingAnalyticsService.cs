@@ -5,7 +5,6 @@ using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Reading;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Reading Analytics Service — Phase 5
 //
 // Aggregates ReadingAttempt + ReadingAnswer rows into per-paper insights:
@@ -15,7 +14,6 @@ namespace OetLearner.Api.Services.Reading;
 //     diagnostic. Admins use these to triage the review queue.
 //
 // All endpoints are admin-only; learner DTOs never expose these aggregations.
-// ═════════════════════════════════════════════════════════════════════════════
 
 public interface IReadingAnalyticsService
 {
@@ -74,7 +72,7 @@ public sealed record ReadingRiskLabel(
     string Code,           // "too_hard" | "too_easy" | "low_discrimination"
     string Description);
 
-// ── Cohort analytics ────────────────────────────────────────────────────────
+// Cohort analytics
 
 public sealed record ReadingCohortAnalytics(
     string PaperId,

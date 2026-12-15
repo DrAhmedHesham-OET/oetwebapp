@@ -16,7 +16,6 @@ using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Listening;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Listening Part A — AI-assisted data entry.
 //
 // Pipeline (admin-triggered, synchronous):
@@ -31,7 +30,6 @@ namespace OetLearner.Api.Services.Listening;
 // Approval re-uses ListeningAuthoringService.ImportManifestAsync, so the same
 // validation + publish-gate + audit trail applies as for a manual edit. Drafts
 // are NEVER auto-published.
-// ═════════════════════════════════════════════════════════════════════════════
 
 public sealed record ListeningExtractionRunResult(
     string DraftId,
@@ -145,7 +143,7 @@ public sealed class ListeningPartAExtractionService(
         PropertyNameCaseInsensitive = true,
     };
 
-    // ── Run ───────────────────────────────────────────────────────────────────
+    // Run
 
     public async Task<ListeningExtractionRunResult> ExtractAsync(string paperId, string adminId, CancellationToken ct)
     {
@@ -180,7 +178,7 @@ public sealed class ListeningPartAExtractionService(
         // operation identity varies per run instead of being pinned to 1.
         var extractionAttempt = await EnsureExtractionAllowedAsync(paperId, adminId, ct);
 
-        // ── W2: durable operation BEFORE OCR and before the provider ────────────
+        // W2: durable operation BEFORE OCR and before the provider
         // Taken ahead of OCR on purpose: OCR is itself a paid direct AI call, so
         // a duplicate/conflicting/refused run must be stopped before ANY spend.
         var lease = await BeginExtractionOperationAsync(
@@ -259,7 +257,7 @@ public sealed class ListeningPartAExtractionService(
             jevFlags.Count == 0 ? warnings : warnings.Concat(jevFlags).ToList(), summary);
     }
 
-    // ── List ─────────────────────────────────────────────────────────────────
+    // List
 
     public async Task<IReadOnlyList<ListeningExtractionDraftSummary>> ListPendingAsync(string paperId, CancellationToken ct)
     {
@@ -313,7 +311,7 @@ public sealed class ListeningPartAExtractionService(
             draft.Id, draft.Status.ToString().ToLowerInvariant(), draft.Summary, draft.IsStub, draft.StubReason, extracts);
     }
 
-    // ── Import from ad-hoc upload (one-click "AI import" button) ────────────────
+    // Import from ad-hoc upload (one-click "AI import" button)
 
     public async Task<ListeningExtractionDraftDetail> ExtractFromUploadAsync(
         string paperId, byte[] questionBytes, string questionMime,
@@ -337,7 +335,7 @@ public sealed class ListeningPartAExtractionService(
 
         var extractionAttempt = await EnsureExtractionAllowedAsync(paperId, adminId, ct);
 
-        // ── W2: durable operation BEFORE OCR and before the provider ────────────
+        // W2: durable operation BEFORE OCR and before the provider
         var lease = await BeginExtractionOperationAsync(
             paperId, adminId, extractionAttempt, questionBytes, answerBytes, ct);
 
@@ -466,7 +464,7 @@ public sealed class ListeningPartAExtractionService(
         return attemptedSoFar + 1;
     }
 
-    // ── Approve ──────────────────────────────────────────────────────────────
+    // Approve
 
     public async Task<ListeningExtractionApprovalResult> ApproveAsync(
         string paperId, string draftId, string adminId, CancellationToken ct)
@@ -509,7 +507,7 @@ public sealed class ListeningPartAExtractionService(
         return new ListeningExtractionApprovalResult(draft.Id, import);
     }
 
-    // ── Reject ───────────────────────────────────────────────────────────────
+    // Reject
 
     public async Task RejectAsync(string paperId, string draftId, string adminId, string? reason, CancellationToken ct)
     {
@@ -526,7 +524,7 @@ public sealed class ListeningPartAExtractionService(
         await db.SaveChangesAsync(ct);
     }
 
-    // ── Validation (deterministic; never trust the model) ───────────────────────
+    // Validation (deterministic; never trust the model)
 
     private static (IReadOnlyList<string> warnings, int gapsA1, int gapsA2, int ansA1, int ansA2)
         ValidateManifest(ListeningStructureManifest manifest)
@@ -626,7 +624,7 @@ public sealed class ListeningPartAExtractionService(
     private static int CountGaps(string? body)
         => string.IsNullOrEmpty(body) ? 0 : Regex.Matches(body, "_{4,}").Count;
 
-    // ── Claude call (forced tool, no temperature for Opus 4.7/4.8) ──────────────
+    // Claude call (forced tool, no temperature for Opus 4.7/4.8)
     // Route-aware: honours the admin board toggle for
     // listening.parta.extract. A ubag route sends the same OCR markdown to
     // the UBAG facade (OpenAI-compatible row) with response_format
@@ -924,7 +922,7 @@ public sealed class ListeningPartAExtractionService(
         return Convert.ToHexString(sha.Hash!).ToLowerInvariant();
     }
 
-    // ── Asset helpers ──────────────────────────────────────────────────────────
+    // Asset helpers
 
     /// <summary>Pick the best asset for a role — prefer Part "A" (or whole-paper /
     /// blank) so a per-part PDF and a whole-paper key both resolve.</summary>
@@ -952,7 +950,7 @@ public sealed class ListeningPartAExtractionService(
 
     private static string Truncate(string s, int max) => s.Length <= max ? s : s[..max];
 
-    // ── Prompt + tool schema ─────────────────────────────────────────────────
+    // Prompt + tool schema
 
     private const string SystemPrompt = """
 You are an expert OET (Occupational English Test) content engineer. Convert OCR'd OET

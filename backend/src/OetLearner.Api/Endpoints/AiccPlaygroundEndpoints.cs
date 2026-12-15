@@ -17,7 +17,7 @@ public static class AiccPlaygroundEndpoints
 
     public static RouteGroupBuilder MapAiccPlayground(this RouteGroupBuilder g)
     {
-        // ── Playground: manual, compare and smart modes ─────────────────────
+        // Playground: manual, compare and smart modes
         g.MapGet("/playground/catalogue", async (IAiccPgPlaygroundService svc, CancellationToken ct)
                 => Results.Ok(await svc.GetCatalogueAsync(ct)))
             .WithAdminRead("AdminAiccReview");
@@ -53,7 +53,7 @@ public static class AiccPlaygroundEndpoints
                 => Results.Ok(await svc.SaveDraftAsync(body, AiccActor.FromPrincipal(http.User), ct)))
             .WithAdminWrite("AdminAiccEdit");
 
-        // ── Candidate-data approvals (AT-X1) ────────────────────────────────
+        // Candidate-data approvals (AT-X1)
         g.MapGet("/playground/data-approvals", async (string? status, int? take, IAiccPgDataApprovalService svc, CancellationToken ct)
                 => Results.Ok(new { items = await svc.ListAsync(status, take ?? 50, ct) }))
             .WithAdminRead("AdminAiccReview");
@@ -66,7 +66,7 @@ public static class AiccPlaygroundEndpoints
                 => Results.Ok(await svc.DecideAsync(id, body.Decision, body.Reason, AiccActor.FromPrincipal(http.User), ct)))
             .WithAdminWrite("AdminSystemAdmin");
 
-        // ── Operations: provider status, model catalogue, spend alerts, estimates, errors ──
+        // Operations: provider status, model catalogue, spend alerts, estimates, errors
         g.MapGet("/ops/provider-board", async (IAiccPgOperationsService ops, CancellationToken ct)
                 => Results.Ok(new { items = await ops.ProviderBoardAsync(ct) }))
             .WithAdminRead("AdminAiccReview");
@@ -93,7 +93,7 @@ public static class AiccPlaygroundEndpoints
                 => Results.Ok(await ops.CreditBalanceAsync(ct)))
             .WithAdminRead("AdminAiccReview");
 
-        // ── Cost benchmark (owner quality audit brief, 1 Dec 2026, section 09): Super Admin only, run by the ai-worker, never scheduled ──
+        // Cost benchmark (owner quality audit brief, 1 Dec 2026, section 09): Super Admin only, run by the ai-worker, never scheduled
         g.MapGet("/ops/benchmarks/operations", (IAiccPgBenchmarkService svc)
                 => Results.Ok(svc.Catalogue()))
             .WithAdminRead("AdminAiccReview");
@@ -123,7 +123,7 @@ public static class AiccPlaygroundEndpoints
             })
             .WithAdminRead("AdminSystemAdmin");
 
-        // ── Provider billing reconciliation (AT-G3) ─────────────────────────
+        // Provider billing reconciliation (AT-G3)
         g.MapGet("/ops/reconciliation", async (string? provider, int? days, int? take, IAiccPgReconciliationService svc, CancellationToken ct)
                 => Results.Ok(await svc.ReportAsync(provider, days ?? 14, take ?? 50, ct)))
             .WithAdminRead("AdminAiccReview");
@@ -142,7 +142,7 @@ public static class AiccPlaygroundEndpoints
                 => Results.Ok(await svc.ExplainAsync(id, body.Explanation, AiccActor.FromPrincipal(http.User), ct)))
             .WithAdminWrite("AdminSystemAdmin");
 
-        // ── Governance registers (retention, processors, backups, restores) ──
+        // Governance registers (retention, processors, backups, restores)
         g.MapGet("/governance/schema", (IAiccPgGovernanceService svc)
                 => Results.Ok(new { registers = svc.Schema() }))
             .WithAdminRead("AdminAiccReview");
@@ -164,7 +164,7 @@ public static class AiccPlaygroundEndpoints
                 => Results.Ok(await svc.UpdateAsync(register, id, body, AiccActor.FromPrincipal(http.User), ct)))
             .WithAdminWrite("AdminSystemAdmin");
 
-        // ── Candidate issue intake (F14), backend only ──────────────────────
+        // Candidate issue intake (F14), backend only
         // An administrator records a problem a candidate reported about an item. The learner-facing "report a problem" control is not built: the learner UI freeze applies.
         g.MapPost("/intake/reports", async (AiccPgReportInput body, HttpContext http, IAiccPgIntakeService svc, CancellationToken ct)
                 => Results.Ok(await svc.CreateAsync(body, AiccActor.FromPrincipal(http.User), ct)))

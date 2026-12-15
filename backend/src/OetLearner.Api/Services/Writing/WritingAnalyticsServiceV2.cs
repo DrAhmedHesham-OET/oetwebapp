@@ -48,7 +48,7 @@ public interface IWritingAnalyticsServiceV2
     Task<IReadOnlyList<WritingAnalyticsCanonRow>> GetCanonTrackerAsync(string userId, int days, CancellationToken ct);
     Task<IReadOnlyList<WritingAnalyticsActivityCell>> GetActivityHeatmapAsync(string userId, int days, CancellationToken ct);
 
-    // ── V2 endpoint contract adapters ────────────────────────────────────────
+    // V2 endpoint contract adapters
     Task<WritingStatsDashboardResponse> GetDashboardAsync(string userId, CancellationToken ct);
     Task<WritingStatsBandsResponse> GetBandsAsync(string userId, CancellationToken ct);
     Task<WritingStatsCriteriaResponse> GetCriteriaAsync(string userId, CancellationToken ct);
@@ -299,9 +299,7 @@ public sealed class WritingAnalyticsServiceV2(LearnerDbContext db, TimeProvider 
         _ => "50m+",
     };
 
-    // ─────────────────────────────────────────────────────────────────────────
     // V2 endpoint adapters
-    // ─────────────────────────────────────────────────────────────────────────
 
     public async Task<WritingStatsDashboardResponse> GetDashboardAsync(string userId, CancellationToken ct)
     {

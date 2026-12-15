@@ -74,7 +74,7 @@ public sealed class AiccFdService(
            && OetLearner.Api.Services.Listening.ListeningStructureService.CanonicalPartBCount == AiccFdConstants.ListeningPartB
            && OetLearner.Api.Services.Listening.ListeningStructureService.CanonicalPartCCount == AiccFdConstants.ListeningPartC;
 
-    // ── Readiness (READ-BASE-07, LISTEN-BASE-07) ────────────────────────────
+    // Readiness (READ-BASE-07, LISTEN-BASE-07)
 
     public async Task<AiccFdReadiness> ReadinessAsync(CancellationToken ct)
     {
@@ -208,7 +208,7 @@ public sealed class AiccFdService(
         return gates;
     }
 
-    // ── Round trip (AT-R0, AT-L0) ───────────────────────────────────────────
+    // Round trip (AT-R0, AT-L0)
 
     public async Task<AiccFdRoundTripReport> RoundTripAsync(string skill, AiccActor actor, CancellationToken ct)
     {
@@ -410,7 +410,7 @@ public sealed class AiccFdService(
         return true;
     }
 
-    // ── Checks on a stored version ──────────────────────────────────────────
+    // Checks on a stored version
 
     private async Task<(AiccAsset Asset, AiccAssetVersion Version)> LoadAsync(string versionId, CancellationToken ct)
     {

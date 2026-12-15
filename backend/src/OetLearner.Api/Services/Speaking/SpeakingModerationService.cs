@@ -48,7 +48,7 @@ public sealed class SpeakingModerationService(
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
     };
 
-    // ── Open a case ─────────────────────────────────────────────────────
+    // Open a case
 
     /// <summary>Opens (or returns the existing) moderation case for a finished
     /// session whose primary tutor assessment is already final. Idempotent.</summary>
@@ -105,7 +105,7 @@ public sealed class SpeakingModerationService(
         return Project(moderation);
     }
 
-    // ── Queue ───────────────────────────────────────────────────────────
+    // Queue
 
     public async Task<IReadOnlyList<SpeakingModerationQueueItem>> ListQueueAsync(
         string professionId,
@@ -151,7 +151,7 @@ public sealed class SpeakingModerationService(
         return moderation is null ? null : Project(moderation);
     }
 
-    // ── Second independent mark ─────────────────────────────────────────
+    // Second independent mark
 
     public async Task<SpeakingModerationCaseProjection> SubmitSecondMarkAsync(
         string secondMarkerId,
@@ -238,7 +238,7 @@ public sealed class SpeakingModerationService(
         return Project(moderation);
     }
 
-    // ── Senior moderation finalize ──────────────────────────────────────
+    // Senior moderation finalize
 
     public async Task<SpeakingModerationCaseProjection> FinalizeAsync(
         string moderatorId,
@@ -315,8 +315,6 @@ public sealed class SpeakingModerationService(
 
         return Project(moderation);
     }
-
-    // ── Helpers ─────────────────────────────────────────────────────────
 
     private async Task<SpeakingSession> LoadFinishedSessionAsync(string sessionId, CancellationToken ct)
     {

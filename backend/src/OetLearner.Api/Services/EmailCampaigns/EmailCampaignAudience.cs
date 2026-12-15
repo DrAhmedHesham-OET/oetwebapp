@@ -143,7 +143,7 @@ public sealed class EmailCampaignAudience(LearnerDbContext db, TimeProvider cloc
         return allowed.ToHashSet(StringComparer.Ordinal);
     }
 
-    // ── Provider capacity ─────────────────────────────────────────────────────
+    // Provider capacity
 
     public async Task<EmailCampaignCapacity> CapacityAsync(CancellationToken ct)
     {

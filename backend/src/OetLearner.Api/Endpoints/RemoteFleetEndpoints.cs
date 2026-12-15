@@ -60,7 +60,7 @@ public static class RemoteFleetEndpoints
     private static string ActorId(HttpContext http)
         => RemoteAudit.FleetActor(RemoteWorkerAuth.CredentialOf(http)?.TokenId ?? "unknown");
 
-    // ── nodes ────────────────────────────────────────────────────────────────
+    // nodes
 
     private static async Task<IResult> RegisterAsync(HttpContext http, RemoteWorkerService nodes, CancellationToken ct)
     {
@@ -159,7 +159,7 @@ public static class RemoteFleetEndpoints
         return new RemoteJsonResult(new Dictionary<string, object?> { ["jobId"] = jobId }, StatusCodes.Status201Created);
     }
 
-    // ── jobs ─────────────────────────────────────────────────────────────────
+    // jobs
 
     private static async Task<IResult> ListJobsAsync(
         string? state,

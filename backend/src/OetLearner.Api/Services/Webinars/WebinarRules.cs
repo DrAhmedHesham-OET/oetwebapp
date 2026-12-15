@@ -66,7 +66,7 @@ public static partial class WebinarRules
         return RegistrationStates.Open;
     }
 
-    // ── Time zones ──────────────────────────────────────────────────────────
+    // Time zones
 
     private static readonly Dictionary<string, string> FriendlyZoneNames = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -177,7 +177,7 @@ public static partial class WebinarRules
         return list;
     }
 
-    // ── Validation helpers ─────────────────────────────────────────────────
+    // Validation helpers
 
     [GeneratedRegex("^[a-z0-9]+(?:-[a-z0-9]+)*\\z", RegexOptions.CultureInvariant)]
     private static partial Regex SlugPattern();

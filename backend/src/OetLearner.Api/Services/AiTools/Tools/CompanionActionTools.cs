@@ -7,7 +7,6 @@ using OetLearner.Api.Services.Planner;
 
 namespace OetLearner.Api.Services.AiTools.Tools;
 
-// ─────────────────────────────────────────────────────────────────────────────
 // AI Learning Companion — typed action layer (S1.5, F-098…F-104).
 //
 // Every tool here obeys three rules that the source specification treats as
@@ -30,7 +29,6 @@ namespace OetLearner.Api.Services.AiTools.Tools;
 // balance and a plan item. Any future tool that could surface question content,
 // transcripts or feedback must NOT be added to this file without plumbing the
 // envelope through to tool execution first.
-// ─────────────────────────────────────────────────────────────────────────────
 
 /// <summary>
 /// Shared plumbing for the companion action tools: resolve the server-trusted

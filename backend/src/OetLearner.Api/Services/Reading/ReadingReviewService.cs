@@ -5,7 +5,6 @@ using OetLearner.Api.Domain;
 
 namespace OetLearner.Api.Services.Reading;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Reading Review Service — Phase 4
 //
 // Handles the two authoring extensions added in Phase 4:
@@ -17,7 +16,6 @@ namespace OetLearner.Api.Services.Reading;
 //
 // Both surfaces write AuditEvents and (for review states) also append to
 // ReadingQuestionReviewLog so admin can render a full history pane.
-// ═════════════════════════════════════════════════════════════════════════════
 
 public interface IReadingReviewService
 {

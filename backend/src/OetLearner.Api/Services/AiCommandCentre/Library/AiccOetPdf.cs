@@ -131,7 +131,7 @@ internal static class AiccOetPdf
     /// <summary>True for a version that is not approved, staged or published: only the review-copy path can load one, so the file is marked as a draft.</summary>
     internal static bool IsDraft(AiccLibVersionContext ctx) => !AiccLibStatuses.IsExportable(ctx.Version.Status);
 
-    // ── Writing ─────────────────────────────────────────────────────────────
+    // Writing
 
     public static byte[] WritingCaseNotes(AiccWrContent c, AiccLibVersionContext ctx) => FitCaseNotes(c, ctx).Bytes;
 
@@ -655,7 +655,7 @@ internal static class AiccOetPdf
             }
         });
 
-    // ── Speaking ────────────────────────────────────────────────────────────
+    // Speaking
 
     public static byte[] SpeakingCandidate(AiccSpScenario s, AiccSpCandidateCardView card, AiccLibVersionContext ctx)
         => Build(ctx, "Speaking candidate card", d => d.Page(page => AddCandidateCard(page, s, card, ctx))).GeneratePdf();
@@ -810,7 +810,7 @@ internal static class AiccOetPdf
             });
     }
 
-    // ── Shared layout ───────────────────────────────────────────────────────
+    // Shared layout
 
     private static Document Build(AiccLibVersionContext ctx, string title, Action<IDocumentContainer> pages)
         => Document.Create(pages).WithMetadata(new DocumentMetadata

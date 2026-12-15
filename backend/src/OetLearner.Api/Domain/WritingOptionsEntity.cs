@@ -18,14 +18,14 @@ public class WritingOptions
     [MaxLength(32)]
     public string Id { get; set; } = "global";
 
-    // ── Kill switches ──────────────────────────────────────────────────
+    // Kill switches
     public bool AiGradingEnabled { get; set; } = true;
     public bool AiCoachEnabled { get; set; } = true;
 
     [MaxLength(256)]
     public string? KillSwitchReason { get; set; }
 
-    // ── Entitlement (free tier) ────────────────────────────────────────
+    // Entitlement (free tier)
     /// <summary>Completed Writing attempts allowed per rolling window.</summary>
     public int FreeTierLimit { get; set; } = 0;
     /// <summary>Window length in days for the free-tier counter.</summary>
@@ -36,7 +36,7 @@ public class WritingOptions
     /// </summary>
     public bool FreeTierEnabled { get; set; } = false;
 
-    // ── Provider hints (advisory; AiFeatureRoutes still authoritative) ─
+    // Provider hints (advisory; AiFeatureRoutes still authoritative)
     [MaxLength(64)]
     public string? PreferredGradingProvider { get; set; }
 

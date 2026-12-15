@@ -388,8 +388,6 @@ public sealed partial class SpeakingGraderCalibrationService
         return await ToViewAsync(run, withReport: false, ct);
     }
 
-    // ── Helpers ──────────────────────────────────────────────────────────
-
     private async Task<SpeakingGraderCalibrationRun> LoadRunAsync(string runId, bool tracking, CancellationToken ct)
     {
         var query = tracking ? db.SpeakingGraderCalibrationRuns : db.SpeakingGraderCalibrationRuns.AsNoTracking();

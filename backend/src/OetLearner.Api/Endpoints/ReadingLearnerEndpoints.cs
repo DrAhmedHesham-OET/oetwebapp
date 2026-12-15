@@ -45,7 +45,7 @@ public static class ReadingLearnerEndpoints
                 userId, db, policy, contentEntitlements, ct));
         });
 
-        // ── Fetch structure (no answers, no explanations) ───────────────────
+        // Fetch structure (no answers, no explanations)
         group.MapGet("/papers/{paperId}/structure", async (
             string paperId,
             string? attemptId,
@@ -182,7 +182,7 @@ public static class ReadingLearnerEndpoints
             });
         });
 
-        // ── Start attempt ──────────────────────────────────────────────────
+        // Start attempt
 
         group.MapGet("/papers/{paperId}/annotations", async (
             string paperId,
@@ -403,7 +403,7 @@ public static class ReadingLearnerEndpoints
             }
         }).RequireRateLimiting("PerUserWrite");
 
-        // ── End Part A early ───────────────────────────────────────────────
+        // End Part A early
         // The candidate finished Part A before its 15-minute window expired
         // and pressed "Submit Part A". Locks Part A at once and opens the
         // existing optional break; "Resume Test" on that screen then starts
@@ -432,7 +432,7 @@ public static class ReadingLearnerEndpoints
             }
         }).RequireRateLimiting("PerUserWrite");
 
-        // ── Autosave one answer ────────────────────────────────────────────
+        // Autosave one answer
         group.MapPut("/attempts/{attemptId}/answers/{questionId}", async (
             string attemptId, string questionId,
             AnswerSaveDto dto,
@@ -479,7 +479,7 @@ public static class ReadingLearnerEndpoints
         // enforces a per-user ceiling consistent with submit / break /
         // error-bank deletion.
 
-        // ── Rule-out annotations (R08 parity with Listening) ───────────────
+        // Rule-out annotations (R08 parity with Listening)
         // Persist the learner's per-question strikethrough / highlight payload
         // so it survives refresh, resume, and section navigation. The client
         // debounces 400 ms and PUTs the whole payload (last-write-wins). Rate-
@@ -524,7 +524,7 @@ public static class ReadingLearnerEndpoints
             }
         });
 
-        // ── Submit ─────────────────────────────────────────────────────────
+        // Submit
         group.MapPost("/attempts/{attemptId}/abandon", async (
             string attemptId,
             IReadingAttemptService svc,
@@ -601,7 +601,7 @@ public static class ReadingLearnerEndpoints
             }
         }).RequireRateLimiting("PerUserWrite");
 
-        // ── Read an existing attempt (for resume + results page) ───────────
+        // Read an existing attempt (for resume + results page)
         group.MapGet("/attempts/{attemptId}", async (
             string attemptId,
             LearnerDbContext db,
@@ -721,7 +721,7 @@ public static class ReadingLearnerEndpoints
             return await BuildReviewAsync(db, userId, attemptId, ct);
         }).WithMockExamReviewLock();
 
-        // ── Per-user policy snapshot (what timer / limits apply to me) ─────
+        // Per-user policy snapshot (what timer / limits apply to me)
         group.MapGet("/me/policy", async (
             IReadingPolicyService pol, HttpContext http, CancellationToken ct) =>
         {
@@ -730,7 +730,7 @@ public static class ReadingLearnerEndpoints
             return Results.Ok(policy);
         });
 
-        // ── Course pathway snapshot (diagnostic → drills → mocks → ready) ──
+        // Course pathway snapshot (diagnostic → drills → mocks → ready)
         group.MapGet("/me/pathway", async (
             IReadingPathwayService pathway, HttpContext http, CancellationToken ct) =>
         {
@@ -740,11 +740,9 @@ public static class ReadingLearnerEndpoints
             return Results.Ok(snap);
         }).RequireAuthorization();
 
-        // ════════════════════════════════════════════════════════════════
         // Phase 3 — Practice Mode + Error Bank
-        // ════════════════════════════════════════════════════════════════
 
-        // ── Start a Learning-mode attempt against a published paper ──────
+        // Start a Learning-mode attempt against a published paper
         // `untimed=true` is the Final Developer Brief item-7 "Untimed Practice —
         // Full Exam" launcher: no timer, and StartInModeAsync rejects it unless
         // the candidate already has a prior attempt on this paper.
@@ -785,7 +783,7 @@ public static class ReadingLearnerEndpoints
             }
         }).RequireRateLimiting("PerUserWrite");
 
-        // ── Start a Part-scoped practice attempt against a paper ─────────
+        // Start a Part-scoped practice attempt against a paper
         // `untimed=true` is the Final Developer Brief item-7 "Untimed Practice —
         // Part A/B/C only" launcher: no timer, and StartInModeAsync rejects it
         // unless the candidate already has a prior attempt on this paper.
@@ -875,7 +873,7 @@ public static class ReadingLearnerEndpoints
             }
         }).RequireRateLimiting("PerUserWrite");
 
-        // ── AI Reading Performance Snapshot (Final Developer Brief item 8) ──
+        // AI Reading Performance Snapshot (Final Developer Brief item 8)
         // Real per-Part accuracy computed from the candidate's own graded
         // answers — no separate pathway/drill system, just the weakest Part
         // and its most common missed skill/question type.
@@ -935,7 +933,7 @@ public static class ReadingLearnerEndpoints
             });
         });
 
-        // ── List the learner's current Error Bank ────────────────────────
+        // List the learner's current Error Bank
         group.MapGet("/practice/error-bank", async (
             HttpContext http,
             LearnerDbContext db,
@@ -1009,7 +1007,7 @@ public static class ReadingLearnerEndpoints
             });
         });
 
-        // ── Clear an Error Bank entry (learner is confident) ─────────────
+        // Clear an Error Bank entry (learner is confident)
         group.MapDelete("/practice/error-bank/{entryId}", async (
             string entryId,
             LearnerDbContext db,
@@ -1028,7 +1026,7 @@ public static class ReadingLearnerEndpoints
             return Results.NoContent();
         }).RequireRateLimiting("PerUserWrite");
 
-        // ── Catalogue: list available drill templates ────────────────────
+        // Catalogue: list available drill templates
         group.MapGet("/practice/drills", () =>
         {
             return Results.Ok(new
@@ -1052,7 +1050,7 @@ public static class ReadingLearnerEndpoints
             });
         });
 
-        // ── Start a Drill attempt against a paper ────────────────────────
+        // Start a Drill attempt against a paper
         group.MapPost("/papers/{paperId}/practice/drills/{drillCode}", async (
             string paperId, string drillCode,
             IReadingAttemptService svc, LearnerDbContext db,
@@ -1109,7 +1107,7 @@ public static class ReadingLearnerEndpoints
             }
         }).RequireRateLimiting("PerUserWrite");
 
-        // ── Start a 5/10/15-minute Mini-Test against a paper ─────────────
+        // Start a 5/10/15-minute Mini-Test against a paper
         group.MapPost("/papers/{paperId}/practice/mini-test", async (
             string paperId, MiniTestRequest dto,
             IReadingAttemptService svc, LearnerDbContext db,
@@ -1161,7 +1159,7 @@ public static class ReadingLearnerEndpoints
             }
         }).RequireRateLimiting("PerUserWrite");
 
-        // ── Start an Error-Bank retest run ───────────────────────────────
+        // Start an Error-Bank retest run
         group.MapPost("/practice/error-bank/retest", async (
             ErrorBankRetestRequest dto,
             IReadingAttemptService svc, LearnerDbContext db,

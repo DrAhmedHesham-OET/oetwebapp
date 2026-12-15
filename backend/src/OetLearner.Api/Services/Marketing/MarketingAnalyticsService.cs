@@ -98,7 +98,7 @@ public sealed class MarketingAnalyticsService(LearnerDbContext db, TimeProvider 
     public static MarketingReportInfo? Find(string key)
         => Catalogue.FirstOrDefault(r => string.Equals(r.Key, key, StringComparison.OrdinalIgnoreCase));
 
-    // ── Data rows ───────────────────────────────────────────────────────────────
+    // Data rows
 
     private sealed record RegRow(string Learner, DateTimeOffset At, string? Source, string? Medium, string? Campaign, string? Content, string? Referrer, string? Landing, string? Profession, string? Purpose);
 
@@ -133,7 +133,7 @@ public sealed class MarketingAnalyticsService(LearnerDbContext db, TimeProvider 
 
     private sealed record RefundView(string Gateway, decimal Amount, string Currency, DateTimeOffset At, string? Sku, string? Profession, string? Source, string? Medium, string? Campaign);
 
-    // ── Filter options and audit ────────────────────────────────────────────────
+    // Filter options and audit
 
     public async Task<MarketingFilterOptions> GetFilterOptionsAsync(CancellationToken ct)
     {
@@ -164,7 +164,7 @@ public sealed class MarketingAnalyticsService(LearnerDbContext db, TimeProvider 
         await db.SaveChangesAsync(ct);
     }
 
-    // ── Entry point ─────────────────────────────────────────────────────────────
+    // Entry point
 
     /// <summary>Builds the requested reports (all when <paramref name="keys"/> is null) from one load of the data.</summary>
     public async Task<(IReadOnlyList<MarketingTable> Tables, DateTimeOffset GeneratedAt)> BuildAsync(
@@ -181,8 +181,6 @@ public sealed class MarketingAnalyticsService(LearnerDbContext db, TimeProvider 
 
         return (tables, data.GeneratedAt);
     }
-
-    // ── Loading ─────────────────────────────────────────────────────────────────
 
     private async Task<Data> LoadAsync(MarketingFilter f, CancellationToken ct)
     {
@@ -316,7 +314,7 @@ public sealed class MarketingAnalyticsService(LearnerDbContext db, TimeProvider 
         return data;
     }
 
-    // ── Rules ───────────────────────────────────────────────────────────────────
+    // Rules
 
     private static bool IsPaidStatus(string status) => status is "completed" or "refunded" or "disputed";
 
@@ -421,7 +419,7 @@ public sealed class MarketingAnalyticsService(LearnerDbContext db, TimeProvider 
         return Math.Round((decimal)value, 1);
     }
 
-    // ── Reports ─────────────────────────────────────────────────────────────────
+    // Reports
 
     private sealed record Totals(int Regs, int Checkouts, int Paid, Dictionary<string, decimal> Gross, Dictionary<string, decimal> Refunded);
 

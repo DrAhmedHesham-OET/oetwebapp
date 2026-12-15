@@ -287,7 +287,7 @@ public static class WritingPaperConfidenceGate
             ? 0
             : text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
 
-    // ── internals ─────────────────────────────────────────────────────────────
+    // internals
 
     private static string Clean(string? text)
     {
@@ -472,7 +472,7 @@ public static class WritingPaperConfidenceGate
         return counts;
     }
 
-    // ── on-demand golden cases (admin self-check; never CI, never a provider call) ──
+    // on-demand golden cases (admin self-check; never CI, never a provider call)
 
     public sealed record SelfCheckCase(string Name, string Expected, string Actual, bool Passed);
 

@@ -5,7 +5,6 @@ using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Listening;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // ListeningTtsJobWorker.
 //
 // Polls `ListeningTtsJobs` for Pending items and calls ListeningTtsService
@@ -17,7 +16,6 @@ namespace OetLearner.Api.Services.Listening;
 // Provider used for synthesis is selected in Program.cs via the
 // `Listening:TtsProvider` configuration switch (stub for dev/CI, real provider
 // for production).
-// ═════════════════════════════════════════════════════════════════════════════
 
 public sealed class ListeningTtsJobWorker(
     IServiceProvider services,

@@ -106,7 +106,7 @@ public sealed class SpeakingEvaluationPipeline(
             transcript = JsonSupport.Deserialize<List<SpeakingTranscriptLine>>(attempt.TranscriptJson, []);
         }
 
-        // ── No AI for LIVE-TUTOR Speaking (2026-06-11 rebuild) ─────────────
+        // No AI for LIVE-TUTOR Speaking (2026-06-11 rebuild)
         // Speaking is AI-marked in AI mode (practice and exam). Only when the
         // candidate booked a human tutor as the patient (the linked
         // SpeakingSession is LiveTutor mode) does a human examiner mark it.
@@ -140,7 +140,7 @@ public sealed class SpeakingEvaluationPipeline(
             return;
         }
 
-        // ── Attempt→Session bridge (2026-09-09 acceptance-test fix) ────────
+        // Attempt→Session bridge (2026-09-09 acceptance-test fix)
         // The learner-facing recorder at app/speaking/task/[id]/page.tsx (the
         // ONLY UI the Selection page links to) submits through the older
         // Attempt model and never creates a SpeakingSession, so every real

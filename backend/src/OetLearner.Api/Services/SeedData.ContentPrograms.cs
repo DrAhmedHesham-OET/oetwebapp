@@ -9,7 +9,7 @@ namespace OetLearner.Api.Services;
 
 public static partial class SeedData
 {
-    // ── Content Packages (reference data) ──
+    // Content Packages (reference data)
 
     private static void SeedContentPackages(LearnerDbContext db)
     {
@@ -85,13 +85,13 @@ public static partial class SeedData
         );
     }
 
-    // ── Content Programs with Tracks and Modules (reference data) ──
+    // Content Programs with Tracks and Modules (reference data)
 
     private static void SeedContentPrograms(LearnerDbContext db)
     {
         var now = DateTimeOffset.UtcNow;
 
-        // ── Full English OET Course 2026 ──
+        // Full English OET Course 2026
         db.ContentPrograms.Add(new ContentProgram
         {
             Id = "prg-full-en-2026", Code = "full-en-2026", Title = "Full OET Online Course 2026",
@@ -127,7 +127,7 @@ public static partial class SeedData
             new ContentLesson { Id = "lsn-lt-01-task", ModuleId = "mod-full-en-lt-01", ContentItemId = "lt-001", Title = "Practice: Asthma Management", LessonType = "practice_task", DisplayOrder = 1, Status = ContentStatus.Published }
         );
 
-        // ── Arabic Nursing Course ──
+        // Arabic Nursing Course
         db.ContentPrograms.Add(new ContentProgram
         {
             Id = "prg-full-ar-nursing-2026", Code = "full-ar-nursing-2026", Title = "Full OET Nursing Course 2026 (Arabic)",
@@ -144,7 +144,7 @@ public static partial class SeedData
             new ContentTrack { Id = "trk-ar-nursing-listening", ProgramId = "prg-full-ar-nursing-2026", SubtestCode = "listening", Title = "Listening Track (Arabic)", DisplayOrder = 4, Status = ContentStatus.Published }
         );
 
-        // ── Arabic Medicine Course ──
+        // Arabic Medicine Course
         db.ContentPrograms.Add(new ContentProgram
         {
             Id = "prg-full-ar-medicine-2026", Code = "full-ar-medicine-2026", Title = "Full OET Medicine Course 2026 (Arabic Doctors)",
@@ -154,7 +154,7 @@ public static partial class SeedData
             CreatedAt = now, UpdatedAt = now, PublishedAt = now
         });
 
-        // ── Crash Courses ──
+        // Crash Courses
         db.ContentPrograms.AddRange(
             new ContentProgram
             {
@@ -180,7 +180,7 @@ public static partial class SeedData
             }
         );
 
-        // ── Foundation English ──
+        // Foundation English
         db.ContentPrograms.Add(new ContentProgram
         {
             Id = "prg-foundation-basic-en", Code = "foundation-basic-en", Title = "Basic English for OET Preparation",
@@ -199,7 +199,7 @@ public static partial class SeedData
             new ContentModule { Id = "mod-foundation-reading", TrackId = "trk-foundation-core", Title = "Reading Comprehension Basics", Description = "Building reading speed and comprehension for healthcare texts.", DisplayOrder = 3, EstimatedDurationMinutes = 120, Status = ContentStatus.Published }
         );
 
-        // ── Sample free preview assets ──
+        // Sample free preview assets
         db.FreePreviewAssets.AddRange(
             new FreePreviewAsset { Id = "fp-grammar-sample", Title = "OET Grammar Sample", PreviewType = "sample_lesson", ConversionCtaText = "Unlock the full course", TargetPackageId = "pkg-full-en-2026", Status = ContentStatus.Published, DisplayOrder = 1, CreatedAt = now },
             new FreePreviewAsset { Id = "fp-writing-sample", Title = "OET Writing Sample", PreviewType = "sample_lesson", ConversionCtaText = "Start your OET Writing journey", TargetPackageId = "pkg-full-en-2026", Status = ContentStatus.Published, DisplayOrder = 2, CreatedAt = now },

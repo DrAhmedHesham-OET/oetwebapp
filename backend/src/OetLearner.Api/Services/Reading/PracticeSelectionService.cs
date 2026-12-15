@@ -7,7 +7,6 @@ using System.Text.Json;
 
 namespace OetLearner.Api.Services.Reading;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Practice Selection Service — WS3
 //
 // Adaptive question selection for drill, wrong-answer review, and mock modes
@@ -25,7 +24,6 @@ namespace OetLearner.Api.Services.Reading;
 // Difficulty filtering: ReadingQuestion has no numeric DifficultyScore column
 // in the current schema — the difficulty-band logic is annotated as a no-op
 // and will be activated once the column is added via migration.
-// ═════════════════════════════════════════════════════════════════════════════
 
 public interface IPracticeSelectionService
 {
@@ -63,9 +61,7 @@ public sealed class PracticeSelectionService(LearnerDbContext db) : IPracticeSel
 {
     private static int SeenRecentlyDays => OetLearner.Api.Services.TunableConfig.Tunables.ContentLeftReadingSeenRecentlyDays.Value;
 
-    // ═══════════════════════════════════════════════════════════════════════
     // SelectQuestionsForDrillAsync  — spec §8.2 adaptive algorithm
-    // ═══════════════════════════════════════════════════════════════════════
 
     public async Task<List<string>> SelectQuestionsForDrillAsync(
         string userId,
@@ -73,7 +69,7 @@ public sealed class PracticeSelectionService(LearnerDbContext db) : IPracticeSel
         int targetCount,
         CancellationToken ct)
     {
-        // ── 1. Get current skill score (0-10 scale) for difficulty banding ─
+        // 1. Get current skill score (0-10 scale) for difficulty banding
         var skillScore = await db.LearnerSkillScores
             .AsNoTracking()
             .Where(s => s.UserId == userId && s.SkillCode == focusSkill)
@@ -88,7 +84,7 @@ public sealed class PracticeSelectionService(LearnerDbContext db) : IPracticeSel
         var diffHigh = Math.Min(10m, skillScore + 1);
         _ = (diffLow, diffHigh); // suppress unused-var warning until column is added
 
-        // ── 2. Exclude questions seen in the last 14 days ─────────────────
+        // 2. Exclude questions seen in the last 14 days
         var recentCutoff = DateTimeOffset.UtcNow.AddDays(-SeenRecentlyDays);
 
         // ReadingQuestionAttempt uses the stable Guid bridge for ReadingQuestion.Id.
@@ -100,7 +96,7 @@ public sealed class PracticeSelectionService(LearnerDbContext db) : IPracticeSel
             .ToListAsync(ct);
         var recentSet = recentQuestionIds.ToHashSet();
 
-        // ── 3. Fetch candidate questions ──────────────────────────────────
+        // 3. Fetch candidate questions
         var candidates = await db.ReadingQuestions
             .AsNoTracking()
             .Where(q => q.SkillTag == focusSkill
@@ -124,7 +120,7 @@ public sealed class PracticeSelectionService(LearnerDbContext db) : IPracticeSel
 
         if (candidates.Count == 0) return [];
 
-        // ── 4. Identify previously-wrong questions for 3× weighting ──────
+        // 4. Identify previously-wrong questions for 3× weighting
         var wrongIdsList = await db.ReadingErrorBankEntries
             .AsNoTracking()
             .Where(e => e.UserId == userId && !e.IsResolved)
@@ -132,7 +128,7 @@ public sealed class PracticeSelectionService(LearnerDbContext db) : IPracticeSel
             .ToListAsync(ct);
         var wrongIds = wrongIdsList.ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-        // ── 5. Build weighted pool (wrong-answer questions appear 3×) ─────
+        // 5. Build weighted pool (wrong-answer questions appear 3×)
         var pool = new List<string>(candidates.Count * 2);
         foreach (var id in candidates)
         {
@@ -161,9 +157,7 @@ public sealed class PracticeSelectionService(LearnerDbContext db) : IPracticeSel
         return result;
     }
 
-    // ═══════════════════════════════════════════════════════════════════════
     // SelectWrongAnswerReviewQueueAsync
-    // ═══════════════════════════════════════════════════════════════════════
 
     public async Task<List<string>> SelectWrongAnswerReviewQueueAsync(
         string userId,
@@ -180,9 +174,7 @@ public sealed class PracticeSelectionService(LearnerDbContext db) : IPracticeSel
             .ToListAsync(ct);
     }
 
-    // ═══════════════════════════════════════════════════════════════════════
     // SelectMockQuestionsAsync
-    // ═══════════════════════════════════════════════════════════════════════
 
     public async Task<List<Guid>> SelectMockQuestionsAsync(
         string userId,
@@ -206,8 +198,6 @@ public sealed class PracticeSelectionService(LearnerDbContext db) : IPracticeSel
             return [];
         }
     }
-
-    // ── Helpers ──────────────────────────────────────────────────────────────
 
     private static void Shuffle<T>(List<T> list)
     {

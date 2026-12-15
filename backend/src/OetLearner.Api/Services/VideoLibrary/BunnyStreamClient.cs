@@ -175,7 +175,7 @@ public sealed class BunnyStreamClient(
         return BuildSignedEmbedUrl(s.LibraryId!, bunnyVideoId, token, expiresUnix);
     }
 
-    // ── Collections (live Bunny library management) ──────────────────────────
+    // Collections (live Bunny library management)
 
     public async Task<BunnyCollectionListPage> ListCollectionsAsync(
         int page, int itemsPerPage, string? search, string? orderBy, CancellationToken ct)
@@ -370,7 +370,7 @@ public sealed class BunnyStreamClient(
         }
     }
 
-    // ── Pure signature helpers (unit-test pinned) ─────────────────────────
+    // Pure signature helpers (unit-test pinned)
 
     /// <summary>
     /// Bunny TUS presigned upload signature: lowercase-hex SHA-256 of the
@@ -497,7 +497,7 @@ public sealed class BunnyStreamClient(
             .TrimEnd('=');
     }
 
-    // ── Internals ──────────────────────────────────────────────────────────
+    // Internals
 
     private async Task<BunnyStreamSettings> RequireConfiguredAsync(CancellationToken ct)
     {

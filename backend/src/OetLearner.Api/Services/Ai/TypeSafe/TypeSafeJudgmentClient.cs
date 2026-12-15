@@ -134,7 +134,7 @@ public sealed class TypeSafeJudgmentClient(
     private static TimeSpan BaseBackoff => TimeSpan.FromMilliseconds(OetLearner.Api.Services.TunableConfig.Tunables.AiLeftJevBaseBackoffMs.Value);
     private const int MaxLoggedErrorBodyChars = 300;
 
-    // ── Consecutive-failure circuit breaker (Phase-2 hardening) ─────────────
+    // Consecutive-failure circuit breaker (Phase-2 hardening)
     // The judgment service is fail-soft, so without a breaker a provider
     // outage would still cost every call its full timeout platform-wide. The
     // client is a singleton, so these counters are global: after

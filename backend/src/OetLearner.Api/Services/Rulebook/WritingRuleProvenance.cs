@@ -58,7 +58,7 @@ public static class WritingRuleProvenance
     internal static readonly IReadOnlyDictionary<string, Provenance> ByCheckId =
         new Dictionary<string, Provenance>(StringComparer.OrdinalIgnoreCase)
         {
-            // --- Layout & identification ---------------------------------
+            // Layout & identification
             // House spacing forms: template-only for candidates (§9 layout
             // rows — "assess presentation in context, not exact house
             // spacing as universal template").
@@ -77,7 +77,7 @@ public static class WritingRuleProvenance
             ["yours_sincerely_capitalisation"] = new(WritingProvenanceTags.GeneralEnglishValidated, WritingCandidateBehaviors.ScoreBearing),
             ["yours_sincerely_vs_faithfully"] = new(WritingProvenanceTags.GeneralEnglishValidated, WritingCandidateBehaviors.ScoreBearing),
 
-            // --- Dates, DOB, age ------------------------------------------
+            // Dates, DOB, age
             ["date_format_consistent"] = new(WritingProvenanceTags.OwnerModelAnswerCanonical, WritingCandidateBehaviors.CoachingOnly), // WA-10: house consistency, never a grammar error
             ["year_not_abbreviated"] = new(WritingProvenanceTags.GeneralEnglishValidated, WritingCandidateBehaviors.ScoreBearing),
             ["no_date_prefix"] = new(WritingProvenanceTags.OwnerModelAnswerCanonical, WritingCandidateBehaviors.CoachingOnly),
@@ -88,14 +88,14 @@ public static class WritingRuleProvenance
             ["age_not_duplicated_in_intro"] = new(WritingProvenanceTags.OwnerModelAnswerCanonical, WritingCandidateBehaviors.CoachingOnly),
             ["salutation_last_name_only"] = new(WritingProvenanceTags.GeneralEnglishValidated, WritingCandidateBehaviors.ScoreBearing),
 
-            // --- Patient naming (§8.4: never automatic template penalties) --
+            // Patient naming (§8.4: never automatic template penalties)
             ["body_forbidden_phrase_the_patient"] = new(WritingProvenanceTags.OwnerModelAnswerCanonical, WritingCandidateBehaviors.CoachingOnly),
             ["body_uses_last_name_only"] = new(WritingProvenanceTags.OwnerModelAnswerCanonical, WritingCandidateBehaviors.CoachingOnly),
             ["minor_naming_convention"] = new(WritingProvenanceTags.OwnerModelAnswerCanonical, WritingCandidateBehaviors.ScoreBearing),
             ["paragraph_start_patient_name"] = new(WritingProvenanceTags.OwnerModelAnswerCanonical, WritingCandidateBehaviors.CoachingOnly),
             ["relationship_label_patient_reference"] = new(WritingProvenanceTags.OwnerModelAnswerCanonical, WritingCandidateBehaviors.CoachingOnly),
 
-            // --- Purpose & letter-type function ----------------------------
+            // Purpose & letter-type function
             ["cancer_suspected_flagged_urgent"] = new(WritingProvenanceTags.OwnerModelAnswerCanonical, WritingCandidateBehaviors.CoachingOnly),
             ["intro_contains_purpose"] = new(WritingProvenanceTags.OetOfficial, WritingCandidateBehaviors.ScoreBearing),
             ["intro_opens_i_am_writing_to"] = new(WritingProvenanceTags.OwnerModelAnswerCanonical, WritingCandidateBehaviors.AcceptAlternative),
@@ -112,7 +112,7 @@ public static class WritingRuleProvenance
             ["discharge_admitted_with_past_simple"] = new(WritingProvenanceTags.GeneralEnglishValidated, WritingCandidateBehaviors.ScoreBearing),
             ["discharge_language_unsupported"] = new(WritingProvenanceTags.SourceFactTask, WritingCandidateBehaviors.ScoreBearing),
 
-            // --- Owner Clarifications Addendum (14 Sep 2026), OA-01..OA-15 ---
+            // Owner Clarifications Addendum (14 Sep 2026), OA-01..OA-15
             // OA-08/OA-09 grammar gates are genuine English failures in any
             // letter; the canonical-house-form rows are Model-Answer-only or
             // accept-alternative so candidates are never over-penalised (§6).
@@ -128,7 +128,7 @@ public static class WritingRuleProvenance
             ["recipient_name_mismatch"] = new(WritingProvenanceTags.SourceFactTask, WritingCandidateBehaviors.ScoreBearing),
             ["semicolon_overuse"] = new(WritingProvenanceTags.OwnerModelAnswerCanonical, WritingCandidateBehaviors.CoachingOnly),
 
-            // --- Owner Clarifications Round 3 (15 Sep 2026, OA3-01..OA3-05) ---
+            // Owner Clarifications Round 3 (15 Sep 2026, OA3-01..OA3-05)
             ["patient_name_spelling"] = new(WritingProvenanceTags.SourceFactTask, WritingCandidateBehaviors.ScoreBearing),
             ["re_line_dob_priority"] = new(WritingProvenanceTags.SourceFactTask, WritingCandidateBehaviors.ScoreBearing),
             ["result_at_wording"] = new(WritingProvenanceTags.OwnerModelAnswerCanonical, WritingCandidateBehaviors.AcceptAlternative),
@@ -138,7 +138,7 @@ public static class WritingRuleProvenance
             ["intro_adverbial_comma"] = new(WritingProvenanceTags.OwnerModelAnswerCanonical, WritingCandidateBehaviors.AcceptAlternative),
             ["patient_title_mismatch"] = new(WritingProvenanceTags.SourceFactTask, WritingCandidateBehaviors.ScoreBearing),
 
-            // --- Senior Assessor Release Audit (16 Sep 2026, OA5) ---
+            // Senior Assessor Release Audit (16 Sep 2026, OA5)
             // Every detector for these ids is Model Answer only (DECISIONS §B),
             // so none is ever score-bearing for a candidate.
             ["sentence_fragment"] = new(WritingProvenanceTags.GeneralEnglishValidated, WritingCandidateBehaviors.CoachingOnly),
@@ -154,18 +154,18 @@ public static class WritingRuleProvenance
             ["re_line_age_when_no_dob"] = new(WritingProvenanceTags.OwnerModelAnswerCanonical, WritingCandidateBehaviors.CoachingOnly),
             ["address_content_unsupported"] = new(WritingProvenanceTags.OwnerModelAnswerCanonical, WritingCandidateBehaviors.CoachingOnly),
 
-            // --- Cross-model audit (17 Sep 2026, OA6) ---
+            // Cross-model audit (17 Sep 2026, OA6)
             // Model Answer only, so never score-bearing for a candidate.
             ["request_action_unsupported"] = new(WritingProvenanceTags.SourceFactTask, WritingCandidateBehaviors.CoachingOnly),
 
-            // --- Medication-frequency source fidelity (9 Oct 2026) ---
+            // Medication-frequency source fidelity (9 Oct 2026)
             // Model Answer Critical. For a candidate it is a coaching note at most: the grader judges the
             // MEANING of a frequency against the original case notes, never an automatic score penalty.
             ["medication_frequency_source_mismatch"] = new(WritingProvenanceTags.SourceFactTask, WritingCandidateBehaviors.CoachingOnly),
             // Model Answer only (no candidate meaning): a pending action presented as completed.
             ["completed_action_unsupported"] = new(WritingProvenanceTags.SourceFactTask, WritingCandidateBehaviors.NotApplicable),
 
-            // --- Owner Clarifications Addendum TWO (14 Sep 2026), OA2-01..OA2-20 ---
+            // Owner Clarifications Addendum TWO (14 Sep 2026), OA2-01..OA2-20
             // OA2-20 is the firewall: the strict canonical requirements in this
             // block (background paragraph position, the exact contact template,
             // the house medication separator) are Model-Answer house style and
@@ -182,7 +182,7 @@ public static class WritingRuleProvenance
             ["re_line_identity_unsupported"] = new(WritingProvenanceTags.SourceFactTask, WritingCandidateBehaviors.ScoreBearing),
             ["brand_generic_duplication"] = new(WritingProvenanceTags.OwnerModelAnswerCanonical, WritingCandidateBehaviors.CoachingOnly),
 
-            // --- Content selection & source fidelity ------------------------
+            // Content selection & source fidelity
             ["content_requires_smoking_drinking"] = new(WritingProvenanceTags.ProfessionResource, WritingCandidateBehaviors.CoachingOnly),
             ["content_requires_allergy_for_atopic"] = new(WritingProvenanceTags.ProfessionResource, WritingCandidateBehaviors.CoachingOnly),
             ["closure_mentions_consent_if_flagged"] = new(WritingProvenanceTags.SourceFactTask, WritingCandidateBehaviors.ScoreBearing),
@@ -191,7 +191,7 @@ public static class WritingRuleProvenance
             ["enclosure_results_phrase"] = new(WritingProvenanceTags.SourceFactTask, WritingCandidateBehaviors.ScoreBearing),
             ["lifestyle_frequency_precision"] = new(WritingProvenanceTags.SourceFactTask, WritingCandidateBehaviors.ScoreBearing),
 
-            // --- Conciseness & closure -------------------------------------
+            // Conciseness & closure
             ["letter_body_length"] = new(WritingProvenanceTags.OwnerModelAnswerCanonical, WritingCandidateBehaviors.CoachingOnly),
             ["no_duplicated_request"] = new(WritingProvenanceTags.OwnerModelAnswerCanonical, WritingCandidateBehaviors.ScoreBearing),
             ["closure_contact_offer"] = new(WritingProvenanceTags.OwnerModelAnswerCanonical, WritingCandidateBehaviors.CoachingOnly),
@@ -200,14 +200,14 @@ public static class WritingRuleProvenance
             ["sentence_length_guard"] = new(WritingProvenanceTags.OwnerModelAnswerCanonical, WritingCandidateBehaviors.CoachingOnly),
             ["linker_density"] = new(WritingProvenanceTags.OwnerModelAnswerCanonical, WritingCandidateBehaviors.CoachingOnly),
 
-            // --- Register & tone --------------------------------------------
+            // Register & tone
             ["emotional_wording"] = new(WritingProvenanceTags.OetOfficial, WritingCandidateBehaviors.ScoreBearing),
             ["judgmental_labels"] = new(WritingProvenanceTags.OwnerModelAnswerCanonical, WritingCandidateBehaviors.ScoreBearing),
             ["register_colloquial"] = new(WritingProvenanceTags.OwnerModelAnswerCanonical, WritingCandidateBehaviors.ScoreBearing),
             ["no_asap_in_letter"] = new(WritingProvenanceTags.OwnerModelAnswerCanonical, WritingCandidateBehaviors.ScoreBearing),
             ["no_contractions"] = new(WritingProvenanceTags.GeneralEnglishValidated, WritingCandidateBehaviors.ScoreBearing),
 
-            // --- Numbers, units, medication ---------------------------------
+            // Numbers, units, medication
             ["number_style_words_vs_digits"] = new(WritingProvenanceTags.OwnerModelAnswerCanonical, WritingCandidateBehaviors.CoachingOnly),
             ["numerical_values_have_units"] = new(WritingProvenanceTags.GeneralEnglishValidated, WritingCandidateBehaviors.ScoreBearing),
             ["value_unit_spacing"] = new(WritingProvenanceTags.GeneralEnglishValidated, WritingCandidateBehaviors.ScoreBearing),
@@ -215,7 +215,7 @@ public static class WritingRuleProvenance
             ["medication_list_punctuation"] = new(WritingProvenanceTags.OwnerModelAnswerCanonical, WritingCandidateBehaviors.CoachingOnly),
             ["medication_passive_grammar"] = new(WritingProvenanceTags.GeneralEnglishValidated, WritingCandidateBehaviors.ScoreBearing),
 
-            // --- Grammar & tense ---------------------------------------------
+            // Grammar & tense
             ["ago_requires_past_simple"] = new(WritingProvenanceTags.GeneralEnglishValidated, WritingCandidateBehaviors.ScoreBearing),
             ["conditions_lowercase"] = new(WritingProvenanceTags.GeneralEnglishValidated, WritingCandidateBehaviors.ScoreBearing),
             ["for_duration_requires_present_perfect"] = new(WritingProvenanceTags.GeneralEnglishValidated, WritingCandidateBehaviors.ScoreBearing),
@@ -226,14 +226,14 @@ public static class WritingRuleProvenance
             ["visit_paragraphization_check"] = new(WritingProvenanceTags.OwnerModelAnswerCanonical, WritingCandidateBehaviors.ScoreBearing),
             ["incomplete_clinical_construction"] = new(WritingProvenanceTags.GeneralEnglishValidated, WritingCandidateBehaviors.ScoreBearing),
 
-            // --- Linkers ------------------------------------------------------
+            // Linkers
             ["linker_avoid_words"] = new(WritingProvenanceTags.OwnerModelAnswerCanonical, WritingCandidateBehaviors.CoachingOnly),
             ["linker_comma_and_case"] = new(WritingProvenanceTags.GeneralEnglishValidated, WritingCandidateBehaviors.ScoreBearing),
             ["linker_however_punctuation"] = new(WritingProvenanceTags.GeneralEnglishValidated, WritingCandidateBehaviors.ScoreBearing),
             ["linker_in_addition_punctuation"] = new(WritingProvenanceTags.GeneralEnglishValidated, WritingCandidateBehaviors.ScoreBearing),
             ["linker_therefore_punctuation"] = new(WritingProvenanceTags.GeneralEnglishValidated, WritingCandidateBehaviors.ScoreBearing),
 
-            // --- Body phrasing house rules ------------------------------------
+            // Body phrasing house rules
             ["body_forbidden_phrase_next_visit"] = new(WritingProvenanceTags.OwnerModelAnswerCanonical, WritingCandidateBehaviors.CoachingOnly),
             ["body_forbidden_phrase_yesterday"] = new(WritingProvenanceTags.OwnerModelAnswerCanonical, WritingCandidateBehaviors.CoachingOnly),
             ["body_no_todays_date"] = new(WritingProvenanceTags.OwnerModelAnswerCanonical, WritingCandidateBehaviors.CoachingOnly),

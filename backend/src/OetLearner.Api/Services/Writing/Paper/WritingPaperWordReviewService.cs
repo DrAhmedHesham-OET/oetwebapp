@@ -43,7 +43,7 @@ public sealed class WritingPaperWordReviewService(
     // crossed-out text, mark it illegible, or remove printed / non-candidate text. "wider" only changes the crop.
     private static readonly string[] Decisions = ["confirm", "enter", "crossed_out", "illegible", "remove", "wider"];
 
-    // ── reads ──────────────────────────────────────────────────────────────────
+    // reads
 
     private sealed record Loaded(WritingPaperAttempt Attempt, WritingPaperService.FlagsDocument Flags);
 
@@ -198,7 +198,7 @@ public sealed class WritingPaperWordReviewService(
         _ => "Word",
     };
 
-    // ── decisions ──────────────────────────────────────────────────────────────
+    // decisions
 
     public async Task<WordReviewTaskDetail> DecideAsync(
         Guid attemptId, string itemId, WordReviewDecisionRequest request, string adminId, CancellationToken ct)
@@ -417,7 +417,7 @@ public sealed class WritingPaperWordReviewService(
         return await BuildDetailAsync(loaded, impacted, message, ct);
     }
 
-    // ── library and measures ───────────────────────────────────────────────────
+    // library and measures
 
     public async Task<WordReviewMemoryListResponse> ListMemoryAsync(string? status, int page, int pageSize, CancellationToken ct)
     {
@@ -533,7 +533,7 @@ public sealed class WritingPaperWordReviewService(
         return sorted[lo] + (sorted[hi] - sorted[lo]) * (rank - lo);
     }
 
-    // ── reminders ──────────────────────────────────────────────────────────────
+    // reminders
 
     public async Task RemindOverdueAsync(CancellationToken ct)
     {

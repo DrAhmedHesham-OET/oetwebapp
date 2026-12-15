@@ -25,7 +25,7 @@ public static class SpeakingSharedResourcesEndpoints
 
     public static IEndpointRouteBuilder MapSpeakingSharedResourcesEndpoints(this IEndpointRouteBuilder app)
     {
-        // ── Admin ──────────────────────────────────────────────────────────
+        // Admin
         var admin = app.MapGroup("/v1/admin/speaking/shared-resources")
             .RequireAuthorization("AdminContentRead")
             .RequireRateLimiting("PerUser");
@@ -207,7 +207,7 @@ public static class SpeakingSharedResourcesEndpoints
         })
         .WithAdminWrite("AdminSystemAdmin");
 
-        // ── Learner ────────────────────────────────────────────────────────
+        // Learner
         var learner = app.MapGroup("/v1/speaking/shared-resources")
             .RequireAuthorization()
             .RequireRateLimiting("PerUser");

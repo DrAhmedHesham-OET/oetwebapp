@@ -77,7 +77,7 @@ public sealed partial class WebinarService
         Enqueue(webinar, null, AlertKind, key, new MessagePayload(AlertSubject: subject, AlertBody: body), "system", to);
     }
 
-    // ── Delivery ─────────────────────────────────────────────────────────
+    // Delivery
 
     /// <summary>Marks messages stuck in "sending" as unconfirmed (never re-sent automatically).</summary>
     public async Task<int> SweepStaleMessagesAsync(CancellationToken ct)
@@ -336,7 +336,7 @@ public sealed partial class WebinarService
         }
     }
 
-    // ── What may be sent, and as what ────────────────────────────────────
+    // What may be sent, and as what
 
     private static (string? SkipReason, string Kind) Applicability(WebinarMessage message, Webinar webinar, WebinarRegistration? registration, MessagePayload payload, DateTimeOffset now)
     {
@@ -537,7 +537,7 @@ public sealed partial class WebinarService
             isTest);
     }
 
-    // ── Admin: preview, test, retry ──────────────────────────────────────
+    // Admin: preview, test, retry
 
     private static readonly HashSet<string> PreviewKinds =
     [
@@ -679,7 +679,7 @@ public sealed partial class WebinarService
     private static WebinarMessageView ToMessageView(WebinarMessage m)
         => new(m.Id, m.RegistrationId, m.Kind, m.ToEmail, m.Subject, m.Status, m.Attempts, m.NextAttemptAt, m.SentAt, m.LastError, m.RequestedBy, m.CreatedAt);
 
-    // ── Scheduled emails (reminders, follow-ups) ─────────────────────────
+    // Scheduled emails (reminders, follow-ups)
 
     /// <summary>Queues due reminders and follow-ups. Each is de-duplicated per registration, reminder time and schedule version.</summary>
     public async Task<int> QueueScheduledEmailsAsync(CancellationToken ct)

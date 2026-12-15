@@ -23,7 +23,7 @@ internal static class AdminPeopleAccessEndpoints
 {
     internal static RouteGroupBuilder MapAdminPeopleAccess(this RouteGroupBuilder admin)
     {
-        // ── User Ops ────────────────────────────────────────
+        // User Ops
 
         admin.MapGet("/users", async (AdminService service, CancellationToken ct,
             string? role, string? status, string? search, int? page, int? pageSize)
@@ -43,7 +43,7 @@ internal static class AdminPeopleAccessEndpoints
             => Results.Ok(await service.CreateUserAsync(http.AdminId(), http.AdminName(), request, ct)))
             .WithAdminWrite("AdminUsersWrite");
 
-        // ── Per-user access allocation (packages / add-ons / scope + master expiry) ──
+        // Per-user access allocation (packages / add-ons / scope + master expiry)
         admin.MapGet("/users/{userId}/access", async (string userId,
             OetLearner.Api.Services.Billing.UserAccessAllocationService svc, CancellationToken ct)
             => Results.Ok(await svc.GetAccessAsync(userId, ct)))
@@ -204,7 +204,7 @@ internal static class AdminPeopleAccessEndpoints
             => Results.Ok(await service.ResendUserInviteAsync(http.AdminId(), http.AdminName(), userId, ct)))
             .WithAdminWrite("AdminUsersWrite");
 
-        // ── Admin Permissions (RBAC) ────────────────────────
+        // Admin Permissions (RBAC)
 
         admin.MapGet("/permissions", (AdminService service)
             => Results.Ok(service.GetAllPermissions()))
@@ -218,7 +218,7 @@ internal static class AdminPeopleAccessEndpoints
             => Results.Ok(await service.UpdateAdminPermissionsAsync(http.AdminId(), http.AdminName(), userId, request, ct)))
             .WithAdminWrite("AdminSystemAdmin");
 
-        // ── Permission Templates ────────────────────────────
+        // Permission Templates
 
         admin.MapGet("/permission-templates", async (AdminService service, CancellationToken ct)
             => Results.Ok(await service.GetPermissionTemplatesAsync(ct)))
@@ -236,7 +236,7 @@ internal static class AdminPeopleAccessEndpoints
             => Results.Ok(await service.ApplyPermissionTemplateAsync(http.AdminId(), http.AdminName(), userId, templateId, ct)))
             .WithAdminWrite("AdminSystemAdmin");
 
-        // ── A6: Bulk Learner Operations ─────────────────
+        // A6: Bulk Learner Operations
 
         admin.MapPost("/bulk/credits", async (HttpContext http,
             AdminBulkCreditRequest request, AdminService service, CancellationToken ct)
@@ -253,7 +253,7 @@ internal static class AdminPeopleAccessEndpoints
             => Results.Ok(await service.BulkStatusChangeAsync(http.AdminId(), http.AdminName(), request.UserIds, request.NewStatus, request.Reason, ct)))
             .WithAdminWrite("AdminUsersWrite");
 
-        // ── B3: Enterprise / Sponsor Channel ────────────
+        // B3: Enterprise / Sponsor Channel
 
         admin.MapGet("/sponsors", async (IOptionsMonitor<FeatureFlagOptions> features, AdminService service, CancellationToken ct,
             string? status, int? page, int? pageSize) =>
@@ -335,7 +335,7 @@ internal static class AdminPeopleAccessEndpoints
         })
             .WithAdminWrite("AdminUsersWrite");
 
-        // ── Role & Permission Management ────────────────────
+        // Role & Permission Management
 
         admin.MapGet("/roles", async (LearnerDbContext db, CancellationToken ct) =>
         {

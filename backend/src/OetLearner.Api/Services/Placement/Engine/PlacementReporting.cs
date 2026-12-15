@@ -2,7 +2,6 @@ using System.Text.RegularExpressions;
 
 namespace OetLearner.Api.Services.Placement.Engine;
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Result reporting: the wording policy, the result assembler (port of
 // result_assembly.rs) and the report enricher (sub-skill indicators, strengths,
 // priorities, goal guidance and an action plan — closure brief 19 Oct 2026).
@@ -11,7 +10,6 @@ namespace OetLearner.Api.Services.Placement.Engine;
 // "indicative placement estimate" / "diagnostic profile". Never "validated",
 // "certified", "CEFR-aligned", never an exam-score conversion, never High
 // confidence before calibration.
-// ─────────────────────────────────────────────────────────────────────────────
 
 public static class PlacementWordingPolicy
 {
@@ -241,7 +239,7 @@ public static class PlacementResultAssembler
         };
     }
 
-    // ── "You can" / "Focus next" text per skill and band ────────────────────
+    // "You can" / "Focus next" text per skill and band
 
     private static readonly Dictionary<(string Skill, string Band), (string CanDo, string Growth)> CanDoTable = BuildCanDoTable();
 

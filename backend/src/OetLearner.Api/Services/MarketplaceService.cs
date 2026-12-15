@@ -9,7 +9,7 @@ namespace OetLearner.Api.Services;
 /// </summary>
 public class MarketplaceService(LearnerDbContext db)
 {
-    // ── Contributor Profile ─────────────────────────────────
+    // Contributor Profile
 
     public async Task<object> GetOrCreateContributorProfileAsync(string userId, CancellationToken ct)
     {
@@ -50,7 +50,7 @@ public class MarketplaceService(LearnerDbContext db)
         return MapContributor(contributor);
     }
 
-    // ── Content Submissions ─────────────────────────────────
+    // Content Submissions
 
     public async Task<object> CreateSubmissionAsync(string userId, MarketplaceSubmissionRequest request, CancellationToken ct)
     {
@@ -153,7 +153,7 @@ public class MarketplaceService(LearnerDbContext db)
         return MapSubmission(submission);
     }
 
-    // ── Browse Marketplace ──────────────────────────────────
+    // Browse Marketplace
 
     public async Task<object> BrowseContentAsync(string? examTypeCode, string? subtest, string? search, int page, int pageSize, CancellationToken ct)
     {
@@ -207,7 +207,7 @@ public class MarketplaceService(LearnerDbContext db)
         };
     }
 
-    // ── Admin Review ────────────────────────────────────────
+    // Admin Review
 
     public async Task<object> GetPendingSubmissionsAsync(int page, int pageSize, CancellationToken ct)
     {
@@ -301,7 +301,7 @@ public class MarketplaceService(LearnerDbContext db)
         return MapSubmission(submission);
     }
 
-    // ── Mapping ─────────────────────────────────────────────
+    // Mapping
 
     private static object MapContributor(ContentContributor c) => new
     {

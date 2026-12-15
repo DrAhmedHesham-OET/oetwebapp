@@ -5,7 +5,6 @@ using OetLearner.Api.Domain;
 
 namespace OetLearner.Api.Services.Listening;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Listening Daily Plan Service — Listening Module Pathway Phase 3 (§8, §10)
 //
 // Generates the learner's daily Listening study plan (cap 4 items/day per spec)
@@ -25,7 +24,6 @@ namespace OetLearner.Api.Services.Listening;
 // Generation is idempotent: re-calling on a day with an existing plan is a no-op.
 // All four item-mutation endpoints (start/complete/skip) enforce cross-user 404
 // protection by filtering on UserId + Id at the database boundary.
-// ═════════════════════════════════════════════════════════════════════════════
 
 /// <summary>Phase 3 listening daily plan engine — composes a learner's
 /// up-to-4-item study queue and tracks item lifecycle transitions.</summary>
@@ -63,7 +61,7 @@ public sealed class ListeningDailyPlanService(
 {
     private static int MaxTasksPerDay => OetLearner.Api.Services.TunableConfig.Tunables.EngagementListeningDailyPlanMaxTasks.Value;
 
-    // ── Estimated minutes per item type (§10) ────────────────────────────────
+    // Estimated minutes per item type (§10)
     private static int MinutesFor(string itemType) => itemType switch
     {
         "drill"                 => 18,
@@ -77,13 +75,11 @@ public sealed class ListeningDailyPlanService(
         _                       => 10,
     };
 
-    // ── Default fallback target counts when no skill score row exists ─────
+    // Default fallback target counts when no skill score row exists
     private const string DefaultWeakestSkill = "L1";
     private const string DefaultWeakestAccent = "australian";
 
-    // ═══════════════════════════════════════════════════════════════════════
     // GetTodayAsync
-    // ═══════════════════════════════════════════════════════════════════════
 
     public async Task<IReadOnlyList<ListeningDailyPlanItem>> GetTodayAsync(
         string userId, DateOnly today, CancellationToken ct)
@@ -94,9 +90,7 @@ public sealed class ListeningDailyPlanService(
             .ToListAsync(ct);
     }
 
-    // ═══════════════════════════════════════════════════════════════════════
     // GenerateForTodayIfMissingAsync
-    // ═══════════════════════════════════════════════════════════════════════
 
     public async Task<IReadOnlyList<ListeningDailyPlanItem>> GenerateForTodayIfMissingAsync(
         string userId, DateOnly today, CancellationToken ct)
@@ -117,7 +111,7 @@ public sealed class ListeningDailyPlanService(
 
         var tasks = new List<PendingItem>(MaxTasksPerDay);
 
-        // ── Rule 1: always add a main drill on the weakest sub-skill ─────
+        // Rule 1: always add a main drill on the weakest sub-skill
         var weakestSkill = await skillScoring.GetWeakestSkillAsync(userId, ct) ?? DefaultWeakestSkill;
         var weakestAccent = await skillScoring.GetWeakestAccentAsync(userId, ct);
         var drillMinutes = MinutesFor("drill");
@@ -140,7 +134,7 @@ public sealed class ListeningDailyPlanService(
         // Wed (3) / Sat (6)          — strategy_read 2× per week.
         var dow = (int)today.DayOfWeek;
 
-        // ── Rule 2: accent drill 2–3× per week on the weakest accent ─────
+        // Rule 2: accent drill 2–3× per week on the weakest accent
         if (tasks.Count < MaxTasksPerDay &&
             (dow == (int)DayOfWeek.Monday
              || dow == (int)DayOfWeek.Wednesday
@@ -161,7 +155,7 @@ public sealed class ListeningDailyPlanService(
                 })));
         }
 
-        // ── Rule 3: pronunciation_review every day if SM-2 cards are due ──
+        // Rule 3: pronunciation_review every day if SM-2 cards are due
         if (tasks.Count < MaxTasksPerDay)
         {
             var dueCutoff = new DateTimeOffset(today.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
@@ -188,7 +182,7 @@ public sealed class ListeningDailyPlanService(
             }
         }
 
-        // ── Rule 4: wrong_review if review queue has due items ───────────
+        // Rule 4: wrong_review if review queue has due items
         if (tasks.Count < MaxTasksPerDay)
         {
             var now = DateTimeOffset.UtcNow;
@@ -219,7 +213,7 @@ public sealed class ListeningDailyPlanService(
             }
         }
 
-        // ── Rule 5: dictation 2× per week ───────────────────────────────
+        // Rule 5: dictation 2× per week
         if (tasks.Count < MaxTasksPerDay &&
             (dow == (int)DayOfWeek.Tuesday || dow == (int)DayOfWeek.Thursday))
         {
@@ -241,7 +235,7 @@ public sealed class ListeningDailyPlanService(
             }
         }
 
-        // ── Rule 6: strategy_read 2× per week (optional, cap-permitting) ─
+        // Rule 6: strategy_read 2× per week (optional, cap-permitting)
         if (tasks.Count < MaxTasksPerDay &&
             (dow == (int)DayOfWeek.Wednesday || dow == (int)DayOfWeek.Saturday))
         {
@@ -276,7 +270,7 @@ public sealed class ListeningDailyPlanService(
             }
         }
 
-        // ── Persist ──────────────────────────────────────────────────────
+        // Persist
         var created = new List<ListeningDailyPlanItem>(tasks.Count);
         for (var i = 0; i < tasks.Count && i < MaxTasksPerDay; i++)
         {
@@ -302,9 +296,7 @@ public sealed class ListeningDailyPlanService(
         return created;
     }
 
-    // ═══════════════════════════════════════════════════════════════════════
     // StartItemAsync / CompleteItemAsync / SkipItemAsync
-    // ═══════════════════════════════════════════════════════════════════════
 
     public async Task<ListeningDailyPlanItem> StartItemAsync(
         string userId, Guid itemId, CancellationToken ct)
@@ -372,7 +364,6 @@ public sealed class ListeningDailyPlanService(
         return item;
     }
 
-    // ── Helpers ──────────────────────────────────────────────────────────────
 
     /// <summary>Load an item that belongs to <paramref name="userId"/>. Throws
     /// <see cref="InvalidOperationException"/> with a "not found" message for

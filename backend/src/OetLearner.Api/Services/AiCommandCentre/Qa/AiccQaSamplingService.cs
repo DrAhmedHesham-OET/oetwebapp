@@ -199,7 +199,7 @@ public sealed class AiccQaSamplingService(LearnerDbContext db, IAiccTransaction 
         }, ct);
     }
 
-    // ── Derivation ──────────────────────────────────────────────────────────
+    // Derivation
 
     private async Task<AiccQaSamplingPolicy> BuildPolicyAsync(double? shareOverride, int? minPassesOverride, CancellationToken ct)
     {

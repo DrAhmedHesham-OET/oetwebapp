@@ -549,7 +549,7 @@ public sealed class NotificationCampaignService(
     }
 }
 
-// ─── Contracts ───────────────────────────────────────────────────────────────
+// Contracts
 public record CreateCampaignRequest(
     string Name,
     string Subject,

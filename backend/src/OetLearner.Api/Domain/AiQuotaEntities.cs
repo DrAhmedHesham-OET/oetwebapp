@@ -4,13 +4,11 @@ using Microsoft.EntityFrameworkCore;
 
 namespace OetLearner.Api.Domain;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // AI Usage Management — Slice 2 entities (quota plans + counters + budget)
 //
 // Entities added here are configurable surfaces of the policies documented in
 // docs/AI-USAGE-POLICY.md. Call sites never read these tables directly — they
 // go through IAiQuotaService / IAiPolicyService.
-// ═════════════════════════════════════════════════════════════════════════════
 
 /// <summary>
 /// Enumerates the options for §3 "Period & reset policy". Values map 1:1 to

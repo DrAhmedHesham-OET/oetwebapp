@@ -94,12 +94,10 @@ public sealed partial class SpeakingAiAssessmentService(
     private const string ProviderName = "ai_gateway";
     private const string ModelId = "gateway-default";
 
-    // ---------------------------------------------------------------------
     // Prompt template — appended to the rulebook-grounded system prompt
     // as the user/task content. The gateway itself supplies the rulebook
     // header so this template focuses on the JSON contract the AI must
     // return for the speaking-grade feature.
-    // ---------------------------------------------------------------------
     private const string PROMPT_TEMPLATE_V4 = """
 You are an OET Speaking examiner scoring a single role-play session against the official
 OET band descriptors given in the system prompt.
@@ -204,7 +202,7 @@ Scoring rules:
                 "Speaking session id is required.");
         }
 
-        // ── Load session + card + interlocutor + latest transcript ──
+        // Load session + card + interlocutor + latest transcript
         var session = await db.SpeakingSessions.AsNoTracking()
             .FirstOrDefaultAsync(s => s.Id == sessionId, ct)
             ?? throw ApiException.NotFound("speaking_session_not_found",
@@ -284,7 +282,7 @@ Scoring rules:
             return ProjectAssessment(reused, RehydrateCriterionScores(reused));
         }
 
-        // ── Build grounded prompt via the canonical gateway ──
+        // Build grounded prompt via the canonical gateway
         var profession = ParseProfession(card.ProfessionId);
         AiGroundedPrompt prompt;
         try
@@ -319,7 +317,7 @@ Scoring rules:
                 ? AiAssessmentContext.Mock
                 : AiAssessmentContext.Practice;
 
-        // ── Acoustic evidence (admin-flagged, fail-soft) ──
+        // Acoustic evidence (admin-flagged, fail-soft)
         // null = the audio stage did not run for this grade (flag off, or no service): grading is exactly as
         // before. When it runs it never throws for an audio problem: the result says "unavailable" and why.
         SpeakingAudioEvidence? audio = null;
@@ -342,7 +340,7 @@ Scoring rules:
 
         var userInput = BuildUserInput(card, script, transcript, cardTypeRow, audio, out var stableHeadChars);
 
-        // ── Jev readiness (advisory, flag-gated, fail-soft, <= 3 s) ──
+        // Jev readiness (advisory, flag-gated, fail-soft, <= 3 s)
         // Strictly BEFORE the grade chain and sequential with it (the scoped DbContext is not
         // thread-safe). It never skips, delays beyond its time box or reroutes the pinned grade;
         // a flag only records an advisory and flags tutor review. Mocks are skipped (live-tutor
@@ -362,7 +360,7 @@ Scoring rules:
                 judgments!, jevOptions!, jevTranscript, jevCard, session.UserId, sessionId, ct, logger: logger);
         }
 
-        // ── Grade (the shared core: the combined Full Mock judgement uses the same one) ──
+        // Grade (the shared core: the combined Full Mock judgement uses the same one)
         // SpeakingGradeChain pins the Claude subscription sidecar first and falls back to the default route;
         // with no pinned provider configured it is one plain gateway call.
         var outcome = await GradeCoreAsync(new SpeakingGradeInput(
@@ -382,7 +380,7 @@ Scoring rules:
         var readinessBand = outcome.ReadinessBand;
         var confidenceBand = outcome.ConfidenceBand;
 
-        // ── Jev cross-check (advisory, flag-gated, fail-soft, <= 3 s) ──
+        // Jev cross-check (advisory, flag-gated, fail-soft, <= 3 s)
         // After the grade is parsed and scaled, never inside the grade chain. It can only lower the
         // stored ConfidenceBand to "low" (the existing tutor-review-recommended value); every score,
         // band and the scaled score above are final and untouched. Text-only: the audio-bound
@@ -403,7 +401,7 @@ Scoring rules:
             if (jevCrosscheck?.RequiresReview == true) confidenceBand = "low";
         }
 
-        // ── Persist ──
+        // Persist
         var now = DateTimeOffset.UtcNow;
         var assessmentId = $"spa_{Guid.NewGuid():N}";
 
@@ -533,9 +531,7 @@ Scoring rules:
         return ProjectAssessment(row, RehydrateCriterionScores(row));
     }
 
-    // ─────────────────────────────────────────────────────────────────
     // Grader core: one performance in, one graded outcome out, nothing persisted
-    // ─────────────────────────────────────────────────────────────────
 
     /// <summary>Everything the grader needs to grade ONE performance: a single card, or a whole two-card test.</summary>
     /// <param name="LogKey">The session or exam id, for log lines.</param>
@@ -586,7 +582,7 @@ Scoring rules:
     {
         var audio = input.Audio;
 
-        // ── Invoke gateway (mirror SpeakingEvaluationPipeline pattern) ──
+        // Invoke gateway (mirror SpeakingEvaluationPipeline pattern)
         AiGatewayResult aiResult;
         AiGatewayRequest gradeRequest;
         try
@@ -630,7 +626,7 @@ Scoring rules:
                 "We couldn't complete the assessment. Please try again shortly. No free assessment was used.");
         }
 
-        // ── Parse, clamp, and validate evidence quotes ──
+        // Parse, clamp, and validate evidence quotes
         // GPT-6.1 Sol reviews Claude's grade (bounded +-1 band per criterion; any failure keeps Claude's grade).
         // Only when the primary grade is itself readable, so an unparseable Claude reply still fails loud below.
         string completion;
@@ -703,7 +699,7 @@ Scoring rules:
                 Array.Empty<string>());
         }
 
-        // ── Canonical scaled score: ALWAYS recomputed via OetScoring ──
+        // Canonical scaled score: ALWAYS recomputed via OetScoring
         var rubricScores = new OetScoring.SpeakingCriterionScores(
             Intelligibility:      ScoreOf(parsed, "intelligibility",      0, 6),
             Fluency:              ScoreOf(parsed, "fluency",              0, 6),
@@ -851,9 +847,7 @@ Scoring rules:
         return ProjectAssessment(row, RehydrateCriterionScores(row));
     }
 
-    // ─────────────────────────────────────────────────────────────────
     // Projection
-    // ─────────────────────────────────────────────────────────────────
 
     private static SpeakingAiAssessmentProjection ProjectAssessment(
         SpeakingAiAssessment row,
@@ -951,9 +945,7 @@ Scoring rules:
         return map;
     }
 
-    // ─────────────────────────────────────────────────────────────────
     // Prompt assembly
-    // ─────────────────────────────────────────────────────────────────
 
     private static string BuildUserInput(
         RolePlayCard card,
@@ -1132,9 +1124,7 @@ Scoring rules:
         }
     }
 
-    // ─────────────────────────────────────────────────────────────────
     // Response parsing
-    // ─────────────────────────────────────────────────────────────────
 
     private sealed class ParsedAssessment
     {
@@ -1145,9 +1135,7 @@ Scoring rules:
         public SpeakingFeedbackReport Report { get; init; } = EmptyReport;
     }
 
-    // ─────────────────────────────────────────────────────────────────
     // Coaching report (strengths, priority weaknesses, drills)
-    // ─────────────────────────────────────────────────────────────────
 
     /// <summary>Reserved key beside the nine criterion rationales in <c>PerCriterionRationalesJson</c> (the same
     /// pattern as the Jev advisory); no migration, and nothing that looks up a criterion code sees it.</summary>
@@ -1592,9 +1580,7 @@ Scoring rules:
         return list.ToArray();
     }
 
-    // ─────────────────────────────────────────────────────────────────
     // Quote verification
-    // ─────────────────────────────────────────────────────────────────
 
     private static string ExtractTranscriptText(string segmentsJson)
     {
@@ -1632,9 +1618,7 @@ Scoring rules:
     private static string NormaliseWhitespace(string value)
         => Regex.Replace(value.Trim(), @"\s+", " ");
 
-    // ─────────────────────────────────────────────────────────────────
     // Profession parsing (mirrors SpeakingEvaluationPipeline)
-    // ─────────────────────────────────────────────────────────────────
 
     private static ExamProfession ParseProfession(string? raw)
     {

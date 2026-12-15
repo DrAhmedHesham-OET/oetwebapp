@@ -63,7 +63,7 @@ public sealed record SpeakingGraderCalibrationOverview(
     SpeakingGraderCalibrationCoverage Coverage,
     IReadOnlyList<SpeakingGraderCalibrationSampleRow> Samples);
 
-// ── Full Mock samples: one whole two-card test, one expert mark (owner request 7 Oct 2026) ──
+// Full Mock samples: one whole two-card test, one expert mark (owner request 7 Oct 2026)
 
 /// <summary>A completed two-card AI exam that could be promoted as one Full Mock calibration sample.
 /// No learner identity, no AI result.</summary>
@@ -171,7 +171,7 @@ public sealed record SpeakingGraderCalibrationLabelRequest(
 
 public sealed record SpeakingGraderCalibrationExcludeRequest(string? Reason);
 
-// ── The harness ──────────────────────────────────────────────────────────
+// The harness
 
 /// <summary>Start a calibration run: how many times each marked performance is graded (at least two), whether the audio
 /// judge runs on every grade (default true), what it grades (<c>card</c> = each marked single card with the card grader;

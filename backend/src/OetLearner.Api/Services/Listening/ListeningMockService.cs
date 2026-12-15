@@ -35,7 +35,6 @@ internal sealed record ListeningMockQuestionSnapshot(
     int? TranscriptEvidenceEndMs,
     IReadOnlyList<ListeningMockOptionSnapshot> Options);
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Listening Module Pathway — Phase 5 Mock Test Service
 //
 // Implements OET_LISTENING_MODULE_PATHWAY.md §9 (mock tests).
@@ -56,7 +55,6 @@ internal sealed record ListeningMockQuestionSnapshot(
 // Legacy pathway sessions do not capture a governed conversion-table version.
 // They therefore expose raw evidence only; scaled results belong to the
 // versioned ListeningAttempt pipeline.
-// ═════════════════════════════════════════════════════════════════════════════
 
 public interface IListeningMockService
 {
@@ -150,9 +148,7 @@ public sealed class ListeningMockService : IListeningMockService
         _listeningPolicy = listeningPolicy;
     }
 
-    // ─────────────────────────────────────────────────────────────────────
     // Catalog
-    // ─────────────────────────────────────────────────────────────────────
 
     public async Task<IReadOnlyList<MockTemplateDto>> ListAvailableAsync(
         string userId, CancellationToken ct)
@@ -182,9 +178,7 @@ public sealed class ListeningMockService : IListeningMockService
         return result;
     }
 
-    // ─────────────────────────────────────────────────────────────────────
     // Start
-    // ─────────────────────────────────────────────────────────────────────
 
     public async Task<StartMockResponse> StartMockAsync(
         string userId, Guid mockTemplateId, CancellationToken ct)
@@ -196,7 +190,7 @@ public sealed class ListeningMockService : IListeningMockService
                 "mockTemplateId is required.", nameof(mockTemplateId));
         }
 
-        // ── 1. Stage gate ────────────────────────────────────────────────
+        // 1. Stage gate
         var profile = await _db.LearnerListeningProfiles
             .FirstOrDefaultAsync(p => p.UserId == userId, ct)
             ?? throw new InvalidOperationException(
@@ -209,7 +203,7 @@ public sealed class ListeningMockService : IListeningMockService
                 "Complete the diagnostic first.");
         }
 
-        // ── 2. Template lookup ───────────────────────────────────────────
+        // 2. Template lookup
         var template = await _db.ListeningMockTemplates
             .AsNoTracking()
             .FirstOrDefaultAsync(t => t.Id == mockTemplateId, ct)
@@ -250,7 +244,7 @@ public sealed class ListeningMockService : IListeningMockService
             BuildQuestionSnapshot,
             StringComparer.Ordinal);
 
-        // ── 3. Resolve audio extract ids for the session metadata ───────
+        // 3. Resolve audio extract ids for the session metadata
         // Mirrors ListeningLearnerPathwayService.StartDiagnosticAsync so the
         // audio scoping query can still locate extracts during review.
         var extractIds = await _db.ListeningQuestions
@@ -260,7 +254,7 @@ public sealed class ListeningMockService : IListeningMockService
             .Distinct()
             .ToListAsync(ct);
 
-        // ── 4. Create the session row ────────────────────────────────────
+        // 4. Create the session row
         var now = _clock.GetUtcNow();
         var deadlineAt = now.AddSeconds(Math.Max(1, template.DurationSeconds));
         var markingPolicyAtStart = await _markingPolicy.ResolveAsync(
@@ -343,9 +337,7 @@ public sealed class ListeningMockService : IListeningMockService
             DeadlineAt: deadlineAt);
     }
 
-    // ─────────────────────────────────────────────────────────────────────
     // Submit
-    // ─────────────────────────────────────────────────────────────────────
 
     public async Task<MockResultResponse> SubmitMockAsync(
         string userId, Guid sessionId, MockSubmitRequest request, CancellationToken ct)
@@ -363,7 +355,7 @@ public sealed class ListeningMockService : IListeningMockService
                 $"Session is not a mock (type={session.SessionType}).");
         }
 
-        // ── Idempotent re-submit ─────────────────────────────────────────
+        // Idempotent re-submit
         if (session.CompletedAt is not null)
         {
             return await GetResultsAsync(userId, session.Id, ct);
@@ -373,13 +365,13 @@ public sealed class ListeningMockService : IListeningMockService
         var metadata = ReadSessionMetadata(session);
         var timedOut = GetSessionDeadlineAt(session, metadata) is { } deadlineAt && now >= deadlineAt;
 
-        // ── 1. Upsert all submitted answers ──────────────────────────────
+        // 1. Upsert all submitted answers
         if (!timedOut && request.Answers is not null && request.Answers.Count > 0)
         {
             await UpsertAnswersAsync(userId, session.Id, request.Answers, now, ct);
         }
 
-        // ── 2. Load attempts + questions for grading ─────────────────────
+        // 2. Load attempts + questions for grading
         var attempts = await _db.ListeningQuestionAttempts
             .Where(a => a.UserId == userId && a.PracticeSessionId == session.Id)
             .ToListAsync(ct);
@@ -391,7 +383,7 @@ public sealed class ListeningMockService : IListeningMockService
             .ToListAsync(ct);
         var questionsById = BuildSnapshotQuestions(questions, metadata.QuestionSnapshots);
 
-        // ── 3. Grade each attempt then roll up ───────────────────────────
+        // 3. Grade each attempt then roll up
         foreach (var attempt in attempts)
         {
             ct.ThrowIfCancellationRequested();
@@ -414,7 +406,7 @@ public sealed class ListeningMockService : IListeningMockService
 
         var grading = await _grading.GradeSessionAsync(attempts, questionsById, ct);
 
-        // ── 4. Close out the session row ─────────────────────────────────
+        // 4. Close out the session row
         session.CompletedAt = now;
         session.Score = grading.CorrectCount;
         session.TotalQuestions = MockTotalQuestions;
@@ -425,20 +417,18 @@ public sealed class ListeningMockService : IListeningMockService
 
         await _db.SaveChangesAsync(ct);
 
-        // ── 5. Roll up per-skill / per-accent rolling scores ────────────
+        // 5. Roll up per-skill / per-accent rolling scores
         // UpdateScoresFromSessionAsync owns its own SaveChangesAsync so the
         // session-close write above must happen first to avoid contention.
         await _scoring.UpdateScoresFromSessionAsync(userId, session.Id, ct);
 
-        // ── 6. Refresh readiness on the learner profile ─────────────────
+        // 6. Refresh readiness on the learner profile
         await RefreshReadinessAsync(userId, ct);
 
         return await BuildResultResponseAsync(userId, session, grading, timedOut, ct);
     }
 
-    // ─────────────────────────────────────────────────────────────────────
     // Recompose results
-    // ─────────────────────────────────────────────────────────────────────
 
     public async Task<MockResultResponse> GetResultsAsync(
         string userId, Guid sessionId, CancellationToken ct)
@@ -484,9 +474,7 @@ public sealed class ListeningMockService : IListeningMockService
         return await BuildResultResponseAsync(userId, session, grading, timedOut, ct);
     }
 
-    // ─────────────────────────────────────────────────────────────────────
     // Private helpers
-    // ─────────────────────────────────────────────────────────────────────
 
     /// <summary>Upsert the submitted answers into ListeningQuestionAttempts.
     /// Mirrors the diagnostic submission path so a partial auto-saved set is
@@ -553,7 +541,7 @@ public sealed class ListeningMockService : IListeningMockService
         bool timedOut,
         CancellationToken ct)
     {
-        // ── Scoring ─────────────────────────────────────────────────────
+        // Scoring
         var rawScore = ClampInt(grading.CorrectCount, 0, MockTotalQuestions);
         var metadata = ReadSessionMetadata(session);
         var conversion = string.IsNullOrWhiteSpace(metadata.ScoreConversionSnapshotJson)
@@ -724,7 +712,7 @@ public sealed class ListeningMockService : IListeningMockService
             session.Id.ToString("N"),
             ct);
 
-        // ── Skill radar — pull rolling rows + overlay this mock's baseline ─
+        // Skill radar — pull rolling rows + overlay this mock's baseline
         var (skillRows, accentRows) = await _scoring.GetScoresAsync(userId, ct);
         var skillByCode = skillRows.ToDictionary(s => s.SkillCode, StringComparer.OrdinalIgnoreCase);
         var accentByCode = accentRows.ToDictionary(a => a.Accent, StringComparer.OrdinalIgnoreCase);

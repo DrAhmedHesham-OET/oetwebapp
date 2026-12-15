@@ -23,7 +23,7 @@ internal static class AdminConversationEndpoints
 {
     internal static RouteGroupBuilder MapAdminConversation(this RouteGroupBuilder admin)
     {
-        // ── Conversation Template Admin CRUD ────────────────
+        // Conversation Template Admin CRUD
 
         admin.MapGet("/conversation/templates", async (AdminService service, CancellationToken ct,
             string? profession, string? status, string? search, int? page, int? pageSize)

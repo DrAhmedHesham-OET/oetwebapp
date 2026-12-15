@@ -3,7 +3,6 @@ using OetLearner.Api.Domain;
 
 namespace OetLearner.Api.Services.Content;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Convention Parser — Slice 5
 //
 // Turns a file tree (unzipped) that matches the OET folder conventions used
@@ -22,7 +21,6 @@ namespace OetLearner.Api.Services.Content;
 //   ─ Card N (<CardType label>) / *.pdf
 //   ─ "Same for all professions" in folder → AppliesToAllProfessions=true
 //   ─ "(Medicine only)" in folder → ProfessionId=medicine
-// ═════════════════════════════════════════════════════════════════════════════
 
 public sealed record ProposedPaper(
     string ProposalId,
@@ -183,7 +181,7 @@ public sealed class ContentConventionParser : IContentConventionParser
                 paperBuckets[bucketKey] = paper;
             }
 
-            // ── Classify the file by role ─────────────────────────────────
+            // Classify the file by role
             var (role, part) = ClassifyFile(path);
             var suggestedTitle = Path.GetFileNameWithoutExtension(segments[^1]);
             if (subtest == "reading" && role == PaperAssetRole.QuestionPaper && part == "B+C")

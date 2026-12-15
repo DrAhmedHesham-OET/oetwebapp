@@ -17,7 +17,7 @@ public static class SpeakingAnalyticsEndpoints
 {
     public static IEndpointRouteBuilder MapSpeakingAnalyticsEndpoints(this IEndpointRouteBuilder app)
     {
-        // ── Learner ────────────────────────────────────────────────────────
+        // Learner
         var learner = app.MapGroup("/v1/speaking/analytics")
             .RequireAuthorization()
             .RequireRateLimiting("PerUser");
@@ -28,7 +28,7 @@ public static class SpeakingAnalyticsEndpoints
             CancellationToken ct) =>
             Results.Ok(await svc.GetLearnerAnalyticsAsync(http.UserId(), ct)));
 
-        // ── Teacher / Expert ───────────────────────────────────────────────
+        // Teacher / Expert
         var teacher = app.MapGroup("/v1/expert/speaking/analytics")
             .RequireAuthorization("TeachingStaffOnly")
             .RequireRateLimiting("PerUser");
@@ -54,7 +54,7 @@ public static class SpeakingAnalyticsEndpoints
             return Results.Ok(await svc.GetTutorConsistencyAsync(effectiveTutorId, ct));
         });
 
-        // ── Admin ──────────────────────────────────────────────────────────
+        // Admin
         var admin = app.MapGroup("/v1/admin/speaking/analytics")
             .RequireAuthorization("AdminContentRead")
             .RequireRateLimiting("PerUser");

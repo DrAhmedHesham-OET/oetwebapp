@@ -128,7 +128,7 @@ public sealed class AiccLibCurrencyService(LearnerDbContext db, IAiccTransaction
         return result;
     }
 
-    // ── Tags ────────────────────────────────────────────────────────────────
+    // Tags
 
     public async Task<IReadOnlyList<AiccLibCurrencyTagView>> ListTagsAsync(string? versionId, string? tag, int take, CancellationToken ct)
     {
@@ -210,7 +210,7 @@ public sealed class AiccLibCurrencyService(LearnerDbContext db, IAiccTransaction
         }, ct);
     }
 
-    // ── Changed-guidance list ───────────────────────────────────────────────
+    // Changed-guidance list
 
     public async Task<IReadOnlyList<AiccLibCurrencyAlertView>> ListAlertsAsync(bool activeOnly, CancellationToken ct)
     {
@@ -264,7 +264,7 @@ public sealed class AiccLibCurrencyService(LearnerDbContext db, IAiccTransaction
         }, ct);
     }
 
-    // ── Scan and queue ──────────────────────────────────────────────────────
+    // Scan and queue
 
     public async Task<AiccLibCurrencyScan> ScanAsync(AiccActor actor, bool persist, CancellationToken ct)
     {
@@ -433,7 +433,7 @@ public sealed class AiccLibCurrencyService(LearnerDbContext db, IAiccTransaction
         }, ct);
     }
 
-    // ── views ───────────────────────────────────────────────────────────────
+    // views
 
     private static string FlagKey(string versionId, string tagId, string reasonKey) => $"{versionId}|{tagId}|{reasonKey}";
 

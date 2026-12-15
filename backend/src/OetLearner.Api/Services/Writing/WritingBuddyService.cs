@@ -6,7 +6,7 @@ using OetLearner.Api.Domain;
 
 namespace OetLearner.Api.Services.Writing;
 
-// ── DTOs surfaced to the endpoint layer ──────────────────────────────────────
+// DTOs surfaced to the endpoint layer
 
 // PartnerDisplayName = anonymised label for the other learner.
 // IsUserA            = current learner is UserA on the pair row;
@@ -51,7 +51,7 @@ public sealed record WritingBuddyMatchResultView(
     Guid? PairId,
     string? PartnerDisplayName);
 
-// ── Service interface ────────────────────────────────────────────────────────
+// Service interface
 
 public interface IWritingBuddyService
 {
@@ -73,9 +73,7 @@ public sealed class WritingBuddyService(
     private static int MessagesPerDayPerSender => Tunables.WritingLeftBuddyMessagesPerDay.Value;
     private const int DefaultMessageFetch = 50;
 
-    // ────────────────────────────────────────────────────────────────────
     // OPT-IN
-    // ────────────────────────────────────────────────────────────────────
 
     public async Task<WritingBuddyOptInResultView> OptInAsync(string userId, CancellationToken ct)
     {
@@ -91,9 +89,7 @@ public sealed class WritingBuddyService(
         return new WritingBuddyOptInResultView(true, active?.Id);
     }
 
-    // ────────────────────────────────────────────────────────────────────
     // MATCHING — same profession, ±1 band, not already paired
-    // ────────────────────────────────────────────────────────────────────
 
     public async Task<WritingBuddyMatchResultView> RequestMatchAsync(string userId, CancellationToken ct)
     {
@@ -199,9 +195,7 @@ public sealed class WritingBuddyService(
             BuildDisplayName(profession, pick.TargetCountry, pick.UserId));
     }
 
-    // ────────────────────────────────────────────────────────────────────
     // CURRENT PAIR
-    // ────────────────────────────────────────────────────────────────────
 
     public async Task<WritingBuddyPairView?> GetActivePairAsync(string userId, CancellationToken ct)
     {
@@ -228,9 +222,7 @@ public sealed class WritingBuddyService(
             IsUserA: pair.UserAId == userId);
     }
 
-    // ────────────────────────────────────────────────────────────────────
     // MESSAGING
-    // ────────────────────────────────────────────────────────────────────
 
     public async Task<WritingBuddyMessageView> SendMessageAsync(string userId, Guid pairId, string body, CancellationToken ct)
     {
@@ -311,9 +303,7 @@ public sealed class WritingBuddyService(
             m.FromUserId != userId ? nowUtc : m.ReadAt)).ToList();
     }
 
-    // ────────────────────────────────────────────────────────────────────
     // WEEKLY CHECK-IN
-    // ────────────────────────────────────────────────────────────────────
 
     public async Task<WritingBuddyCheckInView> SubmitWeeklyCheckInAsync(string userId, Guid pairId, string reportJson, CancellationToken ct)
     {
@@ -358,9 +348,7 @@ public sealed class WritingBuddyService(
             entry.CompletedAt);
     }
 
-    // ────────────────────────────────────────────────────────────────────
     // END PAIR
-    // ────────────────────────────────────────────────────────────────────
 
     public async Task<bool> EndPairAsync(string userId, Guid pairId, string reason, CancellationToken ct)
     {
@@ -373,9 +361,7 @@ public sealed class WritingBuddyService(
         return true;
     }
 
-    // ────────────────────────────────────────────────────────────────────
     // Helpers
-    // ────────────────────────────────────────────────────────────────────
 
     private async Task<WritingBuddyPair?> FindActivePairForUserAsync(string userId, CancellationToken ct)
     {

@@ -5,7 +5,7 @@ public static partial class Tunables
 {
     private const string AreaAiCost = "AI cost and failures";
 
-    // ── Background embedding jobs ───────────────────────────────────────────
+    // Background embedding jobs
 
     public static readonly Tunable<bool> AiBackgroundEmbeddingEnabled = Bool(
         "ai.background_embedding_enabled", AreaAiCost, "Background embedding jobs",
@@ -42,7 +42,7 @@ public static partial class Tunables
         "A rejected key, a missing permission or a payment error will not heal by retrying: background embedding stops calling the provider for this long, then makes one probe call.",
         60, 5, 1440, "minutes");
 
-    // ── Money accounting ────────────────────────────────────────────────────
+    // Money accounting
 
     public static readonly Tunable<int> AiVoyageFreeTokensMillions = Int(
         "ai.voyage_free_tokens_millions", AreaAiCost, "Voyage free-token allowance",
@@ -69,7 +69,7 @@ public static partial class Tunables
         "Random spread added to or taken from every wait before a retry of a transient provider error, so retries do not synchronise.",
         25, 0, 100, "percent");
 
-    // ── Reviewer (Codex) health ─────────────────────────────────────────────
+    // Reviewer (Codex) health
 
     public static readonly Tunable<int> AiReviewerCodexParkFailures = Int(
         "ai.reviewer_codex_park_failures", AreaAiCost, "Reviewer: Codex failed passes before it is parked",

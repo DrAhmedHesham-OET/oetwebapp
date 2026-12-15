@@ -93,9 +93,7 @@ public static class SpeakingLiveRoomEndpoints
         return app;
     }
 
-    // ─────────────────────────────────────────────────────────────────
     // Handlers
-    // ─────────────────────────────────────────────────────────────────
 
     private static async Task<IResult> CreateRoomAsync(
         HttpContext http,
@@ -302,10 +300,8 @@ public static class SpeakingLiveRoomEndpoints
         }
     }
 
-    // ─────────────────────────────────────────────────────────────────
     // GET /{id}/token — convenience helper for the frontend client.
     // Infers role from the caller's relationship to the session.
-    // ─────────────────────────────────────────────────────────────────
 
     private static async Task<IResult> GetRoomAsync(
         string id,
@@ -419,7 +415,6 @@ public static class SpeakingLiveRoomEndpoints
         }
     }
 
-    // ─────────────────────────────────────────────────────────────────
     // POST /v1/speaking/live-rooms/webhooks/livekit
     //
     // Receives signed LiveKit webhook events and reacts to:
@@ -431,7 +426,6 @@ public static class SpeakingLiveRoomEndpoints
     // Webhook signature is verified against LiveKitOptions.WebhookSigningSecret
     // BEFORE any side-effects are taken. Idempotency is enforced via the
     // shared IdempotencyRecord table to absorb provider retries.
-    // ─────────────────────────────────────────────────────────────────
 
     private const string LiveKitWebhookIdempotencyScope = "speaking_livekit_webhook";
 
@@ -613,9 +607,7 @@ public static class SpeakingLiveRoomEndpoints
             CandidateRole: card.CandidateRole,
             RolePlayTimeSeconds: card.RolePlayTimeSeconds));
 
-    // ─────────────────────────────────────────────────────────────────
     // Helpers
-    // ─────────────────────────────────────────────────────────────────
 
     private static string LiveRoomUserId(this HttpContext http)
         => http.User.FindFirstValue(ClaimTypes.NameIdentifier)
@@ -625,9 +617,7 @@ public static class SpeakingLiveRoomEndpoints
 
 internal sealed record LiveRoomAccess(SpeakingLiveRoom Room, SpeakingSession Session, RolePlayCard Card);
 
-// ─────────────────────────────────────────────────────────────────────
 // DTOs
-// ─────────────────────────────────────────────────────────────────────
 
 public sealed record SpeakingLiveRoomCreateRequest(string SpeakingSessionId);
 public sealed record SpeakingLiveRoomCreatePayload(string LiveRoomId, string LivekitWssUrl, string RoomName);

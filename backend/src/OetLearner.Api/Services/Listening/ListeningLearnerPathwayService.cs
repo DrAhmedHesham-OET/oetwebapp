@@ -8,7 +8,6 @@ using OetLearner.Api.Services;
 
 namespace OetLearner.Api.Services.Listening;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Listening Module Pathway — Phase 1 Orchestrator (A6)
 //
 // Composes the three pathway-pillar services already authored under this
@@ -25,7 +24,6 @@ namespace OetLearner.Api.Services.Listening;
 // All wall-clock reads go through the injected TimeProvider so unit tests can
 // freeze time. SaveChangesAsync is called once per public method to keep
 // partial commits off the table.
-// ═════════════════════════════════════════════════════════════════════════════
 
 public interface IListeningLearnerPathwayService
 {
@@ -55,9 +53,7 @@ public sealed class ListeningLearnerPathwayService : IListeningLearnerPathwaySer
         _logger = logger;
     }
 
-    // ─────────────────────────────────────────────────────────────────────
     // Profile / stage queries
-    // ─────────────────────────────────────────────────────────────────────
 
     /// <summary>
     /// Fetch the learner's listening profile, or throw if early flow has not
@@ -164,9 +160,7 @@ public sealed class ListeningLearnerPathwayService : IListeningLearnerPathwaySer
         };
     }
 
-    // ─────────────────────────────────────────────────────────────────────
     // Pathway + stage queries
-    // ─────────────────────────────────────────────────────────────────────
 
     /// <summary>
     /// Return the full multi-week roadmap for the learner. Surfaces as 404
@@ -267,9 +261,7 @@ public sealed class ListeningLearnerPathwayService : IListeningLearnerPathwaySer
         await _db.SaveChangesAsync(ct);
     }
 
-    // ─────────────────────────────────────────────────────────────────────
     // Private helpers — notes upsert
-    // ─────────────────────────────────────────────────────────────────────
 
     private async Task UpsertNoteAsync(
         string userId,
@@ -354,9 +346,7 @@ public sealed class ListeningLearnerPathwayService : IListeningLearnerPathwaySer
         }
     }
 
-    // ─────────────────────────────────────────────────────────────────────
     // Private helpers — projections + parsing
-    // ─────────────────────────────────────────────────────────────────────
 
     private static LearnerListeningProfileResponse MapProfileToResponse(LearnerListeningProfile profile)
     {
@@ -401,4 +391,3 @@ public sealed class ListeningLearnerPathwayService : IListeningLearnerPathwaySer
     }
 
 }
-

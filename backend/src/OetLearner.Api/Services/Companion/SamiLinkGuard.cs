@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 
 namespace OetLearner.Api.Services.Companion;
 
-// ── Model-independent link guard (owner order, 15 Oct 2026) ──────────────────────────────────────────
+// Model-independent link guard (owner order, 15 Oct 2026)
 //
 // Sami's navigation is a closed vocabulary: the model names a registry id and the SERVER builds the link
 // (CompanionDestinationRegistry). Nothing stopped the model from typing a URL in free text, though, and one

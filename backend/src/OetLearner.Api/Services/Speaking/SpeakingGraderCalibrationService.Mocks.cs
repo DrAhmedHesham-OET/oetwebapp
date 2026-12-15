@@ -14,7 +14,7 @@ namespace OetLearner.Api.Services.Speaking;
 /// </summary>
 public sealed partial class SpeakingGraderCalibrationService
 {
-    // ── Candidates ───────────────────────────────────────────────────────
+    // Candidates
 
     /// <summary>Completed two-card AI exams that have not been promoted yet, newest first. Both cards must have a
     /// usable latest transcript and the learner must have held a calibration-covered recording consent when the
@@ -82,7 +82,7 @@ public sealed partial class SpeakingGraderCalibrationService
         return candidates;
     }
 
-    // ── Promote ──────────────────────────────────────────────────────────
+    // Promote
 
     /// <summary>Promote a completed two-card AI exam for the expert to mark as ONE performance. Pins both cards'
     /// transcripts, records whether both cards have audio, keeps that audio for a year and writes an audit event.</summary>
@@ -194,7 +194,7 @@ public sealed partial class SpeakingGraderCalibrationService
         return ToMockRow(sample, cardA.ScenarioTitle, cardB.ScenarioTitle);
     }
 
-    // ── Overview ─────────────────────────────────────────────────────────
+    // Overview
 
     public async Task<SpeakingGraderCalibrationMockOverview> GetMockOverviewAsync(CancellationToken ct)
     {
@@ -225,7 +225,7 @@ public sealed partial class SpeakingGraderCalibrationService
         return new SpeakingGraderCalibrationMockOverview(BuildCoverage(coverageInput, unusable), rows);
     }
 
-    // ── Blind labelling view ─────────────────────────────────────────────
+    // Blind labelling view
 
     /// <summary>The blind view of a whole two-card test: both cards, both cleaned transcripts and both clip lists —
     /// one mark. No AI value.</summary>
@@ -306,7 +306,7 @@ public sealed partial class SpeakingGraderCalibrationService
         return (recording.MediaAsset.StoragePath, recording.MediaAsset.MimeType);
     }
 
-    // ── Label / exclude ──────────────────────────────────────────────────
+    // Label / exclude
 
     /// <summary>Record the expert's ONE set of nine criterion scores and overall /500 for the whole test.
     /// Re-labelling replaces the earlier marks.</summary>
@@ -390,8 +390,6 @@ public sealed partial class SpeakingGraderCalibrationService
         });
         await db.SaveChangesAsync(ct);
     }
-
-    // ── helpers ──────────────────────────────────────────────────────────
 
     /// <summary>The id of the latest usable transcript of a session (what the grader would read), or null.</summary>
     private async Task<string?> UsableTranscriptAsync(string sessionId, CancellationToken ct)

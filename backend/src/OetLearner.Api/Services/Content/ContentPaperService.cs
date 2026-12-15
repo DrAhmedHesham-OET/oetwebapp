@@ -10,14 +10,12 @@ using OetLearner.Api.Services.Writing;
 
 namespace OetLearner.Api.Services.Content;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // ContentPaperService — Slice 3
 //
 // All writes to ContentPaper / ContentPaperAsset go through here. The service
 // layer enforces invariants that the DB can't (e.g. app-level "at most one
 // primary per role/part" on non-Postgres providers) and coordinates audit
 // events alongside each mutation.
-// ═════════════════════════════════════════════════════════════════════════════
 
 public interface IContentPaperService
 {

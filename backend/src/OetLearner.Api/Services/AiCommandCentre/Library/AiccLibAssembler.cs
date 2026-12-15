@@ -77,7 +77,7 @@ public sealed class AiccLibAssemblerService(LearnerDbContext db, IAiccTransactio
     private sealed record Candidate(
         string AssetId, string VersionId, string Title, string? Difficulty, string? Topic, string AssetType, string? Profession, int Count, DateTimeOffset? LastUsedAt, bool Recent);
 
-    // ── Assemble ────────────────────────────────────────────────────────────
+    // Assemble
 
     public async Task<AiccLibAssemblyPlan> AssembleAsync(AiccLibAssembleRequest request, AiccActor actor, CancellationToken ct)
     {
@@ -259,7 +259,7 @@ public sealed class AiccLibAssemblerService(LearnerDbContext db, IAiccTransactio
         return picked;
     }
 
-    // ── Plans ───────────────────────────────────────────────────────────────
+    // Plans
 
     public async Task<IReadOnlyList<AiccLibAssemblyPlan>> ListPlansAsync(string? status, int take, CancellationToken ct)
     {
@@ -306,7 +306,7 @@ public sealed class AiccLibAssemblerService(LearnerDbContext db, IAiccTransactio
         }, ct);
     }
 
-    // ── Exposure counters ───────────────────────────────────────────────────
+    // Exposure counters
 
     public async Task RecordUseAsync(IReadOnlyList<string> assetIds, string source, AiccActor actor, CancellationToken ct)
     {

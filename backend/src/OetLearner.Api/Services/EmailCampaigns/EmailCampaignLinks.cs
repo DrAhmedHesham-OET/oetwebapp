@@ -72,7 +72,7 @@ public sealed partial class EmailCampaignLinks(PlatformLinkService links)
 
     public string WebHome => links.BuildWebUrl("/");
 
-    // ── Destinations ──────────────────────────────────────────────────────────
+    // Destinations
 
     /// <summary>Pages from the companion's verified route registry that need no parameter: safe to point a button at.</summary>
     public IReadOnlyList<EmailCampaignDestinationOption> ApprovedPages()
@@ -190,7 +190,7 @@ public sealed partial class EmailCampaignLinks(PlatformLinkService links)
         return text.Length == 0 ? "campaign" : text;
     }
 
-    // ── Live link check (custom addresses only) ───────────────────────────────
+    // Live link check (custom addresses only)
 
     // A private client: it connects only to public addresses, checked at connect time, so a hostile redirect or a DNS answer that
     // points at the internal network can never be followed.

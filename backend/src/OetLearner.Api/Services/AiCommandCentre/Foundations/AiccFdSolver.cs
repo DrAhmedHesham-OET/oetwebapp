@@ -29,7 +29,7 @@ public static class AiccFdSolver
 {
     private const int StemQuoteChars = 120;
 
-    // ── Building the solver input ───────────────────────────────────────────
+    // Building the solver input
 
     /// <summary>The solver view of an exam asset, or null when the content is not a neutral Reading or Listening exam. The key stays in the items for the
     /// comparison only; the prompt builders never print it.</summary>
@@ -150,7 +150,7 @@ public static class AiccFdSolver
     public const string RepairInstruction =
         "Your previous reply could not be read as the required JSON object. Reply again with ONLY the JSON object {\"answers\":[...]} described above and nothing else.";
 
-    // ── Reading a solver's answer ───────────────────────────────────────────
+    // Reading a solver's answer
 
     public static AiccFdAnswerParse ParseAnswers(string? completion)
     {
@@ -196,7 +196,7 @@ public static class AiccFdSolver
         };
     }
 
-    // ── Comparing with the key ──────────────────────────────────────────────
+    // Comparing with the key
 
     /// <summary>Lower case, letters and digits only, single spaces: so "Alpha 1." and "alpha1" can be compared fairly.</summary>
     internal static string Norm(string? value)

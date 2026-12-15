@@ -3,7 +3,6 @@ using System.Globalization;
 
 namespace OetLearner.Api.Services.Placement.Engine;
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Placement engine - Speaking, Writing, results, review, retention and inventory
 // (port of the standalone engine's services.rs from compute_receptive_profile to
 // run_retention_sweep, plus the review / inventory handlers of api.rs).
@@ -22,7 +21,6 @@ namespace OetLearner.Api.Services.Placement.Engine;
 //     ratings finishing at once cannot overwrite each other.
 // Registered SCOPED; the background rating resolves a fresh instance from a new
 // scope and never touches the request's scope, HttpContext or cancellation token.
-// ─────────────────────────────────────────────────────────────────────────────
 
 public sealed partial class PlacementProductiveService
 {
@@ -106,7 +104,7 @@ public sealed partial class PlacementProductiveService
         _logger = logger;
     }
 
-    // ── Shared helpers ───────────────────────────────────────────────────────
+    // Shared helpers
 
     private string Now() => _clock.GetUtcNow().ToString("o");
 
@@ -311,7 +309,7 @@ public sealed partial class PlacementProductiveService
         }
     }
 
-    // ── Speaking ─────────────────────────────────────────────────────────────
+    // Speaking
 
     /// <summary>The Speaking set an attempt uses on a route: the one chosen when Speaking began, or the pilot
     /// set when the chosen set has no tasks on this route.</summary>
@@ -886,7 +884,7 @@ public sealed partial class PlacementProductiveService
         };
     }
 
-    // ── Writing ──────────────────────────────────────────────────────────────
+    // Writing
 
     /// <summary>The scored Writing tasks one attempt is served: ONE complete set of the route's tasks
     /// ("A" is the pilot bank; "B", ... come from content packs the attempt may use). Bank order, so
@@ -1166,7 +1164,7 @@ public sealed partial class PlacementProductiveService
         };
     }
 
-    // ── Background rating pipeline ───────────────────────────────────────────
+    // Background rating pipeline
 
     private static bool TryClaimInFlight(string key, DateTimeOffset now)
     {
@@ -1654,7 +1652,7 @@ public sealed partial class PlacementProductiveService
         return restarted.Count;
     }
 
-    // ── Responses the retired review step left queued ────────────────────────
+    // Responses the retired review step left queued
 
     private static int _legacyScanDone;
 

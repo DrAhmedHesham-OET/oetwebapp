@@ -96,7 +96,7 @@ public interface IBunnyStreamClient
     /// </summary>
     Task<string> SignPlaybackUrlAsync(string bunnyVideoId, long expiresUnix, CancellationToken ct);
 
-    // ── Collections (live Bunny library management) ──────────────────────────
+    // Collections (live Bunny library management)
 
     /// <summary>List collections (folders) in the Bunny library, paged.</summary>
     Task<BunnyCollectionListPage> ListCollectionsAsync(int page, int itemsPerPage, string? search, string? orderBy, CancellationToken ct);

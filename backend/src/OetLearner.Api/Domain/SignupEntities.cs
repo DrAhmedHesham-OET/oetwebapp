@@ -58,7 +58,7 @@ public class LearnerRegistrationProfile
     public bool AgreeToPrivacy { get; set; }
     public bool MarketingOptIn { get; set; }
 
-    // ── Candidate registration (owner brief 6 Nov 2026) ─────────────────
+    // Candidate registration (owner brief 6 Nov 2026)
     // All nullable or false: a row written before this brief stays exactly as it was,
     // so a legacy member can never be shown the Welcome or be counted as consented.
 
@@ -104,7 +104,7 @@ public class LearnerRegistrationProfile
     [MaxLength(16)]
     public string? ExamBookingStatus { get; set; }
 
-    // ── UTM / Acquisition Attribution ──
+    // UTM / Acquisition Attribution
     [MaxLength(128)]
     public string? UtmSource { get; set; }
 

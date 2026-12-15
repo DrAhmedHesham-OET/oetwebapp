@@ -178,7 +178,7 @@ public class ContentPublishRequest
     [MaxLength(512)]
     public string? ReviewNote { get; set; }
 
-    // ── Editor Review Fields ──
+    // Editor Review Fields
     [MaxLength(64)]
     public string? EditorReviewedBy { get; set; }
 
@@ -190,7 +190,7 @@ public class ContentPublishRequest
     [MaxLength(512)]
     public string? EditorNotes { get; set; }
 
-    // ── Publisher Approval Fields ──
+    // Publisher Approval Fields
     [MaxLength(64)]
     public string? PublisherApprovedBy { get; set; }
 
@@ -202,7 +202,7 @@ public class ContentPublishRequest
     [MaxLength(512)]
     public string? PublisherNotes { get; set; }
 
-    // ── Rejection Fields ──
+    // Rejection Fields
     [MaxLength(64)]
     public string? RejectedBy { get; set; }
 
@@ -362,7 +362,7 @@ public class BillingPlan
 
     public DateTimeOffset UpdatedAt { get; set; }
 
-    // ── OET 2026 catalog fields (Wave 1 — 27-SKU portfolio) ─────────────────────────
+    // OET 2026 catalog fields (Wave 1 — 27-SKU portfolio)
     public decimal? OriginalPriceGbp { get; set; }
     public int AccessDurationDays { get; set; } = 180;
     public bool WritingAddonsEnabled { get; set; }
@@ -395,7 +395,7 @@ public class BillingPlan
     public bool ExtensionAllowed { get; set; } = true;
     public bool RecallUpdatesEnabled { get; set; }
 
-    // ── Website practice counts (Full Course / Crash bundles, owner brief 28 Oct 2026) ─
+    // Website practice counts (Full Course / Crash bundles, owner brief 28 Oct 2026)
     // Numbers of website assessments / exams (NOT credits: the grant multiplies Writing and Speaking
     // by two). Distinct from the Bundled* personal-expert counters above. 0 = nothing granted.
     // See docs/FULL-CRASH-BUNDLES-2026-10-29.md section 2.
@@ -404,7 +404,7 @@ public class BillingPlan
     public int WebsiteListeningExams { get; set; }
     public int WebsiteReadingExams { get; set; }
 
-    // ── Delivery + content scoping (access & payment spec 2026-07-15) ───────────────
+    // Delivery + content scoping (access & payment spec 2026-07-15)
     // NOTE: the subtest axis of the "subtest × profession" content model reuses the
     // existing IncludedSubtestsJson column above ("[]" ⇒ all subtests). The profession
     // axis comes from the buyer's registered profession, not from the plan.
@@ -488,7 +488,7 @@ public class BillingPlanVersion
 
     public DateTimeOffset CreatedAt { get; set; }
 
-    // ── OET 2026 catalog fields (immutable snapshot mirrors the live entity) ────────
+    // OET 2026 catalog fields (immutable snapshot mirrors the live entity)
     public decimal? OriginalPriceGbp { get; set; }
     public int AccessDurationDays { get; set; } = 180;
     public bool WritingAddonsEnabled { get; set; }
@@ -514,13 +514,13 @@ public class BillingPlanVersion
     public bool ExtensionAllowed { get; set; } = true;
     public bool RecallUpdatesEnabled { get; set; }
 
-    // ── Website practice counts (immutable snapshot mirrors the live entity) ────────
+    // Website practice counts (immutable snapshot mirrors the live entity)
     public int WebsiteWritingAssessments { get; set; }
     public int WebsiteSpeakingCards { get; set; }
     public int WebsiteListeningExams { get; set; }
     public int WebsiteReadingExams { get; set; }
 
-    // ── Delivery + content scoping (immutable snapshot mirrors the live entity) ─────
+    // Delivery + content scoping (immutable snapshot mirrors the live entity)
     [MaxLength(32)]
     public string DeliveryMethod { get; set; } = DeliveryMethods.AutomaticWeb;
 

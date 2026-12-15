@@ -61,7 +61,7 @@ public static class Oet2026CatalogEndpoints
         return app;
     }
 
-    // ── Per-user entitlement snapshot ────────────────────────────────────
+    // Per-user entitlement snapshot
 
     private sealed record EntitlementSnapshotResponse(
         bool HasEligibleSubscription,
@@ -144,7 +144,7 @@ public static class Oet2026CatalogEndpoints
         }
     }
 
-    // ── Public catalog pricing ────────────────────────────────────────────
+    // Public catalog pricing
 
     private sealed record PublicCatalogResponse(
         IReadOnlyList<PublicPlanRow> Plans,
@@ -287,7 +287,7 @@ public static class Oet2026CatalogEndpoints
         return TypedResults.Ok(new PublicCatalogResponse(planRows, addOnRows, "GBP", presentation));
     }
 
-    // ── Add-on quote ─────────────────────────────────────────────────────
+    // Add-on quote
 
     private static string PublicSlugForPlanCode(string code)
     {
@@ -334,7 +334,7 @@ public static class Oet2026CatalogEndpoints
         return TypedResults.Ok(payload);
     }
 
-    // ── Admin eligibility matrix ─────────────────────────────────────────
+    // Admin eligibility matrix
 
     private sealed record EligibilityMatrixRow(
         string Code,
@@ -619,7 +619,7 @@ public static class Oet2026CatalogEndpoints
         }
     }
 
-    // ── Catalog storefront presentation (admin CMS) ───────────────────────
+    // Catalog storefront presentation (admin CMS)
 
     private static Task<string?> LoadCatalogPresentationJsonAsync(LearnerDbContext db, CancellationToken ct)
         => db.RuntimeSettings.AsNoTracking()

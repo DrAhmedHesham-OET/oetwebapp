@@ -21,7 +21,7 @@ public static class VideoLibraryEndpoints
             .RequireAuthorization("LearnerOnly")
             .RequireRateLimiting("PerUser");
 
-        // ── Catalog ────────────────────────────────────────────────────────
+        // Catalog
 
         group.MapGet("/", async (
             HttpContext http,
@@ -73,7 +73,7 @@ public static class VideoLibraryEndpoints
         .WithName("GetVideoLibraryVideo")
         .WithSummary("Video detail. NEVER includes a playback URL.");
 
-        // ── Progress / bookmark / telemetry ───────────────────────────────
+        // Progress / bookmark / telemetry
 
         group.MapPost("/videos/{videoId}/progress", async (
             HttpContext http,
@@ -130,7 +130,7 @@ public static class VideoLibraryEndpoints
         .RequireRateLimiting("PerUserWrite")
         .WithName("RecordVideoLibraryEvent");
 
-        // ── Protected playback (native HMAC + authenticated web nonce) ────
+        // Protected playback (native HMAC + authenticated web nonce)
 
         group.MapPost("/attestation/challenge", async (
             HttpContext http,

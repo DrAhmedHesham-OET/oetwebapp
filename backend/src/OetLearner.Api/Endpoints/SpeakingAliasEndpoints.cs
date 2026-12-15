@@ -20,7 +20,7 @@ public static class SpeakingAliasEndpoints
 {
     public static IEndpointRouteBuilder MapSpeakingAliasEndpoints(this IEndpointRouteBuilder app)
     {
-        // ── Tutor (expert) — PDF /v1/tutor ───────────────────────────────
+        // Tutor (expert) — PDF /v1/tutor
         var tutor = app.MapGroup("/v1/tutor").RequireAuthorization("ExpertOnly");
 
         tutor.MapPost("/calendar/google/connect", async (
@@ -143,7 +143,7 @@ public static class SpeakingAliasEndpoints
             return Results.Ok(bookings.Select(ToPdfResponse));
         });
 
-        // ── Candidate (learner) — PDF /v1/speaking ───────────────────────
+        // Candidate (learner) — PDF /v1/speaking
         var speaking = app.MapGroup("/v1/speaking").RequireAuthorization("LearnerOnly");
 
         speaking.MapGet("/tutors", async (
@@ -201,7 +201,7 @@ public static class SpeakingAliasEndpoints
             });
         });
 
-        // ── Candidate "me" — PDF /v1/me/speaking ─────────────────────────
+        // Candidate "me" — PDF /v1/me/speaking
         var me = app.MapGroup("/v1/me/speaking").RequireAuthorization("LearnerOnly");
 
         me.MapGet("/bookings", async (
@@ -262,7 +262,7 @@ public static class SpeakingAliasEndpoints
                 },
                 statusCode: StatusCodes.Status410Gone));
 
-        // ── Admin — PDF /v1/admin/speaking ───────────────────────────────
+        // Admin — PDF /v1/admin/speaking
         var admin = app.MapGroup("/v1/admin/speaking")
             .RequireAuthorization("AdminOnly")
             .RequireRateLimiting("PerUser");
@@ -384,7 +384,7 @@ public static class SpeakingAliasEndpoints
         CreatedAt: b.CreatedAt);
 }
 
-// ── PDF booking projection DTO ───────────────────────────────────────────
+// PDF booking projection DTO
 
 /// <summary>
 /// PDF-conformant Speaking booking projection. <c>Status</c> carries the public
@@ -413,7 +413,7 @@ public record SpeakingBookingPdfDto(
     string? GoogleCalendarSyncStatus,
     DateTimeOffset CreatedAt);
 
-// ── Request DTOs (only those not already declared in PrivateSpeakingEndpoints) ──
+// Request DTOs (only those not already declared in PrivateSpeakingEndpoints)
 
 public record CreateSpeakingBookingRequest(
     // null / omitted / "any" = "Any available tutor".

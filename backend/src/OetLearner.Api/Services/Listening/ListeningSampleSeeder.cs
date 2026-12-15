@@ -7,7 +7,6 @@ using OetLearner.Api.Services.Content;
 
 namespace OetLearner.Api.Services.Listening;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // ListeningSampleSeeder — Slice E of docs/LISTENING-INGESTION-PRD.md
 //
 // Idempotently ingests the three "Listening Sample {1,2,3}" folders from
@@ -27,7 +26,6 @@ namespace OetLearner.Api.Services.Listening;
 //   • All file *writes* go through IFileStorage.WriteAsync
 //   • Reads from `Project Real Content/` use System.IO directly (operator
 //     input, mirrors how SeedData reads JSON packs).
-// ═════════════════════════════════════════════════════════════════════════════
 
 public interface IListeningSampleSeeder
 {

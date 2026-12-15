@@ -394,9 +394,7 @@ public sealed class ListeningSessionService
             Reason: "out-of-window");
     }
 
-    // ─────────────────────────────────────────────────────────────────────
     // Internal helpers
-    // ─────────────────────────────────────────────────────────────────────
 
     private async Task<ListeningAttempt> LoadOwnedAttemptAsync(string attemptId, string userId, CancellationToken ct)
     {
@@ -653,9 +651,7 @@ public sealed class ListeningSessionService
             AnnotationsJson: a.AnnotationsJson);
     }
 
-    // ─────────────────────────────────────────────────────────────────────
     // R08 — annotation persistence (highlights + strikethroughs).
-    // ─────────────────────────────────────────────────────────────────────
 
     /// <summary>Hard cap on the per-attempt annotations payload. Larger
     /// payloads are rejected with <c>listening_annotations_too_large</c>. The
@@ -738,9 +734,7 @@ public sealed class ListeningSessionService
         => value is int v && v >= 0 ? v : null;
 }
 
-// ─────────────────────────────────────────────────────────────────────────
 // DTOs
-// ─────────────────────────────────────────────────────────────────────────
 
 public sealed record NavigationState(string State, string[] Locks);
 

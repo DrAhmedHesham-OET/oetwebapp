@@ -22,7 +22,7 @@ public static class InterlocutorTrainingEndpoints
 {
     public static IEndpointRouteBuilder MapInterlocutorTrainingEndpoints(this IEndpointRouteBuilder app)
     {
-        // ── Admin ──────────────────────────────────────────────────────────
+        // Admin
         var admin = app.MapGroup("/v1/admin/speaking/interlocutor-training/modules")
             .RequireAuthorization("AdminContentRead")
             .RequireRateLimiting("PerUser");
@@ -105,7 +105,7 @@ public static class InterlocutorTrainingEndpoints
             return Results.Ok(row);
         }).WithAdminWrite("AdminContentWrite");
 
-        // ── Tutor / Expert ─────────────────────────────────────────────────
+        // Tutor / Expert
         var tutor = app.MapGroup("/v1/expert/speaking/interlocutor-training")
             .RequireAuthorization("TeachingStaffOnly")
             .RequireRateLimiting("PerUser");

@@ -33,7 +33,7 @@ public class VocabularyTerm
     [MaxLength(64)]
     public string Category { get; set; } = default!;
 
-    // ── Phase V1 additions ──────────────────────────────────────────────
+    // Phase V1 additions
     // IPA pronunciation string. Separate from AudioUrl (which is a playable URL).
     [MaxLength(64)]
     public string? IpaPronunciation { get; set; }
@@ -112,7 +112,7 @@ public class VocabularyTerm
     /// relevant set's count rather than replacing it — re-uploading a word
     /// (whether under the same or a different recall set) always increments
     /// ×N; it is never ignored. Invariant: <see cref="ExamFrequencyCount"/>
-    /// == sum(values); keys == <see cref="RecallSetCodesJson"/>. Empty "{}"
+    // sum(values); keys == <see cref="RecallSetCodesJson"/>. Empty "{}"
     /// until a set is first imported.
     /// </summary>
     public string RecallSetOccurrencesJson { get; set; } = "{}";

@@ -349,7 +349,7 @@ public sealed partial class FreeTrialService
         return actions.Contains(FreeTrialOverride.Allow) ? FreeTrialOverride.Allow : null;
     }
 
-    // ── Durable device links ────────────────────────────────────────────────────────────────────────────────
+    // Durable device links
 
     private static async Task LockDevicesAsync(LearnerDbContext db, Devices devices, CancellationToken ct)
     {
@@ -514,7 +514,7 @@ public sealed partial class FreeTrialService
         return forward.Concat(backward).Distinct(StringComparer.Ordinal).Take(50).ToList();
     }
 
-    // ── Learner reads ────────────────────────────────────────────────────────────────────────────────────────
+    // Learner reads
 
     public async Task<FreeTrialStatusResponse> GetStatusAsync(string userId, FreeTrialSignals? signals, bool claim, CancellationToken ct)
     {

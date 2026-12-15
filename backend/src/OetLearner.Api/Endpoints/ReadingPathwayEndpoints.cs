@@ -20,7 +20,7 @@ public static class ReadingPathwayEndpoints
             .RequireAuthorization("LearnerOnly")
             .RequireRateLimiting("PerUser");
 
-        // ── §23.1 Pathway ─────────────────────────────────────────────────────
+        // §23.1 Pathway
         group.MapGet("/profile", async (HttpContext http, LearnerDbContext db, CancellationToken ct) =>
         {
             var userId = http.User.FindFirstValue(ClaimTypes.NameIdentifier)
@@ -49,7 +49,7 @@ public static class ReadingPathwayEndpoints
             return Results.Ok(await svc.GetCurrentStageAsync(userId, ct));
         });
 
-        // ── §23.2 Daily plan ──────────────────────────────────────────────────
+        // §23.2 Daily plan
         group.MapGet("/plan/today", async (HttpContext http, IDailyPlanService svc, CancellationToken ct) =>
         {
             var userId = http.User.FindFirstValue(ClaimTypes.NameIdentifier)
@@ -89,7 +89,7 @@ public static class ReadingPathwayEndpoints
             return Results.NoContent();
         });
 
-        // ── §23.3 Practice sessions ───────────────────────────────────────────
+        // §23.3 Practice sessions
         group.MapPost("/practice/sessions", async (
             StartPracticeSessionRequest request,
             HttpContext http,
@@ -364,7 +364,7 @@ public static class ReadingPathwayEndpoints
             return new ApiErrorResult(410, "explanation_route_disabled", "Explanations are available only through submitted attempt review.");
         });
 
-        // ── §23.4 Mocks ───────────────────────────────────────────────────────
+        // §23.4 Mocks
         group.MapGet("/mocks", async (LearnerDbContext db, CancellationToken ct) =>
         {
             var mocks = await db.ReadingMockTemplates.AsNoTracking()
@@ -628,7 +628,7 @@ public static class ReadingPathwayEndpoints
                 ScoreConversionGrade: hasApprovedConversion ? conversion.Grade : null));
         });
 
-        // ── §23.5 Lessons + Strategies ────────────────────────────────────────
+        // §23.5 Lessons + Strategies
         group.MapGet("/lessons", async (
             HttpContext http,
             ILessonService lessonSvc,
@@ -714,7 +714,7 @@ public static class ReadingPathwayEndpoints
             return Results.NoContent();
         });
 
-        // ── §23.6 Vocabulary ──────────────────────────────────────────────────
+        // §23.6 Vocabulary
         group.MapGet("/vocab", async (HttpContext http, LearnerDbContext db, CancellationToken ct) =>
         {
             var userId = http.User.FindFirstValue(ClaimTypes.NameIdentifier)
@@ -801,7 +801,7 @@ public static class ReadingPathwayEndpoints
             return Results.Ok(await svc.GetStatsAsync(userId, ct));
         });
 
-        // ── §23.7 Analytics ───────────────────────────────────────────────────
+        // §23.7 Analytics
         group.MapGet("/stats/dashboard", async (
             HttpContext http,
             ISkillScoringService scoring,
@@ -868,7 +868,7 @@ public static class ReadingPathwayEndpoints
             return Results.Ok(streaks);
         });
 
-        // ── §23.8 Community ───────────────────────────────────────────────────
+        // §23.8 Community
         group.MapGet("/questions/{questionId}/comments", async (
             string questionId, LearnerDbContext db, CancellationToken ct) =>
         {
@@ -951,7 +951,7 @@ public static class ReadingPathwayEndpoints
             return Results.Ok(new { upvotes = comment.Upvotes });
         });
 
-        // ── §23.9 AI passage Q&A ──────────────────────────────────────────────
+        // §23.9 AI passage Q&A
         group.MapPost("/ai/passage-qna", async (
             PassageQnaRequest request,
             HttpContext http,
@@ -981,8 +981,6 @@ public static class ReadingPathwayEndpoints
 
         return app;
     }
-
-    // ── Helpers ───────────────────────────────────────────────────────────────
 
     /// <summary>
     /// Grades a single answer against a ReadingQuestion.

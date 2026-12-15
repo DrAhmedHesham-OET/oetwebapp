@@ -140,7 +140,7 @@ public sealed class StoredEmbeddingRepair(
         return new StoredEmbeddingRepairResult(true, codebase, scenarios, recordings, remaining, error);
     }
 
-    // ── Codebase index ───────────────────────────────────────────────────────
+    // Codebase index
 
     private async Task<(int Repaired, string? Error)> RepairCodebaseAsync(string label, int maxBatches, CancellationToken ct)
     {
@@ -214,7 +214,7 @@ public sealed class StoredEmbeddingRepair(
         return (repaired, null);
     }
 
-    // ── Writing scenario exemplar embeddings ─────────────────────────────────
+    // Writing scenario exemplar embeddings
 
     private async Task<(int Repaired, string? Error)> RepairScenariosAsync(string label, int maxBatches, CancellationToken ct)
     {
@@ -308,7 +308,7 @@ public sealed class StoredEmbeddingRepair(
         return (repaired, null);
     }
 
-    // ── Live-class recording chunks ──────────────────────────────────────────
+    // Live-class recording chunks
 
     private async Task<(int Repaired, string? Error)> RepairRecordingsAsync(string label, int maxBatches, CancellationToken ct)
     {
@@ -380,7 +380,7 @@ public sealed class StoredEmbeddingRepair(
         return (repaired, null);
     }
 
-    // ── Shared ───────────────────────────────────────────────────────────────
+    // Shared
 
     /// <summary>
     /// Embeds the texts in groups of 20 (one request each). A group the provider rejected on its input is isolated text by

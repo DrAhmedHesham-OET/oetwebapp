@@ -184,7 +184,7 @@ public sealed class ReadingCorrectionApplyService(
                 + " Preview only: nothing was changed. Quote plan_hash to apply, once the owner's separate written G4 approval is recorded.");
         }
 
-        // ---- apply: every gate, in order, before the first write ----
+        // apply: every gate, in order, before the first write
         if (stoppers.Count > 0)
             throw new InvalidOperationException($"reading_apply_blocked: {stoppers.Count} row(s) of the selected papers are blocked (mismatch-stop). Fix them or select other papers; nothing was changed.");
         if (hiddenBad.Count > 0)

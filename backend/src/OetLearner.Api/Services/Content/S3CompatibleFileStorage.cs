@@ -8,7 +8,6 @@ using OetLearner.Api.Configuration;
 
 namespace OetLearner.Api.Services.Content;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // S3CompatibleFileStorage — Wave 4 deferred.
 //
 // IFileStorage backed by any S3-compatible object store:
@@ -28,7 +27,6 @@ namespace OetLearner.Api.Services.Content;
 // Key convention: the same POSIX-style opaque keys used by LocalFileStorage
 // map directly to S3 object keys. No path traversal risk — S3 keys are
 // arbitrary strings, but we still validate the key isn't empty.
-// ═════════════════════════════════════════════════════════════════════════════
 
 public sealed class S3CompatibleFileStorage : IFileStorage, IAsyncDisposable
 {
@@ -81,9 +79,7 @@ public sealed class S3CompatibleFileStorage : IFileStorage, IAsyncDisposable
     private string Bucket => _options.BucketName
         ?? throw new InvalidOperationException("Storage:BucketName is required when Provider=s3");
 
-    // ─────────────────────────────────────────────────────────────────────────
     // Write
-    // ─────────────────────────────────────────────────────────────────────────
 
     public async Task<long> WriteAsync(string key, Stream source, CancellationToken ct)
     {
@@ -103,9 +99,7 @@ public sealed class S3CompatibleFileStorage : IFileStorage, IAsyncDisposable
         return Task.FromResult(stream);
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
     // Read
-    // ─────────────────────────────────────────────────────────────────────────
 
     public async Task<Stream> OpenReadAsync(string key, CancellationToken ct)
     {
@@ -145,9 +139,7 @@ public sealed class S3CompatibleFileStorage : IFileStorage, IAsyncDisposable
         return new Uri(url, UriKind.Absolute);
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
     // Existence / metadata
-    // ─────────────────────────────────────────────────────────────────────────
 
     public async Task<bool> ExistsAsync(string key, CancellationToken ct)
     {
@@ -196,9 +188,7 @@ public sealed class S3CompatibleFileStorage : IFileStorage, IAsyncDisposable
         return meta.ContentLength;
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
     // Delete / Move
-    // ─────────────────────────────────────────────────────────────────────────
 
     public async Task<bool> DeleteAsync(string key, CancellationToken ct)
     {
@@ -283,9 +273,7 @@ public sealed class S3CompatibleFileStorage : IFileStorage, IAsyncDisposable
 
     public string? TryResolveLocalPath(string key) => null; // S3 has no local path
 
-    // ─────────────────────────────────────────────────────────────────────────
     // Helpers
-    // ─────────────────────────────────────────────────────────────────────────
 
     private static async Task UploadWithTransferUtilityAsync(
         IAmazonS3 client,
@@ -481,9 +469,7 @@ public sealed class S3CompatibleFileStorage : IFileStorage, IAsyncDisposable
         }
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
     // Deferred-write stream helper (bounded disk spool; upload on async dispose)
-    // ─────────────────────────────────────────────────────────────────────────
 
     private sealed class S3DeferredWriteStream : Stream
     {

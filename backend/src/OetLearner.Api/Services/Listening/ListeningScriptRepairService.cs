@@ -8,7 +8,6 @@ using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Listening;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Listening script text repair (owner spec LIS-01 / LIS-02, 21 Oct 2026).
 //
 // A paper's script is read from the text cached for its own Audio Script PDF. That
@@ -23,7 +22,6 @@ namespace OetLearner.Api.Services.Listening;
 // Nothing here writes script text of its own: it only re-reads the paper's own PDF.
 // Every attempt is an audit event, and an asset is retried at most three times
 // automatically, so a PDF the OCR tier cannot read never re-bills it forever.
-// ═════════════════════════════════════════════════════════════════════════════
 
 public sealed record ListeningScriptRepairItem(
     string PaperId,

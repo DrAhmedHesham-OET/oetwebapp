@@ -84,7 +84,7 @@ public static class JevMockWeakness
     private static string? SkillOf(string tag) =>
         RemediationCatalog.Resolve(tag).OrderBy(d => d.RecommendedDayOffset).FirstOrDefault()?.SkillCode.ToLowerInvariant();
 
-    // ── Evidence builder ────────────────────────────────────────────────────
+    // Evidence builder
 
     /// <summary>Counts graded rows only (a null <c>IsCorrect</c> is ungraded and ignored).
     /// Each row's first element is the part group (A, B or C).</summary>
@@ -113,7 +113,7 @@ public static class JevMockWeakness
         return new JevSkillEvidence(skill.Trim().ToLowerInvariant(), total, wrong, totalByPart, wrongByPart, misses);
     }
 
-    // ── Ranking ─────────────────────────────────────────────────────────────
+    // Ranking
 
     /// <summary>
     /// Returns null when the flag is off (no call). Otherwise an advisory; candidates
@@ -236,7 +236,7 @@ public static class JevMockWeakness
         }
     }
 
-    // ── Rendering (catalogue templates only) ────────────────────────────────
+    // Rendering (catalogue templates only)
 
     /// <summary>Builds the narrative from catalogue templates. Returns null when the
     /// advisory is unavailable, empty, or carries any tag outside the catalogue.
@@ -286,7 +286,7 @@ public static class JevMockWeakness
         }
     }
 
-    // ── Internals ───────────────────────────────────────────────────────────
+    // Internals
 
     /// <summary>The counts a candidate tag rests on, computed in code because Jev is poor at
     /// arithmetic (first live calibration: it split Clear and Strong on Part C 8 of 8).

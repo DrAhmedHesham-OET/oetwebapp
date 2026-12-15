@@ -7,7 +7,6 @@ using Tun = OetLearner.Api.Services.TunableConfig.Tunables;
 
 namespace OetLearner.Api.Services.Placement.Engine;
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Placement operations report (owner closure specification, sections 9, 13, 14 and 18): the production
 // truth, how long the assessment of a response takes, what is waiting, how the media and uploads are
 // behaving, what one completed attempt costs, and the launch alert rules.
@@ -15,7 +14,6 @@ namespace OetLearner.Api.Services.Placement.Engine;
 // Read-only. It calls no AI provider, writes nothing and runs only when an admin opens the page or the
 // admin alert list. Durable facts come from the stored sessions and the AI usage log; the "right now"
 // rates come from the in-process counters of PlacementOpsMetrics (per process, reset by a deploy).
-// ─────────────────────────────────────────────────────────────────────────────
 
 public sealed record PlacementOpsAlert(string Code, string Severity, string Title, string Detail);
 
@@ -178,7 +176,7 @@ public sealed record PlacementOpsCost(
     decimal SpendTodayUsd = 0m,
     decimal SpendMonthUsd = 0m);
 
-// ── Measured cost report (owner specification C-02, 1 Dec 2026) ──────────────
+// Measured cost report (owner specification C-02, 1 Dec 2026)
 // Every figure below is derived from recorded provider calls (AiUsageRecords joined to their operation by task) and the stored
 // sessions. Nothing is a price list or an estimate: a number that cannot be measured is null ("not measured"), and a call that
 // recorded tokens but no cost is counted as unpriced, so a cost shown beside it is a lower bound, never a silent zero.
@@ -456,7 +454,7 @@ public sealed class PlacementOpsService(
     public async Task<IReadOnlyList<PlacementOpsAlert>> GetAlertsAsync(CancellationToken ct) =>
         (await GetSnapshotAsync(ct, includeCostReport: false)).Alerts;
 
-    // ── Processing ───────────────────────────────────────────────────────────
+    // Processing
 
     private static bool TryParse(string? text, out DateTimeOffset value)
     {
@@ -622,7 +620,7 @@ public sealed class PlacementOpsService(
             RetryTasks: retryTasks.OrderByDescending(t => t.LastErrorAt ?? string.Empty, StringComparer.Ordinal).Take(60).ToList());
     }
 
-    // ── Traffic and media ────────────────────────────────────────────────────
+    // Traffic and media
 
     private static PlacementOpsTraffic BuildTraffic(IReadOnlyList<PlacementSessionState> sessions, DateTimeOffset now)
     {
@@ -695,7 +693,7 @@ public sealed class PlacementOpsService(
             ClientEvents7d: topEvents);
     }
 
-    // ── Cost ─────────────────────────────────────────────────────────────────
+    // Cost
 
     private static DateTimeOffset? AttemptCompletedAt(PlacementSessionState session)
     {
@@ -840,7 +838,7 @@ public sealed class PlacementOpsService(
         return Math.Round(total, 1);
     }
 
-    // ── Measured cost report (owner specification C-02, 1 Dec 2026) ──────────
+    // Measured cost report (owner specification C-02, 1 Dec 2026)
 
     private const int ReportWindowDays = 30;
     private const string TaskKeyPrefix = "plc:";
@@ -1181,7 +1179,7 @@ public sealed class PlacementOpsService(
             CostLevers());
     }
 
-    // ── Request tracking (owner order 2026-10-21) ────────────────────────────
+    // Request tracking (owner order 2026-10-21)
 
     private async Task<PlacementOpsTracking> BuildTrackingAsync(DateTimeOffset now, CancellationToken ct)
     {
@@ -1282,7 +1280,7 @@ public sealed class PlacementOpsService(
             Summary: summary);
     }
 
-    // ── Per-attempt trace (owner order 2026-10-23: verify one real attempt end to end) ──
+    // Per-attempt trace (owner order 2026-10-23: verify one real attempt end to end)
 
     private const int RecentAttemptSessions = 5;
 
@@ -1410,7 +1408,7 @@ public sealed class PlacementOpsService(
         }
     }
 
-    // ── Alert rules (closure specification, section 18.3) ────────────────────
+    // Alert rules (closure specification, section 18.3)
 
     private static string Minutes(double seconds) =>
         seconds < 90 ? $"{seconds:0} s" : $"{seconds / 60.0:0.#} min";

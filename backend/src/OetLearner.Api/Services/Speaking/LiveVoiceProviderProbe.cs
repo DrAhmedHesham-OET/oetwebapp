@@ -100,7 +100,7 @@ public sealed class LiveVoiceProviderProbeState(TimeProvider? clock = null)
 
     private ProviderHealth For(string provider) => health.GetOrAdd(provider, static _ => new ProviderHealth());
 
-    // ── Catalog probe ────────────────────────────────────────────────
+    // Catalog probe
 
     public void Set(string provider, bool verified, string? reason)
         => results[provider] = new(verified, reason, time.GetUtcNow());
@@ -111,7 +111,7 @@ public sealed class LiveVoiceProviderProbeState(TimeProvider? clock = null)
     public bool IsVerified(string provider)
         => Get(provider)?.Verified == true;
 
-    // ── Breaker ──────────────────────────────────────────────────────
+    // Breaker
 
     /// <summary>True while the breaker is open. In probation (open time elapsed) it is not.</summary>
     public bool IsOpen(string provider)
@@ -243,7 +243,7 @@ public sealed class LiveVoiceProviderProbeState(TimeProvider? clock = null)
         }
     }
 
-    // ── Availability ─────────────────────────────────────────────────
+    // Availability
 
     /// <summary>
     /// The providers a new session may try, in order: primary first, each configured,

@@ -57,7 +57,7 @@ public static class ListeningLearnerEndpoints
 
     public static IEndpointRouteBuilder MapListeningLearnerEndpoints(this IEndpointRouteBuilder app)
     {
-        // ── Public test-rules constants (anonymous-allowed) ──
+        // Public test-rules constants (anonymous-allowed)
         // Structural values are safe to publish. Pass anchors are derived only
         // from a complete, effective owner table; no legacy formula constant
         // becomes a public scaled-score or pass claim.
@@ -123,7 +123,7 @@ public static class ListeningLearnerEndpoints
             .RequireAuthorization("LearnerOnly")
             .RequireRateLimiting("PerUser");
 
-        // ── Course pathway snapshot (diagnostic → drills → mocks → ready) ──
+        // Course pathway snapshot (diagnostic → drills → mocks → ready)
         group.MapGet("/me/pathway", async (
             IListeningPathwayService pathway, HttpContext http, CancellationToken ct) =>
         {
@@ -133,7 +133,7 @@ public static class ListeningLearnerEndpoints
             .WithName("GetListeningPathway")
             .WithSummary("Get the learner's Listening course pathway snapshot");
 
-        // ── Phase 6: per-learner Listening analytics ──
+        // Phase 6: per-learner Listening analytics
         group.MapGet("/me/analytics", async (
             IListeningAnalyticsService analytics, HttpContext http, CancellationToken ct) =>
         {
@@ -143,7 +143,7 @@ public static class ListeningLearnerEndpoints
             .WithName("GetListeningStudentAnalytics")
             .WithSummary("Per-learner Listening analytics: per-part accuracy, top weaknesses, action plan");
 
-        // ── Phase 10: 12-stage Listening curriculum metadata ──
+        // Phase 10: 12-stage Listening curriculum metadata
         group.MapGet("/me/curriculum", async (
             IListeningCurriculumService curriculum, HttpContext http, CancellationToken ct) =>
         {
@@ -166,7 +166,7 @@ public static class ListeningLearnerEndpoints
             .WithSummary("Get a learner-safe Listening paper session")
             .WithDescription("Returns Listening audio metadata, learner-safe questions, policy, and optional attempt state without exposing answer keys before submit.");
 
-        // ── Question-paper PDF annotations (Part B/C) ───────────────────────
+        // Question-paper PDF annotations (Part B/C)
         // Per-learner highlight / strikethrough / freehand marks on the uploaded
         // question paper, mirroring Reading. Reuses the module-agnostic
         // ReadingPaperAnnotation store (no migration). Auth is LearnerOnly at the

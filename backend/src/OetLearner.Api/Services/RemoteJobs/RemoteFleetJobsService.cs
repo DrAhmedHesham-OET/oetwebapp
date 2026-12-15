@@ -82,7 +82,7 @@ public sealed class RemoteFleetJobsService(
             ["resourceId"] = resourceId,
         };
 
-    // ── state changes ────────────────────────────────────────────────────────
+    // state changes
 
     /// <summary>T2: <c>Failed</c>/<c>Quarantined</c>/<c>FallbackLocal</c>/<c>Cancelled</c> back to <c>Queued</c>; the fence is preserved.</summary>
     public async Task<(string? State, RemoteProblemResult? Error)> RequeueAsync(string jobId, string actorId, string actorName, CancellationToken ct)
@@ -183,7 +183,7 @@ public sealed class RemoteFleetJobsService(
         return (null, RemoteProblems.Conflict("invalid_transition", "The job cannot make this transition.", current));
     }
 
-    // ── stats / status ───────────────────────────────────────────────────────
+    // stats / status
 
     public async Task<Dictionary<string, object?>> StatsAsync(CancellationToken ct)
     {

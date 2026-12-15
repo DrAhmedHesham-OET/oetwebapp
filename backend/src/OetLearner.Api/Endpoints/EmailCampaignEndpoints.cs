@@ -102,7 +102,7 @@ public static class EmailCampaignEndpoints
         http.User.FindFirstValue(ClaimTypes.Name) ?? "Admin",
         http.User.FindFirstValue(ClaimTypes.Email));
 
-    // ── Public: the button ───────────────────────────────────────────────────
+    // Public: the button
 
     /// <summary>
     /// Records the click, remembers the campaign for checkout (an opaque token in a cookie, never an address in the URL), and sends the
@@ -187,7 +187,7 @@ public static class EmailCampaignEndpoints
         return Results.Ok(new { code = coupon.Code, campaignName = content.CampaignName });
     }
 
-    // ── Public: unsubscribe ──────────────────────────────────────────────────
+    // Public: unsubscribe
 
     private static async Task<IResult> UnsubscribePage(string token, LearnerDbContext db, CancellationToken ct)
     {

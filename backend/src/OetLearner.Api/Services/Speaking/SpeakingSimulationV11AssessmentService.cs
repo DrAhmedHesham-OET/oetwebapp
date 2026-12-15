@@ -269,7 +269,7 @@ Rules:
         });
         var input = BuildInput(card, turns, timing, rubricCriteria);
 
-        // ── Jev readiness (advisory, flag-gated, fail-soft, <= 3 s) ──
+        // Jev readiness (advisory, flag-gated, fail-soft, <= 3 s)
         // Strictly BEFORE the grade stopwatch below, so it can never count toward the latency SLA
         // (latency_sla_exceeded withholds the score). Sequential with the chain (the scoped
         // DbContext is not thread-safe). It never skips, reroutes or delays the pinned grade beyond
@@ -540,7 +540,7 @@ Rules:
         var high = parsed.RangeHigh ?? Math.Min(500, estimated + RangeWidth(confidence));
         if (low > high) (low, high) = (high, low);
 
-        // ── Jev cross-check (advisory, flag-gated, fail-soft, <= 3 s) ──
+        // Jev cross-check (advisory, flag-gated, fail-soft, <= 3 s)
         // After the grade is parsed and every score, the estimate and the range above are final, and
         // after the SLA checks, so it cannot withhold a score. It can only lower the stored confidence
         // LABEL to "low" (the range was already derived from the grader's own label, so it does not

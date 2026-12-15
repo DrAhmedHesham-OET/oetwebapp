@@ -226,7 +226,7 @@ public sealed class RealContentFolderImporter
         };
     }
 
-    // ─── Parsers ────────────────────────────────────────────────────────────
+    // Parsers
 
     private static readonly Regex ListeningSampleRx = new(@"listening sample\s*(\d+)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private static readonly Regex ReadingSampleRx = new(@"reading sample\s*(\d+)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
@@ -853,7 +853,7 @@ public sealed class RealContentFolderImporter
         return sb.ToString().Trim('-');
     }
 
-    // ─── Commit ─────────────────────────────────────────────────────────────
+    // Commit
 
     public async Task<RealContentCommitResult> CommitAsync(
         string adminId,
@@ -1219,7 +1219,7 @@ public sealed class RealContentFolderImporter
     }
 }
 
-// ── DTOs ────────────────────────────────────────────────────────────────────
+// DTOs
 
 public enum RealContentTarget
 {

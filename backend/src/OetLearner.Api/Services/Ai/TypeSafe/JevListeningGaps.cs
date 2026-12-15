@@ -104,7 +104,7 @@ public static class JevListeningGaps
         [BlankOrIrrelevant] = "The answer is empty or has nothing to do with the gap.",
     };
 
-    // ── Public entry point ──────────────────────────────────────────────────
+    // Public entry point
 
     /// <summary>
     /// Returns null when the flag is off (no call, nothing to do). Otherwise an
@@ -213,7 +213,7 @@ public static class JevListeningGaps
         }
     }
 
-    // ── Deterministic labelling (wins on exact / digits / units) ────────────
+    // Deterministic labelling (wins on exact / digits / units)
 
     /// <summary>
     /// The code-owned label for one gap, or null when only a semantic judgment
@@ -275,7 +275,7 @@ public static class JevListeningGaps
         }
     }
 
-    // ── Digits and units (deterministic) ────────────────────────────────────
+    // Digits and units (deterministic)
 
     private static readonly Regex TokenRx = new(@"\d+(?:[.,]\d+)*|[a-z%]+", RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
@@ -335,7 +335,7 @@ public static class JevListeningGaps
         return anyFacts && !theirs.Contains(mine);
     }
 
-    // ── Internals ───────────────────────────────────────────────────────────
+    // Internals
 
     /// <summary>Time-boxed (linked CTS) call; shared with the other Jev static advisors
     /// in this folder. Caller cancellation propagates; every other failure is a reason.</summary>

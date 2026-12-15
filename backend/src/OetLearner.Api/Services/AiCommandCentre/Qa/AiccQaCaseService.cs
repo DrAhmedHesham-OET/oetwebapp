@@ -293,7 +293,7 @@ public sealed class AiccQaCaseService(LearnerDbContext db, IAiccTransaction tx, 
         }, ct);
     }
 
-    // ── mapping ─────────────────────────────────────────────────────────────
+    // mapping
 
     private static AiccQaCaseSummary ToSummary(AiccDocument doc, AiccQaCaseBody body)
         => new(doc.Id, body.Name, body.Skill, body.Profession, body.AssetType, body.IsClean, body.IsCanary, body.ExpectedDefects.Count,

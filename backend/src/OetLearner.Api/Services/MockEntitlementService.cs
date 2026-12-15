@@ -261,8 +261,6 @@ public sealed class MockEntitlementService(
             Items: items);
     }
 
-    // ── Helpers ────────────────────────────────────────────────────────────
-
     /// <summary>
     /// True when the learner's plan itself covers unlimited mocks — i.e. the
     /// plan's EntitlementsJson declares the premium content tier. A merely

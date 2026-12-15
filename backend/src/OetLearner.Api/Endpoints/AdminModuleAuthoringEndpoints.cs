@@ -23,7 +23,7 @@ internal static class AdminModuleAuthoringEndpoints
 {
     internal static RouteGroupBuilder MapAdminModuleAuthoring(this RouteGroupBuilder admin)
     {
-        // ── Grammar Admin CRUD ────────────────────────
+        // Grammar Admin CRUD
 
         admin.MapGet("/grammar/lessons", async (AdminService service, CancellationToken ct,
             string? profession, string? status, string? search, int? page, int? pageSize)
@@ -50,7 +50,7 @@ internal static class AdminModuleAuthoringEndpoints
             => Results.Ok(await service.ForceDeleteGrammarLessonAsync(http.AdminId(), http.AdminName(), lessonId, ct)))
             .WithAdminWrite("AdminSystemAdmin");
 
-        // ── Grammar Publish Gate + AI Draft (Grounded) ────────────────
+        // Grammar Publish Gate + AI Draft (Grounded)
 
         admin.MapGet("/grammar/lessons/{lessonId}/publish-gate",
             async (string lessonId,
@@ -166,7 +166,7 @@ internal static class AdminModuleAuthoringEndpoints
             })
             .WithAdminWrite("AdminContentWrite");
 
-        // ── Writing Options (kill-switch + entitlement) ────────────────
+        // Writing Options (kill-switch + entitlement)
 
         admin.MapGet("/writing/options",
             async (OetLearner.Api.Services.Writing.IWritingOptionsProvider provider,
@@ -218,7 +218,7 @@ internal static class AdminModuleAuthoringEndpoints
             })
             .WithAdminWrite("AdminAiConfig");
 
-        // ── Vocabulary Admin CRUD ────────────────────────
+        // Vocabulary Admin CRUD
 
         admin.MapGet("/vocabulary/items", async (AdminService service, CancellationToken ct,
             string? profession, string? category, string? status, string? search, int? page, int? pageSize, string? recallSet,
@@ -375,7 +375,7 @@ internal static class AdminModuleAuthoringEndpoints
         })
             .WithAdminWrite("AdminContentWrite");
 
-        // ── Pronunciation Drill Admin CRUD ──────────────────
+        // Pronunciation Drill Admin CRUD
 
         admin.MapGet("/pronunciation/drills", async (AdminService service, CancellationToken ct,
             string? profession, string? difficulty, string? status, string? search, int? page, int? pageSize)
@@ -413,7 +413,7 @@ internal static class AdminModuleAuthoringEndpoints
             => Results.Ok(await draftService.GenerateDraftAsync(request, http.AdminId(), ct)))
             .WithAdminWrite("AdminContentWrite");
 
-        // ── Speaking mock sets (Wave 3 of docs/SPEAKING-MODULE-PLAN.md) ──
+        // Speaking mock sets (Wave 3 of docs/SPEAKING-MODULE-PLAN.md)
         // Curatorial pairing of two speaking role-plays. Permissions reuse
         // the existing AdminContent* grants — mock sets are a thin
         // composition over content the AdminContent permission already
@@ -447,7 +447,7 @@ internal static class AdminModuleAuthoringEndpoints
             => Results.Ok(await service.ForceDeleteSpeakingMockSetAsync(http.AdminId(), http.AdminName(), mockSetId, ct)))
             .WithAdminWrite("AdminSystemAdmin");
 
-        // ── Speaking calibration (Wave 4 of docs/SPEAKING-MODULE-PLAN.md) ──
+        // Speaking calibration (Wave 4 of docs/SPEAKING-MODULE-PLAN.md)
         // Admin curates gold-marked recordings; tutors then submit their
         // own rubric for the same recording. Drift report aggregates the
         // per-tutor mean absolute error so admins can spot outliers.

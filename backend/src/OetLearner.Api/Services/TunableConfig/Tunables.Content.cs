@@ -5,7 +5,7 @@ public static partial class Tunables
 {
     private const string AreaContent = "Content";
 
-    // ---- CP-01 text-extraction worker (live) ----
+    // CP-01 text-extraction worker (live)
     public static readonly Tunable<int> ContentExtractCycleMinutes = Int(
         "content.extract_cycle_minutes", AreaContent, "Text extraction cycle",
         "How often the worker looks for PDFs whose text has not been extracted.",
@@ -41,7 +41,7 @@ public static partial class Tunables
         "Wait before the fifth and every later attempt.",
         1440, 1, 10080, "minutes");
 
-    // ---- CP-02 PDF / OCR thresholds ----
+    // CP-02 PDF / OCR thresholds
     public static readonly Tunable<int> ContentPdfMinPageChars = Int(
         "content.pdf_min_page_chars", AreaContent, "Letters a page needs to count as text",
         "A PDF page with fewer letters than this has no usable text layer and is read by OCR instead.",
@@ -62,7 +62,7 @@ public static partial class Tunables
         "Most pages the local last-resort OCR reads from one scanned PDF.",
         20, 1, 200, "pages");
 
-    // ---- CP-04 upload caps outside the ContentUpload options ----
+    // CP-04 upload caps outside the ContentUpload options
     public static readonly Tunable<int> ContentBulkTextEntryMaxMb = Int(
         "content.bulk_text_entry_max_mb", AreaContent, "Bulk import: largest text file",
         "Largest .txt entry accepted in a bulk-import ZIP.",
@@ -93,7 +93,7 @@ public static partial class Tunables
         "Largest thumbnail image accepted for a Video Library item.",
         5, 1, 50, "MB");
 
-    // ---- CP-06 content staleness ----
+    // CP-06 content staleness
     public static readonly Tunable<int> ContentStalenessDays = Int(
         "content.staleness_days", AreaContent, "Content is stale after",
         "Published content not edited or used for this long is flagged stale.",
@@ -109,7 +109,7 @@ public static partial class Tunables
         "Content used fewer than this many times in the last 90 days is flagged as low usage.",
         5, 0, 10000, "uses");
 
-    // ---- CP-07 bulk / search caps ----
+    // CP-07 bulk / search caps
     public static readonly Tunable<int> ContentBulkIdLimit = Int(
         "content.bulk_id_limit", AreaContent, "Bulk action: papers per call",
         "Most papers accepted by one bulk action (publish, archive, delete ...). Keeps one transaction bounded.",

@@ -33,7 +33,7 @@ public sealed class AiccKbRuleService(LearnerDbContext db, IAiccTransaction tx, 
 
     private sealed record Clean(string RuleId, string Skill, string? Profession, string Class, string? Title, string Rationale, string? SourceReference);
 
-    // ── Reading ─────────────────────────────────────────────────────────────
+    // Reading
 
     private static AiccKbRuleBody? ReadBody(string json) => JsonSupport.Deserialize<AiccKbRuleBody?>(json, null);
 
@@ -106,7 +106,7 @@ public sealed class AiccKbRuleService(LearnerDbContext db, IAiccTransaction tx, 
         return ToView(row, body);
     }
 
-    // ── Draft, edit, discard ────────────────────────────────────────────────
+    // Draft, edit, discard
 
     private static void RequireEdit(AiccActor actor)
     {
@@ -216,7 +216,7 @@ public sealed class AiccKbRuleService(LearnerDbContext db, IAiccTransaction tx, 
         }, ct);
     }
 
-    // ── Diff and activation ─────────────────────────────────────────────────
+    // Diff and activation
 
     private static List<AiccKbRuleFieldChange> Changes(AiccKbRuleBody? current, AiccKbRuleBody proposed)
     {
@@ -286,7 +286,7 @@ public sealed class AiccKbRuleService(LearnerDbContext db, IAiccTransaction tx, 
         }, ct);
     }
 
-    // ── What governs production ─────────────────────────────────────────────
+    // What governs production
 
     public async Task<AiccKbGoverningReport> ProductionGoverningAsync(string? skill, string? profession, CancellationToken ct)
     {
@@ -300,7 +300,7 @@ public sealed class AiccKbRuleService(LearnerDbContext db, IAiccTransaction tx, 
             "Only active OFFICIAL_CRITERION and HOUSE_STYLE classifications are listed. UNVERIFIED rules and drafts never govern production. HOUSE_STYLE is a model-answer generation preference: it never becomes a candidate penalty by itself.");
     }
 
-    // ── Suggestions from the existing rulebooks (read-only) ─────────────────
+    // Suggestions from the existing rulebooks (read-only)
 
     private static string? AuthorityOf(OetRule rule, RuleKind kind)
     {

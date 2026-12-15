@@ -102,7 +102,7 @@ public static class LearningContentEndpoints
         .WithName("GetLearnerFeatureFlags")
         .WithSummary("Returns several learner-visible feature release gates in one request.");
 
-        // ── Grammar Lessons ───────────────────────────────────────────────
+        // Grammar Lessons
         var grammar = v1.MapGroup("/grammar");
 
         grammar.MapGet("/entitlement", async (
@@ -304,7 +304,7 @@ public static class LearningContentEndpoints
             return Results.Ok(new { status = "completed", score = req.Score, progress = GrammarLessonEndpointHelpers.MapGrammarProgress(progress) });
         });
 
-        // ── Video Lessons — RETIRED (replaced by the Video Library) ───────
+        // Video Lessons — RETIRED (replaced by the Video Library)
         // The legacy /v1/lessons feature is gone; every route answers 410 with
         // a successor pointer so stale clients get a deterministic signal.
         // The VideoLessons/LearnerVideoProgress tables are intentionally kept.
@@ -322,7 +322,7 @@ public static class LearningContentEndpoints
         lessons.MapGet("/{lessonId}", (string lessonId) => FeatureRetired());
         lessons.MapPost("/{lessonId}/progress", (string lessonId) => FeatureRetired());
 
-        // ── Strategy Guides ───────────────────────────────────────────────
+        // Strategy Guides
         var strategies = v1.MapGroup("/strategies");
 
         strategies.MapGet("/", async (

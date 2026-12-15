@@ -6,7 +6,6 @@ using System.Text.Json;
 
 namespace OetLearner.Api.Services.Reading;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Reading Learner Pathway Service — WS2
 //
 // Implements the learning pathway:
@@ -19,7 +18,6 @@ namespace OetLearner.Api.Services.Reading;
 // ReadingQuestionId is Guid — these cannot be FK-joined in EF Core.
 // Skill-tag metadata is written into ReadingPracticeSession.MetadataJson at
 // session creation time so SkillScoringService can read it without a join.
-// ═════════════════════════════════════════════════════════════════════════════
 
 // Interface for the pathway system (NOT the existing IReadingPathwayService)
 public interface IReadingLearnerPathwayService
@@ -29,7 +27,7 @@ public interface IReadingLearnerPathwayService
     Task AdvanceStageAsync(string userId, string newStage, CancellationToken ct);
 }
 
-// ── Request / Result DTOs ────────────────────────────────────────────────────
+// Request / Result DTOs
 
 public sealed record PathwayStatusDto(
     string CurrentStage,
@@ -46,7 +44,7 @@ public sealed record PathwayWeekDto(
     bool MockScheduled,
     bool IsCompleted);
 
-// ── Service Implementation ───────────────────────────────────────────────────
+// Service Implementation
 
 public sealed class ReadingLearnerPathwayService(
     LearnerDbContext db,

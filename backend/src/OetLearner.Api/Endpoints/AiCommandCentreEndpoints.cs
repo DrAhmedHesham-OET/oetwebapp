@@ -40,7 +40,7 @@ public static class AiCommandCentreEndpoints
     {
         var g = admin.MapGroup("/ai-command-centre");
 
-        // ── Overview and vocabulary ─────────────────────────────────────────
+        // Overview and vocabulary
         g.MapGet("/overview", async (LearnerDbContext db, IAiccRegistryService registry, CancellationToken ct) =>
             {
                 var agents = await registry.ListAgentsAsync(ct);
@@ -86,7 +86,7 @@ public static class AiCommandCentreEndpoints
             }))
             .WithAdminRead("AdminAiccReview");
 
-        // ── Agents, bundles, pointers ───────────────────────────────────────
+        // Agents, bundles, pointers
         g.MapGet("/agents", async (IAiccRegistryService registry, CancellationToken ct)
                 => Results.Ok(new { items = await registry.ListAgentsAsync(ct) }))
             .WithAdminRead("AdminAiccReview");
@@ -122,7 +122,7 @@ public static class AiCommandCentreEndpoints
                 => Results.Ok(await registry.RollbackAsync(agentId, body.Environment, body.Reason, AiccActor.FromPrincipal(http.User), ct)))
             .WithAdminWrite("AdminSystemAdmin");
 
-        // ── Jobs ────────────────────────────────────────────────────────────
+        // Jobs
         g.MapGet("/jobs", async (string? status, string? agentId, int? take, IAiccJobService jobs, CancellationToken ct)
                 => Results.Ok(new { items = await jobs.ListAsync(status, agentId, take ?? 50, ct) }))
             .WithAdminRead("AdminAiccReview");
@@ -153,7 +153,7 @@ public static class AiCommandCentreEndpoints
                 => Results.Ok(await jobs.CancelAsync(jobId, AiccActor.FromPrincipal(http.User), ct)))
             .WithAdminWrite("AdminAiccEdit");
 
-        // ── Usage ledger ────────────────────────────────────────────────────
+        // Usage ledger
         g.MapGet("/ledger", async (string? groupBy, DateTimeOffset? since, DateTimeOffset? until, IAiccLedgerService ledger, CancellationToken ct) =>
             {
                 var end = (until ?? DateTimeOffset.UtcNow).ToUniversalTime();
@@ -179,7 +179,7 @@ public static class AiCommandCentreEndpoints
             })
             .WithAdminRead("AdminSystemAdmin");
 
-        // ── Assets and versions ─────────────────────────────────────────────
+        // Assets and versions
         g.MapGet("/assets", async (string? skill, string? status, string? search, int? take, string? assetType, IAiccAssetService assets, CancellationToken ct)
                 => Results.Ok(new { items = await assets.ListAsync(skill, status, search, take ?? 50, ct, assetType) }))
             .WithAdminRead("AdminAiccReview");
@@ -254,7 +254,7 @@ public static class AiCommandCentreEndpoints
                 => Results.Ok(await assets.RollbackAsync(assetId, body.TargetVersionId, body.ConfirmedWhereUsed, body.Reason, AiccActor.FromPrincipal(http.User), ct)))
             .WithAdminWrite("AdminSystemAdmin");
 
-        // ── Validators, independent review, findings (spec section 05) ──────
+        // Validators, independent review, findings (spec section 05)
         g.MapPost("/versions/{versionId}/validate", async (string versionId, HttpContext http, IAiccReviewService reviews, CancellationToken ct)
                 => Results.Ok(await reviews.ValidateAsync(versionId, AiccActor.FromPrincipal(http.User), ct)))
             .WithAdminWrite("AdminAiccEdit");
@@ -331,7 +331,7 @@ public static class AiCommandCentreEndpoints
         g.MapPost("/self-check", () => Results.Ok(AiccSelfCheck.Run()))
             .WithAdminWrite("AdminAiccReview");
 
-        // ── Audit log (Super Admin; append-only, hash-chained) ──────────────
+        // Audit log (Super Admin; append-only, hash-chained)
         g.MapGet("/audit", async (string? entityKind, string? entityId, long? beforeSeq, int? take, LearnerDbContext db, CancellationToken ct) =>
             {
                 var query = db.AiccAuditEntries.AsNoTracking().AsQueryable();
@@ -349,7 +349,7 @@ public static class AiCommandCentreEndpoints
                 => Results.Ok(await audit.VerifyChainAsync(ct)))
             .WithAdminRead("AdminSystemAdmin");
 
-        // ── Modules (each owns its routes and permission tiers) ─────────────
+        // Modules (each owns its routes and permission tiers)
         g.MapAiccQa();
         g.MapAiccPlayground();
         g.MapAiccLibrary();

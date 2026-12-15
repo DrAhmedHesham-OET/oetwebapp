@@ -148,7 +148,7 @@ public class MediaNormalizationService(LearnerDbContext db)
     }
 }
 
-// ── DTOs ──
+// DTOs
 
 public record MediaAccessResult(bool Success, string? Url, string? Error);
 

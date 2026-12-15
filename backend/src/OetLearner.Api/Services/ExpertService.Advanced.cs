@@ -11,7 +11,7 @@ namespace OetLearner.Api.Services;
 
 public partial class ExpertService
 {
-    // ── Annotation Templates ─────────────────────────────────────────
+    // Annotation Templates
 
     public async Task<List<ExpertAnnotationTemplate>> GetAnnotationTemplatesAsync(
         string expertId, string? subtestCode, string? criterionCode, string? search, CancellationToken ct)
@@ -89,9 +89,7 @@ public partial class ExpertService
         return new { deleted = true };
     }
 
-    // ═══════════════════════════════════════════════════════════════
     // XE1: Queue Priority Visibility — WHY an item is high priority
-    // ═══════════════════════════════════════════════════════════════
 
     public async Task<object> GetQueueWithPriorityReasonsAsync(string expertId, CancellationToken ct)
     {
@@ -172,9 +170,7 @@ public partial class ExpertService
         };
     }
 
-    // ═══════════════════════════════════════════════════════════════
     // XE2: AI Pre-Fill for Expert Reviews
-    // ═══════════════════════════════════════════════════════════════
 
     public async Task<object> GetAiPreFillForReviewAsync(string expertId, string reviewRequestId, CancellationToken ct)
     {
@@ -266,7 +262,7 @@ public partial class ExpertService
         };
     }
 
-    // ── E7: Ask an Expert — Community Q&A ────────────────────────
+    // E7: Ask an Expert — Community Q&A
 
     public async Task<object> GetAskAnExpertThreadsAsync(int page, int pageSize, CancellationToken ct)
     {
@@ -342,7 +338,7 @@ public partial class ExpertService
         return new { id = reply.Id, isExpertVerified = true };
     }
 
-    // ── Amend submitted review ────────────────────────────────────────
+    // Amend submitted review
 
     public async Task<ExpertReviewAmendResponse> AmendReviewAsync(string reviewRequestId, string reviewerId, ExpertReviewAmendRequest request, CancellationToken ct)
     {
@@ -443,7 +439,7 @@ public partial class ExpertService
         return new ExpertAmendEligibilityResponse(true, amendCount, 2, hoursRemaining, null);
     }
 
-    // ── Rework chain history ──────────────────────────────────────────
+    // Rework chain history
 
     public async Task<ExpertReworkChainResponse> GetReworkChainAsync(string reviewRequestId, string reviewerId, CancellationToken ct)
     {
@@ -485,7 +481,7 @@ public partial class ExpertService
         return new ExpertReworkChainResponse(reviewRequestId, chain);
     }
 
-    // ── Bulk review operations ────────────────────────────────────────
+    // Bulk review operations
 
     public async Task<ExpertBulkClaimResponse> BulkClaimReviewsAsync(string reviewerId, ExpertBulkClaimRequest request, CancellationToken ct)
     {

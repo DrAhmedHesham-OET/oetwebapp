@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace OetLearner.Api.Domain;
 
-// ── Module Configuration ──────────────────────────────────────────────
+// Module Configuration
 
 /// <summary>Global configuration for the Private Speaking Sessions module.</summary>
 public class PrivateSpeakingConfig
@@ -73,7 +73,7 @@ public class PrivateSpeakingConfig
     public DateTimeOffset UpdatedAt { get; set; }
 }
 
-// ── Tutor Profile ─────────────────────────────────────────────────────
+// Tutor Profile
 
 /// <summary>Profile for an expert/tutor eligible for Private Speaking Sessions.</summary>
 [Index(nameof(ExpertUserId), IsUnique = true)]
@@ -162,7 +162,7 @@ public class PrivateSpeakingTutorCalendarConnection
     public PrivateSpeakingTutorProfile? TutorProfile { get; set; }
 }
 
-// ── Availability Rules ────────────────────────────────────────────────
+// Availability Rules
 
 /// <summary>Recurring weekly availability rule for a tutor.</summary>
 [Index(nameof(TutorProfileId), nameof(DayOfWeek))]
@@ -227,7 +227,7 @@ public class PrivateSpeakingAvailabilityOverride
     public PrivateSpeakingTutorProfile? TutorProfile { get; set; }
 }
 
-// ── Booking ───────────────────────────────────────────────────────────
+// Booking
 
 /// <summary>A Private Speaking Session booking record.</summary>
 [Index(nameof(LearnerUserId), nameof(Status))]
@@ -285,7 +285,7 @@ public class PrivateSpeakingBooking
     [MaxLength(32)]
     public string? ProfessionTrack { get; set; }
 
-    // ── Payment ──
+    // Payment
 
     [MaxLength(256)]
     public string? StripeCheckoutSessionId { get; set; }
@@ -318,7 +318,7 @@ public class PrivateSpeakingBooking
 
     public bool RefundIssued { get; set; }
 
-    // ── Entitlement accounting ──
+    // Entitlement accounting
 
     [MaxLength(64)]
     public string? EntitlementSubscriptionId { get; set; }
@@ -332,7 +332,7 @@ public class PrivateSpeakingBooking
     [MaxLength(128)]
     public string? EntitlementRestorationReason { get; set; }
 
-    // ── Zoom ──
+    // Zoom
 
     public long? ZoomMeetingId { get; set; }
 
@@ -352,7 +352,7 @@ public class PrivateSpeakingBooking
 
     public int ZoomRetryCount { get; set; }
 
-    // ── Reservation ──
+    // Reservation
 
     /// <summary>When the slot reservation expires if payment not completed.</summary>
     public DateTimeOffset? ReservationExpiresAt { get; set; }
@@ -361,7 +361,7 @@ public class PrivateSpeakingBooking
     [MaxLength(128)]
     public string? IdempotencyKey { get; set; }
 
-    // ── Session Details ──
+    // Session Details
 
     [MaxLength(2048)]
     public string? LearnerNotes { get; set; }
@@ -374,7 +374,7 @@ public class PrivateSpeakingBooking
     [MaxLength(1024)]
     public string? LearnerFeedback { get; set; }
 
-    // ── Cancellation / Reschedule ──
+    // Cancellation / Reschedule
 
     [MaxLength(64)]
     public string? CancelledBy { get; set; }
@@ -390,7 +390,7 @@ public class PrivateSpeakingBooking
     [MaxLength(64)]
     public string? RescheduledToBookingId { get; set; }
 
-    // ── External calendar sync ──
+    // External calendar sync
 
     [MaxLength(256)]
     public string? GoogleCalendarEventId { get; set; }
@@ -403,7 +403,7 @@ public class PrivateSpeakingBooking
 
     public DateTimeOffset? GoogleCalendarSyncedAt { get; set; }
 
-    // ── Attendance (Zoom-webhook no-show detection) ──
+    // Attendance (Zoom-webhook no-show detection)
 
     public DateTimeOffset? AttendanceJoinedAt { get; set; }
 
@@ -411,7 +411,7 @@ public class PrivateSpeakingBooking
 
     public bool AttendanceVerified { get; set; }
 
-    // ── Recording / AI feedback (Phase 3) ──
+    // Recording / AI feedback (Phase 3)
 
     [MaxLength(32)]
     public string? RecordingStatus { get; set; }
@@ -422,7 +422,7 @@ public class PrivateSpeakingBooking
     [MaxLength(32)]
     public string? AiFeedbackStatus { get; set; }
 
-    // ── Reminders ──
+    // Reminders
 
     /// <summary>JSON array of reminder MINUTE offsets already sent, e.g. [1440, 60, 15].</summary>
     [MaxLength(256)]
@@ -430,7 +430,7 @@ public class PrivateSpeakingBooking
 
     public bool DailyReminderSent { get; set; }
 
-    // ── Audit ──
+    // Audit
 
     public DateTimeOffset CreatedAt { get; set; }
 
@@ -438,12 +438,12 @@ public class PrivateSpeakingBooking
 
     public DateTimeOffset? CompletedAt { get; set; }
 
-    // ── Navigation ──
+    // Navigation
 
     public PrivateSpeakingTutorProfile? TutorProfile { get; set; }
 }
 
-// ── Audit Log ─────────────────────────────────────────────────────────
+// Audit Log
 
 /// <summary>Audit trail for critical Private Speaking actions.</summary>
 [Index(nameof(BookingId))]
@@ -472,7 +472,7 @@ public class PrivateSpeakingAuditLog
     public DateTimeOffset CreatedAt { get; set; }
 }
 
-// ── Enums ─────────────────────────────────────────────────────────────
+// Enums
 
 public enum PrivateSpeakingOverrideType
 {

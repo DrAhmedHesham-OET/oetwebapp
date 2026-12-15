@@ -115,7 +115,7 @@ public static class AdminAdsFunnelReportEndpoints
         var testIds = await MarketingEventSender.TestLearnerIdsAsync(db, ct);
         var minGroup = Tunables.AdsFunnelMinGroup.Value;
 
-        // ── Server rows (projected, never returned) ─────────────────────────────
+        // Server rows (projected, never returned)
         var quotes = (await db.BillingQuotes.AsNoTracking()
                 .Where(q => q.Source == AdsSource && q.CreatedAt >= fromUtc && q.CreatedAt < toUtc)
                 .Select(q => new QuoteRow(q.Id, q.UserId, q.Status, q.Currency, q.TotalAmount, q.CheckoutSessionId != null,
@@ -173,7 +173,7 @@ public static class AdminAdsFunnelReportEndpoints
             .Select(c => new { Verified = c.VerifiedAt != null, c.ContextJson })
             .ToListAsync(ct);
 
-        // ── Tally per group ───────────────────────────────────────────────────
+        // Tally per group
         var tallies = new Dictionary<string, Tally>(StringComparer.Ordinal);
         Tally For(string key)
         {

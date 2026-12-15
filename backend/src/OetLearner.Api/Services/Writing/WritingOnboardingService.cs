@@ -48,7 +48,7 @@ public interface IWritingOnboardingService
     Task<WritingBudgetAssessment> AssessBudgetAsync(string userId, CancellationToken ct);
     Task<bool> CanProceedToDiagnosticAsync(string userId, CancellationToken ct);
 
-    // ── V2 endpoint contract adapters (WritingV2Contracts shapes) ────────────
+    // V2 endpoint contract adapters (WritingV2Contracts shapes)
     Task<WritingProfileResponseV2> GetProfileAsync(string userId, CancellationToken ct);
     Task<WritingProfileResponseV2> SaveProfileAsync(string userId, WritingProfileUpdateRequest request, CancellationToken ct);
     Task<WritingBudgetAssessmentResponse> GetBudgetResponseAsync(string userId, CancellationToken ct);
@@ -253,9 +253,7 @@ public sealed class WritingOnboardingService(
             .ToList();
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
     // V2 endpoint adapters — translate to/from WritingV2Contracts shapes.
-    // ─────────────────────────────────────────────────────────────────────────
 
     public async Task<WritingProfileResponseV2> GetProfileAsync(string userId, CancellationToken ct)
     {

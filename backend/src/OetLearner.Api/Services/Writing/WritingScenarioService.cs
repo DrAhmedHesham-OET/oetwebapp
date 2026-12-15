@@ -61,7 +61,7 @@ public interface IWritingScenarioService
     Task<WritingScenarioView> UpdateAsync(string userId, Guid id, WritingScenarioView scenario, CancellationToken ct);
     Task<WritingScenarioView> ApproveAsync(string userId, Guid id, CancellationToken ct);
 
-    // ── V2 endpoint contract adapters ────────────────────────────────────────
+    // V2 endpoint contract adapters
     Task<WritingScenarioListResponse> ListScenariosAsync(string userId, string? profession, string? letterType, int? difficulty, bool? isDiagnostic, string? search, int page, int pageSize, CancellationToken ct);
     Task<WritingScenarioResponse?> GetScenarioAsync(string userId, Guid id, CancellationToken ct);
     Task<WritingScenarioResponse?> GetRandomScenarioAsync(string userId, string? profession, string? letterType, CancellationToken ct);
@@ -461,9 +461,7 @@ public sealed class WritingScenarioService(
     private static int StableSeed(string userId, DateTime date)
         => (userId ?? string.Empty).GetHashCode(StringComparison.Ordinal) ^ date.GetHashCode();
 
-    // ─────────────────────────────────────────────────────────────────────────
     // V2 endpoint adapters
-    // ─────────────────────────────────────────────────────────────────────────
 
     public async Task<WritingScenarioListResponse> ListScenariosAsync(string userId, string? profession, string? letterType, int? difficulty, bool? isDiagnostic, string? search, int page, int pageSize, CancellationToken ct)
     {

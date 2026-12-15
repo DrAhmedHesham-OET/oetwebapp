@@ -4,7 +4,6 @@ using OetLearner.Api.Domain;
 
 namespace OetLearner.Api.Services.Reading;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Lesson Service — Reading Module Pathway WS5
 //
 // Manages the 8 foundation lessons authored by the content team.  Each lesson
@@ -16,7 +15,6 @@ namespace OetLearner.Api.Services.Reading;
 //     → CompletedAt is stamped.
 //   • QuizAttempts is incremented only when a QuizScore is submitted.
 //   • Pass threshold: QuizScore >= 4 (out of 5).
-// ═════════════════════════════════════════════════════════════════════════════
 
 public interface ILessonService
 {
@@ -55,14 +53,14 @@ public sealed class LessonService(LearnerDbContext db) : ILessonService
 {
     private static int PassThreshold => OetLearner.Api.Services.TunableConfig.Tunables.ContentLeftReadingLessonQuizPassScore.Value; // QuizScore >= N out of 5
 
-    // ── GetLessonAsync ────────────────────────────────────────────────────────
+    // GetLessonAsync
 
     public async Task<ReadingLesson?> GetLessonAsync(string slug, CancellationToken ct)
         => await db.ReadingLessons
             .AsNoTracking()
             .FirstOrDefaultAsync(l => l.Slug == slug && l.IsPublished, ct);
 
-    // ── GetLessonsAsync ───────────────────────────────────────────────────────
+    // GetLessonsAsync
 
     public async Task<List<ReadingLesson>> GetLessonsAsync(CancellationToken ct)
         => await db.ReadingLessons
@@ -71,7 +69,7 @@ public sealed class LessonService(LearnerDbContext db) : ILessonService
             .OrderBy(l => l.OrderIndex)
             .ToListAsync(ct);
 
-    // ── UpdateProgressAsync ───────────────────────────────────────────────────
+    // UpdateProgressAsync
 
     public async Task<LearnerLessonProgress> UpdateProgressAsync(
         string userId,
@@ -125,7 +123,7 @@ public sealed class LessonService(LearnerDbContext db) : ILessonService
         return progress;
     }
 
-    // ── IsLessonUnlockedAsync ─────────────────────────────────────────────────
+    // IsLessonUnlockedAsync
 
     public async Task<bool> IsLessonUnlockedAsync(string userId, Guid lessonId, CancellationToken ct)
     {

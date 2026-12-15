@@ -5,7 +5,7 @@ using OetLearner.Api.Services.Content;
 
 namespace OetLearner.Api.Services.VideoLibrary;
 
-// ── Collection admin contracts ────────────────────────────────────────────────
+// Collection admin contracts
 
 /// <summary>A Bunny collection as surfaced to the admin console.</summary>
 public sealed record AdminCollectionDto(

@@ -38,7 +38,7 @@ public sealed class RemoteSpeakingJoinProducer(
     /// <summary>A grade is waiting on this: ahead of background work such as PDF extraction.</summary>
     private const int Priority = 5;
 
-    // ── producer ─────────────────────────────────────────────────────────────
+    // producer
 
     public async Task<SpeakingJoinEnqueue> EnqueueForSessionAsync(string sessionId, CancellationToken ct)
     {
@@ -199,7 +199,7 @@ public sealed class RemoteSpeakingJoinProducer(
         }
     }
 
-    // ── consumer ─────────────────────────────────────────────────────────────
+    // consumer
 
     public async Task<SpeakingAudioJoin?> TryServeAsync(string sessionId, IReadOnlyList<string> clipSha256s, CancellationToken ct)
     {
@@ -337,7 +337,7 @@ public sealed class RemoteSpeakingJoinProducer(
         }
     }
 
-    // ── cleanup with the clips ───────────────────────────────────────────────
+    // cleanup with the clips
 
     public async Task DeleteForSessionsAsync(IReadOnlyCollection<string> sessionIds, CancellationToken ct)
     {

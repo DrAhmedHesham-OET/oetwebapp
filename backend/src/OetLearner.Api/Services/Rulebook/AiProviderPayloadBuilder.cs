@@ -181,7 +181,6 @@ internal static class AiProviderPayloadBuilder
             || normalized.StartsWith("o5", StringComparison.Ordinal);
     }
 
-    // ─────────────────────────────────────────────────────────────────────────────
     // Vendor request limits.
     //
     // These are WHOLE-REQUEST rejections, not warnings: Z.AI answers an unsupported
@@ -190,7 +189,6 @@ internal static class AiProviderPayloadBuilder
     // existing MaxTokensParameter / IsOpenAiReasoningModel rules — means no call site has to
     // remember, and the next vendor with the same constraint is a table entry rather than
     // another scattered conditional.
-    // ─────────────────────────────────────────────────────────────────────────────
 
     /// <summary>
     /// Value of <c>temperature</c> a host will accept, or <see langword="null"/> to omit the

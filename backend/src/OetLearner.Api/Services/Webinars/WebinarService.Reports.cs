@@ -8,7 +8,7 @@ namespace OetLearner.Api.Services.Webinars;
 /// <summary>Registrant management, the per-webinar report, cross-event reporting and the CSV export (authorised admins only).</summary>
 public sealed partial class WebinarService
 {
-    // ── Registrants ──────────────────────────────────────────────────────
+    // Registrants
 
     public async Task<IReadOnlyList<WebinarRegistrantView>> RegistrantsAsync(string id, WebinarReportFilter filter, string? emailStatus, CancellationToken ct)
     {
@@ -132,7 +132,7 @@ public sealed partial class WebinarService
         return await RegistrantViewAsync(registrationId, ct);
     }
 
-    // ── Reports ──────────────────────────────────────────────────────────
+    // Reports
 
     public async Task<WebinarReport> ReportAsync(string id, CancellationToken ct)
     {
@@ -229,7 +229,7 @@ public sealed partial class WebinarService
         return (webinars, registrations);
     }
 
-    // ── CSV ──────────────────────────────────────────────────────────────
+    // CSV
 
     public async Task<(byte[] Content, string FileName)> ExportCsvAsync(WebinarAdmin admin, WebinarReportFilter filter, CancellationToken ct)
     {

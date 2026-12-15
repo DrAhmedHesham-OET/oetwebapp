@@ -332,7 +332,7 @@ public static class AiccWrEvidenceMap
         }
     }
 
-    // ── Duplicated request (a heuristic review aid, never a candidate rule) ─────────────────────────────
+    // Duplicated request (a heuristic review aid, never a candidate rule)
 
     private static readonly (string Concept, string[] Stems)[] Concepts =
     [
@@ -384,7 +384,7 @@ public static class AiccWrEvidenceMap
         }
     }
 
-    // ── Urgent referral: ongoing treated conditions and current medicines (owner rule OWN-W-019 / WA-11) ─
+    // Urgent referral: ongoing treated conditions and current medicines (owner rule OWN-W-019 / WA-11)
 
     private static readonly TimeSpan RxTimeout = TimeSpan.FromSeconds(1);
 

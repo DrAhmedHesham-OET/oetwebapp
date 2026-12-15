@@ -1624,7 +1624,7 @@ public sealed class AiAssistantOrchestrator(
     }
 }
 
-// --- Gateway streaming abstractions ---
+// Gateway streaming abstractions
 
 /// <summary>Chunk types yielded by the streaming gateway.</summary>
 public abstract record LlmStreamChunk;

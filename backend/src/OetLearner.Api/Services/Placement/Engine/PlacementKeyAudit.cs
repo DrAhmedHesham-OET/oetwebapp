@@ -4,7 +4,6 @@ using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Placement.Engine;
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Question bank audit (Free Placement Test specification, Q-01 / Q-02, 1 Dec 2026).
 //
 // Computed from the loaded bank every time an admin opens the placement inventory (it is a section of that
@@ -18,7 +17,6 @@ namespace OetLearner.Api.Services.Placement.Engine;
 // distractor, script and prompt, and a pilot evaluation with expert-rated responses, stay with the owner.
 //
 // JSON: members are snake_case and dictionaries hold anything whose keys are data, like the rest of the inventory.
-// ─────────────────────────────────────────────────────────────────────────────
 public static class PlacementKeyAudit
 {
     private const int MinOptions = 3;
@@ -154,7 +152,7 @@ public static class PlacementKeyAudit
         };
     }
 
-    // ── Per-item measurements ────────────────────────────────────────────────
+    // Per-item measurements
 
     private sealed class WordStats
     {
@@ -338,7 +336,7 @@ public static class PlacementKeyAudit
         _ => 1,
     };
 
-    // ── Summaries (one module, or one band of a module) ──────────────────────
+    // Summaries (one module, or one band of a module)
 
     private static double Rate(int part, int whole) =>
         whole == 0 ? 0.0 : Math.Round((double)part / whole, 3);

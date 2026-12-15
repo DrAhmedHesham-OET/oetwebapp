@@ -24,7 +24,7 @@ public static class AiToolsAdminEndpoints
             .RequireAuthorization("AdminAiConfig")
             .RequireRateLimiting("PerUser");
 
-        // ── Catalog (read-only) ─────────────────────────────────────────────
+        // Catalog (read-only)
         group.MapGet("/tools", async (LearnerDbContext db, CancellationToken ct) =>
         {
             var rows = await db.AiTools
@@ -46,7 +46,7 @@ public static class AiToolsAdminEndpoints
             return Results.Ok(new { tools = rows });
         });
 
-        // ── Grants list (per feature) ───────────────────────────────────────
+        // Grants list (per feature)
         group.MapGet("/grants", async (LearnerDbContext db, string? featureCode, CancellationToken ct) =>
         {
             var query = db.AiFeatureToolGrants.AsNoTracking().AsQueryable();
@@ -75,7 +75,7 @@ public static class AiToolsAdminEndpoints
             return Results.Ok(new { grants = rows });
         });
 
-        // ── Create grant ────────────────────────────────────────────────────
+        // Create grant
         group.MapPost("/grants", async (
             LearnerDbContext db,
             HttpContext http,
@@ -129,7 +129,7 @@ public static class AiToolsAdminEndpoints
             return Results.Ok(new { id });
         }).RequireRateLimiting("PerUserWrite");
 
-        // ── Toggle grant ────────────────────────────────────────────────────
+        // Toggle grant
         group.MapPatch("/grants/{id}", async (
             LearnerDbContext db,
             HttpContext http,
@@ -151,7 +151,7 @@ public static class AiToolsAdminEndpoints
             return Results.Ok(new { id = row.Id, isActive = row.IsActive });
         }).RequireRateLimiting("PerUserWrite");
 
-        // ── Delete grant (hard delete — audit log preserves history) ────────
+        // Delete grant (hard delete — audit log preserves history)
         group.MapDelete("/grants/{id}", async (
             LearnerDbContext db,
             HttpContext http,

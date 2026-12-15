@@ -5,11 +5,9 @@ using OetLearner.Api.Services.Billing;
 
 namespace OetLearner.Api.Services;
 
-// ════════════════════════════════════════════════════════════════════════════
 //  Admin Panel > Marketing > Discount Codes (owner handover 2 Nov 2026, Part C)
 //  Campaign lifecycle (publish, pause, resume, stop, duplicate, delete), the product picker, the campaign list and
 //  detail, and the audit trail. Pricing rules live in CouponRules; reports and exports in AdminService.DiscountCodeReports.
-// ════════════════════════════════════════════════════════════════════════════
 public partial class AdminService
 {
     /// <summary>Room for the selected plan and add-on code lists of one campaign (the columns were widened to 8192).</summary>
@@ -62,7 +60,7 @@ public partial class AdminService
         return version;
     }
 
-    // ── Lifecycle ───────────────────────────────────────────────────────────────
+    // Lifecycle
 
     /// <summary>
     /// Runs one campaign action: <c>publish</c>, <c>pause</c>, <c>resume</c>, <c>stop</c>, <c>duplicate</c> or <c>delete</c>. Every action writes an
@@ -292,7 +290,7 @@ public partial class AdminService
         return new { id = couponId, code, deleted = true, archived = false };
     }
 
-    // ── Product picker ──────────────────────────────────────────────────────────
+    // Product picker
 
     /// <summary>The live catalogue the product picker lists: every plan (profession variants included) and add-on, grouped and searchable on the client.</summary>
     public async Task<object> GetDiscountCodeCatalogueAsync(CancellationToken ct)
@@ -329,7 +327,7 @@ public partial class AdminService
         return new { plans, addOns };
     }
 
-    // ── List, detail, audit ─────────────────────────────────────────────────────
+    // List, detail, audit
 
     /// <summary>All campaigns with their live status, what each has earned and the KPI strip across them.</summary>
     public async Task<object> GetDiscountCodesAsync(string? status, string? search, CancellationToken ct)

@@ -6,14 +6,12 @@ using OetLearner.Api.Domain;
 
 namespace OetLearner.Api.Services.Reading;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Reading policy resolver — Slice R6 (built early because R4+R5 depend on it)
 //
 // Singleton ReadingPolicy row, read-through cached for 15s. All read paths
 // go through here; direct DbSet access is a code smell in this subsystem.
 //
 // Per-user overrides applied on top: extra-time entitlement, block flag.
-// ═════════════════════════════════════════════════════════════════════════════
 
 public interface IReadingPolicyService
 {

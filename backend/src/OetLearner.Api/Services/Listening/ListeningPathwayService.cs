@@ -5,7 +5,6 @@ using OetLearner.Api.Domain;
 
 namespace OetLearner.Api.Services.Listening;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Listening Pathway Service
 //
 // Mirrors the just-shipped Reading pathway (`ReadingPathwayService`) for
@@ -34,7 +33,6 @@ namespace OetLearner.Api.Services.Listening;
 // When Phase 2 lands (relational entities + skill-tagged questions + error
 // bank), the drilling branch can switch to a skill-targeted drill code the
 // way Reading does.
-// ═════════════════════════════════════════════════════════════════════════════
 
 public interface IListeningPathwayService
 {
@@ -70,7 +68,7 @@ public sealed class ListeningPathwayService(LearnerDbContext db) : IListeningPat
 
     public async Task<ListeningPathwaySnapshot> GetPathwayAsync(string userId, CancellationToken ct)
     {
-        // ── Listening attempts (any mode) that have been graded ──────────
+        // Listening attempts (any mode) that have been graded
         var completedAttempts = await db.Attempts.AsNoTracking()
             .Where(a => a.UserId == userId
                 && a.SubtestCode == Subtest
@@ -96,7 +94,7 @@ public sealed class ListeningPathwayService(LearnerDbContext db) : IListeningPat
             })
             .ToListAsync(ct);
 
-        // ── Best scaled across those attempts via Evaluation.CriterionScoresJson ──
+        // Best scaled across those attempts via Evaluation.CriterionScoresJson
         int? bestScaled = null;
         if (completedAttempts.Count > 0)
         {
@@ -144,20 +142,20 @@ public sealed class ListeningPathwayService(LearnerDbContext db) : IListeningPat
 
         var submittedAttemptCount = completedAttempts.Count + relationalAttempts.Count;
 
-        // ── Listening (or full) mock attempts ─────────────────────────────
+        // Listening (or full) mock attempts
         var listeningMockCount = await db.MockAttempts.AsNoTracking()
             .CountAsync(m => m.UserId == userId
                 && m.State == AttemptState.Submitted
                 && (m.SubtestCode == Subtest || m.MockType == "full"), ct);
 
-        // ── Anchor paper (most recent published Listening paper) ─────────
+        // Anchor paper (most recent published Listening paper)
         var anchorPaperId = await db.ContentPapers.AsNoTracking()
             .Where(p => p.SubtestCode == Subtest && p.Status == ContentStatus.Published)
             .OrderByDescending(p => p.UpdatedAt)
             .Select(p => p.Id)
             .FirstOrDefaultAsync(ct);
 
-        // ── Stage decision (first match wins) ─────────────────────────────
+        // Stage decision (first match wins)
         string stage;
         ListeningPathwayAction nextAction;
 

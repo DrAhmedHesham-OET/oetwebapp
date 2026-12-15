@@ -343,7 +343,7 @@ public sealed class RecallIncrementService(LearnerDbContext db)
     }
 }
 
-// ── DTOs ────────────────────────────────────────────────────────────────────
+// DTOs
 
 /// <param name="Count">NEW recalls of this word, added to what the set already holds.</param>
 /// <param name="CountOnTermId">Add the count to this existing word (when the file's spelling is another form of it).</param>

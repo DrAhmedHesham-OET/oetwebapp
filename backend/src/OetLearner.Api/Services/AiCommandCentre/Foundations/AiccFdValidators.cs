@@ -45,7 +45,7 @@ public static class AiccFdValidators
         _ => -1,
     };
 
-    // ── Reading ─────────────────────────────────────────────────────────────
+    // Reading
 
     public static AiccFdReport ValidateReading(string? contentJson) => ValidateReading(AiccFdJson.TryRead<AiccFdReadingExam>(contentJson));
 
@@ -150,7 +150,7 @@ public static class AiccFdValidators
         return Finish("reading", AiccFdConstants.ReadingSchemaVersion, sink, new AiccFdCounts(counts[0], counts[1], counts[2], total));
     }
 
-    // ── Listening ───────────────────────────────────────────────────────────
+    // Listening
 
     public static AiccFdReport ValidateListening(string? contentJson, IReadOnlyCollection<string>? mediaIds = null, int toleranceMs = 50)
         => ValidateListening(AiccFdJson.TryRead<AiccFdListeningExam>(contentJson), mediaIds, toleranceMs);
@@ -265,7 +265,7 @@ public static class AiccFdValidators
         return Finish("listening", AiccFdConstants.ListeningSchemaVersion, sink, new AiccFdCounts(counts[0], counts[1], counts[2], total));
     }
 
-    // ── Audio manifest (LISTEN-BASE-02 and 05) ──────────────────────────────
+    // Audio manifest (LISTEN-BASE-02 and 05)
 
     public static IReadOnlyList<AiccFdIssue> ValidateAudioManifest(AiccFdAudioManifest? manifest, IReadOnlyCollection<string>? mediaIds, int toleranceMs = 50)
     {
@@ -411,7 +411,7 @@ public static class AiccFdValidators
         return sink.Issues;
     }
 
-    // ── Shared pieces ───────────────────────────────────────────────────────
+    // Shared pieces
 
     private static string F(double seconds) => seconds.ToString("0.###", CultureInfo.InvariantCulture);
 

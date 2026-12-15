@@ -33,7 +33,7 @@ public interface IWritingCanonService
     Task<WritingCanonViolation> DisputeAsync(string userId, Guid violationId, string reason, CancellationToken ct);
     Task<WritingCanonViolation> ResolveDisputeAsync(string adminId, Guid violationId, string resolution, string? note, CancellationToken ct);
 
-    // ── V2 endpoint contract adapters ────────────────────────────────────────
+    // V2 endpoint contract adapters
     Task<WritingCanonRuleListResponseV2> ListCanonRulesV2Async(string userId, string? search, string? severity, string? category, CancellationToken ct);
     Task<WritingCanonRuleResponseV2?> GetCanonRuleAsync(string userId, string ruleId, CancellationToken ct);
     Task<WritingCanonViolationListResponse> GetMyViolationsForRuleAsync(string userId, string ruleId, CancellationToken ct);
@@ -201,9 +201,7 @@ public sealed class WritingCanonService(LearnerDbContext db, TimeProvider clock)
         return list.Any(v => string.Equals(v, value, StringComparison.OrdinalIgnoreCase));
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
     // V2 endpoint adapters
-    // ─────────────────────────────────────────────────────────────────────────
 
     public async Task<WritingCanonRuleListResponseV2> ListCanonRulesV2Async(string userId, string? search, string? severity, string? category, CancellationToken ct)
     {

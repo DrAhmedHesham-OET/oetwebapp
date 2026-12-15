@@ -55,7 +55,7 @@ public static class BillingExpansionV2Endpoints
         return app;
     }
 
-    // ── Pause / Resume ────────────────────────────────────────────
+    // Pause / Resume
 
     private static async Task<Results<Ok<Subscription>, ApiErrorResult>> PauseSubscription(HttpContext http, PauseRequest request, LearnerDbContext db, CancellationToken ct)
     {
@@ -93,7 +93,7 @@ public static class BillingExpansionV2Endpoints
         }
     }
 
-    // ── Cancellation intent (deflection flow) ─────────────────────
+    // Cancellation intent (deflection flow)
 
     private static async Task<Ok<CancellationIntentResponse>> CreateCancelIntent(HttpContext http, CancelIntentCreateRequest request, LearnerDbContext db, CancellationToken ct)
     {
@@ -170,7 +170,7 @@ public static class BillingExpansionV2Endpoints
         return TypedResults.Ok(intent);
     }
 
-    // ── Card update token redeem ──────────────────────────────────
+    // Card update token redeem
 
     private static async Task<Results<Ok<UpdateCardRedeemResponse>, NotFound>> RedeemUpdateCardLink(string token, LearnerDbContext db, CancellationToken ct)
     {
@@ -183,7 +183,7 @@ public static class BillingExpansionV2Endpoints
         return TypedResults.Ok(new UpdateCardRedeemResponse(link.UserId, link.SubscriptionId));
     }
 
-    // ── Bank accounts ─────────────────────────────────────────────
+    // Bank accounts
 
     private static async Task<Ok<List<BankAccountConfig>>> GetMyBankAccounts(HttpContext http, LearnerDbContext db, CancellationToken ct)
     {
@@ -260,7 +260,7 @@ public static class BillingExpansionV2Endpoints
         return TypedResults.NoContent();
     }
 
-    // ── Notification templates ────────────────────────────────────
+    // Notification templates
 
     private static async Task<Ok<List<BillingNotificationTemplate>>> ListNotificationTemplates(LearnerDbContext db, CancellationToken ct)
         => TypedResults.Ok(await db.BillingNotificationTemplates.OrderBy(t => t.Code).ThenBy(t => t.Channel).ToListAsync(ct));
@@ -317,7 +317,7 @@ public static class BillingExpansionV2Endpoints
         return TypedResults.Ok(await q.OrderByDescending(l => l.CreatedAt).Take(200).ToListAsync(ct));
     }
 
-    // ── Cancellation intent + deflection admin ────────────────────
+    // Cancellation intent + deflection admin
 
     private static async Task<Ok<List<CancellationIntent>>> ListCancellationIntents(LearnerDbContext db, [FromQuery] string? status, CancellationToken ct)
     {
@@ -369,7 +369,7 @@ public static class BillingExpansionV2Endpoints
         return TypedResults.NoContent();
     }
 
-    // ── CSV export ────────────────────────────────────────────────
+    // CSV export
 
     private static async Task<IResult> ExportMetricsCsv(LearnerDbContext db, [FromQuery] DateOnly from, [FromQuery] DateOnly to, [FromQuery] string? code, [FromQuery] string? region, CancellationToken ct)
     {
@@ -404,7 +404,7 @@ public static class BillingExpansionV2Endpoints
     }
 }
 
-// ── DTOs ──────────────────────────────────────────────────────────
+// DTOs
 
 public sealed record PauseRequest(int? Days, string? Reason);
 public sealed record CancelIntentCreateRequest(string Reason, string? ReasonDetail);

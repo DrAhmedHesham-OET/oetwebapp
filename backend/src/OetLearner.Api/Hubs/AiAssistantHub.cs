@@ -365,7 +365,7 @@ public class AiAssistantHub(
     }
 }
 
-// --- DTOs for hub communication ---
+// DTOs for hub communication
 
 public sealed record AiAssistantThreadDto(string Id, string Title, string Role, DateTimeOffset CreatedAt, string? ModelOverride = null);
 
@@ -569,7 +569,7 @@ internal static class AiAssistantAttachmentGuard
     }
 }
 
-// --- Streaming event types ---
+// Streaming event types
 
 public abstract record AssistantStreamEvent;
 public sealed record AssistantTextDelta(string Chunk) : AssistantStreamEvent;

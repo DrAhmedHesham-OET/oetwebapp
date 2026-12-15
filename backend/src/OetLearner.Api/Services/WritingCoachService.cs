@@ -316,9 +316,7 @@ public class WritingCoachService(
         return WritingCaseNotesMarkerExtractor.Derive(caseNotes);
     }
 
-    // ------------------------------------------------------------------
     // Helpers
-    // ------------------------------------------------------------------
 
     private static object BuildResponse(WritingCoachSession session, IReadOnlyList<WritingCoachSuggestion> suggestions)
         => new
@@ -405,13 +403,11 @@ public class WritingCoachService(
         return text.Length <= 512 ? text : text[..512];
     }
 
-    // ------------------------------------------------------------------
     // AI response parser. Permissive of either {suggestions:[…]} or
     // {findings:[…]} payload shapes — the gateway's Coach prompt template
     // currently emits "findings" but the W3A contract calls for
     // "suggestions". Tolerating both means a future prompt template change
     // won't silently break the coach.
-    // ------------------------------------------------------------------
 
     private readonly record struct ParsedAiSuggestion(
         string RuleId,

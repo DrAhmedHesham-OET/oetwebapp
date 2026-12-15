@@ -53,7 +53,7 @@ public static class AiccKnowledgeEndpoints
             }))
             .WithAdminRead("AdminAiccReview");
 
-        // ── Source register ─────────────────────────────────────────────────
+        // Source register
         k.MapGet("/sources", async (string? skill, string? profession, string? status, string? kind, string? tag, string? search, int? take, IAiccKnowledgeService svc, CancellationToken ct)
                 => Results.Ok(new { items = await svc.ListAsync(new AiccKbSourceQuery(skill, profession, status, kind, tag, search, take ?? 50), ct) }))
             .WithAdminRead("AdminAiccReview");
@@ -120,7 +120,7 @@ public static class AiccKnowledgeEndpoints
         k.MapPost("/self-check", () => Results.Ok(AiccKbSelfCheck.Run()))
             .WithAdminWrite("AdminAiccReview");
 
-        // ── Rule classes ────────────────────────────────────────────────────
+        // Rule classes
         k.MapGet("/rules", async (string? skill, string? profession, string? @class, string? status, string? search, int? take, IAiccKbRuleService svc, CancellationToken ct)
                 => Results.Ok(new { items = await svc.ListAsync(new AiccKbRuleQuery(skill, profession, @class, status, search, take ?? 100), ct) }))
             .WithAdminRead("AdminAiccReview");

@@ -330,7 +330,7 @@ public sealed class AiccPgOperationsService(LearnerDbContext db, IAiProviderRegi
         return new AiccPgErrorView(jobViews, callViews, codes);
     }
 
-    // ── internals ───────────────────────────────────────────────────────────
+    // internals
 
     private static int[] ParseLadder()
     {

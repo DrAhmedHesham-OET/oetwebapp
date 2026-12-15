@@ -41,7 +41,7 @@ public sealed partial class RemoteInputOutputService(
 
     public static string OutputKey(string jobId, long fence, string name) => $"remote-jobs/{jobId}/{fence}/{name}";
 
-    // ── inputs ───────────────────────────────────────────────────────────────
+    // inputs
 
     public async Task<RemoteInputOpen> OpenInputAsync(
         string nodeId,
@@ -145,7 +145,7 @@ public sealed partial class RemoteInputOutputService(
     private static string? Str(JsonElement element, string name)
         => element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 
-    // ── outputs ──────────────────────────────────────────────────────────────
+    // outputs
 
     /// <summary>
     /// Streams one binary output to a temp key while hashing it, then moves it onto its final per-job key. A declared-versus-computed

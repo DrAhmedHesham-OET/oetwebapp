@@ -80,7 +80,7 @@ public static class TutorEndpoints
             return Results.Ok(new { zoomUserId });
         });
 
-        // --- Tutor-owned class management ------------------------------------
+        // Tutor-owned class management
         // These delegate to LiveClassService which owns the live class graph.
         // The tutor's identity is enforced by ListExpertClassesAsync /
         // CreateExpertJoinTokenAsync via the LiveClass.TutorProfile.ExpertUserId

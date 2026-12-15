@@ -505,9 +505,7 @@ public sealed partial class WritingRuleEngine(IRulebookLoader loader, ILogger<Wr
         return unique;
     }
 
-    // ---------------------------------------------------------------------
     // Letter parsing
-    // ---------------------------------------------------------------------
 
     private sealed record LetterStructure(
         string[] Lines,
@@ -589,9 +587,7 @@ public sealed partial class WritingRuleEngine(IRulebookLoader loader, ILogger<Wr
         _ => 3,
     };
 
-    // ---------------------------------------------------------------------
     // Rule filtering
-    // ---------------------------------------------------------------------
 
     internal static List<OetRule> RulesApplicableTo(OetRulebook book, string context)
     {
@@ -618,9 +614,7 @@ public sealed partial class WritingRuleEngine(IRulebookLoader loader, ILogger<Wr
         return result;
     }
 
-    // ---------------------------------------------------------------------
     // Detector registry
-    // ---------------------------------------------------------------------
 
     private delegate IEnumerable<LintFinding> Detector(OetRule rule, WritingLintInput input, LetterStructure structure);
 
@@ -767,9 +761,7 @@ public sealed partial class WritingRuleEngine(IRulebookLoader loader, ILogger<Wr
         _ => null,
     };
 
-    // ---------------------------------------------------------------------
     // Detectors
-    // ---------------------------------------------------------------------
 
     // FINAL MASTER Writing Rulebook v1.0 (31 Aug 2026), §8 provenance audit:
     // R03.4 is OVERRIDDEN_OR_CORRECTED — "Smoking/alcohol are not universal
@@ -1712,9 +1704,7 @@ public sealed partial class WritingRuleEngine(IRulebookLoader loader, ILogger<Wr
         }
     }
 
-    // ---------------------------------------------------------------------
     // Newly ported detectors (mirror lib/rulebook/writing-rules.ts)
-    // ---------------------------------------------------------------------
 
     // R05.2 — address must not have trailing commas / full stops on any line
     private static IEnumerable<LintFinding> DetectAddressPunctuation(OetRule rule, WritingLintInput input, LetterStructure s)
@@ -1957,13 +1947,11 @@ public sealed partial class WritingRuleEngine(IRulebookLoader loader, ILogger<Wr
                     : "House consistency (WA-10): this letter mixes date styles. Slash, written and dot styles are all acceptable; using one of them for every date reads more consistently. This is not a grammar error.");
     }
 
-    // ---------------------------------------------------------------------
     // Global Model Answer Formatting & Sign-Off Rules (owner addendum,
     // 2026-09-06). Mandatory, system-wide; supersedes any conflicting
     // generated output or earlier implementation behaviour. Applied via the
     // always-on builtin battery in Lint() above, so these three checks run
     // for every profession/letter-type without any rulebook-JSON change.
-    // ---------------------------------------------------------------------
 
     // §1 — no round/square/curly brackets or placeholder brackets anywhere in
     // the final letter (e.g. "[Name]", "(Medical Practitioner)", "{Surname}").

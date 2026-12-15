@@ -5,7 +5,7 @@ public static partial class Tunables
 {
     private const string AreaSamiLeft = "Sami";
 
-    // ── CS-05 Anti-extraction budget (owner-approved 2026-10-23) ────────────────
+    // CS-05 Anti-extraction budget (owner-approved 2026-10-23)
     public static readonly Tunable<int> SamiLeftExtractionWindowChars = Int(
         "sami.extraction_window_chars", AreaSamiLeft, "Protected-source quote budget per learner",
         "Most characters of any one protected source (a rulebook, a course document) Sami may quote word for word to one learner within the quote budget window. It stops a learner rebuilding a whole rulebook one question at a time. Raising it weakens that protection.",
@@ -26,7 +26,7 @@ public static partial class Tunables
         "Most passages (chunks) drawn from one source in a single answer.",
         3, 1, 20, "passages");
 
-    // ── Context, hand-offs and notifications ────────────────────────────────────
+    // Context, hand-offs and notifications
     public static readonly Tunable<int> SamiLeftLiveAttemptMaxAgeHours = Int(
         "sami.live_attempt_max_age_hours", AreaSamiLeft, "Unfinished attempt counts as in progress for",
         "An unfinished practice or exam attempt younger than this puts Sami into exam mode (it will not help during a live exam). Older unfinished attempts are treated as abandoned.",
@@ -57,7 +57,7 @@ public static partial class Tunables
         "Most recent confirmed memory entries (learning and journey facts) given to Sami with every turn. More gives Sami more to go on but makes every turn larger.",
         24, 1, 200, "entries");
 
-    // ── Turn resolver word limits ───────────────────────────────────────────────
+    // Turn resolver word limits
     public static readonly Tunable<int> SamiLeftResolverMaxDeterministicWords = Int(
         "sami.resolver_max_deterministic_words", AreaSamiLeft, "Fixed-answer message length",
         "Longest message (in words) that may be answered by a fixed, no-model answer. Longer messages go to the model.",
@@ -73,7 +73,7 @@ public static partial class Tunables
         "Longest message (in words) that goes to the embedding and classifier stages. Longer messages are coaching or multi-part requests the model answers itself.",
         18, 3, 100, "words");
 
-    // ── Wording cache and live assets ───────────────────────────────────────────
+    // Wording cache and live assets
     public static readonly Tunable<int> SamiLeftWordingMaxChars = Int(
         "sami.wording_max_chars", AreaSamiLeft, "Learned wording length",
         "Longest learner message (in characters) that can be stored as a learned wording for navigation matching.",
@@ -94,7 +94,7 @@ public static partial class Tunables
         "Largest single test file accepted into the live-run store.",
         20, 1, 256, "MB");
 
-    // ── Index shape (changing these changes how NEW documents are indexed) ──────
+    // Index shape (changing these changes how NEW documents are indexed)
     public static readonly Tunable<int> SamiLeftChunkMaxChars = Int(
         "sami.chunk_max_chars", AreaSamiLeft, "Index passage: longest",
         "Longest page kept whole when a document is indexed for Sami; longer pages are split. WARNING: documents already indexed keep their old passages; the new size applies only to documents indexed or re-indexed afterwards. Keep it at or below the quote limit per source per turn.",

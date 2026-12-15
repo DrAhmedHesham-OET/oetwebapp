@@ -114,7 +114,7 @@ public sealed record EffectiveSettings(
     string? UpdatedByUserName,
     DateTimeOffset? UpdatedAt)
 {
-    // ── Video Library (Bunny Stream + playback attestation) ────────
+    // Video Library (Bunny Stream + playback attestation)
     // Declared as init-only properties (not positional params) so existing
     // EffectiveSettings construction sites keep compiling unchanged; the
     // provider sets them via object initializer in Merge.
@@ -271,7 +271,7 @@ public sealed record EmailSettings(
     string? SmtpPassword,
     string? SmtpFromAddress,
     string? SmtpFromName,
-    // ── Email partial-coverage gap (Wave 3) ────────────────────────
+    // Email partial-coverage gap (Wave 3)
     // Optional positional params with defaults so existing 9-arg call-sites
     // keep compiling. Brevo:WebhookSecret is decrypted by the provider.
     int? BrevoWelcomeTemplateId = null,
@@ -284,7 +284,7 @@ public sealed record EmailSettings(
     bool BrevoEnabled = false,
     bool SmtpEnabled = false,
     bool SmtpEnableSsl = true,
-    // ── Transactional / marketing sender split ─────────────────────
+    // Transactional / marketing sender split
     // Auth OTP and security mail must leave from a dedicated verified
     // sender so a marketing unsubscribe never blocks verification.
     string? AuthFromAddress = null,
@@ -309,7 +309,7 @@ public sealed record BillingSettings(
     string? PayPalCancelUrl,
     bool PayPalAdvancedCardsEnabled = true,
     string? PublicAppBaseUrl = null,
-    // ── Billing Core (non-gateway — Wave 4) ────────────────────────
+    // Billing Core (non-gateway — Wave 4)
     // Optional positional params with defaults so existing call-sites keep
     // compiling. These are the core (non-gateway) billing knobs.
     string? CheckoutBaseUrl = null,
@@ -343,7 +343,7 @@ public sealed record OAuthSettings(
     string? ApplePrivateKey,
     string? FacebookAppId,
     string? FacebookAppSecret,
-    // ── Auth external providers (Wave 4) ───────────────────────────
+    // Auth external providers (Wave 4)
     // LinkedIn is the genuine OAuth gap (ClientId + ClientSecret are secrets,
     // decrypted by the provider). Per-provider Enabled toggles default to env.
     // Optional positional params with defaults so existing call-sites compile.
@@ -368,7 +368,7 @@ public sealed record PushSettings(
     string? VapidSubject = null,
     string? VapidPublicKey = null,
     string? VapidPrivateKey = null,
-    // ── Web push enablement (Wave 4) ───────────────────────────────
+    // Web push enablement (Wave 4)
     // WebPush:Enabled master toggle. VAPID keys already live on this record.
     bool WebPushEnabled = false)
 {

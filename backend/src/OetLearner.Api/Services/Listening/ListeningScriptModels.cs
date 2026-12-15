@@ -1,6 +1,5 @@
 namespace OetLearner.Api.Services.Listening;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Listening post-submission script — shared shapes (owner remediation spec,
 // 21 Oct 2026, LIS-01 / LIS-02).
 //
@@ -9,7 +8,6 @@ namespace OetLearner.Api.Services.Listening;
 // on time-coded segments. The text comes only from the paper's own Audio Script
 // PDF (the text cached on the paper by ContentTextExtractionService); nothing is
 // inferred, generated or taken from a different paper.
-// ═════════════════════════════════════════════════════════════════════════════
 
 /// <summary>One printable line of a Listening script.</summary>
 /// <param name="Kind"><c>turn</c> (spoken text), <c>cue</c> (a pause or sound marker) or <c>heading</c>.</param>

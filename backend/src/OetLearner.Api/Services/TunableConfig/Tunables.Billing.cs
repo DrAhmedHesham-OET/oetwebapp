@@ -5,7 +5,7 @@ public static partial class Tunables
 {
     private const string AreaBilling = "Billing";
 
-    // ── BL-01 Payment reconciliation sweep ──────────────────────────────────────
+    // BL-01 Payment reconciliation sweep
     public static readonly Tunable<bool> BillingReconciliationEnabled = Bool(
         "billing.reconciliation_enabled", AreaBilling, "Payment reconciliation sweep",
         "Runs the scheduled check that finds payments settled at the provider but not granted locally (and the reverse), and repairs them. Turning it off stops the sweep; on-demand admin recovery still works.",
@@ -31,7 +31,7 @@ public static partial class Tunables
         "Most rows each reconciliation direction examines in one sweep.",
         200, 1, 5000, "rows", configKey: "Billing:Reconciliation:BatchSize");
 
-    // ── BL-02 Dunning ───────────────────────────────────────────────────────────
+    // BL-02 Dunning
     public static readonly Tunable<IReadOnlyList<string>> BillingDunningScheduleDays = Csv(
         "billing.dunning_schedule_days", AreaBilling, "Dunning campaign day schedule",
         "Eight comma-separated day numbers, in order, for the fixed campaign steps: first email, first retry, retry plus email, SMS banner, retry plus WhatsApp, pause, win-back coupon, cancel. Must be eight whole numbers that never go down; anything else falls back to 0,1,3,5,7,10,14,21.",
@@ -52,7 +52,7 @@ public static partial class Tunables
         "How often the dunning worker looks for campaigns that are due.",
         15, 1, 1440, "minutes");
 
-    // ── BL-03 Churn model ───────────────────────────────────────────────────────
+    // BL-03 Churn model
     public static readonly Tunable<double> BillingChurnWeightInactivity = Decimal(
         "billing.churn_weight_inactivity", AreaBilling, "Churn weight: inactivity",
         "Risk added per day since last login beyond the inactivity grace days (capped by the inactivity cap).",
@@ -158,7 +158,7 @@ public static partial class Tunables
         "Learners whose subscription expired longer ago than this are no longer scored.",
         90, 1, 730, "days");
 
-    // ── BL-04 Billing worker cadence ────────────────────────────────────────────
+    // BL-04 Billing worker cadence
     public static readonly Tunable<int> BillingChurnWorkerHours = Int(
         "billing.churn_worker_hours", AreaBilling, "Churn rollup interval",
         "How often the churn-risk rollup runs.",
@@ -194,13 +194,13 @@ public static partial class Tunables
         "How often completed payments are matched to pricing experiment assignments.",
         10, 1, 1440, "minutes");
 
-    // ── BL-05 Supported currencies ──────────────────────────────────────────────
+    // BL-05 Supported currencies
     public static readonly Tunable<IReadOnlyList<string>> BillingFxSupportedCurrencies = Csv(
         "billing.fx_supported_currencies", AreaBilling, "FX supported currencies",
         "Three-letter currency codes whose exchange rates are kept when rates are refreshed from the upstream provider (upper case).",
         "USD,GBP,EUR,AED,SAR,OMR,QAR,KWD,BHD,EGP,PKR,AUD,INR,CAD,JPY,CHF,SGD");
 
-    // ── BL-07 Billing leftovers ─────────────────────────────────────────────────
+    // BL-07 Billing leftovers
     public static readonly Tunable<int> BillingFxRateMaxAgeHours = Int(
         "billing.fx_rate_max_age_hours", AreaBilling, "FX rate freshness",
         "A stored exchange rate older than this is never used for a price or a payment amount: it is refreshed first, and when that fails no converted amount is shown (the checkout says so instead of using an old rate).",
@@ -262,7 +262,7 @@ public static partial class Tunables
         "A requested pause longer than this is shortened to this many days.",
         90, 1, 365, "days");
 
-    // ── BL-08 Cart, quote and checkout timing ───────────────────────────────────
+    // BL-08 Cart, quote and checkout timing
     public static readonly Tunable<int> BillingCartTtlDays = Int(
         "billing.cart_ttl_days", AreaBilling, "Cart lifetime",
         "How long a new cart stays valid.",
@@ -288,7 +288,7 @@ public static partial class Tunables
         "How long a PayPal checkout session is kept open.",
         3, 1, 168, "hours");
 
-    // ── BL-09 Free-tier caps ────────────────────────────────────────────────────
+    // BL-09 Free-tier caps
     public static readonly Tunable<int> BillingFreeWritingResults = Int(
         "billing.free_writing_results", AreaBilling, "Free Writing results per learner",
         "Successful free Writing results every learner gets on their designated free item.",
@@ -309,7 +309,7 @@ public static partial class Tunables
         "Rolling window the free Grammar lesson limit applies over.",
         7, 1, 90, "days");
 
-    // ── Nursing course version (owner brief "New Nursing Course - G9") ──────────
+    // Nursing course version (owner brief "New Nursing Course - G9")
     public static readonly Tunable<string> NursingDefaultCourseVersion = Choice(
         "billing.nursing_default_course_version", AreaBilling, "Nursing course version for new purchases",
         "Which Writing and Speaking video course a NEW Nursing purchase or grant receives (Premium Nursing Bundle, Classic Nursing and any package that opens the Nursing videos). 'g8' is the current course (default). Switch to 'g9' only when the owner approves G9: it applies to packages bought from then on, existing candidates keep their version, and G8 content is not deleted. The 'New Nursing Course - G9' package is always G9.",

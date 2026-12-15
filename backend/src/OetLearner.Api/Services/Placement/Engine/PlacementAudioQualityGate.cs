@@ -4,7 +4,6 @@ using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Placement.Engine;
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Objective checks of a generated audio clip (Free Placement Test specification of 1 Dec 2026, L-02).
 //
 // The checks run on the raw PCM the voice provider returned, in managed code only (no ffmpeg, no provider call):
@@ -12,7 +11,6 @@ namespace OetLearner.Api.Services.Placement.Engine;
 // clipping and the level spread between the lines of a conversation. They are stored with the clip and shown to
 // the reviewer BEFORE approval. They are warnings only: a clip is approved by a person who listened to all of it
 // (owner directive 2026-10-24), never by these numbers.
-// ─────────────────────────────────────────────────────────────────────────────
 
 /// <summary>One automatic warning about a clip. The reviewer must read it; it never approves or rejects.</summary>
 public sealed class PlacementAudioQualityFlag

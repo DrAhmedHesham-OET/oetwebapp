@@ -4,7 +4,6 @@ using OetLearner.Api.Services.Listening;
 
 namespace OetLearner.Api.Endpoints;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Listening Module Pathway — Phase 1 endpoints (A7)
 //
 // Surfaces the 5-stage learner flow described in OET_LISTENING_MODULE_PATHWAY.md
@@ -25,7 +24,6 @@ namespace OetLearner.Api.Endpoints;
 //     callers cannot probe for the existence of other learners' sessions.
 //   • Idempotent diagnostic submission: re-POSTing /diagnostic/submit returns
 //     the cached result rather than re-grading.
-// ═════════════════════════════════════════════════════════════════════════════
 
 /// <summary>
 /// Maps the OET Listening Module Pathway (Phase 1) endpoints under
@@ -46,9 +44,7 @@ public static class ListeningPathwayEndpoints
             .RequireAuthorization("LearnerOnly")
             .RequireRateLimiting("PerUser");
 
-        // ─────────────────────────────────────────────────────────────────
         // §5.2 Profile & stage
-        // ─────────────────────────────────────────────────────────────────
 
         group.MapGet("/profile", async (
             HttpContext http,
@@ -234,9 +230,7 @@ public static class ListeningPathwayEndpoints
 
 
 
-        // ─────────────────────────────────────────────────────────────────
         // §25.7 Practice/diagnostic — auto-save Part-A scratch notes
-        // ─────────────────────────────────────────────────────────────────
 
         group.MapPost("/practice/sessions/{sessionId:guid}/notes", async (
             Guid sessionId,
@@ -264,9 +258,7 @@ public static class ListeningPathwayEndpoints
         })
         .WithName("ListeningSaveSessionNotes");
 
-        // ─────────────────────────────────────────────────────────────────
         // §6.4 / §27 Multi-week pathway
-        // ─────────────────────────────────────────────────────────────────
 
         group.MapGet("/pathway", async (
             HttpContext http,
@@ -299,9 +291,7 @@ public static class ListeningPathwayEndpoints
         })
         .WithName("ListeningGetStage");
 
-        // ─────────────────────────────────────────────────────────────────
         // §6.5 / §7.4 Skill + accent dashboards
-        // ─────────────────────────────────────────────────────────────────
 
         group.MapGet("/skills/scores", async (
             HttpContext http,
@@ -351,7 +341,6 @@ public static class ListeningPathwayEndpoints
         })
         .WithName("ListeningGetAccentProgress");
 
-        // ─────────────────────────────────────────────────────────────────
         // §14 Dictation drill subsystem (Phase 4)
         //
         // Three routes power the dictation page:
@@ -360,7 +349,6 @@ public static class ListeningPathwayEndpoints
         //   3. GET  /dictation/stats          — header stats
         // Mounted on the same /v1/listening-pathway group so LearnerOnly + the
         // PerUser rate-limit partition apply automatically.
-        // ─────────────────────────────────────────────────────────────────
 
         group.MapPost("/dictation/sessions", async (
             DictationSessionRequest request,
@@ -422,14 +410,12 @@ public static class ListeningPathwayEndpoints
         })
         .WithName("ListeningGetDictationStats");
 
-        // ─────────────────────────────────────────────────────────────────
         // §15 Pronunciation library (Phase 4) — SM-2 spaced repetition.
         //
         // Six routes mirror the Reading vocabulary endpoints but operate
         // against the PronunciationCard + LearnerPronunciationCard tables.
         // All routes inherit LearnerOnly auth + the PerUser rate-limit
         // partition from the parent group.
-        // ─────────────────────────────────────────────────────────────────
 
         group.MapGet("/pronunciation", async (
             HttpContext http,
@@ -530,14 +516,12 @@ public static class ListeningPathwayEndpoints
         })
         .WithName("ListeningGetPronunciationStats");
 
-        // ─────────────────────────────────────────────────────────────────
         // §8.1 / §10 Daily plan engine (Phase 3)
         //
         // The 4 plan routes below mirror the Reading daily-plan endpoints
         // (cf. ReadingPathwayEndpoints.cs §23.2) but use the Listening
         // service surface and an idempotent generator. Cross-user item IDs
         // surface as 404 to prevent enumeration probes.
-        // ─────────────────────────────────────────────────────────────────
 
         group.MapGet("/plan/today", async (
             HttpContext http,
@@ -621,10 +605,8 @@ public static class ListeningPathwayEndpoints
         return app;
     }
 
-    // ─────────────────────────────────────────────────────────────────────
     // Request DTOs — kept private to the endpoints file because they only
     // exist to shape the JSON body for the dictation + pronunciation routes.
-    // ─────────────────────────────────────────────────────────────────────
 
     private sealed record DictationSessionRequest(int? TargetCount);
     private sealed record DictationSubmitRequest(string? LearnerAnswer);
@@ -670,9 +652,7 @@ public static class ListeningPathwayEndpoints
         };
     }
 
-    // ─────────────────────────────────────────────────────────────────────
     // Helpers
-    // ─────────────────────────────────────────────────────────────────────
 
     /// <summary>
     /// Display labels for L1..L8 — mirrors the lookup inside

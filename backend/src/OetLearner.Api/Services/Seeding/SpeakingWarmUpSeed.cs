@@ -29,9 +29,7 @@ public static class SpeakingWarmUpSeed
     private const string SeederUserId = "system-speaking-warmup-seed";
     private const string UniversalKey = "_universal";
 
-    // ─────────────────────────────────────────────────────────────────
     // Code-defined question pool — 15 per profession + the universal set
-    // ─────────────────────────────────────────────────────────────────
 
     /// <summary>
     /// One warm-up prompt. <paramref name="ModelAnswer"/> is the sample answer a
@@ -139,9 +137,7 @@ public static class SpeakingWarmUpSeed
         await db.SaveChangesAsync(ct);
     }
 
-    // ─────────────────────────────────────────────────────────────────
     // Helpers
-    // ─────────────────────────────────────────────────────────────────
 
     /// <summary>Question-only prompts (no published model answer yet).</summary>
     private static ImmutableArray<WarmUpPrompt> ToPrompts(params string[] questions)

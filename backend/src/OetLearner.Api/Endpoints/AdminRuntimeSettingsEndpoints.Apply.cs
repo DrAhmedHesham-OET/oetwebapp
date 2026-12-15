@@ -17,7 +17,7 @@ namespace OetLearner.Api.Endpoints;
 
 public static partial class AdminRuntimeSettingsEndpoints
 {
-    // ── Per-section appliers ───────────────────────────────────────
+    // Per-section appliers
 
     private static void ApplyEmail(RuntimeSettingsRow row, RuntimeSettingsEmailUpdate? d,
         IRuntimeSettingsProvider p, List<string> changed)
@@ -40,7 +40,7 @@ public static partial class AdminRuntimeSettingsEndpoints
         if (TrySetPlain(d.ProductFromName, v => row.ProductFromName = v, "email.productFromName", changed)) { }
         if (TrySetPlain(d.SupportFromAddress, v => row.SupportFromAddress = v, "email.supportFromAddress", changed)) { }
         if (TrySetPlain(d.SupportFromName, v => row.SupportFromName = v, "email.supportFromName", changed)) { }
-        // ── Email partial-coverage gap (Wave 3) ──
+        // Email partial-coverage gap (Wave 3)
         if (TrySetNullableInt(d.BrevoWelcomeTemplateId, v => row.BrevoWelcomeTemplateId = v, "email.brevoWelcomeTemplateId", changed)) { }
         if (TrySetNullableInt(d.BrevoPasswordChangedTemplateId, v => row.BrevoPasswordChangedTemplateId = v, "email.brevoPasswordChangedTemplateId", changed)) { }
         if (TrySetNullableInt(d.BrevoMfaEnabledTemplateId, v => row.BrevoMfaEnabledTemplateId = v, "email.brevoMfaEnabledTemplateId", changed)) { }
@@ -106,7 +106,7 @@ public static partial class AdminRuntimeSettingsEndpoints
         if (TrySetSecret(d.ApplePrivateKey, p, v => row.ApplePrivateKeyEncrypted = v, "oauth.applePrivateKey", changed)) { }
         if (TrySetPlain(d.FacebookAppId, v => row.FacebookAppId = v, "oauth.facebookAppId", changed)) { }
         if (TrySetSecret(d.FacebookAppSecret, p, v => row.FacebookAppSecretEncrypted = v, "oauth.facebookAppSecret", changed)) { }
-        // ── Auth external providers (Wave 4) — LinkedIn (the genuine gap) +
+        // Auth external providers (Wave 4) — LinkedIn (the genuine gap) +
         // per-provider Enabled toggles. LinkedIn ClientId + ClientSecret are
         // both secrets (encrypted at rest).
         if (TrySetSecret(d.LinkedInClientId, p, v => row.LinkedInClientIdEncrypted = v, "oauth.linkedInClientId", changed)) { }
@@ -735,7 +735,7 @@ public static partial class AdminRuntimeSettingsEndpoints
         return new string(value.Where(ch => !char.IsWhiteSpace(ch) && ch is not ('+' or '-' or '(' or ')')).ToArray());
     }
 
-    // ── Wave 4 appliers (FX / Billing core / Storage / PDF / Pronunciation /
+    // Wave 4 appliers (FX / Billing core / Storage / PDF / Pronunciation /
     //    Auth tokens / Web push) ────────────────────────────────────
     private static void ApplyFx(RuntimeSettingsRow row, RuntimeSettingsFxUpdate? d,
         IRuntimeSettingsProvider p, List<string> changed)
@@ -902,7 +902,7 @@ public static partial class AdminRuntimeSettingsEndpoints
         }
     }
 
-    // ── Per-field semantics ───────────────────────────────────────
+    // Per-field semantics
     // strings: null => do nothing (leave stored value untouched)
     // "********" => secret-mask sentinel: do nothing
     // ""       => clear stored value

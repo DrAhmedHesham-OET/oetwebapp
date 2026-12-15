@@ -61,7 +61,7 @@ public sealed class AiCreditRenewalWorker(
         var now = DateTimeOffset.UtcNow;
         var periodKey = $"month:{now:yyyy-MM}";
 
-        // ── 1. Monthly renewals ─────────────────────────────────────────────
+        // 1. Monthly renewals
         var userIds = await db.Subscriptions.AsNoTracking()
             .Where(s => s.Status == SubscriptionStatus.Active)
             .Select(s => s.UserId)
@@ -116,7 +116,7 @@ public sealed class AiCreditRenewalWorker(
             }
         }
 
-        // ── 2. Expiration sweep ─────────────────────────────────────────────
+        // 2. Expiration sweep
         var expiredCount = await credits.SweepExpiredAsync(now, ct);
 
         if (renewedCount > 0 || expiredCount > 0)

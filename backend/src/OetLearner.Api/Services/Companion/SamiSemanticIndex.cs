@@ -172,9 +172,7 @@ public sealed class SamiSemanticIndex(
     private readonly ConcurrentDictionary<string, QueryVector> _queries = new(StringComparer.Ordinal);
     private Snapshot? _snapshot;
 
-    // ─────────────────────────────────────────────────────────────────────────
     // Search
-    // ─────────────────────────────────────────────────────────────────────────
 
     public async Task<SamiSemanticSearch> SearchAsync(string? text, int topK, CancellationToken ct)
     {
@@ -269,9 +267,7 @@ public sealed class SamiSemanticIndex(
         return new SamiSemanticSearch(true, null, hits, margin);
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
     // Status / build
-    // ─────────────────────────────────────────────────────────────────────────
 
     public async Task<SamiSemanticStatus> GetStatusAsync(CancellationToken ct)
     {
@@ -440,9 +436,7 @@ public sealed class SamiSemanticIndex(
         }
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
     // Calibration
-    // ─────────────────────────────────────────────────────────────────────────
 
     public async Task<SamiSemanticCalibration?> CalibrateAsync(CancellationToken ct)
     {
@@ -540,9 +534,7 @@ public sealed class SamiSemanticIndex(
             SamiSemanticThresholds.AcceptMargin);
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
     // Loading
-    // ─────────────────────────────────────────────────────────────────────────
 
     private async Task<Snapshot> EnsureLoadedAsync(IServiceProvider sp, string model, CancellationToken ct)
     {
@@ -658,9 +650,7 @@ public sealed class SamiSemanticIndex(
         return map;
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
     // Vectors
-    // ─────────────────────────────────────────────────────────────────────────
 
     internal static string HashText(string normalisedText) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(normalisedText)));
@@ -716,9 +706,7 @@ public sealed class SamiSemanticIndex(
         return vector;
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
     // Query vector cache (an identical wording is not embedded twice)
-    // ─────────────────────────────────────────────────────────────────────────
 
     private bool TryGetQuery(string normalised, out float[] vector)
     {

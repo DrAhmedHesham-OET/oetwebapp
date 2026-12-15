@@ -32,7 +32,7 @@ public interface IWritingOcrService
     Task<WritingOcrJobView?> GetAsync(string userId, Guid jobId, CancellationToken ct);
     Task<WritingOcrJobView> ProcessAsync(string userId, Guid jobId, CancellationToken ct);
 
-    // ── V2 endpoint contract adapters ────────────────────────────────────────
+    // V2 endpoint contract adapters
     Task<WritingOcrJobResponse> QueueOcrJobAsync(string userId, IReadOnlyList<IFormFile> files, Guid? submissionId, CancellationToken ct);
     Task<WritingOcrJobResponse?> GetJobAsync(string userId, Guid jobId, CancellationToken ct);
 }
@@ -405,9 +405,7 @@ public sealed class WritingOcrService(
 
     private readonly record struct OcrResult(string Text, double ConfidenceScore);
 
-    // ─────────────────────────────────────────────────────────────────────────
     // V2 endpoint adapters
-    // ─────────────────────────────────────────────────────────────────────────
 
     public async Task<WritingOcrJobResponse> QueueOcrJobAsync(string userId, IReadOnlyList<IFormFile> files, Guid? submissionId, CancellationToken ct)
     {

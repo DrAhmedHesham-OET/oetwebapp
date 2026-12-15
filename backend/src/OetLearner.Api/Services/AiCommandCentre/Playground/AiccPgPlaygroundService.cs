@@ -94,7 +94,7 @@ public sealed class AiccPgPlaygroundService(
     public const string RetentionNotice =
         "This output is shown here only. The Command Centre keeps the call's ledger entry and a fingerprint of the input, never the text. Nothing from the Playground is kept as a training or test example.";
 
-    // ── catalogue and privacy preview ───────────────────────────────────────
+    // catalogue and privacy preview
 
     public async Task<AiccPgCatalogue> GetCatalogueAsync(CancellationToken ct)
     {
@@ -137,7 +137,7 @@ public sealed class AiccPgPlaygroundService(
             outcome.Scan, outcome.Decision, outcome.InputHash, outcome.Approval, total, Tunables.AiccPgMaxInputChars.Value, AiccPgText.InstructionLanguage(request.Prompt));
     }
 
-    // ── manual run (also the building block of Compare and Smart) ───────────
+    // manual run (also the building block of Compare and Smart)
 
     public async Task<AiccPgRunResult> RunAsync(AiccPgRunRequest r, string mode, AiccActor actor, CancellationToken ct)
     {
@@ -188,7 +188,7 @@ public sealed class AiccPgPlaygroundService(
             audited, r.Skill);
     }
 
-    // ── compare: one independent review of one output ───────────────────────
+    // compare: one independent review of one output
 
     public async Task<AiccPgReviewResult> ReviewAsync(AiccPgCompareReviewRequest r, AiccActor actor, CancellationToken ct)
     {
@@ -286,7 +286,7 @@ public sealed class AiccPgPlaygroundService(
             note + (sameProvider ? " The reviewer belongs to the same provider as the model that wrote the output, so this review is not provider-diverse." : ""), audited);
     }
 
-    // ── smart mode ──────────────────────────────────────────────────────────
+    // smart mode
 
     public AiccPgSmartRoute RouteSmart(AiccPgRunRequest r)
     {
@@ -314,7 +314,7 @@ public sealed class AiccPgPlaygroundService(
         return new AiccPgSmartRunResult(route, run);
     }
 
-    // ── save a chosen (or combined) output as a draft asset ─────────────────
+    // save a chosen (or combined) output as a draft asset
 
     public async Task<AiccAssetDetail> SaveDraftAsync(AiccPgSaveDraftRequest r, AiccActor actor, CancellationToken ct)
     {
@@ -370,7 +370,7 @@ public sealed class AiccPgPlaygroundService(
             r.Skill!, AiccPgText.Blank(r.Profession), assetType, null, null, title, JsonSupport.Serialize(content), null, null, false), actor, ct);
     }
 
-    // ── internals ───────────────────────────────────────────────────────────
+    // internals
 
     private sealed record PrivacyOutcome(AiccPgPrivacyScan Scan, AiccPgPrivacyDecision Decision, string InputHash, AiccPgApprovalView? Approval);
 

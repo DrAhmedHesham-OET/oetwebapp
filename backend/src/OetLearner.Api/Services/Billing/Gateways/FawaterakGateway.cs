@@ -384,7 +384,7 @@ public sealed class FawaterakGateway : IPaymentGateway
             string.IsNullOrWhiteSpace(currency) ? null : currency.Trim().ToUpperInvariant());
     }
 
-    // ───────────────────────── API v3 (OAuth client credentials) ─────────────────────────
+    // API v3 (OAuth client credentials)
     // Contract: https://app.fawaterak.com/documentation/llms-full.txt. Sandbox host is chosen by the admin-saved v3 base URL.
 
     internal static bool IsV2InvoiceId(string id) => id.Length > 0 && id.All(char.IsAsciiDigit);

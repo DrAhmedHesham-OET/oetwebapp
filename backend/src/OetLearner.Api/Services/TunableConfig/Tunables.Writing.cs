@@ -10,7 +10,7 @@ public static partial class Tunables
 {
     private const string AreaWriting = "Writing";
 
-    // ---- WR-01: grade chain (WritingGradeChainOptions now reads these) ------------------------------------------------------
+    // WR-01: grade chain (WritingGradeChainOptions now reads these)
 
     public static readonly Tunable<int> WritingGradeL1AttemptSeconds = Int(
         "writing.grade_l1_attempt_seconds", AreaWriting, "Grade attempt time: Claude Max route",
@@ -82,7 +82,7 @@ public static partial class Tunables
         "An identical letter (same learner, task and mode) submitted again inside this window is treated as the same grading attempt (double taps, browser retries).",
         10, 1, 120, "minutes");
 
-    // ---- WR-02: reviewer policy numbers (WritingReviewOptions now reads these) -----------------------------------------------
+    // WR-02: reviewer policy numbers (WritingReviewOptions now reads these)
 
     public static readonly Tunable<int> WritingReviewEnhancedThreshold = Int(
         "writing.review_enhanced_threshold", AreaWriting, "Enhanced verification score",
@@ -149,7 +149,7 @@ public static partial class Tunables
         "Enhanced passes after which a still-failing 400+ is published as recalibrated and flagged for a tutor.",
         2, 0, 5, "rounds", configKey: "Writing:Review:MaxEnhancedRounds");
 
-    // ---- WR-03: the reviewer call -------------------------------------------------------------------------------------------
+    // WR-03: the reviewer call
 
     public static readonly Tunable<double> WritingReviewTemperature = Decimal(
         "writing.review_temperature", AreaWriting, "Reviewer temperature",
@@ -171,7 +171,7 @@ public static partial class Tunables
         "Model id used for the reviewer's paid API fallback step when the saved reviewer order names no model.",
         "claude-opus-5-5");
 
-    // ---- WR-04: the evaluation (grade) call ---------------------------------------------------------------------------------
+    // WR-04: the evaluation (grade) call
 
     public static readonly Tunable<double> WritingGradeTemperature = Decimal(
         "writing.grade_temperature", AreaWriting, "Grade temperature",
@@ -188,7 +188,7 @@ public static partial class Tunables
         "Model name recorded on a grade when the provider reports no model. Display only.",
         "claude-sonnet-5");
 
-    // ---- WR-05: Model Answer generator and semantic validator pins ---------------------------------------------------------
+    // WR-05: Model Answer generator and semantic validator pins
 
     public static readonly Tunable<string> WritingModelAnswerProvider = Text(
         "writing.model_answer_provider", AreaWriting, "Model Answer provider",
@@ -240,7 +240,7 @@ public static partial class Tunables
         "Sampling temperature of the Model Answer semantic validator (0 = most deterministic).",
         0, 0, 1);
 
-    // ---- WR-06 / WR-07: temperatures of the Writing V2 AI calls and the other Writing AI calls -------------------------------
+    // WR-06 / WR-07: temperatures of the Writing V2 AI calls and the other Writing AI calls
     // (The prompt-template registry holds model and size metadata that no call site reads, so only the temperature each call
     // site really sends is exposed.)
 
@@ -352,7 +352,7 @@ public static partial class Tunables
         "writing.paper_read_model", AreaWriting, "Paper second-read model (fallback)",
         "Model id used when the second-read provider row has no default model of its own.", "gemini-3.5-flash");
 
-    // ---- Paper-Based booklet-text incident (owner brief 10 Nov 2026, docs/WRITING-PAPER-BOOKLET-INCIDENT-2026-11-10.md) ------
+    // Paper-Based booklet-text incident (owner brief 10 Nov 2026, docs/WRITING-PAPER-BOOKLET-INCIDENT-2026-11-10.md)
 
     public static readonly Tunable<bool> WritingPaperBookletFilterEnabled = Bool(
         "writing.paper_booklet_filter_enabled", AreaWriting, "Remove printed booklet text from paper reads",
@@ -394,7 +394,7 @@ public static partial class Tunables
         "writing.paper_feedback_gate_max_regrades", AreaWriting, "Feedback check: fresh grades before holding",
         "When a paper letter's feedback criticises text the candidate did not write (printed booklet text, a removed line), the result is discarded and graded again from scratch, at most this many times; after that it is held for an admin. Default 2.", 2, 0, 5, "regrades");
 
-    // ---- Paper-Based word review (owner directive 13 Nov 2026, docs/WRITING-PAPER-WORD-REVIEW-2026-11-13.md) ------------------
+    // Paper-Based word review (owner directive 13 Nov 2026, docs/WRITING-PAPER-WORD-REVIEW-2026-11-13.md)
 
     public static readonly Tunable<bool> WritingPaperWordReviewEnabled = Bool(
         "writing.paper_word_review_enabled", AreaWriting, "Paper letters: owner word review for unresolved words",
@@ -440,7 +440,7 @@ public static partial class Tunables
         "writing.paper_memory_global_min_agreements", AreaWriting, "Verified handwriting memory: agreements before cross-candidate reuse",
         "How many later owner decisions must have agreed with a verified entry, with none disagreeing, before it may settle another candidate's word. Only used while reuse across candidates is on. Default 5.", 5, 1, 100, "agreements");
 
-    // ---- WR-08: Writing crons (the interval is read on every loop, so a change applies without a restart) --------------------
+    // WR-08: Writing crons (the interval is read on every loop, so a change applies without a restart)
 
     public static readonly Tunable<int> WritingGradingSweepSeconds = Int(
         "writing.grading_sweep_seconds", AreaWriting, "Grading sweep interval",
@@ -498,7 +498,7 @@ public static partial class Tunables
         "writing.content_audit_minutes", AreaWriting, "Content audit interval",
         "How often recently changed Writing content is scanned. The scan looks back over the same span.", 60, 5, 1440, "minutes");
 
-    // ---- WR-11: Paper-Based workers ------------------------------------------------------------------------------------------
+    // WR-11: Paper-Based workers
 
     public static readonly Tunable<int> WritingPaperSweepSeconds = Int(
         "writing.paper_sweep_seconds", AreaWriting, "Paper processing sweep interval",
@@ -540,7 +540,7 @@ public static partial class Tunables
         "writing.paper_retry_cap_seconds", AreaWriting, "Paper retry longest wait",
         "Longest wait between paper retries.", 1800, 30, 86400, "seconds");
 
-    // ---- WR-12: subscription usage gauge (display only; sidecar URLs are infrastructure and stay in configuration) -----------
+    // WR-12: subscription usage gauge (display only; sidecar URLs are infrastructure and stay in configuration)
 
     public static readonly Tunable<double> WritingClaudeWeeklyTokenEstimate = Decimal(
         "writing.claude_weekly_token_estimate", AreaWriting, "Claude Max weekly token estimate",
@@ -555,7 +555,7 @@ public static partial class Tunables
         "writing.quota_poll_timeout_seconds", AreaWriting, "Subscription gauge timeout",
         "Time a sidecar usage read may take before the gauge shows unknown.", 8, 1, 60, "seconds");
 
-    // ---- WR-13: Writing OCR upload caps -------------------------------------------------------------------------------------
+    // WR-13: Writing OCR upload caps
 
     public static readonly Tunable<int> WritingOcrMaxFiles = Int(
         "writing.ocr_max_files", AreaWriting, "OCR images per job",
@@ -574,7 +574,7 @@ public static partial class Tunables
         "Largest HTTP upload body the OCR endpoint accepts. Keep it at least the OCR job size. Applies after the next restart.",
         30, 1, 200, "MB", restartRequired: true);
 
-    // ---- Repeat grading and reviewer evidence rule (owner order 11 Dec 2026, closeout W1; docs/ai-command-centre/16-WRITING-SPEAKING-CLOSEOUT-2026-12-11.md) --
+    // Repeat grading and reviewer evidence rule (owner order 11 Dec 2026, closeout W1; docs/ai-command-centre/16-WRITING-SPEAKING-CLOSEOUT-2026-12-11.md)
     // The same letter text graded four times scored 460, 460, 460 and 410, so a first grade can sit a band low on its own. Both switches ship OFF.
 
     public static readonly Tunable<bool> WritingSecondGradeEnabled = Bool(

@@ -21,7 +21,7 @@ public sealed partial class FreePracticeService
 {
     private const string CampaignAuditResource = "FreePracticeCampaign";
 
-    // ── Detail ───────────────────────────────────────────────────────────────────
+    // Detail
 
     private async Task<FreePracticeCampaignDetail> BuildDetailAsync(LearnerDbContext db, string campaignId, CancellationToken ct)
     {
@@ -259,7 +259,7 @@ public sealed partial class FreePracticeService
         }
     }
 
-    // ── Per-account support audit ────────────────────────────────────────────────
+    // Per-account support audit
 
     public async Task<FreePracticeAccountAudit> GetAccountAuditAsync(string userIdOrEmail, CancellationToken ct)
     {
@@ -345,7 +345,7 @@ public sealed partial class FreePracticeService
         return new FreePracticeAccountAudit(user.Id, user.Email, user.CreatedAt, isLearner, paid.Select(h => h.Reason).ToList(), result);
     }
 
-    // ── Ledger reconciliation ────────────────────────────────────────────────────
+    // Ledger reconciliation
 
     public async Task<FreePracticeLedgerReport> GetLedgerReportAsync(string campaignId, CancellationToken ct)
     {
@@ -399,7 +399,7 @@ public sealed partial class FreePracticeService
         return (windows.Count, mismatches);
     }
 
-    // ── Export ───────────────────────────────────────────────────────────────────
+    // Export
 
     public async Task<string> ExportCsvAsync(string campaignId, CancellationToken ct)
     {
@@ -465,7 +465,7 @@ public sealed partial class FreePracticeService
         return text.IndexOfAny([',', '"', '\n', '\r']) >= 0 ? "\"" + text.Replace("\"", "\"\"") + "\"" : text;
     }
 
-    // ── Self-check ───────────────────────────────────────────────────────────────
+    // Self-check
 
     public async Task<FreePracticeSelfCheckReport> RunSelfCheckAsync(CancellationToken ct)
     {

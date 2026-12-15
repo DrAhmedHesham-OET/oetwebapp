@@ -5,7 +5,7 @@ public static partial class Tunables
 {
     private const string AreaSecurity = "Security";
 
-    // ── Rate limits (SEC-01..SEC-04). Read inside the limiter's partition factory, so a change applies to every new
+    // Rate limits (SEC-01..SEC-04). Read inside the limiter's partition factory, so a change applies to every new
     //    window (a caller's current window finishes on the value it started with); no restart needed. ──────────────────
 
     public static readonly Tunable<int> SecurityRlPerUserPerMin = Int(
@@ -138,7 +138,7 @@ public static partial class Tunables
         "Status and thumbnail reads from the Paper-Based phone page per 10 minutes. Applies to new windows.",
         600, 10, 100000, "per 10 min");
 
-    // ── Sign-in, OTP and MFA (SEC-05) ────────────────────────────────────────────────────────────────────────────────
+    // Sign-in, OTP and MFA (SEC-05)
 
     public static readonly Tunable<int> SecuritySignInLockoutThreshold = Int(
         "security.signin_lockout_threshold", AreaSecurity, "Sign-in lockout: free failures",
@@ -180,7 +180,7 @@ public static partial class Tunables
         "How long the browser device-binding cookie lasts before the device is treated as new again.",
         365, 1, 730, "days");
 
-    // ── Pairing and attestation (SEC-06, SEC-09) ─────────────────────────────────────────────────────────────────────
+    // Pairing and attestation (SEC-06, SEC-09)
 
     public static readonly Tunable<int> SecurityDevicePairingCodeSeconds = Int(
         "security.device_pairing_code_seconds", AreaSecurity, "Device pairing code lifetime",
@@ -227,7 +227,7 @@ public static partial class Tunables
         "When on, a Google/Apple outage yields a blocking 'unknown' verdict instead of an advisory one. Off is the safe default.",
         false, configKey: "DeviceAttestation:FailClosedOnProviderError");
 
-    // ── Sign-in risk, trusted devices, IP intelligence (SEC-07, SEC-08, SEC-15) ───────────────────────────────────────
+    // Sign-in risk, trusted devices, IP intelligence (SEC-07, SEC-08, SEC-15)
 
     public static readonly Tunable<int> SecuritySignInImpossibleTravelHours = Int(
         "security.signin_impossible_travel_hours", AreaSecurity, "Sign-in risk: impossible-travel window",
@@ -249,7 +249,7 @@ public static partial class Tunables
         "How long an IP address lookup result (VPN/proxy/datacenter) is reused before the provider is asked again.",
         60, 1, 1440, "minutes");
 
-    // ── Cloudflare Turnstile (owner brief 10 Dec 2026) ─────────────────────────────────────────────────────────
+    // Cloudflare Turnstile (owner brief 10 Dec 2026)
     public static readonly Tunable<bool> TurnstileEnforced = Bool(
         "security.turnstile_enforced", AreaSecurity, "Turnstile enforcement",
         "On (default): once the Turnstile site key and secret key are saved, the server refuses a sign-up, sign-in or free-trial claim whose Turnstile token is missing, invalid, expired or already used. Off: no Turnstile check is made anywhere. Until both keys are saved nothing is enforced, whatever this says.",
@@ -295,7 +295,7 @@ public static partial class Tunables
         "On: signing in as an admin no longer signs that admin out everywhere else, so the admin panel and another browser/device stay signed in together. Candidate and tutor accounts keep single-active-session enforcement. Default on (owner directive 2026-10-24).",
         true);
 
-    // ── Feature switches that used to need a restart (SEC-12) ────────────────────────────────────────────────────────
+    // Feature switches that used to need a restart (SEC-12)
 
     public static readonly Tunable<bool> SecuritySponsorPortalEnabled = Bool(
         "security.sponsor_portal_enabled", AreaSecurity, "Sponsor portal and admin sponsor pages",
@@ -307,7 +307,7 @@ public static partial class Tunables
         "Kill-switch for the expert Listening score-override endpoint. Listening is auto-graded; off answers 'not found'.",
         false, configKey: "Features:ListeningExpertOverride");
 
-    // ── Owner Agent Console, video playback, Sentry (SEC-10, SEC-13, SEC-14) ──────────────────────────────────────────
+    // Owner Agent Console, video playback, Sentry (SEC-10, SEC-13, SEC-14)
 
     public static readonly Tunable<int> SecurityOwnerAgentUnlockMinutes = Int(
         "security.owner_agent_unlock_minutes", AreaSecurity, "Owner console unlock lifetime",

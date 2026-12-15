@@ -81,16 +81,16 @@ public static partial class OwnerAgentEndpoints
             .AddEndpointFilter<OwnerAgentGateFilter>()
             .WithTags("Owner Agent");
 
-        // ── Unlock lifecycle ────────────────────────────────────────────────
+        // Unlock lifecycle
         console.MapPost("/unlock/refresh", RefreshUnlock).RequireRateLimiting("PerUserWrite");
         console.MapPost("/lock", LockAsync).RequireRateLimiting("PerUserWrite");
 
-        // ── Status / lease ──────────────────────────────────────────────────
+        // Status / lease
         console.MapGet("/status", (HttpContext http, OwnerAgentClient client)
             => RelayResultAsync(client, http, HttpMethod.Get, OwnerAgentSidecarRoutes.Status, null));
         console.MapPost("/lease", LeaseAsync).RequireRateLimiting("PerUserWrite");
 
-        // ── Engine sign-in (vendor flows run inside the sidecar) ────────────
+        // Engine sign-in (vendor flows run inside the sidecar)
         console.MapPost("/auth/{engine}/connect", ConnectEngineAsync).RequireRateLimiting("PerUserWrite");
         console.MapGet("/auth/{engine}/flows/{flowId}", (string engine, string flowId, HttpContext http, OwnerAgentClient client)
             => RelayResultAsync(client, http, HttpMethod.Get,
@@ -99,10 +99,10 @@ public static partial class OwnerAgentEndpoints
         console.MapPost("/auth/{engine}/cancel", CancelEngineFlowAsync).RequireRateLimiting("PerUserWrite");
         console.MapPost("/auth/{engine}/logout", LogoutEngineAsync).RequireRateLimiting("PerUserWrite");
 
-        // ── GitHub tokens (write-only) ──────────────────────────────────────
+        // GitHub tokens (write-only)
         console.MapPut("/github-tokens", UpdateGithubTokensAsync).RequireRateLimiting("PerUserWrite");
 
-        // ── Sessions ────────────────────────────────────────────────────────
+        // Sessions
         // Whitelisted list filters (q, engine, status, includeArchived, before, limit) are validated and forwarded.
         console.MapGet("/sessions", (HttpContext http, OwnerAgentClient client)
             => RelayResultAsync(client, http, HttpMethod.Get, OwnerAgentSidecarRoutes.SessionsList(http.Request.Query), null));
@@ -125,7 +125,7 @@ public static partial class OwnerAgentEndpoints
             => RelayResultAsync(client, http, HttpMethod.Get,
                 OwnerAgentSidecarRoutes.SessionShip(OwnerAgentIds.RequireUlid(sessionId, "sessionId")), null));
 
-        // ── Operations ──────────────────────────────────────────────────────
+        // Operations
         console.MapPost("/kill-switch", KillSwitchAsync).RequireRateLimiting("PerUserWrite");
         console.MapPost("/apply-update", ApplyUpdateAsync).RequireRateLimiting("PerUserWrite");
         // Undo a kill switch / drain: sidecar POST /v1/admin/drain {draining:false}
@@ -155,9 +155,7 @@ public static partial class OwnerAgentEndpoints
         return app;
     }
 
-    // ════════════════════════════════════════════════════════════════════════
     //  /me + unlock lifecycle
-    // ════════════════════════════════════════════════════════════════════════
 
     private static async Task<IResult> GetMeAsync(
         HttpContext http,
@@ -279,9 +277,7 @@ public static partial class OwnerAgentEndpoints
         return Results.Ok(new { locked = true });
     }
 
-    // ════════════════════════════════════════════════════════════════════════
     //  Status / lease / engines / GitHub
-    // ════════════════════════════════════════════════════════════════════════
 
     private static Task<IResult> LeaseAsync(
         HttpContext http,
@@ -412,9 +408,7 @@ public static partial class OwnerAgentEndpoints
             login is null ? null : OwnerAgentAuditSanitizer.Scrub(login, 64)));
     }
 
-    // ════════════════════════════════════════════════════════════════════════
     //  Sessions
-    // ════════════════════════════════════════════════════════════════════════
 
     private static async Task<IResult> CreateSessionAsync(
         HttpContext http,
@@ -657,9 +651,7 @@ public static partial class OwnerAgentEndpoints
         return relay.Result;
     }
 
-    // ════════════════════════════════════════════════════════════════════════
     //  Operations
-    // ════════════════════════════════════════════════════════════════════════
 
     private static async Task<IResult> KillSwitchAsync(
         HttpContext http,
@@ -728,9 +720,7 @@ public static partial class OwnerAgentEndpoints
             dispatched ? ApplyUpdateDispatchedInstructions : ApplyUpdateInstructions));
     }
 
-    // ════════════════════════════════════════════════════════════════════════
     //  Helpers
-    // ════════════════════════════════════════════════════════════════════════
 
     private sealed record Relay(OwnerAgentSidecarResponse? Response, IResult Result)
     {

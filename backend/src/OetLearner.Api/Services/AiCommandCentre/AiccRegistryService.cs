@@ -386,7 +386,7 @@ public sealed class AiccRegistryService(LearnerDbContext db, IAiccTransaction tx
         return await db.AiccReleaseBundles.AsNoTracking().FirstOrDefaultAsync(b => b.Id == pointer.BundleId, ct);
     }
 
-    // ── internals ───────────────────────────────────────────────────────────
+    // internals
 
     /// <summary>Moves (or creates) one pointer inside the caller's unit of work; the old target becomes the rollback target.</summary>
     private async Task<AiccEnvironmentPointer> SetPointerAsync(string agentId, string environment, string bundleId, AiccActor actor, CancellationToken ct)

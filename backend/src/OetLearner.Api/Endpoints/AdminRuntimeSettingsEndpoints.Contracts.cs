@@ -15,7 +15,7 @@ using OetLearner.Api.Services.Settings;
 
 namespace OetLearner.Api.Endpoints;
 
-// ── Wire payload contracts ────────────────────────────────────────
+// Wire payload contracts
 
 /// <summary>Top-level PUT payload. Any omitted section means "do not touch that section".</summary>
 public sealed class RuntimeSettingsUpdateRequest
@@ -52,7 +52,7 @@ public sealed class RuntimeSettingsUpdateRequest
     public RuntimeSettingsWritingUpdate? Writing { get; set; }
     public RuntimeSettingsPlatformUpdate? Platform { get; set; }
     public RuntimeSettingsMessagingUpdate? Messaging { get; set; }
-    // ── Wave 4 ─────────────────────────────────────────────────────
+    // Wave 4
     public RuntimeSettingsFxUpdate? Fx { get; set; }
     public RuntimeSettingsBillingCoreUpdate? BillingCore { get; set; }
     public RuntimeSettingsStorageUpdate? Storage { get; set; }
@@ -367,7 +367,7 @@ public sealed class RuntimeSettingsEmailUpdate
     public string? SmtpPassword { get; set; }
     public string? SmtpFromAddress { get; set; }
     public string? SmtpFromName { get; set; }
-    // ── Email partial-coverage gap (Wave 3) ──
+    // Email partial-coverage gap (Wave 3)
     public JsonElement? BrevoWelcomeTemplateId { get; set; }
     public JsonElement? BrevoPasswordChangedTemplateId { get; set; }
     public JsonElement? BrevoMfaEnabledTemplateId { get; set; }
@@ -423,7 +423,7 @@ public sealed class RuntimeSettingsOAuthUpdate
     public string? ApplePrivateKey { get; set; }
     public string? FacebookAppId { get; set; }
     public string? FacebookAppSecret { get; set; }
-    // ── Auth external providers (Wave 4) — LinkedIn (secret id + secret) +
+    // Auth external providers (Wave 4) — LinkedIn (secret id + secret) +
     // per-provider Enabled toggles. "********" leaves a secret unchanged; "" clears.
     public string? LinkedInClientId { get; set; }
     public string? LinkedInClientSecret { get; set; }
@@ -545,7 +545,7 @@ public sealed class RuntimeSettingsPlacementUpdate
     public JsonElement? RetentionDays { get; set; }
 }
 
-// ── Wave 4 wire contracts ─────────────────────────────────────────
+// Wave 4 wire contracts
 
 /// <summary>FX / currency provider overrides (Wave 4). ApiKey is a secret
 /// ("********" leaves unchanged; "" clears).</summary>

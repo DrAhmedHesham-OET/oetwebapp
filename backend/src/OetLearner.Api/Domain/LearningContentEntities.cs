@@ -2,7 +2,7 @@ using System.ComponentModel.DataAnnotations;
 
 namespace OetLearner.Api.Domain;
 
-// ── Grammar Lessons ──
+// Grammar Lessons
 
 public class GrammarLesson
 {
@@ -58,7 +58,7 @@ public class LearnerGrammarProgress
     public DateTimeOffset? CompletedAt { get; set; }
 }
 
-// ── Video Lessons ──
+// Video Lessons
 
 public class VideoLesson
 {
@@ -119,7 +119,7 @@ public class LearnerVideoProgress
     public DateTimeOffset LastWatchedAt { get; set; }
 }
 
-// ── Strategy Guides ──
+// Strategy Guides
 
 public class StrategyGuide
 {

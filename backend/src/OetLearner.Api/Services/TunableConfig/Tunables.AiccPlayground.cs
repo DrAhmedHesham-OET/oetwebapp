@@ -9,7 +9,7 @@ public static partial class Tunables
 {
     private const string AreaAiccPlayground = "AI Command Centre: Playground and operations";
 
-    // ── Playground ──────────────────────────────────────────────────────────
+    // Playground
 
     public static readonly Tunable<int> AiccPgMaxInputChars = Int(
         "aicc.playground.max_input_chars", AreaAiccPlayground, "Largest Playground input",
@@ -71,7 +71,7 @@ public static partial class Tunables
         "A Super Admin approval to use anonymised candidate material in the Playground covers exactly one input (it is bound to the input's fingerprint) and expires after this many days.",
         7, 1, 90, "days");
 
-    // ── Operations ──────────────────────────────────────────────────────────
+    // Operations
 
     public static readonly Tunable<int> AiccPgEstimateWindowCalls = Int(
         "aicc.ops.estimate_window_calls", AreaAiccPlayground, "Calls behind a batch estimate",
@@ -98,7 +98,7 @@ public static partial class Tunables
         "How many of the most recent failed jobs and the most recent failed provider calls the error view lists.",
         50, 10, 500, "rows");
 
-    // ── Cost benchmark and monthly forecast (owner quality audit brief, 1 Dec 2026, section 09) ──
+    // Cost benchmark and monthly forecast (owner quality audit brief, 1 Dec 2026, section 09)
 
     public static readonly Tunable<int> AiccBenchMaxItems = Int(
         "aicc.bench.max_items", AreaAiccPlayground, "Cost benchmark: most items",

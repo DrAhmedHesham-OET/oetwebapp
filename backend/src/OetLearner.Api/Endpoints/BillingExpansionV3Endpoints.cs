@@ -34,7 +34,7 @@ public static class BillingExpansionV3Endpoints
         return app;
     }
 
-    // ── Learner-facing ────────────────────────────────────────────────
+    // Learner-facing
 
     private static async Task<Ok<List<PaymentMethodConfigDto>>> ListActivePaymentMethods(LearnerDbContext db, CancellationToken ct)
     {
@@ -61,7 +61,7 @@ public static class BillingExpansionV3Endpoints
         return await StreamQrAsync(imageKey, storage, ct);
     }
 
-    // ── Admin CRUD ────────────────────────────────────────────────────
+    // Admin CRUD
 
     private static async Task<Ok<List<PaymentMethodConfigDto>>> ListPaymentMethods(LearnerDbContext db, CancellationToken ct)
     {
@@ -178,8 +178,6 @@ public static class BillingExpansionV3Endpoints
         return TypedResults.Ok(PaymentMethodConfigDto.FromEntity(row));
     }
 
-    // ── Helpers ───────────────────────────────────────────────────────
-
     private static async Task<IResult> StreamQrAsync(string? imageKey, IFileStorage storage, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(imageKey) || !await storage.ExistsAsync(imageKey, ct))
@@ -205,7 +203,7 @@ public static class BillingExpansionV3Endpoints
             : "international";
 }
 
-// ── DTOs ──────────────────────────────────────────────────────────────
+// DTOs
 
 public sealed record PaymentMethodConfigUpsertRequest(
     string Key,

@@ -7,11 +7,9 @@ using OetLearner.Api.Services.Entitlements;
 
 namespace OetLearner.Api.Services.VideoLibrary;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Video Library entitlement gate — mirrors ContentEntitlementService.
 //
 // Source of truth
-// ───────────────
 //   Video-level tier comes from LibraryVideo.AccessTier ("free" | "premium").
 //   • "free"    → any authenticated learner may watch.
 //   • "premium" → requires either
@@ -32,11 +30,9 @@ namespace OetLearner.Api.Services.VideoLibrary;
 //   an add-on) still grants NOTHING — a bare eligible subscription is not enough.
 //
 // Denial signal
-// ─────────────
 //   AllowAccessAsync returns a result record; RequireAccessAsync throws
 //   ApiException.PaymentRequired("content_locked", …) — or Forbidden for
 //   frozen/expired — so call sites stay one-liners.
-// ═════════════════════════════════════════════════════════════════════════════
 
 public interface IVideoEntitlementService
 {
@@ -555,8 +551,6 @@ public sealed class VideoEntitlementService(
             where item.VideoId == videoId
             select category.Title).ToListAsync(ct);
     }
-
-    // ── Helpers ──────────────────────────────────────────────────────────
 
     /// <summary>
     /// Intersects two optional subtest restrictions. A null side imposes no restriction, so the

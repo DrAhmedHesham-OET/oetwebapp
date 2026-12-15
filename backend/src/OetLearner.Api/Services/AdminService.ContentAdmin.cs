@@ -13,9 +13,7 @@ namespace OetLearner.Api.Services;
 
 public partial class AdminService
 {
-    // ════════════════════════════════════════════
     //  Grammar Lessons
-    // ════════════════════════════════════════════
 
     public async Task<object> GetGrammarLessonsAsync(
         string? profession, string? status, string? search, int page, int pageSize, CancellationToken ct)
@@ -158,9 +156,7 @@ public partial class AdminService
         return new { id = lessonId, deleted = true };
     }
 
-    // ════════════════════════════════════════════
     //  Vocabulary Items
-    // ════════════════════════════════════════════
 
     public async Task<object> GetVocabularyItemsAsync(
         string? profession, string? category, string? status, string? search, int page, int pageSize, CancellationToken ct,
@@ -671,7 +667,7 @@ public partial class AdminService
             Errors: errors);
     }
 
-    // ── Bulk activate (publish) ─────────────────────────────────────────
+    // Bulk activate (publish)
 
     public async Task<object> BulkActivateVocabularyAsync(
         string adminId, string adminName, IReadOnlyList<string> itemIds, CancellationToken ct)
@@ -711,7 +707,7 @@ public partial class AdminService
         return new { totalRequested = itemIds.Count, activated, skipped, failed = errors.Count, errors };
     }
 
-    // ── Bulk free-preview toggle ────────────────────────────────────────
+    // Bulk free-preview toggle
 
     /// <summary>
     /// Bulk set or clear the free-preview flag on the given vocabulary terms.
@@ -761,7 +757,7 @@ public partial class AdminService
         return new AdminVocabularyBulkPreviewResponse(ids.Count, updated, errors.Count, freePreviewTotal, errors);
     }
 
-    // ── Bulk "Compound Words" list ──────────────────────────────────────
+    // Bulk "Compound Words" list
 
     /// <summary>
     /// Add or remove words from "Compound Words". A view of the same record: no frequency, set or audio changes, and
@@ -809,7 +805,7 @@ public partial class AdminService
         return new AdminVocabularyBulkCompoundResponse(ids.Count, changed.Count, errors.Count, errors);
     }
 
-    // ── Bulk archive ────────────────────────────────────────────────────
+    // Bulk archive
 
     public async Task<object> BulkArchiveVocabularyAsync(
         string adminId, string adminName, IReadOnlyList<string> itemIds, CancellationToken ct)
@@ -839,7 +835,7 @@ public partial class AdminService
         return new { totalRequested = itemIds.Count, archived, skipped };
     }
 
-    // ── Bulk set to draft ───────────────────────────────────────────────
+    // Bulk set to draft
 
     public async Task<object> BulkDraftVocabularyAsync(
         string adminId, string adminName, IReadOnlyList<string> itemIds, CancellationToken ct)
@@ -869,7 +865,7 @@ public partial class AdminService
         return new { totalRequested = itemIds.Count, drafted, skipped };
     }
 
-    // ── Audio generation progress (global) ──────────────────────────────
+    // Audio generation progress (global)
 
     public async Task<object> GetVocabularyAudioProgressAsync(CancellationToken ct)
     {
@@ -903,7 +899,7 @@ public partial class AdminService
         };
     }
 
-    // ── Selection-scoped audio generation / regeneration ─────────────────
+    // Selection-scoped audio generation / regeneration
 
     /// <summary>
     /// Enqueue ElevenLabs audio synthesis for a specific set of vocabulary items.
@@ -1095,7 +1091,7 @@ public partial class AdminService
         return new { enqueued };
     }
 
-    // ── CSV import (RFC-4180 aware) ─────────────────────────────────────
+    // CSV import (RFC-4180 aware)
 
     public async Task<AdminVocabularyImportPreviewResponse> PreviewVocabularyImportAsync(
         IFormFile file, string? importBatchId, string? recallSetCode, CancellationToken ct)
@@ -2814,9 +2810,7 @@ public partial class AdminService
             mismatches.Add(new AdminVocabularyImportReconciliationFieldMismatch("sourceProvenance", expected, storedSourceProvenance));
     }
 
-    // ════════════════════════════════════════════
     //  Conversation Templates
-    // ════════════════════════════════════════════
 
     public async Task<object> GetConversationTemplatesAsync(
         string? profession, string? status, string? search, int page, int pageSize, CancellationToken ct)
@@ -2996,9 +2990,7 @@ public partial class AdminService
         return new { id = templateId, deleted = true };
     }
 
-    // ════════════════════════════════════════════
     //  Pronunciation Drills
-    // ════════════════════════════════════════════
 
     public async Task<object> GetPronunciationDrillsAsync(
         string? profession, string? difficulty, string? status, string? search, int page, int pageSize, CancellationToken ct)
@@ -3187,9 +3179,7 @@ public partial class AdminService
         return new { id = drillId, deleted = true };
     }
 
-    // ════════════════════════════════════════════
     //  Notification Templates
-    // ════════════════════════════════════════════
 
     public async Task<object> GetNotificationTemplatesAsync(
         string? channel, string? category, int page, int pageSize, CancellationToken ct)
@@ -3405,9 +3395,7 @@ public partial class AdminService
         return new { id = templateId, deleted = true };
     }
 
-    // ════════════════════════════════════════════
     //  Free Tier Management
-    // ════════════════════════════════════════════
 
     public async Task<object> GetFreeTierConfigAsync(CancellationToken ct)
     {

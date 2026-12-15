@@ -1148,9 +1148,7 @@ public sealed class WritingTaskModelAnswerService(
         return ToDto(row, scenario, includeReport: true);
     }
 
-    // ---------------------------------------------------------------------
     // The full Model Answer gate (Addendum Rev8 §7, §14)
-    // ---------------------------------------------------------------------
 
     /// <summary>Bounded replay-discriminator bumps a Completed-collision retry
     /// may use before giving up and letting the caller's own catch block hold

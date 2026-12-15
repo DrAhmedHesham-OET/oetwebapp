@@ -312,7 +312,7 @@ public partial class AdminService
         return new { id = drillId, deleted = true };
     }
 
-    // ── Bulk (publish | archive | delete) ───────────────────────────────────
+    // Bulk (publish | archive | delete)
     //
     // T3: a single atomic bulk endpoint. The whole batch runs inside ONE
     // transaction and emits exactly ONE audit entry summarising the op.
@@ -496,8 +496,6 @@ public partial class AdminService
         return true;
     }
 
-    // ── helpers ───────────────────────────────────────────────────────────
-
     private static SpeakingDrillKind ParseDrillKind(string raw)
     {
         if (!Enum.TryParse<SpeakingDrillKind>(raw?.Trim(), ignoreCase: true, out var parsed)
@@ -566,9 +564,7 @@ public partial class AdminService
             archivedAt = content.ArchivedAt,
         };
 
-    // ════════════════════════════════════════════════════════════════════════
     //  Phase 11 (G.11) — AI-assisted drill drafting
-    // ════════════════════════════════════════════════════════════════════════
     //
     // Mirrors `AiDraftRolePlayCardAsync` in AdminService.SpeakingRolePlayCards.cs
     // but produces a flat micro-drill instead of a paired card+script. The

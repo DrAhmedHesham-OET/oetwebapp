@@ -111,9 +111,7 @@ public sealed class LiveClassRecordingProcessingService(
         use. Output the Arabic translation only, no commentary.
         """;
 
-    // ───────────────────────────────────────────────────────────────────
     // Transcribe — Whisper Large-v3 (or reuse Zoom AI Companion transcript)
-    // ───────────────────────────────────────────────────────────────────
 
     public async Task ProcessTranscribeAsync(string recordingId, CancellationToken ct)
     {
@@ -328,9 +326,7 @@ public sealed class LiveClassRecordingProcessingService(
         }
     }
 
-    // ───────────────────────────────────────────────────────────────────
     // Oversize recordings — remote audio extraction, then one call per chunk
-    // ───────────────────────────────────────────────────────────────────
 
     private async Task<AudioTranscription> HandleOversizeRecordingAsync(
         LiveClassRecording recording,
@@ -514,9 +510,7 @@ public sealed class LiveClassRecordingProcessingService(
         };
     }
 
-    // ───────────────────────────────────────────────────────────────────
     // Summarize — Sonnet-4.6 with cached system prompt → JSON
-    // ───────────────────────────────────────────────────────────────────
 
     public async Task ProcessSummarizeAsync(string recordingId, CancellationToken ct)
     {
@@ -594,9 +588,7 @@ public sealed class LiveClassRecordingProcessingService(
             recordingId, recording.AiSummary?.Length ?? 0, parsed?.ChapterCount ?? 0);
     }
 
-    // ───────────────────────────────────────────────────────────────────
     // Translate — Sonnet-4.6 EN→AR of the summary
-    // ───────────────────────────────────────────────────────────────────
 
     public async Task ProcessTranslateAsync(string recordingId, CancellationToken ct)
     {
@@ -676,9 +668,7 @@ public sealed class LiveClassRecordingProcessingService(
             recordingId, recording.AiSummaryAr is not null);
     }
 
-    // ───────────────────────────────────────────────────────────────────
     // Embed — chunk the transcript and persist 1536-d vectors
-    // ───────────────────────────────────────────────────────────────────
 
     public async Task ProcessEmbedAsync(string recordingId, CancellationToken ct)
     {
@@ -745,9 +735,7 @@ public sealed class LiveClassRecordingProcessingService(
             recordingId, inserted);
     }
 
-    // ───────────────────────────────────────────────────────────────────
     // Helpers
-    // ───────────────────────────────────────────────────────────────────
 
     /// <summary>
     /// Semantic vectors for the transcript chunks, with the label of the model that produced them.

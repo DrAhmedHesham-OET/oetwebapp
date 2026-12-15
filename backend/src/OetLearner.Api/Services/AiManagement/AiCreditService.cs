@@ -5,7 +5,6 @@ using OetLearner.Api.Domain;
 
 namespace OetLearner.Api.Services.AiManagement;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Credit ledger (Slice 6). Append-only journal of AI credit movements.
 //
 // This exists alongside (not replacing) the quota counter in Slice 2.
@@ -15,7 +14,6 @@ namespace OetLearner.Api.Services.AiManagement;
 //
 // The two converge at renewal time: the renewal worker reads the plan,
 // inserts a PlanRenewal ledger entry, and resets the monthly counter.
-// ═════════════════════════════════════════════════════════════════════════════
 
 public interface IAiCreditService
 {

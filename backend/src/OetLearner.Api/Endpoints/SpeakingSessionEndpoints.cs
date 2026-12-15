@@ -145,9 +145,7 @@ public static class SpeakingSessionEndpoints
         return app;
     }
 
-    // ─────────────────────────────────────────────────────────────────
     // POST /v1/speaking/sessions
-    // ─────────────────────────────────────────────────────────────────
     private static async Task<IResult> CreateAsync(
         HttpContext http,
         [FromBody] CreateSpeakingSessionRequest body,
@@ -159,9 +157,7 @@ public static class SpeakingSessionEndpoints
         return Results.Ok(resp);
     }
 
-    // ─────────────────────────────────────────────────────────────────
     // GET /v1/speaking/sessions/{id}
-    // ─────────────────────────────────────────────────────────────────
     private static async Task<IResult> GetAsync(
         HttpContext http,
         string id,
@@ -173,9 +169,7 @@ public static class SpeakingSessionEndpoints
         return Results.Ok(detail);
     }
 
-    // ─────────────────────────────────────────────────────────────────
     // POST /v1/speaking/sessions/{id}/start-warmup
-    // ─────────────────────────────────────────────────────────────────
     private static async Task<IResult> StartWarmupAsync(
         HttpContext http,
         string id,
@@ -187,9 +181,7 @@ public static class SpeakingSessionEndpoints
         return Results.Ok(detail);
     }
 
-    // ─────────────────────────────────────────────────────────────────
     // POST /v1/speaking/sessions/{id}/finish-warmup
-    // ─────────────────────────────────────────────────────────────────
     private static async Task<IResult> FinishWarmupAsync(
         HttpContext http,
         string id,
@@ -201,9 +193,7 @@ public static class SpeakingSessionEndpoints
         return Results.Ok(detail);
     }
 
-    // ─────────────────────────────────────────────────────────────────
     // POST /v1/speaking/sessions/{id}/leave-queue
-    // ─────────────────────────────────────────────────────────────────
     private static async Task<IResult> LeaveQueueAsync(
         HttpContext http,
         string id,
@@ -215,9 +205,7 @@ public static class SpeakingSessionEndpoints
         return Results.NoContent();
     }
 
-    // ─────────────────────────────────────────────────────────────────
     // POST /v1/speaking/sessions/{id}/start-roleplay
-    // ─────────────────────────────────────────────────────────────────
     private static async Task<IResult> StartRolePlayAsync(
         HttpContext http,
         string id,
@@ -229,9 +217,7 @@ public static class SpeakingSessionEndpoints
         return Results.Ok(detail);
     }
 
-    // ─────────────────────────────────────────────────────────────────
     // POST /v1/speaking/sessions/{id}/end
-    // ─────────────────────────────────────────────────────────────────
     private static async Task<IResult> EndAsync(
         HttpContext http,
         string id,
@@ -243,9 +229,7 @@ public static class SpeakingSessionEndpoints
         return Results.Ok(detail);
     }
 
-    // ─────────────────────────────────────────────────────────────────
     // POST /v1/speaking/sessions/{id}/abandon
-    // ─────────────────────────────────────────────────────────────────
     private static async Task<IResult> AbandonAsync(
         HttpContext http,
         string id,
@@ -256,9 +240,7 @@ public static class SpeakingSessionEndpoints
         return Results.Ok(await sessions.AbandonSessionAsync(userId, id, ct));
     }
 
-    // ─────────────────────────────────────────────────────────────────
     // POST /v1/speaking/sessions/{id}/submit
-    // ─────────────────────────────────────────────────────────────────
     private static async Task<IResult> SubmitForMarkingAsync(
         HttpContext http,
         string id,
@@ -270,9 +252,7 @@ public static class SpeakingSessionEndpoints
         return Results.Ok(detail);
     }
 
-    // ─────────────────────────────────────────────────────────────────
     // POST /v1/speaking/sessions/{id}/consent
-    // ─────────────────────────────────────────────────────────────────
     private static async Task<IResult> ConsentAsync(
         HttpContext http,
         string id,
@@ -290,9 +270,7 @@ public static class SpeakingSessionEndpoints
         return Results.Ok(detail);
     }
 
-    // ─────────────────────────────────────────────────────────────────
     // POST /v1/speaking/sessions/{id}/ai-assess
-    // ─────────────────────────────────────────────────────────────────
     private static async Task<IResult> AiAssessAsync(
         HttpContext http,
         string id,
@@ -327,9 +305,7 @@ public static class SpeakingSessionEndpoints
         return assessment is null ? Results.Accepted() : Results.Ok(assessment);
     }
 
-    // ─────────────────────────────────────────────────────────────────
     // GET /v1/speaking/sessions/{id}/ai-assessment
-    // ─────────────────────────────────────────────────────────────────
     private static async Task<IResult> GetAiAssessmentAsync(
         HttpContext http,
         string id,
@@ -367,9 +343,7 @@ public static class SpeakingSessionEndpoints
         return Results.Ok(latest);
     }
 
-    // ─────────────────────────────────────────────────────────────────
     // GET /v1/speaking/sessions/{id}/results
-    // ─────────────────────────────────────────────────────────────────
     private static async Task<IResult> GetResultsAsync(
         HttpContext http,
         string id,
@@ -434,9 +408,7 @@ public static class SpeakingSessionEndpoints
         return null;
     }
 
-    // ─────────────────────────────────────────────────────────────────
     // POST /v1/speaking/sessions/{id}/recording
-    // ─────────────────────────────────────────────────────────────────
     private static async Task<IResult> UploadRecordingAsync(
         HttpContext http,
         string id,
@@ -470,9 +442,7 @@ public static class SpeakingSessionEndpoints
         return Results.Accepted(value: new { status = "received" });
     }
 
-    // ─────────────────────────────────────────────────────────────────
     // GET /v1/speaking/sessions/{id}/clock
-    // ─────────────────────────────────────────────────────────────────
     private static async Task<IResult> GetClockAsync(
         HttpContext http,
         string id,
@@ -484,9 +454,7 @@ public static class SpeakingSessionEndpoints
         return Results.Ok(clock);
     }
 
-    // ─────────────────────────────────────────────────────────────────
     // POST /v1/speaking/sessions/{id}/technical-issue
-    // ─────────────────────────────────────────────────────────────────
     private static async Task<IResult> ReportTechnicalIssueAsync(
         HttpContext http,
         string id,

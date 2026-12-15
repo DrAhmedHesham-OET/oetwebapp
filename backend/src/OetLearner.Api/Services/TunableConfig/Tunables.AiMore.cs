@@ -12,7 +12,7 @@ public static partial class Tunables
     private const string AreaAiMore = "AI extras";
     private const string AreaAiTypeSafe = "TypeSafe / Jev";
 
-    // ── AI-13 streaming ─────────────────────────────────────────────────────
+    // AI-13 streaming
 
     public static readonly Tunable<bool> AiStreamEnabled = Bool(
         "ai.stream.enabled", AreaAiMore, "Live streaming of provider answers",
@@ -24,7 +24,7 @@ public static partial class Tunables
         "How long one streamed answer may keep arriving before it is cut off.",
         10, 1, 60, "minutes");
 
-    // ── AI-14 / AI-15 / AI-18 probes and the internal-host allow-list ───────
+    // AI-14 / AI-15 / AI-18 probes and the internal-host allow-list
 
     public static readonly Tunable<IReadOnlyList<string>> AiProbeInternalHosts = Csv(
         "ai.probe.internal_hosts", AreaAiMore, "Internal AI hosts allowed over plain HTTP",
@@ -61,7 +61,7 @@ public static partial class Tunables
         "How long the last Anthropic credit-availability answer is reused before a new tiny probe call is made.",
         360, 1, 10080, "minutes", configKey: "AiPipeline:CreditProbe:CacheMinutes");
 
-    // ── AI-19 subscription-account pool ─────────────────────────────────────
+    // AI-19 subscription-account pool
 
     public static readonly Tunable<bool> AiPoolSpreadConcurrent = Bool(
         "ai.pool.spread_concurrent", AreaAiMore, "Spread simultaneous work across accounts",
@@ -88,14 +88,14 @@ public static partial class Tunables
         "Time one account's sidecar usage read may take before the account counts as unreachable for this sample.",
         5, 1, 120, "seconds");
 
-    // ── AI-20 pipeline schedule worker ──────────────────────────────────────
+    // AI-20 pipeline schedule worker
 
     public static readonly Tunable<int> AiScheduleCheckSeconds = Int(
         "ai.schedule.check_seconds", AreaAiMore, "Scheduled order-change check interval",
         "How often each process looks for an owner-scheduled pipeline order change that has fallen due.",
         30, 5, 3600, "seconds");
 
-    // ── AI-21 model rate card (per 1,000 tokens) ────────────────────────────
+    // AI-21 model rate card (per 1,000 tokens)
 
     /// <summary>The per-1k input, output, cache write and cache read USD price of every model on the rate card, keyed by model id.</summary>
     public static readonly IReadOnlyDictionary<string, (Tunable<double> Input, Tunable<double> Output, Tunable<double> CacheWrite, Tunable<double> CacheRead)> AiRateCardPrices = BuildAiRateCardPrices();
@@ -127,7 +127,7 @@ public static partial class Tunables
         return prices;
     }
 
-    // ── AI-22 cost breakdown and live-voice cost assumptions ────────────────
+    // AI-22 cost breakdown and live-voice cost assumptions
 
     public static readonly Tunable<double> AiRateLiveVoiceOpenAiPerMinuteUsd = Decimal(
         "ai.rate.live_voice_openai_per_minute_usd", AreaAiMore, "Live voice cost assumption: OpenAI",
@@ -169,7 +169,7 @@ public static partial class Tunables
         "How long the AI Pipelines overview numbers are reused before they are rebuilt.",
         60, 1, 3600, "seconds");
 
-    // ── AI-23 Sami OpenCode plan (estimate for the allowance alerts) ────────
+    // AI-23 Sami OpenCode plan (estimate for the allowance alerts)
 
     public static readonly Tunable<string> AiSamiPlanName = Text(
         "ai.sami_plan.name", AreaAiMore, "Sami OpenCode plan name",
@@ -196,7 +196,7 @@ public static partial class Tunables
         "Fraction of the monthly dollar limit that the plan allows in any 7-day window (0.5 = 50%).",
         0.5, 0.01, 1);
 
-    // ── AI-24 monitoring thresholds (alert only; nothing here blocks or reorders a call) ─────────
+    // AI-24 monitoring thresholds (alert only; nothing here blocks or reorders a call)
 
     public static readonly Tunable<int> AiMonitorMinSamples = Int(
         "ai.monitor.min_samples", AreaAiMore, "Monitor: minimum calls before a rate alert",
@@ -298,7 +298,7 @@ public static partial class Tunables
         "Sami calls in the last hour above this many times the hourly average of the previous 23 hours raise a spike warning.",
         3, 1, 50, "x");
 
-    // ── AI-25 TypeSafe / Jev (every switch defaults OFF; the key and URL stay in configuration) ─────
+    // AI-25 TypeSafe / Jev (every switch defaults OFF; the key and URL stay in configuration)
 
     public static readonly Tunable<bool> AiTypeSafeEnabled = Bool(
         "ai.typesafe.enabled", AreaAiTypeSafe, "Jev master switch",
@@ -505,7 +505,7 @@ public static partial class Tunables
         "How long Jev calls stay short-circuited after the breaker trips.",
         30, 1, 3600, "seconds", configKey: "TypeSafe:BreakerCooldownSeconds");
 
-    // ── AI-27 / AI-28 deployment flags (default OFF) ────────────────────────
+    // AI-27 / AI-28 deployment flags (default OFF)
 
     public static readonly Tunable<bool> AiMockAllowProductionProviders = Bool(
         "ai.mock.allow_production_providers", AreaAiMore, "Allow mock providers in production (emergency only)",
@@ -517,7 +517,7 @@ public static partial class Tunables
         "Rollout gate that lets the seeder point features at the Antigravity agent gateway. Keep off until the gateway key, the service token and a smoke test are ready. Read when the gateway routes are seeded, so it applies after the next restart.",
         false, restartRequired: true, configKey: "ANTIGRAVITY_GATEWAY_ROUTES_ENABLED");
 
-    // ── AI-29 / AI-30 assistant ─────────────────────────────────────────────
+    // AI-29 / AI-30 assistant
 
     public static readonly Tunable<string> AiAssistantAdminDefaultModel = Text(
         "ai.assistant.admin_default_model", AreaAiMore, "Admin assistant default model",
@@ -564,7 +564,7 @@ public static partial class Tunables
         "Largest voice note accepted with one assistant message.",
         20, 1, 100, "MB");
 
-    // ── AI-31 / AI-33 codebase index ────────────────────────────────────────
+    // AI-31 / AI-33 codebase index
 
     public static readonly Tunable<int> AiIndexStartupDelaySeconds = Int(
         "ai.index.startup_delay_seconds", AreaAiMore, "Codebase index: first run delay",
@@ -591,7 +591,7 @@ public static partial class Tunables
         "Folder names (comma separated) that are never indexed, wherever they appear in the path.",
         "node_modules,.git,dist,coverage,.next,bin,obj,.vs,.idea,wwwroot,Migrations");
 
-    // ── AI-34 route benchmark runner ────────────────────────────────────────
+    // AI-34 route benchmark runner
 
     public static readonly Tunable<int> AiBenchCaseTimeoutSeconds = Int(
         "ai.bench.case_timeout_seconds", AreaAiMore, "Route benchmark: case timeout",

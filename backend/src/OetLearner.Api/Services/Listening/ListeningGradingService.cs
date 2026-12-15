@@ -744,7 +744,7 @@ public sealed class ListeningGradingService
                 "Cannot grade this attempt: the paper has no structured questions in the relational store. Run backfill first.");
         }
 
-        // ── MISSION-CRITICAL ── raw→scaled MUST go through the owner-approved
+        // MISSION-CRITICAL ── raw→scaled MUST go through the owner-approved
         // versioned lookup table. Inline math and interpolation are forbidden.
         // ListeningScoringPathAuditTest source-scans for it on CI.
         var conversion = await AssessmentScoreConversionSnapshotResolver.ResolveAsync(
@@ -831,9 +831,7 @@ public sealed class ListeningGradingService
         evaluation.LastTransitionAt = now;
     }
 
-    // ─────────────────────────────────────────────────────────────────────
     // Pure evaluation helpers — no DB access, fully unit-testable.
-    // ─────────────────────────────────────────────────────────────────────
 
     public const string DefaultNormalisation = "trim_only";
 
@@ -904,11 +902,9 @@ public sealed class ListeningGradingService
         }
     }
 
-    // ─────────────────────────────────────────────────────────────────────
     // Pure matching + classification — ported from ReadingGradingService so
     // Reading and Listening Part A share a single accuracy floor. Future
     // bumps to either grader should be mirrored across both modules.
-    // ─────────────────────────────────────────────────────────────────────
 
     public static bool StringsMatch(string a, string b, bool caseSensitive, string normalisation)
     {

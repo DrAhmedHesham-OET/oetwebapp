@@ -21,7 +21,7 @@ public sealed partial class MockExamService
         PrivateSpeakingBookingStatus.ZoomPending, PrivateSpeakingBookingStatus.ZoomCreated, PrivateSpeakingBookingStatus.InProgress,
     ];
 
-    // ── Live Virtual Patient ────────────────────────────────────────────────────────────────────────────────────
+    // Live Virtual Patient
 
     public async Task<object> StartVirtualSpeakingAsync(string userId, string sittingId, CancellationToken ct)
     {
@@ -140,7 +140,7 @@ public sealed partial class MockExamService
         return new { reopened = true };
     }
 
-    // ── Real Speaking Mentor: calendar ──────────────────────────────────────────────────────────────────────────
+    // Real Speaking Mentor: calendar
 
     private DateTimeOffset EarliestMentorStart(MockExamSitting sitting, MockExamSection? writing, DateTimeOffset now)
     {
@@ -266,7 +266,7 @@ public sealed partial class MockExamService
         };
     }
 
-    // ── Real Speaking Mentor: booking, reschedule, forfeit ──────────────────────────────────────────────────────
+    // Real Speaking Mentor: booking, reschedule, forfeit
 
     private static void RequirePolicyAccepted(bool accepted, string? version)
     {
@@ -477,7 +477,7 @@ public sealed partial class MockExamService
         }
     }
 
-    // ── Mentor actions ──────────────────────────────────────────────────────────────────────────────────────────
+    // Mentor actions
 
     private async Task<(MockExamBooking Booking, MockExamSitting Sitting)> MentorBookingAsync(string expertUserId, string bookingId, bool isAdmin, CancellationToken ct)
     {

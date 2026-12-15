@@ -120,7 +120,7 @@ public enum UploadState
 
 public enum JobType
 {
-    // ── Existing ──
+    // Existing
     WritingEvaluation,
     SpeakingTranscription,
     SpeakingEvaluation,
@@ -132,42 +132,42 @@ public enum JobType
     FreezeStart,
     FreezeEnd,
 
-    // ── Phase 1 ──
+    // Phase 1
     ContentGeneration,         // AI content generation for admin
     SkillProfileUpdate,        // Update learner skill profile after evaluation
     AchievementCheck,          // Check and award achievements after XP-granting events
 
-    // ── Phase 2 ──
+    // Phase 2
     ConversationEvaluation,    // Evaluate completed AI conversation
     PronunciationAnalysis,     // Analyze pronunciation from speaking audio
     PredictionComputation,     // Compute score predictions after evaluation
 
-    // ── Phase 3 ──
+    // Phase 3
     CertificateGeneration,     // Generate PDF certificates
     ReferralConversion,        // Process referral credit awards
     CohortProgressReport,      // Generate cohort progress reports
     VocabularyDailySet,        // Prepare daily vocabulary set per learner
 
-    // ── Phase 4 ──
+    // Phase 4
     LeaderboardComputation,    // Weekly/monthly leaderboard recalculation
 
-    // ── Private Speaking Sessions ──
+    // Private Speaking Sessions
     PrivateSpeakingZoomCreate,           // Create Zoom meeting after payment confirmation
     PrivateSpeakingBookingConfirmation,  // Send booking confirmation notifications
     PrivateSpeakingCalendarSync,         // Sync connected tutor Google Calendar event
     PrivateSpeakingReminder,             // Session reminder notifications
     PrivateSpeakingReservationExpiry,     // Expire unpaid reservations
 
-    // ── Subscription Lifecycle & Engagement ──
+    // Subscription Lifecycle & Engagement
     SubscriptionLifecycleCheck,          // Check upcoming renewals, expiries, past-due
     SlaAlertCheck,                       // Check approaching review deadlines
     DripCampaignDispatch,                // Send drip campaign emails
 
-    // ── Expert review auto-assignment (Phase 4) ──
+    // Expert review auto-assignment (Phase 4)
     ExpertReviewAutoAssign,              // Load-balance writing review requests to experts
     ExpertReviewSlaEscalation,           // Release stale assignments past SLA, re-pool for assigner
 
-    // ── Live Classes ──
+    // Live Classes
     LiveClassRecordingDownload,          // Download Zoom cloud recording after session ends
     LiveClassRecordingTranscribe,        // Transcribe downloaded recording audio
     LiveClassRecordingSummarize,         // Summarize transcript into learner-facing notes
@@ -177,7 +177,7 @@ public enum JobType
     LiveClassWaitlistPromotion,          // Promote waitlisted learner when a slot opens (fallback; handled inline on cancellation)
     LiveClassNoShowPingDispatch,         // Wave A3: fire after meeting.started — push "starting now" to enrolled learners with no attendance yet
 
-    // ── Wave A5 — Billing background jobs ──
+    // Wave A5 — Billing background jobs
     BillingDunningRetry,                 // Smart-retry a Stripe invoice (Stripe.InvoiceService.PayAsync) on 24h/72h/168h cadence
     BillingAbandonedCartEmail,           // Daily sweep at 03:00 UTC; emails carts idle >24h that have not been recovered yet
     BillingRenewalReminder,              // 3-day "heads up renewal" email triggered by Stripe invoice.upcoming webhook
@@ -190,10 +190,10 @@ public enum JobType
     MockBookingZoomCreate,               // Create the real Zoom meeting for a Full Mock speaking booking
     MockBookingConfirmation,             // Send the booking confirmation after Zoom provisioning
 
-    // ── Writing exemplar backfill (Option C: background generation) ──
+    // Writing exemplar backfill (Option C: background generation)
     WritingModelAnswerGeneration,  // Generate one task's pre-generated Model Answer (idempotent; skips fresh-ready)
 
-    // ── Writing result remediation (owner brief 5 Nov 2026) ──
+    // Writing result remediation (owner brief 5 Nov 2026)
     WritingReReview,               // Re-run the secondary reviewer on one finished letter's stored primary grade (admin click only)
 }
 
@@ -242,7 +242,7 @@ public enum CalibrationNoteType
     System
 }
 
-// ── Admin / CMS enums ──
+// Admin / CMS enums
 
 public enum FeatureFlagType
 {
@@ -321,7 +321,7 @@ public enum SubscriptionItemStatus
     Expired
 }
 
-// ── Access & payment string taxonomies ──
+// Access & payment string taxonomies
 // Stored as plain lower-case strings (not int-backed enums) so the columns stay
 // readable in SQL and additive values never renumber existing rows.
 

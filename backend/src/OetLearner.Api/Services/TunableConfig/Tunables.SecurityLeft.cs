@@ -26,7 +26,7 @@ public static partial class Tunables
         _ => null,
     };
 
-    // ── SEC-11 web, CORS, proxy (all read while the host starts: restart required) ──────────────────────────────────
+    // SEC-11 web, CORS, proxy (all read while the host starts: restart required)
 
     public static readonly Tunable<string> SecurityLeftCorsAllowedOrigins = Text(
         "security.cors_allowed_origins", AreaSecurityLeft, "Allowed web origins (CORS)",
@@ -58,14 +58,14 @@ public static partial class Tunables
         "Comma-separated CIDR ranges (for example 127.0.0.1/8,172.16.0.0/12) whose forwarding headers are trusted. Blank, or a list with no valid range, keeps the deployment value (Proxy:KnownNetworks; built-in loopback + Docker ranges). Applies after the next restart.",
         "", restartRequired: true);
 
-    // ── SEC-11 sign-in token clock skew (token validation is configured at start) ─────────────────────────────────
+    // SEC-11 sign-in token clock skew (token validation is configured at start)
 
     public static readonly Tunable<int> SecurityLeftJwtClockSkewSeconds = Int(
         "security.jwt_clock_skew_seconds", AreaSecurityLeft, "Access token clock tolerance",
         "How far apart server clocks may be before a signed-in session token counts as expired or not yet valid. Smaller is stricter about revoked or expired tokens; larger forgives clock drift. Applies after the next restart.",
         60, 0, 300, "seconds", restartRequired: true);
 
-    // ── SEC-14 Sentry (only has an effect when a Sentry DSN is configured) ─────────────────────────────────────────
+    // SEC-14 Sentry (only has an effect when a Sentry DSN is configured)
 
     public static readonly Tunable<string> SecurityLeftSentryProfilesSampleRate = Text(
         "security.sentry_profiles_sample_rate", AreaSecurityLeft, "Sentry profiling share",
@@ -77,7 +77,7 @@ public static partial class Tunables
         "Release label attached to Sentry events. Blank keeps the deployment value (Sentry:Release). Applies after the next restart.",
         "", restartRequired: true);
 
-    // ── OT-05 bootstrap and seed flags (read while the host starts) ───────────────────────────────────────────────
+    // OT-05 bootstrap and seed flags (read while the host starts)
 
     public static readonly Tunable<string> SecurityLeftSeedOet2026Catalog = Choice(
         "security.seed_oet2026_catalog", AreaSecurityLeft, "Seed the OET 2026 catalog at start",
@@ -104,7 +104,7 @@ public static partial class Tunables
         "inherit keeps the deployment value (MockSampleSeeder:Enabled, off by default). Development content only. Applies after the next restart.",
         "inherit", TriStateChoices, restartRequired: true);
 
-    // ── SEC-10 owner console ─────────────────────────────────────────────────────────────────────────────────────
+    // SEC-10 owner console
 
     public static readonly Tunable<int> SecurityLeftOwnerHubPerMin = Int(
         "security.rl_owner_hub_per_min", AreaSecurityLeft, "Rate limit: owner console hub requests per account",

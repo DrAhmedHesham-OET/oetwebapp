@@ -39,7 +39,7 @@ public record RecordingDeletionResponse(
     bool BlobDeleted,
     DateTimeOffset ArchivedAt);
 
-// ── Phase 10 (P10) — recording self-management + admin audit + erasure preflight ──
+// Phase 10 (P10) — recording self-management + admin audit + erasure preflight
 
 /// <summary>One row of <c>GET /v1/speaking/recordings/mine</c>. Joins the
 /// recording row with the owning session + role-play card so the learner

@@ -6,7 +6,6 @@ using OetLearner.Api.Domain;
 
 namespace OetLearner.Api.Services.Listening;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Listening Part B / Part C — restore printed stems from the paper's own source.
 //
 // Migration 20261128000000 overwrote every sentinel Part B/C stem with ONE
@@ -31,7 +30,6 @@ namespace OetLearner.Api.Services.Listening;
 //     correctness, question numbering, or scoring.
 //   * Anything the source cannot support is REPORTED, so an operator can enter
 //     the remaining items from the question paper by hand.
-// ═════════════════════════════════════════════════════════════════════════════
 
 public sealed record ListeningPartBCRecoveryItem(
     int Number,
@@ -606,7 +604,7 @@ public sealed class ListeningPartBCSourceRecoveryService(
         return report;
     }
 
-    // -- Watermark residue repair ---------------------------------------------
+    // Watermark residue repair
     // The August recovery sweeps parsed text from the word-box extractor before
     // it filtered watermark glyphs, so lone S/A/M/P/L/E/B/N/K letters were
     // written into stems and options that are otherwise perfectly "usable" --

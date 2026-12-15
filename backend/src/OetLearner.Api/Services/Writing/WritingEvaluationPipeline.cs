@@ -356,9 +356,7 @@ public sealed class WritingEvaluationPipeline(
             cancellationToken);
     }
 
-    // -----------------------------------------------------------------
     // Failure helper
-    // -----------------------------------------------------------------
 
     private static void MarkFailed(
         LearnerDbContext db,
@@ -442,9 +440,7 @@ public sealed class WritingEvaluationPipeline(
         }
     }
 
-    // -----------------------------------------------------------------
     // Letter type / profession resolution
-    // -----------------------------------------------------------------
 
     private static string ResolveLetterType(Attempt attempt, ContentItem? content)
     {
@@ -527,9 +523,7 @@ public sealed class WritingEvaluationPipeline(
         return OetLearner.Api.Services.Rulebook.RulebookProfessionParser.Require(raw);
     }
 
-    // -----------------------------------------------------------------
     // User input builder
-    // -----------------------------------------------------------------
 
     private static string BuildUserInput(
         Attempt attempt,
@@ -590,9 +584,7 @@ public sealed class WritingEvaluationPipeline(
         return sb.ToString();
     }
 
-    // -----------------------------------------------------------------
     // JSON parsing
-    // -----------------------------------------------------------------
 
     private static bool TryParse(string completion, IReadOnlyList<string> allowedRuleIds, out WritingAiResponse response)
     {
@@ -656,9 +648,7 @@ public sealed class WritingEvaluationPipeline(
     private static bool IsInRange(int? value, int min, int max)
         => value is { } score && score >= min && score <= max;
 
-    // -----------------------------------------------------------------
     // Findings merge
-    // -----------------------------------------------------------------
 
     private static List<UnifiedFinding> MergeFindings(
         IReadOnlyList<LintFinding> ruleFindings,
@@ -738,9 +728,7 @@ public sealed class WritingEvaluationPipeline(
         return "content";
     }
 
-    // -----------------------------------------------------------------
     // Per-criterion scores (6 OET Writing criteria)
-    // -----------------------------------------------------------------
 
     private static List<object> BuildCriterionScores(
         WritingAiCriteriaScores? ai,
@@ -824,9 +812,7 @@ public sealed class WritingEvaluationPipeline(
         return findings.Take(4).Select(f => $"{f.RuleId}: {f.Message}").ToList();
     }
 
-    // -----------------------------------------------------------------
     // Misc helpers
-    // -----------------------------------------------------------------
 
     private static int ClampScaled(int score) => Math.Clamp(score, OetScoring.ScaledMin, OetScoring.ScaledMax);
 
@@ -852,9 +838,7 @@ public sealed class WritingEvaluationPipeline(
         return current;
     }
 
-    // -----------------------------------------------------------------
     // Internal types
-    // -----------------------------------------------------------------
 
     private sealed record UnifiedFinding(
         string RuleId,

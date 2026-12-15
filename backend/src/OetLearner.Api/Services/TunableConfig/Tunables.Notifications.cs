@@ -8,7 +8,7 @@ public static partial class Tunables
 {
     private const string AreaNotifications = "Notifications and email";
 
-    // ── EN-01 notification inbox retention (used by the data-retention sweep) ──────────────────
+    // EN-01 notification inbox retention (used by the data-retention sweep)
     public static readonly Tunable<int> NotifyInboxRetentionDays = Int(
         "notify.inbox_retention_days", AreaNotifications, "Notification inbox retention",
         "Notifications in a learner's inbox older than this are deleted by the data-retention sweep. 0 turns the deletion off.", 180, 0, 3650, "days");
@@ -17,7 +17,7 @@ public static partial class Tunables
         "notify.inbox_stale_unread_days", AreaNotifications, "Unread notifications auto-read after",
         "Unread inbox items older than this are marked read so the bell badge does not stay at 99+. They stay visible under All. 0 turns it off.", 14, 0, 365, "days");
 
-    // ── EN-02 maintenance-job thresholds ───────────────────────────────────────────────────────
+    // EN-02 maintenance-job thresholds
     public static readonly Tunable<int> NotifyRenewalReminderDays = Int(
         "notify.renewal_reminder_days", AreaNotifications, "Renewal reminder lead time",
         "Active subscriptions renewing within this many days get a renewal reminder.", 7, 1, 60, "days");
@@ -34,7 +34,7 @@ public static partial class Tunables
         "notify.inactive_nudge_days", AreaNotifications, "Inactive learner nudge",
         "A learner with no activity for this many days gets a come-back nudge.", 7, 1, 365, "days");
 
-    // ── EN-03 reminder schedules ───────────────────────────────────────────────────────────────
+    // EN-03 reminder schedules
     public static readonly Tunable<int> NotifyStudyPlanTickMinutes = Int(
         "notify.study_plan_tick_minutes", AreaNotifications, "Study-plan reminder check interval",
         "How often study-plan reminders are checked. Keep it at 60 or less so every local hour is seen.", 15, 1, 60, "minutes");
@@ -74,7 +74,7 @@ public static partial class Tunables
         "notify.digest_local_hour", AreaNotifications, "Notification digest hour",
         "Recipient-local hour (0 to 23) when the next-day notification digest is sent.", 8, 0, 23, "hour");
 
-    // ── EN-04 delivery and feed caps ───────────────────────────────────────────────────────────
+    // EN-04 delivery and feed caps
     public static readonly Tunable<int> NotifyFeedMaxItems = Int(
         "notify.feed_max_items", AreaNotifications, "Notification feed length",
         "Most notifications loaded into a learner's feed (older ones stay in the database).", 500, 50, 5000, "items");
@@ -91,7 +91,7 @@ public static partial class Tunables
         "notify.email_webhook_fallback_hours", AreaNotifications, "E-mail event attribution window",
         "When an e-mail provider event cannot be matched to a message, it is credited to the newest accepted e-mail of the last this-many hours.", 24, 1, 168, "hours");
 
-    // ── EN-05 admin alert thresholds ───────────────────────────────────────────────────────────
+    // EN-05 admin alert thresholds
     public static readonly Tunable<int> NotifyAlertStuckReviewHours = Int(
         "notify.alert_stuck_review_hours", AreaNotifications, "Stuck review alert",
         "A review request still queued after this many hours raises the Stuck Reviews alert.", 48, 1, 720, "hours");
@@ -116,7 +116,7 @@ public static partial class Tunables
         "notify.admin_failure_queue_size", AreaNotifications, "Failure queue rows shown",
         "How many recent failed deliveries the admin notification health panel lists.", 25, 5, 200, "rows");
 
-    // ── EN-06 notification proof harness ───────────────────────────────────────────────────────
+    // EN-06 notification proof harness
     public static readonly Tunable<bool> NotifyProofHarnessEnabled = Bool(
         "notify.proof_harness_enabled", AreaNotifications, "Notification proof harness",
         "Lets an admin trigger real test notifications to a chosen address for delivery proof. Leave off unless proving delivery; development builds always allow it.", false, configKey: "NotificationProofHarness:Enabled");

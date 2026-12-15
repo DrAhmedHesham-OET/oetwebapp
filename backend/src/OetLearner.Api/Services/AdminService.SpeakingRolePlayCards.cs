@@ -673,7 +673,7 @@ public partial class AdminService
         return ProjectCardDetail(clonedCard, clonedScript);
     }
 
-    // ── Bulk lifecycle (publish | archive) ────────────────────────────────
+    // Bulk lifecycle (publish | archive)
     //
     // Atomic bulk transition over a set of role-play cards in a SINGLE
     // transaction with ONE audit entry. Mirrors the gold-standard vocabulary
@@ -859,8 +859,6 @@ public partial class AdminService
             errors = errors.ToArray(),
         };
     }
-
-    // ── Helpers ──────────────────────────────────────────────────────────
 
     private static void ValidateCreateRequest(AdminRolePlayCardCreateRequest req)
     {
@@ -1176,9 +1174,7 @@ public partial class AdminService
         }
     }
 
-    // ════════════════════════════════════════════════════════════════════════
     //  Phase 11 (G.11) — AI-assisted authoring
-    // ════════════════════════════════════════════════════════════════════════
     //
     // `AiDraftRolePlayCardAsync` is the single-shot draft path the admin
     // "AI draft" page calls (and the batch worker calls one card at a
@@ -1396,7 +1392,7 @@ public partial class AdminService
             Warning: warning);
     }
 
-    // ── Originality guard ──────────────────────────────────────────────────
+    // Originality guard
 
     internal async Task<RolePlayCard?> FindNearestPublishedCardAsync(
         string candidateCombined,
@@ -1481,7 +1477,7 @@ public partial class AdminService
         return prev[m];
     }
 
-    // ── Card draft prompt + parser ─────────────────────────────────────────
+    // Card draft prompt + parser
 
     private static string BuildCardDraftUserMessage(
         string profession,
@@ -1741,7 +1737,7 @@ public partial class AdminService
             LayLanguageTriggers: new[] { "diagnosis", "treatment", "adherence", "prognosis" });
     }
 
-    // ── JSON helpers (private to this file) ────────────────────────────────
+    // JSON helpers (private to this file)
 
     private static string? ExtractJsonBlock(string completion)
     {

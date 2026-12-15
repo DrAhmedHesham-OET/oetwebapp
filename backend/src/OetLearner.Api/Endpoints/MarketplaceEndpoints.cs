@@ -8,7 +8,7 @@ public static class MarketplaceEndpoints
 {
     public static IEndpointRouteBuilder MapMarketplaceEndpoints(this IEndpointRouteBuilder app)
     {
-        // ── Learner / Contributor endpoints ──────────────────
+        // Learner / Contributor endpoints
         var v1 = app.MapGroup("/v1").RequireAuthorization("LearnerOnly");
         var mp = v1.MapGroup("/marketplace");
 
@@ -33,7 +33,7 @@ public static class MarketplaceEndpoints
         mp.MapGet("/submissions/{submissionId}", async (string submissionId, HttpContext http, MarketplaceService svc, CancellationToken ct) =>
             Results.Ok(await svc.GetSubmissionAsync(http.UserId(), submissionId, ct)));
 
-        // ── Admin review endpoints ──────────────────────────
+        // Admin review endpoints
         var admin = app.MapGroup("/v1/admin/marketplace")
             .RequireAuthorization("AdminOnly")
             .RequireRateLimiting("PerUser");

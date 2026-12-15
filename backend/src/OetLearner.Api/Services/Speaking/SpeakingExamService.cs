@@ -58,9 +58,7 @@ public sealed class SpeakingExamService(
     /// the sweeper so they cannot linger forever.</summary>
     public static TimeSpan IdleExpiry => TimeSpan.FromMinutes(OetLearner.Api.Services.TunableConfig.Tunables.SpeakingExamIdleExpiryMinutes.Value);
 
-    // ─────────────────────────────────────────────────────────────────
     // Create
-    // ─────────────────────────────────────────────────────────────────
 
     public async Task<SpeakingExamDetail> CreateExamAsync(
         string userId,
@@ -79,7 +77,7 @@ public sealed class SpeakingExamService(
 
         var mode = SpeakingExamModes.Parse(req.Mode);
 
-        // ── Full Mock Speaking 7-day AI/tutor gate (2026-07-22 owner rule) ────
+        // Full Mock Speaking 7-day AI/tutor gate (2026-07-22 owner rule)
         // Supersedes the old unconditional "mock Speaking always needs a
         // live-tutor booking" rule. Inside ANY mock with a Speaking section
         // (Full/Diagnostic/FinalReadiness/standalone Sub/Part): if the
@@ -347,9 +345,7 @@ public sealed class SpeakingExamService(
             CardTypeName: cardTypeName);
     }
 
-    // ─────────────────────────────────────────────────────────────────
     // Transitions
-    // ─────────────────────────────────────────────────────────────────
 
     /// <summary>Finish the unscored Intro (Part 1) and reveal Card A. Holds credit A
     /// (AI mode) first, then creates child Session A: a refused hold (402) leaves the
@@ -722,9 +718,7 @@ public sealed class SpeakingExamService(
         return await ProjectAsync(exam, now, ct);
     }
 
-    // ─────────────────────────────────────────────────────────────────
     // Server-authoritative advancement (lazy + worker)
-    // ─────────────────────────────────────────────────────────────────
 
     /// <summary>Recomputes overdue transitions from timestamps. Returns true if
     /// any transition was applied (caller persists). Safe to call repeatedly;
@@ -809,9 +803,7 @@ public sealed class SpeakingExamService(
         return changed;
     }
 
-    // ─────────────────────────────────────────────────────────────────
     // Results
-    // ─────────────────────────────────────────────────────────────────
 
     public async Task<SpeakingExamResults> GetResultsAsync(string userId, string examId, CancellationToken ct)
     {
@@ -1069,9 +1061,7 @@ public sealed class SpeakingExamService(
             ScoreLabel: OetScoring.SpeakingScoreLabel(null, report.ModelName));
     }
 
-    // ─────────────────────────────────────────────────────────────────
     // Helpers
-    // ─────────────────────────────────────────────────────────────────
 
     /// <summary>The caller's own registered profession. A learner with no
     /// profession cannot start an exam (fail closed, never a default).</summary>

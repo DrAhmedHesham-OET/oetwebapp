@@ -14,7 +14,7 @@ public static partial class Tunables
     // The second rater (GLM) exposes the same three efforts its live check has always accepted.
     private static readonly string[] PlacementSecondRaterEfforts = ["low", "high", "max"];
 
-    // ── AI raters (PL-01) ─────────────────────────────────────────────────────
+    // AI raters (PL-01)
 
     public static readonly Tunable<string> PlacementRatingModel = Text(
         "placement.rating_model", AreaPlacement, "Rater model",
@@ -61,7 +61,7 @@ public static partial class Tunables
         "Model used by the admin audio proof when the OpenAI audio provider row has no default model of its own. Never part of the production chain.",
         "gpt-audio-1.5");
 
-    // ── Rating call budgets and deadlines (PL-02) ─────────────────────────────
+    // Rating call budgets and deadlines (PL-02)
 
     public static readonly Tunable<double> PlacementRatingTemperature = Decimal(
         "placement.rating_temperature", AreaPlacement, "Rating temperature",
@@ -108,7 +108,7 @@ public static partial class Tunables
         "A candidate's Writing text longer than this is cut to it before it is sent to the rater.",
         10000, 1000, 50000, "characters");
 
-    // ── Productive service timing (PL-03) ─────────────────────────────────────
+    // Productive service timing (PL-03)
 
     public static readonly Tunable<int> PlacementInFlightStaleMinutes = Int(
         "placement.in_flight_stale_minutes", AreaPlacement, "Rating marker stale after",
@@ -170,7 +170,7 @@ public static partial class Tunables
         "Longest Writing draft or submission text the server accepts.",
         20000, 1000, 100000, "characters");
 
-    // ── Workers (PL-04) ───────────────────────────────────────────────────────
+    // Workers (PL-04)
 
     public static readonly Tunable<int> PlacementAlertInitialMinutes = Int(
         "placement.alert_initial_minutes", AreaPlacement, "Alert worker: first pass after boot",
@@ -227,14 +227,14 @@ public static partial class Tunables
         "How often old recordings are expired and stale sessions pruned (the retention period itself is the Placement runtime setting).",
         12, 1, 168, "hours");
 
-    // ── Readiness gate (PL-05) ────────────────────────────────────────────────
+    // Readiness gate (PL-05)
 
     public static readonly Tunable<bool> PlacementReadinessGateEnabled = Bool(
         "placement.readiness_gate_enabled", AreaPlacement, "Item-bank readiness gate",
         "On: new attempts start only when the item bank is the approved, checksum-verified bank with every band deliverable. Turning it off lets attempts start on an unverified bank (rollback path only).",
         true, configKey: "ASSESSMENT_READINESS_GATE");
 
-    // ── Limits (PL-06) ────────────────────────────────────────────────────────
+    // Limits (PL-06)
 
     public static readonly Tunable<int> PlacementMaxRecordingMb = Int(
         "placement.max_recording_mb", AreaPlacement, "Largest Speaking recording",
@@ -246,7 +246,7 @@ public static partial class Tunables
         "A recording larger than this is not sent to the listener model; it gets a plain 'could not be assessed' outcome and the candidate is asked to record a shorter answer.",
         14, 1, 50, "MB");
 
-    // ── Ops alert thresholds (PL-07) ──────────────────────────────────────────
+    // Ops alert thresholds (PL-07)
 
     public static readonly Tunable<double> PlacementErrorRateAlertPercent = Decimal(
         "placement.error_rate_alert_percent", AreaPlacement, "Alert: server error rate",
@@ -298,7 +298,7 @@ public static partial class Tunables
         "A pending rating older than this raises a warning (critical comes at the longest 'being assessed' wait).",
         10, 1, 1440, "minutes");
 
-    // ── Cost and abuse controls (spec C-01 / C-02, 1 Dec 2026) ────────────────
+    // Cost and abuse controls (spec C-01 / C-02, 1 Dec 2026)
     // Spend lines are ALERT ONLY: they never stop, delay or downgrade a rating (owner directive: no AI token quotas).
 
     public static readonly Tunable<double> PlacementSpendAlertDayUsd = Decimal(
@@ -331,7 +331,7 @@ public static partial class Tunables
         "Fewest placement AI calls in 24 hours before the failure-share alert can fire.",
         4, 1, 10000, "calls");
 
-    // ── Audio studio (PL-08) ──────────────────────────────────────────────────
+    // Audio studio (PL-08)
 
     public static readonly Tunable<int> PlacementStudioGapMs = Int(
         "placement.studio_gap_ms", AreaPlacement, "Audio studio: pause between lines",
@@ -358,7 +358,7 @@ public static partial class Tunables
         "Most clips made in one bulk 'make every missing clip' run (the run is repeated until none are missing).",
         3, 1, 20, "clips");
 
-    // ── Audio studio: generation quality and the automatic quality gate (specification of 1 Dec 2026, L-01 / L-02) ──
+    // Audio studio: generation quality and the automatic quality gate (specification of 1 Dec 2026, L-01 / L-02)
     // Admin controls only; none of them approves a clip. A person still listens to every new clip and approves it.
 
     private static readonly string[] PlacementStudioFormats = ["pcm_24000", "pcm_44100"];

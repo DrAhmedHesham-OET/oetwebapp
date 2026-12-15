@@ -75,7 +75,7 @@ public sealed record EffectiveEntitlementSnapshot(
     bool IsFrozen,
     IReadOnlyList<string> Trace)
 {
-    // ── OET 2026 catalog extensions ─────────────────────────────────────────
+    // OET 2026 catalog extensions
     public IReadOnlyList<string> EnabledModules { get; init; } = Array.Empty<string>();
 
     /// <summary>
@@ -129,7 +129,7 @@ public sealed record EffectiveEntitlementSnapshot(
     /// </summary>
     public MedicineVideoAccess MedicineVideoAccess { get; init; } = MedicineVideoAccess.Unrestricted;
 
-    // ── Subtest × profession content model (access & payment spec §3) ────────
+    // Subtest × profession content model (access & payment spec §3)
 
     /// <summary>The learner's registered profession (<see cref="Domain.ApplicationUser.ActiveProfessionId"/>),
     /// trimmed and lower-cased, or null when they have none. This is the profession axis of the
@@ -376,7 +376,7 @@ public sealed class EffectiveEntitlementResolver : IEffectiveEntitlementResolver
 
         trace.Add($"subscription.latest.{subscription.Status}");
 
-        // ── Eligibility gate ────────────────────────────────────────────────
+        // Eligibility gate
         // Only Active/Trial confer entitlements. Suspended / PastDue /
         // Pending / Cancelled / Expired all fail-low to FREE. This branch is
         // single-source-of-truth — never elevate downstream.
@@ -520,7 +520,7 @@ public sealed class EffectiveEntitlementResolver : IEffectiveEntitlementResolver
             };
         }
 
-        // ── Expiry lock ─────────────────────────────────────────────────────
+        // Expiry lock
         // A non-null ExpiresAt that has elapsed locks the course: no modules
         // and no eligible-subscription flag, so every downstream consumer that
         // gates on HasEligibleSubscription (content/recalls/vocab/AI/mocks/
@@ -552,7 +552,7 @@ public sealed class EffectiveEntitlementResolver : IEffectiveEntitlementResolver
             };
         }
 
-        // ── Tutor Book (resolved ACROSS all subscriptions) ───────────────────
+        // Tutor Book (resolved ACROSS all subscriptions)
         // Formerly spec rule #8 ("Permanent entitlements, especially Tutor Book,
         // ignore expiry") gave the Tutor Book unlimited access however it was
         // acquired. That exception is retired (owner directive, 2026-08-31:
@@ -598,7 +598,7 @@ public sealed class EffectiveEntitlementResolver : IEffectiveEntitlementResolver
             };
         }
 
-        // ── Multi-package aggregation (admin can allocate ≥1 packages) ───────
+        // Multi-package aggregation (admin can allocate ≥1 packages)
         // Owner directive 2026-07-12: a learner may hold MULTIPLE full course
         // packages at once (e.g. two professions). Union the entitlements of
         // every currently-effective COURSE subscription onto the snapshot.
@@ -726,7 +726,7 @@ public sealed class EffectiveEntitlementResolver : IEffectiveEntitlementResolver
             };
         }
 
-        // ── Per-user module overrides (admin per-learner enable/disable) ─────
+        // Per-user module overrides (admin per-learner enable/disable)
         // Applied LAST so an admin override is authoritative over both the plan
         // list and the aggregation. Enable => add to the enabled set; disable =>
         // remove from the enabled set AND record in the deny-set so IsModuleEnabled

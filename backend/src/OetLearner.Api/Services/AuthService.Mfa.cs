@@ -233,9 +233,7 @@ public sealed partial class AuthService
 
     private static string MfaAttemptCacheKey(string accountId) => $"auth:mfa-attempts:{accountId}";
 
-    // ════════════════════════════════════════════════════════════════════════
     //  Authenticator step-up (Owner Agent Console) + hardened re-enrolment
-    // ════════════════════════════════════════════════════════════════════════
 
     /// <summary>
     /// Password + current TOTP re-verification for an already signed-in principal

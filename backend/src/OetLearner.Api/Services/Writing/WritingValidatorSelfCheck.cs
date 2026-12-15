@@ -153,9 +153,7 @@ public static class WritingValidatorSelfCheck
 
     private const string MxNotes = "Patient: Mx Jordan Lee\nDOB: 3 March 1990\nChronic knee pain\nJogs every morning";
 
-    // ---------------------------------------------------------------------------------------------------------
     // Source grounding + source precedence (the Physiotherapy live-test regression and the CASE NOTES > MODEL ANSWER rule)
-    // ---------------------------------------------------------------------------------------------------------
 
     private sealed record Probe(string Group, string Name, string CheckId, bool Expected, Func<(bool Actual, string Detail)> Run);
 

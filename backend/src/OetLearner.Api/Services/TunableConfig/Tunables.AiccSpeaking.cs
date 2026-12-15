@@ -54,7 +54,7 @@ public static partial class Tunables
         "A licence or consent record that expires within this many days is shown with a warning in Voice Studio. An expired record is never accepted for publication, whatever this is set to.",
         30, 0, 365, "days");
 
-    // ── Real-audio card test (live voice) ───────────────────────────────────
+    // Real-audio card test (live voice)
 
     public static readonly Tunable<int> AiccSpLiveTestMaxSeconds = Int(
         "aicc.speaking.live_test_max_seconds", AreaAiccSpeaking, "Longest real-audio card test",
@@ -111,7 +111,7 @@ public static partial class Tunables
         "How long the call keeps going after the speaking countdown reaches zero, so the last sentence is not cut off. Used only when 'End a real-audio card test when the speaking time is up' is on. Default 10 seconds; range 0 to 60.",
         10, 0, 60, "seconds");
 
-    // ── Published platform card times ───────────────────────────────────────
+    // Published platform card times
 
     public static readonly Tunable<int> AiccSpCardPrepSeconds = Int(
         "aicc.speaking.card_prep_seconds", AreaAiccSpeaking, "Preparation time written on a published card",
@@ -123,14 +123,14 @@ public static partial class Tunables
         "The speaking time a Speaking scenario gets when it is published to the platform's role-play cards. Cards already published keep their time. Default 300 seconds (5 minutes); range 60 to 900.",
         300, 60, 900, "seconds");
 
-    // ── Deterministic clinical-review checks ────────────────────────────────
+    // Deterministic clinical-review checks
 
     public static readonly Tunable<IReadOnlyList<string>> AiccSpSpecialistTaskTerms = Csv(
         "aicc.speaking.specialist_task_terms", AreaAiccSpeaking, "Task wording that asks for specialist knowledge",
         "Phrases (comma separated) that, in a candidate-card task, ask the candidate to diagnose, interpret results or name a specialist diagnosis. The role-play tests language, not medical knowledge, so a task containing one is reported as a medium finding and printed in the persona PDF's clinical review section. Matched as whole words, ignoring case. Plain 'diagnosis' is deliberately not listed: 'explain the diagnosis' is a normal task.",
         "diagnose,make a diagnosis,establish the diagnosis,differential diagnosis,work out the diagnosis,identify the condition,identify the cause,determine the cause,name the condition,interpret the results,interpret results,interpret the test,interpret the scan,interpret the ECG,interpret the X-ray,interpret the blood,read the ECG");
 
-    // ── Card shape (one role-play must fit one page and five minutes) ────────
+    // Card shape (one role-play must fit one page and five minutes)
 
     public static readonly Tunable<int> AiccSpMaxTasks = Int(
         "aicc.speaking.max_tasks", AreaAiccSpeaking, "Most tasks on a candidate card",
@@ -152,7 +152,7 @@ public static partial class Tunables
         "A rough one-page check: when the setting, role, background and prompts of the role-player card together have more words than this, the checks warn that the printed card may run onto a second page. It is a warning only, counted in words, not a measurement of the printed page. Default 260; range 80 to 800.",
         260, 80, 800, "words");
 
-    // ── One-click card generation form ──────────────────────────────────────
+    // One-click card generation form
 
     public static readonly Tunable<IReadOnlyList<string>> AiccSpProfessions = Csv(
         "aicc.speaking.professions", AreaAiccSpeaking, "Professions the Speaking generation form offers",

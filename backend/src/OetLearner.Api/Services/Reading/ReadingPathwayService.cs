@@ -4,7 +4,6 @@ using OetLearner.Api.Domain;
 
 namespace OetLearner.Api.Services.Reading;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Reading Pathway Service
 //
 // Closes the "Course pathway integration (diagnostic → drills → mocks →
@@ -26,7 +25,6 @@ namespace OetLearner.Api.Services.Reading;
 //
 // Recommended action shape: a structured ReadingPathwayAction the FE can pass
 // straight back to the existing practice-start endpoints.
-// ═════════════════════════════════════════════════════════════════════════════
 
 public interface IReadingPathwayService
 {
@@ -63,7 +61,7 @@ public sealed class ReadingPathwayService(LearnerDbContext db) : IReadingPathway
 {
     public async Task<ReadingPathwaySnapshot> GetPathwayAsync(string userId, CancellationToken ct)
     {
-        // ── Reading attempts split by mode + status ───────────────────────
+        // Reading attempts split by mode + status
         var examAttempts = await db.ReadingAttempts
             .AsNoTracking()
             .Where(a => a.UserId == userId
@@ -98,7 +96,7 @@ public sealed class ReadingPathwayService(LearnerDbContext db) : IReadingPathway
             .Max();
         var hasOwnerPassingExam = approvedExamAttempts.Any(a => a.ScoreConversionPassed == true);
 
-        // ── Open error bank + weakest skill tag ───────────────────────────
+        // Open error bank + weakest skill tag
         var openEntries = await db.ReadingErrorBankEntries
             .AsNoTracking()
             .Where(e => e.UserId == userId && !e.IsResolved)
@@ -120,7 +118,7 @@ public sealed class ReadingPathwayService(LearnerDbContext db) : IReadingPathway
                 .FirstOrDefaultAsync(ct);
         }
 
-        // ── Reading-related mock evidence ─────────────────────────────────
+        // Reading-related mock evidence
         // MockAttempt transitions through Submitted → Evaluating → Completed,
         // while the score lives on MockSectionAttempt. Use section evidence so
         // pathway readiness only reaches exam_ready after a scored Reading mock
@@ -169,7 +167,7 @@ public sealed class ReadingPathwayService(LearnerDbContext db) : IReadingPathway
             .Any(section => section.ContentAttemptId is not null
                 && approvedMockAttemptIds.Contains(section.ContentAttemptId));
 
-        // ── A published paper to anchor the recommended action ────────────
+        // A published paper to anchor the recommended action
         var anchorPaperId = await db.ContentPapers
             .AsNoTracking()
             .Where(p => p.SubtestCode == "reading" && p.Status == ContentStatus.Published)
@@ -177,7 +175,7 @@ public sealed class ReadingPathwayService(LearnerDbContext db) : IReadingPathway
             .Select(p => p.Id)
             .FirstOrDefaultAsync(ct);
 
-        // ── Stage decision (first match wins) ─────────────────────────────
+        // Stage decision (first match wins)
         string stage;
         ReadingPathwayAction nextAction;
 

@@ -10,7 +10,7 @@ public static class ContentHierarchyEndpoints
 {
     public static IEndpointRouteBuilder MapContentHierarchyEndpoints(this IEndpointRouteBuilder app)
     {
-        // ── Admin: Programs, Tracks, Modules, Packages ──
+        // Admin: Programs, Tracks, Modules, Packages
 
         var admin = app.MapGroup("/v1/admin")
             .RequireAuthorization("AdminOnly")
@@ -65,7 +65,7 @@ public static class ContentHierarchyEndpoints
             => Results.Ok(await service.CreateLessonAsync(lesson, ct)))
             .WithAdminWrite("AdminContentWrite");
 
-        // ── Packages ──
+        // Packages
 
         admin.MapPut("/lessons/{lessonId}", async (string lessonId, ContentLesson update, ContentHierarchyService service, CancellationToken ct)
             => await service.UpdateLessonAsync(lessonId, update, ct) is { } lesson ? Results.Ok(lesson) : Results.NotFound())
@@ -102,7 +102,7 @@ public static class ContentHierarchyEndpoints
             => await service.RemovePackageRuleAsync(ruleId, ct) ? Results.Ok() : Results.NotFound())
             .WithAdminWrite("AdminContentWrite");
 
-        // ── Import Batches ──
+        // Import Batches
 
         admin.MapGet("/import-batches", async (ContentHierarchyService service, CancellationToken ct, int? page, int? pageSize)
             => Results.Ok(await service.GetImportBatchesAsync(page ?? 1, pageSize ?? 20, ct)))
@@ -116,7 +116,7 @@ public static class ContentHierarchyEndpoints
             => await service.RollbackImportBatchAsync(batchId, ct) ? Results.Ok() : Results.NotFound())
             .WithAdminWrite("AdminContentWrite");
 
-        // ── Testimonials ──
+        // Testimonials
 
         admin.MapGet("/testimonials", async (ContentHierarchyService service, CancellationToken ct, int? page, int? pageSize)
             => Results.Ok(await service.GetTestimonialsAsync(page ?? 1, pageSize ?? 20, ct)))
@@ -126,7 +126,7 @@ public static class ContentHierarchyEndpoints
             => Results.Ok(await service.CreateTestimonialAsync(testimonial, ct)))
             .WithAdminWrite("AdminContentWrite");
 
-        // ── Foundation Resources ──
+        // Foundation Resources
 
         admin.MapGet("/foundation-resources", async (ContentHierarchyService service, CancellationToken ct, string? type)
             => Results.Ok(await service.GetFoundationResourcesAsync(type, ct)))
@@ -136,7 +136,7 @@ public static class ContentHierarchyEndpoints
             => Results.Ok(await service.CreateFoundationResourceAsync(resource, ct)))
             .WithAdminWrite("AdminContentWrite");
 
-        // ── Dedup Review Queue ──
+        // Dedup Review Queue
 
         admin.MapPost("/dedup/scan", async (ContentDeduplicationService dedupService, CancellationToken ct)
             => Results.Ok(await dedupService.ScanForDuplicatesAsync(ct)))
@@ -163,7 +163,7 @@ public static class ContentHierarchyEndpoints
                 ? Results.Ok() : Results.NotFound())
             .WithAdminWrite("AdminContentWrite");
 
-        // ── Content Validation ──
+        // Content Validation
 
         admin.MapPost("/content/validate", (ContentValidateRequest request) =>
         {
@@ -179,7 +179,7 @@ public static class ContentHierarchyEndpoints
             });
         }).WithAdminWrite("AdminContentWrite");
 
-        // ── Learner: Program Browser (public, auth required) ──
+        // Learner: Program Browser (public, auth required)
 
         var learner = app.MapGroup("/v1")
             .RequireAuthorization("LearnerOnly")
@@ -210,7 +210,7 @@ public static class ContentHierarchyEndpoints
         learner.MapGet("/foundation-resources", async (ContentHierarchyService service, CancellationToken ct, string? type)
             => Results.Ok(await service.GetFoundationResourcesAsync(type, ct)));
 
-        // ── Content Browser (access-aware) ──
+        // Content Browser (access-aware)
 
         learner.MapGet("/content-browser", async (HttpContext http, ContentAccessService accessService, CancellationToken ct,
             string? subtest, string? profession, string? difficulty, string? language, string? provenance,
@@ -228,7 +228,7 @@ public static class ContentHierarchyEndpoints
             => Results.Ok(await accessService.BrowseProgramsWithAccessAsync(
                 UserId(http), type, language, page ?? 1, pageSize ?? 20, ct)));
 
-        // ── Phase 7: Admin Bulk Import & Inventory ──
+        // Phase 7: Admin Bulk Import & Inventory
 
         admin.MapPost("/content/bulk-import", async (HttpContext http, BulkImportRequest request,
             ContentImportService importService, CancellationToken ct)
@@ -257,7 +257,7 @@ public static class ContentHierarchyEndpoints
             => Results.Ok(await importService.GetMediaAssetsAsync(mimeType, status, page ?? 1, pageSize ?? 20, ct)))
             .WithAdminRead("AdminContentRead");
 
-        // ── Phase 9: Search & Recommendations ──
+        // Phase 9: Search & Recommendations
 
         learner.MapGet("/search", async (ContentSearchService searchService, CancellationToken ct,
             string? q, string? subtest, string? profession, string? difficulty,
@@ -282,7 +282,7 @@ public static class ContentHierarchyEndpoints
             int? count)
             => Results.Ok(await searchService.GetRecommendationsAsync(UserId(http), count ?? 10, ct)));
 
-        // ── Phase 11: Media Normalization ──
+        // Phase 11: Media Normalization
 
         learner.MapGet("/media/{assetId}/url", async (string assetId, HttpContext http,
             MediaNormalizationService mediaService,

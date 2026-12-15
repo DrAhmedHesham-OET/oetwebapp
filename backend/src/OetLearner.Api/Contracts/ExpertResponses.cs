@@ -399,7 +399,7 @@ public sealed record ExpertCalibrationCaseDetailResponse(
     IReadOnlyList<string> ReferenceNotes,
     ExpertCalibrationSubmissionResponse? ExistingSubmission);
 
-// ── Calibration history (supplement: GET /v1/expert/calibration/history) ──
+// Calibration history (supplement: GET /v1/expert/calibration/history)
 public sealed record ExpertCalibrationHistoryEntryResponse(
     string Id,
     string CaseId,
@@ -417,7 +417,7 @@ public sealed record ExpertCalibrationHistoryResponse(
     int TotalCount,
     DateTimeOffset GeneratedAt);
 
-// ── Calibration alignment aggregate (supplement: GET /v1/expert/calibration/alignment) ──
+// Calibration alignment aggregate (supplement: GET /v1/expert/calibration/alignment)
 public sealed record ExpertCalibrationAlignmentBreakdownResponse(
     string SubTest,
     int SubmissionCount,
@@ -438,7 +438,7 @@ public sealed record ExpertCalibrationAlignmentResponse(
     IReadOnlyList<ExpertCalibrationAlignmentTrendPointResponse> Trend,
     DateTimeOffset GeneratedAt);
 
-// ── Availability constraints (supplement: GET /v1/expert/availability/constraints) ──
+// Availability constraints (supplement: GET /v1/expert/availability/constraints)
 public sealed record ExpertAvailabilityConstraintsResponse(
     int MinNoticeHours,
     int MaxHoursPerWeek,
@@ -448,7 +448,7 @@ public sealed record ExpertAvailabilityConstraintsResponse(
     IReadOnlyList<string> SupportedTimezones,
     IReadOnlyList<string> DayKeys);
 
-// ── Amend submitted review ──
+// Amend submitted review
 public sealed record ExpertReviewAmendResponse(
     string ReviewRequestId,
     int AmendNumber,
@@ -461,7 +461,7 @@ public sealed record ExpertAmendEligibilityResponse(
     double? HoursRemaining,
     string? Reason);
 
-// ── Rework chain ──
+// Rework chain
 public sealed record ExpertReworkChainIterationResponse(
     int Iteration,
     string State,
@@ -474,13 +474,13 @@ public sealed record ExpertReworkChainResponse(
     string ReviewRequestId,
     IReadOnlyList<ExpertReworkChainIterationResponse> Chain);
 
-// ── Bulk operations ──
+// Bulk operations
 public sealed record ExpertBulkClaimResponse(
     IReadOnlyList<string> ClaimedIds,
     IReadOnlyList<string> FailedIds,
     string? Warning);
 
-// ── Messaging ──
+// Messaging
 public sealed record ExpertMessageThreadResponse(
     string Id,
     string Title,
@@ -511,7 +511,7 @@ public sealed record ExpertMessageThreadDetailResponse(
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt);
 
-// ── Compensation ──
+// Compensation
 public sealed record ExpertCompensationSummaryResponse(
     long PendingEarningsMinorUnits,
     long PaidThisMonthMinorUnits,

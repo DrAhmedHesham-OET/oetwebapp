@@ -5,7 +5,6 @@ using OetLearner.Api.Domain;
 
 namespace OetLearner.Api.Services.Listening;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Listening Skill Scoring Service — Listening Module Pathway Phase 1
 //
 // Maintains per-learner per-sub-skill (L1..L8) mastery scores and per-accent
@@ -27,7 +26,6 @@ namespace OetLearner.Api.Services.Listening;
 // rolling-weighted variant once we have enough attempt volume per learner.)
 // MinutesListened on accent rows counts only attempts that actually played
 // audio (i.e. AudioAssetId is not null), per §12.2 spec wording.
-// ═════════════════════════════════════════════════════════════════════════════
 
 public interface IListeningSkillScoringService
 {
@@ -387,8 +385,6 @@ public sealed class ListeningSkillScoringService(
             .FirstOrDefaultAsync(ct);
         return weakest;
     }
-
-    // ─── helpers ──────────────────────────────────────────────────────────
 
     private static decimal ComputeSkillScore(int correct, int attempted)
     {

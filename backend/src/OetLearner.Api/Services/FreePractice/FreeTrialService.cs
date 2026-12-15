@@ -391,7 +391,7 @@ public sealed partial class FreeTrialService(
     internal static string NewId(string prefix) => $"{prefix}-{Guid.NewGuid():N}";
     private static string Norm(string value) => value.Trim().ToLowerInvariant();
 
-    // ── Identifier hashing (privacy: raw network addresses, device ids and fingerprints are never stored) ──────────────
+    // Identifier hashing (privacy: raw network addresses, device ids and fingerprints are never stored)
 
     private byte[]? hashKey;
 
@@ -440,7 +440,7 @@ public sealed partial class FreeTrialService(
         return id;
     }
 
-    // ── Locking ──────────────────────────────────────────────────────────────────────────────────────────────
+    // Locking
 
     internal static async Task<IDbContextTransaction?> BeginLockedAsync(LearnerDbContext db, string userId, CancellationToken ct)
     {
@@ -451,7 +451,7 @@ public sealed partial class FreeTrialService(
         return transaction;
     }
 
-    // ── Catalogue ────────────────────────────────────────────────────────────────────────────────────────────
+    // Catalogue
 
     internal static string NormalizeContentId(string skill, string contentId)
         => skill == FreePracticeSkills.Writing && Guid.TryParse(contentId, out var g) ? g.ToString("D") : contentId.Trim();
@@ -465,7 +465,7 @@ public sealed partial class FreeTrialService(
             && (i.ProfessionId == "all" || (profession != null && i.ProfessionId == profession)), ct);
     }
 
-    // ── Decisions ────────────────────────────────────────────────────────────────────────────────────────────
+    // Decisions
 
     public async Task<FreeTrialDecision> CheckAsync(string userId, string skill, string mode, string? contentId, CancellationToken ct)
     {
@@ -743,7 +743,7 @@ public sealed partial class FreeTrialService(
         return FreeTrialMessages.Create(FreeTrialMessages.VpnDetected);
     }
 
-    // ── Open attempts ────────────────────────────────────────────────────────────────────────────────────────
+    // Open attempts
 
     private static Task<List<FreeTrialReservation>> OpenReservationsAsync(LearnerDbContext db, string userId, CancellationToken ct)
         => db.FreeTrialReservations.AsNoTracking()
@@ -798,7 +798,7 @@ public sealed partial class FreeTrialService(
         return mine.Count > 0 && mine.All(a => a.Status != ReadingAttemptStatus.InProgress);
     }
 
-    // ── Funding reads ────────────────────────────────────────────────────────────────────────────────────────
+    // Funding reads
 
     public async Task<bool> IsFundedAsync(string attemptKey, CancellationToken ct)
     {
@@ -842,7 +842,7 @@ public sealed partial class FreeTrialService(
         }
     }
 
-    // ── Settlement and refunds ───────────────────────────────────────────────────────────────────────────────
+    // Settlement and refunds
 
     public Task SettleAsync(string attemptKey, string reason, CancellationToken ct) => CloseAsync(attemptKey, reason, refund: false, ct);
 
@@ -981,7 +981,7 @@ public sealed partial class FreeTrialService(
             CreatedAt = now,
         });
 
-    // ── Sweep ────────────────────────────────────────────────────────────────────────────────────────────────
+    // Sweep
 
     public async Task<int> SweepAsync(CancellationToken ct)
     {

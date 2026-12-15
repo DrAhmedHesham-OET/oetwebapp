@@ -138,7 +138,7 @@ public partial class ConversationHub
         var groupName = SpeakingRoleplayGroupPrefix + speakingSessionId;
         await Groups.AddToGroupAsync(Context.ConnectionId, groupName);
 
-        // ── Warm-up branch ──────────────────────────────────────────────
+        // Warm-up branch
         if (session.State == SpeakingSessionState.WarmUp)
         {
             var warmUpPersona = BuildWarmUpPersonaPrompt(card);
@@ -176,7 +176,7 @@ public partial class ConversationHub
             return;
         }
 
-        // ── Role-play branch (Prep or Active) ───────────────────────────
+        // Role-play branch (Prep or Active)
         var hasPersonaScript = await db.InterlocutorScripts
             .AsNoTracking()
             .AnyAsync(x => x.RolePlayCardId == card.Id, Context.ConnectionAborted);
@@ -235,7 +235,6 @@ public partial class ConversationHub
         await StartRolePlayTimer(speakingSessionId, card.RolePlayTimeSeconds);
     }
 
-    // ════════════════════════════════════════════════════════════════════
     // WS2 — HEADLINE realtime AI role-player turn loop.
     //
     // Historical turn-loop implementation. Typed Speaking sessions are
@@ -244,7 +243,6 @@ public partial class ConversationHub
     // CANDIDATE-SAFETY INVARIANT: the hidden `InterlocutorScript` / role
     // card never leaves the server. Only the AI's spoken reply text and a
     // TTS audio URL are emitted to the learner.
-    // ════════════════════════════════════════════════════════════════════
 
     /// <summary>
     /// Receives one learner turn as recorded audio (base64) for the active
@@ -518,7 +516,7 @@ public partial class ConversationHub
             personaSnapshot = await personaService.EnsureForSessionAsync(session, card, ct);
         }
 
-        // ── 1. Resolve the learner utterance (STT or supplied text) ──
+        // 1. Resolve the learner utterance (STT or supplied text)
         var (interruptedPatient, speechDurationMs) = ParseTurnMeta(turnMetaJson);
         SpeakingSimulationV11AudioCaptureResult? audioCapture = null;
         IReadOnlyList<ConversationWordConfidence> wordConfidences = [];
@@ -632,7 +630,7 @@ public partial class ConversationHub
             timestamp = DateTimeOffset.UtcNow,
         }, ct);
 
-        // ── 2. Load + extend the running transcript ──
+        // 2. Load + extend the running transcript
         var transcriptRow = await db.SpeakingTranscripts
             .Where(t => t.SpeakingSessionId == speakingSessionId && t.IsLatest)
             .OrderByDescending(t => t.GeneratedAt)
@@ -661,7 +659,7 @@ public partial class ConversationHub
             personaSnapshot = await personaService.ObserveCandidateTurnAsync(personaSnapshot, learnerText, ct);
         }
 
-        // ── 3. Ask the grounded AI to reply in character ──
+        // 3. Ask the grounded AI to reply in character
         var personaPrompt = isWarmUp
             ? BuildWarmUpPersonaPrompt(card)
             : SpeakingSimulationV11PersonaService.BuildActorPrompt(personaSnapshot!);
@@ -774,7 +772,7 @@ public partial class ConversationHub
                 speakingSessionId);
         }
 
-        // ── 4. Synthesise the reply + persist both turns ──
+        // 4. Synthesise the reply + persist both turns
         var replyMs = nowMs + 800;
         segments.Add(new SpeakingTurnSegment(
             isWarmUp ? "interlocutor" : "patient", replyMs, replyMs, replyText, 1.0, false,
@@ -845,7 +843,7 @@ public partial class ConversationHub
             turnLease = null;
         }
 
-        // ── 5. Stream the patient utterance back (hidden card stays server-side) ──
+        // 5. Stream the patient utterance back (hidden card stays server-side)
         var utterance = new
         {
             speaker = isWarmUp ? "interlocutor" : "patient",
@@ -1325,7 +1323,7 @@ public partial class ConversationHub
         return JsonSerializer.Serialize(blocks);
     }
 
-    // ── WS2 turn-loop helpers ───────────────────────────────────────────
+    // WS2 turn-loop helpers
 
     /// <summary>One transcript segment in the canonical
     /// <c>{speaker, startMs, endMs, text, confidence, interrupted, words[]}</c>

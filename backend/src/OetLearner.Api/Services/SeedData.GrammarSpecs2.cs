@@ -4,7 +4,7 @@ namespace OetLearner.Api.Services;
 
 public static partial class SeedData
 {
-    // ── OET SUBJECT-VERB AGREEMENT ──────────────────────────────────────
+    // OET SUBJECT-VERB AGREEMENT
     private static void AddOetSvaLessons(List<GrammarSeedSpec> list)
     {
         list.Add(new GrammarSeedSpec(
@@ -152,7 +152,7 @@ public static partial class SeedData
             }));
     }
 
-    // ── OET CONDITIONALS ────────────────────────────────────────────────
+    // OET CONDITIONALS
     private static void AddOetConditionalLessons(List<GrammarSeedSpec> list)
     {
         list.Add(new GrammarSeedSpec(
@@ -252,7 +252,7 @@ public static partial class SeedData
             }));
     }
 
-    // ── OET REGISTER ────────────────────────────────────────────────────
+    // OET REGISTER
     private static void AddOetRegisterLessons(List<GrammarSeedSpec> list)
     {
         list.Add(new GrammarSeedSpec(

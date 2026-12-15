@@ -4,12 +4,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace OetLearner.Api.Domain;
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Mock Examination Centre (owner brief v1.0, 07 Dec 2026; docs/MOCK-EXAM-CENTRE-2026-12-07.md).
 // A dedicated, commercial, computer-based full-mock product with its own entitlement ledger,
 // exclusive content pool, sittings, human assessment queues, mentor bookings and one canonical
 // result record per sitting. Nothing here touches practice, free-practice or subscription credits.
-// ─────────────────────────────────────────────────────────────────────────────
 
 public static class MockExamEntitlementKinds
 {

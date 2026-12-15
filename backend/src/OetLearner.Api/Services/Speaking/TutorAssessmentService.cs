@@ -34,7 +34,7 @@ public sealed class TutorAssessmentService(
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
     };
 
-    // ── Draft / update / submit ─────────────────────────────────────────
+    // Draft / update / submit
 
     /// <summary>Creates a new draft tutor assessment for a finished
     /// session. Multiple drafts per tutor / session are allowed only if
@@ -230,7 +230,7 @@ public sealed class TutorAssessmentService(
         return ProjectTutor(row, tutorName: null);
     }
 
-    // ── Timestamped comments ────────────────────────────────────────────
+    // Timestamped comments
 
     /// <summary>Inserts a tutor-authored timestamped comment anchored to
     /// a specific transcript segment. Author role is fixed at
@@ -285,7 +285,7 @@ public sealed class TutorAssessmentService(
         return id;
     }
 
-    // ── Dual scoring projection ─────────────────────────────────────────
+    // Dual scoring projection
 
     /// <summary>Loads the latest AI assessment + the latest submitted
     /// tutor assessment + the full tutor history for the session and
@@ -452,8 +452,6 @@ public sealed class TutorAssessmentService(
             ? recording
             : throw ApiException.NotFound("speaking_recording_not_found", "Speaking recording not found.");
     }
-
-    // ── Helpers ─────────────────────────────────────────────────────────
 
     private async Task<SpeakingSession> LoadFinishedSessionAsync(string sessionId, CancellationToken ct)
     {

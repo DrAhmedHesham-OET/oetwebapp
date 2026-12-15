@@ -741,7 +741,7 @@ public sealed class Oet2026CatalogSeeder(
         _ => null
     };
 
-    // ── DTOs for the manifest ──────────────────────────────────────────────
+    // DTOs for the manifest
 
     public sealed class CatalogManifest
     {

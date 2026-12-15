@@ -3,7 +3,6 @@ using System.Text.RegularExpressions;
 
 namespace OetLearner.Api.Services.Listening;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Listening Part B / Part C — source-text question recovery.
 //
 // The candidate-facing stem for a Part B/C item is printed on the paper's own
@@ -32,7 +31,6 @@ namespace OetLearner.Api.Services.Listening;
 // plausible-looking but mis-attributed stem is far worse for a candidate than a
 // reported gap, so anything ambiguous is reported as unrecoverable for an
 // operator to enter by hand.
-// ═════════════════════════════════════════════════════════════════════════════
 
 /// <summary>One Part B/C item recovered verbatim from the question-paper text.</summary>
 public sealed record ListeningPartBCSourceItem(
@@ -88,7 +86,7 @@ public static class ListeningPartBCSourceParser
     private static readonly RegexOptions Multi = Std | RegexOptions.Multiline;
     private static readonly RegexOptions MultiI = Multi | RegexOptions.IgnoreCase;
 
-    // ── Page furniture ───────────────────────────────────────────────────────
+    // Page furniture
     private static readonly Regex[] NoiseLinePatterns =
     [
         new(@"^\s*\[CANDIDATE\s+NO\.?\].*$", MultiI),
@@ -114,7 +112,7 @@ public static class ListeningPartBCSourceParser
         new(@"Complete\s+your\s+answers\s+as\s+you\s+listen\s*\.", Std | RegexOptions.IgnoreCase),
     ];
 
-    // ── Layout normalisation ─────────────────────────────────────────────────
+    // Layout normalisation
     /// <summary>Kaplan papers parenthesise the marker: "(A) be transferred...".</summary>
     private static readonly Regex ParenMarkerPattern = new(@"(^|[\s>\]])\(\s*([ABC])\s*\)\s*", Multi);
 
@@ -142,7 +140,7 @@ public static class ListeningPartBCSourceParser
     private static readonly Regex ExtractHeadPattern = new(@"Extract\s*(?:1|2|one|two)\b", Std | RegexOptions.IgnoreCase);
     private static readonly Regex SectionRelativeAnchorPattern = new(@"(^|[\s>\]])([1-9]|1[0-2])\s*[.)]\s+(?=\S)", Multi);
 
-    // ── Structure ────────────────────────────────────────────────────────────
+    // Structure
     private static readonly Regex QuestionAnchorPattern = new(@"(?<=^|[\s>\]])(?<number>\d{1,2})\s*[.)]\s+", Multi);
     private static readonly Regex OptionMarkerPattern = new(@"(?<=^|[\s>\]])(?<key>[ABC])\s*[.)]?\s+(?=\S)", Multi);
     private static readonly Regex MarkerA = new(@"(?<=^|[\s>\]])A\s*[.)]?\s+(?=\S)", Multi);
@@ -491,7 +489,7 @@ public static class ListeningPartBCSourceParser
         return bestScore > 0 ? best : null;
     }
 
-    // ── Watermark residue ────────────────────────────────────────────────────
+    // Watermark residue
     // The question papers' diagonal "SAMPLE"/"BLANK" watermark used to be
     // extracted glyph by glyph and merged into nearby lines, leaving lone
     // capitals inside stems and options ("...cholesterol E largely arise...",

@@ -3,7 +3,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace OetLearner.Api.Domain;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Listening Module Pathway — Phase 1 Domain Entities
 //
 // 5-stage learning pathway: onboarding → diagnostic → foundation →
@@ -16,7 +15,6 @@ namespace OetLearner.Api.Domain;
 // stays prefixed because the existing `ListeningAttempt`/`ListeningAnswer` path
 // has different shape). Pathway-pure types use `LearnerListening*` to keep them
 // distinct from the V2 attempt-level entities in `ListeningEntities.cs`.
-// ═════════════════════════════════════════════════════════════════════════════
 
 /// <summary>Per-learner Listening profile captured during onboarding.</summary>
 public class LearnerListeningProfile

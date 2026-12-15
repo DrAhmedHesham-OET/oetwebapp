@@ -167,9 +167,7 @@ public partial class ExpertService
         };
     }
 
-    // ══════════════════════════════════════════════════════
     // P13 · Schedule Exceptions
-    // ══════════════════════════════════════════════════════
 
     public async Task<object> CreateScheduleExceptionAsync(string reviewerId, CreateScheduleExceptionRequest request, CancellationToken ct)
     {

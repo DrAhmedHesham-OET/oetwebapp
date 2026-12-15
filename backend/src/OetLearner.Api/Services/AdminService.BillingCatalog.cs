@@ -7,9 +7,7 @@ using OetLearner.Api.Domain;
 
 namespace OetLearner.Api.Services;
 
-// ════════════════════════════════════════════════════════════════════════════
 //  Slice C — Plans / Add-ons / Coupons + version-history hardening
-// ────────────────────────────────────────────────────────────────────────────
 //  This partial implements the catalog-side of the May 2026 billing-hardening
 //  pass. Goals (see docs/billing-hardening/C-catalog.md):
 //    1. Catalog version snapshot rows (BillingPlanVersion / BillingAddOnVersion
@@ -28,7 +26,6 @@ namespace OetLearner.Api.Services;
 //    5. Plan archival guard for new subscriptions
 //       (`EnsurePlanCanStartNewSubscription`). Existing subscriptions remain
 //       bound to their snapshot version (snapshot-driven, not live-status).
-// ════════════════════════════════════════════════════════════════════════════
 
 public partial class AdminService
 {
@@ -104,11 +101,9 @@ public sealed record BillingCouponReservationResult(
     string? RejectionCode,
     int RedemptionCountAfter);
 
-// ════════════════════════════════════════════════════════════════════════════
 //  Atomic, race-safe coupon redemption helper. Lives outside AdminService so
 //  it can be exercised by the concurrency tests against a raw LearnerDbContext
 //  without the full DI graph.
-// ════════════════════════════════════════════════════════════════════════════
 public static class BillingCouponRedemptionAtomic
 {
     /// <summary>
@@ -206,11 +201,9 @@ public static class BillingCouponRedemptionAtomic
     }
 }
 
-// ════════════════════════════════════════════════════════════════════════════
 //  EF SaveChanges interceptor — physically blocks any mutation of the
 //  catalog version snapshot rows. This is cross-database (Postgres / Sqlite /
 //  InMemory) because it operates on the EF change-tracker, not on a DB trigger.
-// ════════════════════════════════════════════════════════════════════════════
 public sealed class BillingCatalogVersionImmutabilityInterceptor : SaveChangesInterceptor
 {
     public override InterceptionResult<int> SavingChanges(

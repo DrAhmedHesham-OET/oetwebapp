@@ -159,7 +159,7 @@ public sealed record CompanionTurnContext
     /// </summary>
     public bool ExamMode { get; init; }
 
-    // ── kill switches, resolved once per turn ────────────────────────────────
+    // kill switches, resolved once per turn
     public bool RetrievalEnabled { get; init; }
     public bool ActionsEnabled { get; init; }
     public bool CreditConsumptionEnabled { get; init; }

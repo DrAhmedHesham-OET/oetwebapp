@@ -20,9 +20,7 @@ namespace OetLearner.Api.Services;
 public partial class AdminService
 {
 
-    // ════════════════════════════════════════════
     //  Review Ops
-    // ════════════════════════════════════════════
 
     public async Task<object> GetReviewOpsSummaryAsync(CancellationToken ct)
     {
@@ -233,9 +231,7 @@ public partial class AdminService
         return new { id = reviewRequestId, assignedTo = request.ExpertId };
     }
 
-    // ════════════════════════════════════════════
     //  Review Cancel / Reopen  (B6/B7)
-    // ════════════════════════════════════════════
 
     public async Task<object> CancelReviewAsync(string adminId, string adminName,
         string reviewRequestId, AdminReviewCancelRequest request, CancellationToken ct)
@@ -400,9 +396,7 @@ public partial class AdminService
         return new { id = reviewRequestId, status = review.State == ReviewRequestState.Queued ? "queued" : "awaiting_payment" };
     }
 
-    // ════════════════════════════════════════════
     //  Review Failures  (B8)
-    // ════════════════════════════════════════════
 
     public async Task<object> GetReviewFailuresAsync(CancellationToken ct)
     {
@@ -465,9 +459,7 @@ public partial class AdminService
         };
     }
 
-    // ════════════════════════════════════════════
     //  Review Escalation (Disagreement Resolution)
-    // ════════════════════════════════════════════
 
     public async Task<object> GetReviewEscalationsAsync(
         string? status, int page, int pageSize, CancellationToken ct)
@@ -556,7 +548,7 @@ public partial class AdminService
         return new { escalationId, status = "resolved", finalScore = request.FinalScore };
     }
 
-    // ── Score Guarantee Claims ──────────────────────────────────────
+    // Score Guarantee Claims
 
     public async Task<object> GetScoreGuaranteeClaimsAsync(string? status, int page, int pageSize, CancellationToken ct)
     {

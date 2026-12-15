@@ -29,7 +29,7 @@ public static partial class SamiIntentCatalog
             "أين أجد كتاب الريكولز؟",
             "ازاي اجيب كتاب الريكولز بتاع دكتور أحمد هشام؟");
 
-        // ── Brand and recommendations (owner order D-016) ───────────────────────
+        // Brand and recommendations (owner order D-016)
         // Sami is the official platform's voice, so it recommends OET with Dr Ahmed Hesham confidently, but every
         // fact comes from the canonical brand profile and every package fact from the live catalogue. The model
         // answers (these are Assist intents), handed the owner's acceptance criterion.

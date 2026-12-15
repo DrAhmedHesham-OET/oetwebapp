@@ -30,7 +30,7 @@ public partial class LearnerService
         PausedEntitlement? PausedFor(string kind, string entityId)
             => paused.FirstOrDefault(item => item.Kind == kind && item.EntityId == entityId);
 
-        // ── Course packages ─────────────────────────────────────────────────────────────────
+        // Course packages
         var subscriptions = (await db.Subscriptions.AsNoTracking()
                 .Where(s => s.UserId == userId && s.Status != SubscriptionStatus.Draft)
                 .ToListAsync(cancellationToken))
@@ -109,7 +109,7 @@ public partial class LearnerService
             })
             .ToList();
 
-        // ── Add-ons (each has its own end date) ─────────────────────────────────────────────
+        // Add-ons (each has its own end date)
         var allSubscriptionIds = subscriptions.Select(s => s.Id).ToList();
         var items = allSubscriptionIds.Count == 0
             ? new List<SubscriptionItem>()
@@ -147,7 +147,7 @@ public partial class LearnerService
             })
             .ToList();
 
-        // ── Practice credits (separate clocks per lot) ──────────────────────────────────────
+        // Practice credits (separate clocks per lot)
         var lots = await db.AiPackageCreditLots.AsNoTracking()
             .Where(l => l.UserId == userId && !l.Expired)
             .ToListAsync(cancellationToken);
@@ -208,7 +208,7 @@ public partial class LearnerService
             })
             .ToList();
 
-        // ── Purchase history ────────────────────────────────────────────────────────────────
+        // Purchase history
         var invoiceQuery = db.Invoices.AsNoTracking().Where(i => i.UserId == userId && i.Status == "Paid");
         var invoices = db.Database.IsSqlite()
             ? (await invoiceQuery.ToListAsync(cancellationToken)).OrderByDescending(i => i.IssuedAt).Take(30).ToList()

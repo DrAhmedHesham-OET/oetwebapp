@@ -20,9 +20,7 @@ namespace OetLearner.Api.Services;
 public partial class AdminService
 {
 
-    // ════════════════════════════════════════════
     //  Billing Ops
-    // ════════════════════════════════════════════
 
     public async Task<object> GetBillingPlansAsync(string? status, CancellationToken ct)
     {

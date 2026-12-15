@@ -2,12 +2,10 @@ using System.ComponentModel.DataAnnotations;
 
 namespace OetLearner.Api.Domain;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Remote-worker boundary (OET-RWP/1). Four Postgres-only tables, hand-authored in
 // migration 20270110090000_AddRemoteWorkersAndJobs. The entities exist in the EF
 // model for EVERY provider so SQLite/InMemory hosts still build; claim, fenced
 // completion and the reaper are raw SQL and are only registered on Npgsql.
-// ═════════════════════════════════════════════════════════════════════════════
 
 /// <summary>Node (helper VPS) statuses. Stored as the exact strings below (CHECK-constrained).</summary>
 public static class RemoteNodeStatus

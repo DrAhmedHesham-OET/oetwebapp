@@ -206,7 +206,7 @@ public sealed class LandingOrderLedgerService(
         AdsFunnelEmails.ReceiptRejectedSetup,
     ];
 
-    // ── Filters ───────────────────────────────────────────────────────
+    // Filters
 
     private IQueryable<BillingQuote> Filtered(LandingOrderQuery q)
     {
@@ -320,7 +320,7 @@ public sealed class LandingOrderLedgerService(
         }
     }
 
-    // ── List ──────────────────────────────────────────────────────────
+    // List
 
     public async Task<LandingOrderPage> ListAsync(LandingOrderQuery query, CancellationToken ct)
     {
@@ -381,7 +381,7 @@ public sealed class LandingOrderLedgerService(
         return json is null && !await db.BillingQuotes.AsNoTracking().AnyAsync(q => q.Id == orderId, ct) ? null : ReadAttribution(json);
     }
 
-    // ── Row assembly ──────────────────────────────────────────────────
+    // Row assembly
 
     private async Task<IReadOnlyList<LandingOrderRow>> BuildRowsAsync(IReadOnlyList<BillingQuote> quotes, CancellationToken ct)
     {
@@ -631,7 +631,7 @@ public sealed class LandingOrderLedgerService(
         return text.Length == 0 ? "Not recorded" : char.ToUpperInvariant(text[0]) + text[1..];
     }
 
-    // ── Summary ───────────────────────────────────────────────────────
+    // Summary
 
     /// <summary>
     /// Total sales, attributed sales, refunds and net receipts, per currency (never summed across currencies), overall and by source and
@@ -725,7 +725,7 @@ public sealed class LandingOrderLedgerService(
             campaigns.ToList());
     }
 
-    // ── Export ────────────────────────────────────────────────────────
+    // Export
 
     /// <summary>CSV of the filtered orders (never click ids or Google identifiers). A cell that could be read as a spreadsheet formula is neutralised.</summary>
     public async Task<string> ExportCsvAsync(LandingOrderQuery query, CancellationToken ct)
@@ -770,7 +770,7 @@ public sealed class LandingOrderLedgerService(
         return "\"" + text.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
     }
 
-    // ── Reconciliation ────────────────────────────────────────────────
+    // Reconciliation
 
     private const int MaxReconcileOrders = 200;
     private const string ResendAction = "ads_checkout.setup_email_resent";
@@ -952,7 +952,7 @@ public sealed class LandingOrderLedgerService(
         }
     }
 
-    // ── Registration e-mail ───────────────────────────────────────────
+    // Registration e-mail
 
     /// <summary>
     /// E-mails the customer of a paid order that is waiting for registration the secure "complete your registration" link again.

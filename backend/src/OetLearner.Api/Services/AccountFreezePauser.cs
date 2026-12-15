@@ -124,7 +124,7 @@ public sealed class AccountFreezePauser
         this.notifications = notifications;
     }
 
-    // ── Static helpers ───────────────────────────────────────────────────────────────────────
+    // Static helpers
 
     public static List<PausedEntitlement> ReadSnapshot(string? json)
         => JsonSupport.Deserialize(json, new List<PausedEntitlement>());
@@ -154,7 +154,7 @@ public sealed class AccountFreezePauser
         return new HashSet<string>(frozen, StringComparer.Ordinal);
     }
 
-    // ── Public operations ────────────────────────────────────────────────────────────────────
+    // Public operations
 
     /// <summary>
     /// Pauses (or tops up the pause of) every entitlement of the freeze's learner. Idempotent: an entitlement that is
@@ -398,7 +398,7 @@ public sealed class AccountFreezePauser
         return preview;
     }
 
-    // ── Messages ─────────────────────────────────────────────────────────────────────────────
+    // Messages
 
     public async Task NotifyStartedAsync(AccountFreezeRecord record, CancellationToken ct)
     {
@@ -466,8 +466,6 @@ public sealed class AccountFreezePauser
             },
             ct);
     }
-
-    // ── Loading ──────────────────────────────────────────────────────────────────────────────
 
     private sealed class Bag
     {
@@ -563,7 +561,7 @@ public sealed class AccountFreezePauser
         return await db.AccountFreezeRecords.FirstOrDefaultAsync(r => r.Id == freezeId, ct);
     }
 
-    // ── Targets: the clocks a freeze can pause ───────────────────────────────────────────────
+    // Targets: the clocks a freeze can pause
 
     private sealed class PauseTarget
     {
@@ -752,7 +750,7 @@ public sealed class AccountFreezePauser
             : "Practice credits";
     }
 
-    // ── Pause / absorb / restore ─────────────────────────────────────────────────────────────
+    // Pause / absorb / restore
 
     private int PauseNew(
         AccountFreezeRecord record,
@@ -983,7 +981,7 @@ public sealed class AccountFreezePauser
         }
     }
 
-    // ── Audit and wording ────────────────────────────────────────────────────────────────────
+    // Audit and wording
 
     private void AddAudit(string actorId, string actorName, string action, AccountFreezeRecord record, string details, DateTimeOffset now)
     {

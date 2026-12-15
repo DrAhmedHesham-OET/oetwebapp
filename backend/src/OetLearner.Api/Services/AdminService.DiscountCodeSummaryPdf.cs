@@ -6,11 +6,9 @@ using OetLearner.Api.Services.Marketing;
 
 namespace OetLearner.Api.Services;
 
-// ════════════════════════════════════════════════════════════════════════════
 //  Discount code campaign summary PDF (owner handover 2 Nov 2026, Part C). The figures come from the same report loader, summary and
 //  failed-attempts counts as the on-screen report and the CSV/Excel export, so the three can never disagree; this file only words the
 //  campaign's own terms and hands the model to DiscountCampaignSummaryPdf.
-// ════════════════════════════════════════════════════════════════════════════
 public partial class AdminService
 {
     /// <summary>The most selected products the summary names; the rest are counted ("and N more").</summary>

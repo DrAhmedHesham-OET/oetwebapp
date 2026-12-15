@@ -151,7 +151,7 @@ public static class WritingPaperIncidentSelfCheck
         Add("P2-08 duplicated Suggested fix label removed", "Delete both paragraphs.",
             OetLearner.Api.Services.Writing.WritingCandidateText.Clean("Suggested fix: Delete both paragraphs."));
 
-        // ── Owner word review (13 Nov 2026, B01-B12 and T19-T29): the pure rules, on invented words. No provider, nothing written. ──
+        // Owner word review (13 Nov 2026, B01-B12 and T19-T29): the pure rules, on invented words. No provider, nothing written.
         static bool Settled(WordIssue i) => WritingPaperWordRules.Decide(i);
 
         var splitDate = new WordIssue { Kind = "date", Text = "13/06/2020", CheckSeen = "18/06/2020", CheckStatus = "different", BlindText = "13/06/2020", BlindLegible = true };

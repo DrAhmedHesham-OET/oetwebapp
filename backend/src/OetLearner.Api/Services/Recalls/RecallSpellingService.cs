@@ -275,7 +275,7 @@ public sealed class RecallSpellingService(LearnerDbContext db)
     }
 }
 
-// ── DTOs ────────────────────────────────────────────────────────────────
+// DTOs
 
 public record RecallSpellingCheckRequest(string TermId, string? Typed);
 

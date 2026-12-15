@@ -42,7 +42,7 @@ public static class WritingMarkingEndpoints
         return app;
     }
 
-    // ---- Context ------------------------------------------------------------------------------
+    // Context
 
     private static async Task<IResult> GetContextAsync(
         ClaimsPrincipal user,
@@ -126,7 +126,7 @@ public static class WritingMarkingEndpoints
         return Results.Ok(dto);
     }
 
-    // ---- Case Notes (highlighted stimulus, read-only for the tutor) ---------------------------
+    // Case Notes (highlighted stimulus, read-only for the tutor)
 
     private static async Task<IResult> GetCaseNotesAsync(
         ClaimsPrincipal user,
@@ -151,7 +151,7 @@ public static class WritingMarkingEndpoints
         return caseNotes is null ? Results.NotFound() : Results.Ok(caseNotes);
     }
 
-    // ---- Pre-assessment ----------------------------------------------------------------------
+    // Pre-assessment
 
     private static async Task<IResult> GetPreAssessmentAsync(
         ClaimsPrincipal user,
@@ -200,7 +200,7 @@ public static class WritingMarkingEndpoints
         return Results.Ok(MapPreAssessment(preAssessment));
     }
 
-    // ---- Annotations -------------------------------------------------------------------------
+    // Annotations
 
     private static async Task<IResult> ListAnnotationsAsync(
         ClaimsPrincipal user,
@@ -294,7 +294,7 @@ public static class WritingMarkingEndpoints
         return deleted ? Results.NoContent() : Results.NotFound();
     }
 
-    // ---- Voice note (one overall note per submission, System A) -------------------------------
+    // Voice note (one overall note per submission, System A)
 
     private static async Task<IResult> GetVoiceNoteAsync(
         ClaimsPrincipal user,
@@ -353,7 +353,7 @@ public static class WritingMarkingEndpoints
         return Results.Ok(dto);
     }
 
-    // ---- Submit review ------------------------------------------------------------------------
+    // Submit review
 
     private static async Task<IResult> SubmitReviewAsync(
         ClaimsPrincipal user,
@@ -395,7 +395,7 @@ public static class WritingMarkingEndpoints
         });
     }
 
-    // ---- Moderation --------------------------------------------------------------------------
+    // Moderation
 
     private static async Task<IResult> GetModerationAsync(
         ClaimsPrincipal user,
@@ -453,7 +453,7 @@ public static class WritingMarkingEndpoints
         return row is null ? Results.NotFound() : Results.Ok(MapModeration(row));
     }
 
-    // ---- Marker sequence resolution (read path) ----------------------------------------------
+    // Marker sequence resolution (read path)
 
     private static string ResolveMarkerSequence(
         WritingScenario scenario,
@@ -491,7 +491,7 @@ public static class WritingMarkingEndpoints
         return "first";
     }
 
-    // ---- Claim extraction (mirrors WritingTutorPortalEndpoints.ResolveTutorId) -----------------
+    // Claim extraction (mirrors WritingTutorPortalEndpoints.ResolveTutorId)
 
     private static string? ResolveTutorId(ClaimsPrincipal user)
     {
@@ -513,7 +513,7 @@ public static class WritingMarkingEndpoints
                 && (a.Status == "claimed" || a.Status == "submitted"),
                 ct);
 
-    // ---- Mapping to camelCase DTOs ------------------------------------------------------------
+    // Mapping to camelCase DTOs
 
     private static WritingMarkingSubmissionDto MapSubmission(WritingSubmission s)
         => new(
@@ -640,7 +640,7 @@ public static class WritingMarkingEndpoints
     private static WritingCriteriaScores ToCriteriaScores(WritingCriteriaScoresDto dto)
         => new(dto.C1, dto.C2, dto.C3, dto.C4, dto.C5, dto.C6);
 
-    // ---- JSON helpers -------------------------------------------------------------------------
+    // JSON helpers
 
     private static Dictionary<string, string> DeserializeStringMap(string? json)
     {
@@ -740,7 +740,7 @@ public static class WritingMarkingEndpoints
         }
     }
 
-    // ---- Request bodies -----------------------------------------------------------------------
+    // Request bodies
 
     public sealed class CreateAnnotationRequest
     {
@@ -776,7 +776,7 @@ public static class WritingMarkingEndpoints
     }
 }
 
-// ---- Response DTOs (mirror lib/writing/types.ts, camelCase JSON) -------------------------------
+// Response DTOs (mirror lib/writing/types.ts, camelCase JSON)
 
 // Criteria scores carried on the wire as the frontend's short keys {c1..c6}
 // (lib/writing/types.ts WritingCriteriaScoresDto). The internal domain holder

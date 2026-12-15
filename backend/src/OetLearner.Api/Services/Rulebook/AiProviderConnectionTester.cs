@@ -733,7 +733,7 @@ public sealed class AiProviderConnectionTester(
             return new ProbePlan(BuildBearerGetProbe(TrimBase(baseUrl) + "/healthz", apiKey), null);
         }
 
-        // ── Text chat / contextual LLM ──────────────────────────────────────
+        // Text chat / contextual LLM
         if (provider.Category == AiProviderCategory.TextChat)
         {
             return provider.Dialect switch
@@ -748,7 +748,7 @@ public sealed class AiProviderConnectionTester(
             };
         }
 
-        // ── OCR / structured PDF extraction (Mistral document OCR) ──────────
+        // OCR / structured PDF extraction (Mistral document OCR)
         if (provider.Category is AiProviderCategory.Ocr or AiProviderCategory.PdfExtraction)
         {
             return deep
@@ -756,7 +756,7 @@ public sealed class AiProviderConnectionTester(
                 : new ProbePlan(BuildBearerGetProbe(StripTrailingV1(baseUrl) + "/v1/models", apiKey), null);
         }
 
-        // ── Speech-to-text / TTS / phoneme ──────────────────────────────────
+        // Speech-to-text / TTS / phoneme
         return provider.Dialect switch
         {
             // OpenAI-compatible transcription hosts expose GET {base}/models.

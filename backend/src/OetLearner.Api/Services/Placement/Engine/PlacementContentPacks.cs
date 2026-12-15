@@ -5,7 +5,6 @@ using System.Text.Json.Serialization;
 
 namespace OetLearner.Api.Services.Placement.Engine;
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Content packs (closure specification sections 3, 11 and 12).
 //
 // The pilot bank under Data/Placement/seed is approved and checksum-verified; it is never edited to
@@ -19,7 +18,6 @@ namespace OetLearner.Api.Services.Placement.Engine;
 // alternate complete sets ("forms") of Writing tasks. An attempt is served only the packs that were
 // switched on when it started (see PlacementSessionState.ActivePackIds), so content never changes in
 // the middle of an attempt and a finished result is never re-derived from different content.
-// ─────────────────────────────────────────────────────────────────────────────
 
 /// <summary>The author's record of the review a pack needs before it is trusted beyond the closed beta.
 /// The words are free ("author_checked", "pending", "passed", "not_applicable"); the admin page shows them.</summary>
@@ -299,7 +297,7 @@ public static class PlacementPackLoader
         var takenTasks = new HashSet<string>(
             bank.WritingTasks.Select(t => t.TaskId).Concat(bank.SpeakingTasks.Select(t => t.TaskId)), StringComparer.Ordinal);
 
-        // ── Items and keys ──────────────────────────────────────────────────
+        // Items and keys
         var itemsById = new Dictionary<string, PlacementObjectiveItem>(StringComparer.Ordinal);
         foreach (var item in pack.Items)
         {
@@ -395,7 +393,7 @@ public static class PlacementPackLoader
             if (!itemsById.ContainsKey(keyId)) Problem(keyId + ": a key without an item");
         }
 
-        // ── Reading and Listening stimuli ───────────────────────────────────
+        // Reading and Listening stimuli
         var stimulusIds = new HashSet<string>(StringComparer.Ordinal);
         var coveredItems = new HashSet<string>(StringComparer.Ordinal);
 
@@ -443,7 +441,7 @@ public static class PlacementPackLoader
             }
         }
 
-        // ── Writing task sets ───────────────────────────────────────────────
+        // Writing task sets
         var baseTypesByRoute = bank.WritingTasks
             .Where(t => t.PackId == null && t.ScoredInWritingLevel)
             .GroupBy(t => t.Route, StringComparer.Ordinal)
@@ -490,7 +488,7 @@ public static class PlacementPackLoader
             }
         }
 
-        // ── Speaking task sets ──────────────────────────────────────────────
+        // Speaking task sets
         // An alternate Speaking set is built exactly like the pilot's: per route the same eight tasks (type and
         // turn), each with the weight, delivery, spontaneity and scored traits of its pilot twin, so the
         // evidence rules never depend on the set. A pack ships no prompt recording: a task that is heard has a

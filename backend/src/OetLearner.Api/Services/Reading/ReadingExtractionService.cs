@@ -14,7 +14,6 @@ using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Reading;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Reading Extraction Service — Phase 6
 //
 // AI-assisted PDF → ReadingStructureManifest pipeline:
@@ -33,7 +32,6 @@ namespace OetLearner.Api.Services.Reading;
 //   • Honours ReadingPolicy.AiExtractionMaxRetriesPerPaper (per paper).
 //   • Always requires explicit human approval before applying AI output.
 //   • Every state change writes an AuditEvent.
-// ═════════════════════════════════════════════════════════════════════════════
 
 /// <summary>
 /// AI seam for the actual PDF→manifest extraction. The default

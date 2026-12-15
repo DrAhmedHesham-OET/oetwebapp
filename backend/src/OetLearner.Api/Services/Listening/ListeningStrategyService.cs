@@ -5,7 +5,6 @@ using OetLearner.Api.Domain;
 
 namespace OetLearner.Api.Services.Listening;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // ListeningStrategyService — Phase 3 strategy library (OET_LISTENING_MODULE_PATHWAY.md §16).
 //
 // Surfaces the per-skill strategy articles (note-taking, gist, inference,
@@ -19,7 +18,6 @@ namespace OetLearner.Api.Services.Listening;
 //
 // Mirrors Reading's StrategyService.cs in shape so analytics + retention
 // behaviours are consistent between the two skills.
-// ═════════════════════════════════════════════════════════════════════════════
 
 public interface IListeningStrategyService
 {
@@ -81,7 +79,7 @@ public sealed record StrategyDetailDto(
 
 public sealed class ListeningStrategyService(LearnerDbContext db) : IListeningStrategyService
 {
-    // ── ListAsync ───────────────────────────────────────────────────────────
+    // ListAsync
 
     public async Task<IReadOnlyList<StrategyDto>> ListAsync(
         string userId,
@@ -137,7 +135,7 @@ public sealed class ListeningStrategyService(LearnerDbContext db) : IListeningSt
             .ToList();
     }
 
-    // ── GetBySlugAsync ──────────────────────────────────────────────────────
+    // GetBySlugAsync
 
     public async Task<StrategyDetailDto?> GetBySlugAsync(
         string userId,
@@ -183,7 +181,7 @@ public sealed class ListeningStrategyService(LearnerDbContext db) : IListeningSt
             progress);
     }
 
-    // ── MarkReadAsync ───────────────────────────────────────────────────────
+    // MarkReadAsync
 
     public async Task<LearnerListeningStrategyProgress> MarkReadAsync(
         string userId,
@@ -215,7 +213,7 @@ public sealed class ListeningStrategyService(LearnerDbContext db) : IListeningSt
         return progress;
     }
 
-    // ── ToggleFavoriteAsync ─────────────────────────────────────────────────
+    // ToggleFavoriteAsync
 
     public async Task<LearnerListeningStrategyProgress> ToggleFavoriteAsync(
         string userId,
@@ -238,8 +236,6 @@ public sealed class ListeningStrategyService(LearnerDbContext db) : IListeningSt
         await db.SaveChangesAsync(ct);
         return progress;
     }
-
-    // ── Helpers ─────────────────────────────────────────────────────────────
 
     private async Task EnsureStrategyExistsAsync(Guid strategyId, CancellationToken ct)
     {

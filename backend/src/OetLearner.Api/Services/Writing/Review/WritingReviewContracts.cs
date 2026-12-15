@@ -189,9 +189,7 @@ public sealed class WritingReviewAdminNotes
     public List<string> UsageRecordIds { get; } = new();
 }
 
-// ---------------------------------------------------------------------------
 // The parsed reviewer reply. Tolerant: absent members read as empty, never as a failure.
-// ---------------------------------------------------------------------------
 
 public sealed record WritingReviewFindingVerdict(
     string Id,

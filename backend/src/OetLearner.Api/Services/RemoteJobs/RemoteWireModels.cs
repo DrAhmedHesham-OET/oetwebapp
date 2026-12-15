@@ -2,11 +2,9 @@ using System.Text.RegularExpressions;
 
 namespace OetLearner.Api.Services.RemoteJobs;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Wire models of the job plane (OET-RWP/1 section 4). Requests are parsed with STRICT options and
 // every property is nullable so a missing or mistyped member becomes a 400 bad_request from Validate(),
 // never a framework-shaped error. Unknown members are ignored (additive change rule).
-// ═════════════════════════════════════════════════════════════════════════════
 
 /// <summary>What the agent can run now: kind, schema versions and the exact engine version.</summary>
 public sealed class RemoteKindOfferDto

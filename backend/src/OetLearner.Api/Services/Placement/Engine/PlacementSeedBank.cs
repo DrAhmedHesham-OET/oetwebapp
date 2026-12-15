@@ -212,8 +212,6 @@ public sealed class PlacementSeedBank
         return excluded.Count;
     }
 
-    // ── Loading ──────────────────────────────────────────────────────────────
-
     /// <summary>The first candidate root that holds a seed manifest.</summary>
     public static string? LocateRoot(params string?[] candidates)
     {

@@ -1,6 +1,6 @@
 namespace OetLearner.Api.Contracts;
 
-// ── Content ──
+// Content
 
 public record AdminContentCreateRequest(
     string Title,
@@ -31,7 +31,7 @@ public record AdminContentUpdateRequest(
     string? QaStatus,
     string? ChangeNote);
 
-// ── Speaking mock sets (Wave 3 of docs/SPEAKING-MODULE-PLAN.md) ──
+// Speaking mock sets (Wave 3 of docs/SPEAKING-MODULE-PLAN.md)
 //
 // A mock set is the curatorial pairing of two speaking role-plays. Both
 // referenced ContentItem rows MUST have SubtestCode = "speaking" and the
@@ -58,7 +58,7 @@ public record AdminSpeakingMockSetUpdateRequest(
     string? Tags = null,
     int? SortOrder = null);
 
-// ── Speaking calibration (Wave 4 of docs/SPEAKING-MODULE-PLAN.md) ──
+// Speaking calibration (Wave 4 of docs/SPEAKING-MODULE-PLAN.md)
 //
 // Calibration samples are admin-curated reference attempts with the
 // canonical 9-criterion rubric. Tutors then submit their rubric for the
@@ -125,7 +125,7 @@ public record ExpertSpeakingFeedbackCommentRequest(
     string Body,
     string? CriterionCode = null);
 
-// ── Signup Catalog ──
+// Signup Catalog
 
 public record AdminSignupExamTypeCatalogRequest(
     string? Id,
@@ -144,7 +144,7 @@ public record AdminSignupProfessionCatalogRequest(
     int? SortOrder,
     bool? IsActive);
 
-// ── Criteria ──
+// Criteria
 
 public record AdminCriterionCreateRequest(
     string Name,
@@ -158,7 +158,7 @@ public record AdminCriterionUpdateRequest(
     string? Status,
     string? Description);
 
-// ── AI Config ──
+// AI Config
 
 public record AdminAIConfigCreateRequest(
     string Model,
@@ -193,7 +193,7 @@ public record AdminAIConfidencePolicyRequest(
     string ProvenanceLabel,
     string Disclaimer);
 
-// ── Feature Flags ──
+// Feature Flags
 
 public record AdminFlagCreateRequest(
     string Name,
@@ -213,7 +213,7 @@ public record AdminFlagUpdateRequest(
     string? Description,
     string? Owner);
 
-// ── Users ──
+// Users
 
 public record AdminUserInviteRequest(
     string Name,
@@ -269,7 +269,7 @@ public record AdminUserCreateRequest(
     string? Password,
     bool SendInvite);
 
-// ── Per-user access allocation (Add-User feature) ──
+// Per-user access allocation (Add-User feature)
 
 /// <summary>Grant one package (billing plan) to a user as a new subscription row.
 /// Multiple packages per user are allowed. <paramref name="StartsAt"/> backdates or
@@ -323,7 +323,7 @@ public record AdminUserAccessScopeRequest(
     bool ClearAccessExpiry,
     List<string>? VideoIds = null);
 
-// ── Billing ──
+// Billing
 
 public record AdminBillingPlanCreateRequest(
     string Code,
@@ -342,7 +342,7 @@ public record AdminBillingPlanCreateRequest(
     string? Status = null,
     string? IncludedSubtestsJson = null,
     string? EntitlementsJson = null,
-    // ── OET 2026 catalog fields (optional — backward compatible) ──
+    // OET 2026 catalog fields (optional — backward compatible)
     decimal? OriginalPriceGbp = null,
     int? AccessDurationDays = null,
     bool? WritingAddonsEnabled = null,
@@ -362,14 +362,14 @@ public record AdminBillingPlanCreateRequest(
     bool? RecallUpdatesEnabled = null,
     // "What's included" bullet list — persisted on the linked ContentPackage.
     string? ComparisonFeaturesJson = null,
-    // ── Delivery + content scoping (access & payment spec 2026-07-15) ──
+    // Delivery + content scoping (access & payment spec 2026-07-15)
     // Empty string clears the legacy access-URL field / DeliveryInstructions / ContentOverridesJson;
     // null leaves the stored value untouched.
     string? DeliveryMethod = null,
     string? TelegramInviteUrl = null,
     string? DeliveryInstructions = null,
     string? ContentOverridesJson = null,
-    // ── Website practice counts (Full Course / Crash bundles, owner brief 28 Oct 2026) ──
+    // Website practice counts (Full Course / Crash bundles, owner brief 28 Oct 2026)
     // Numbers of website assessments / exams (not credits); null leaves the stored value untouched.
     int? WebsiteWritingAssessments = null,
     int? WebsiteSpeakingCards = null,
@@ -413,14 +413,14 @@ public record AdminBillingPlanUpdateRequest(
     bool? ExtensionAllowed = null,
     bool? RecallUpdatesEnabled = null,
     string? ComparisonFeaturesJson = null,
-    // ── Delivery + content scoping (access & payment spec 2026-07-15) ──
+    // Delivery + content scoping (access & payment spec 2026-07-15)
     // Empty string clears the legacy access-URL field / DeliveryInstructions / ContentOverridesJson;
     // null leaves the stored value untouched.
     string? DeliveryMethod = null,
     string? TelegramInviteUrl = null,
     string? DeliveryInstructions = null,
     string? ContentOverridesJson = null,
-    // ── Website practice counts (Full Course / Crash bundles, owner brief 28 Oct 2026) ──
+    // Website practice counts (Full Course / Crash bundles, owner brief 28 Oct 2026)
     int? WebsiteWritingAssessments = null,
     int? WebsiteSpeakingCards = null,
     int? WebsiteListeningExams = null,
@@ -547,7 +547,7 @@ public record AdminBillingCouponUpdateRequest(
 /// <summary>Body of the campaign actions (publish, pause, resume, stop, duplicate, delete). Reason is optional and goes into the audit trail.</summary>
 public record AdminDiscountCodeActionRequest(string? Reason = null, string? NewCode = null, string? NewName = null);
 
-// ── Subscription Lifecycle (Admin manual actions) ──
+// Subscription Lifecycle (Admin manual actions)
 
 /// <summary>
 /// Request to manually change a learner's subscription plan from the admin console.
@@ -629,7 +629,7 @@ public record AdminSubscriptionCreateRequest(
     bool OverrideProfessionMismatch = false,
     string? ExamMode = null);
 
-// ── Review Ops ──
+// Review Ops
 
 public record AdminReviewAssignRequest(string ExpertId, string? Reason);
 
@@ -637,20 +637,20 @@ public record AdminReviewCancelRequest(string Reason);
 
 public record AdminReviewReopenRequest(string? Reason);
 
-// ── Bulk Actions ──
+// Bulk Actions
 
 public record AdminBulkActionRequest(
     string Action,
     string[] ContentIds,
     bool DryRun = false);
 
-// ── RBAC Permissions ──
+// RBAC Permissions
 
 public record AdminPermissionUpdateRequest(string[] Permissions);
 
 public record CreatePermissionTemplateRequest(string Name, string? Description, string[] Permissions);
 
-// ── Content Publishing Workflow ──
+// Content Publishing Workflow
 
 public record AdminPublishRequestPayload(string? Note);
 
@@ -664,13 +664,13 @@ public record AdminPublisherApprovePayload(string? Notes);
 
 public record AdminPublisherRejectPayload(string Reason);
 
-// ── Review Escalation ──
+// Review Escalation
 
 public record AdminEscalationAssignRequest(string SecondReviewerId);
 
 public record AdminEscalationResolveRequest(int FinalScore, string? ResolutionNote);
 
-// ── Phase 1 DTOs ─────────────────────────────────────
+// Phase 1 DTOs
 
 public record ScoreGuaranteeActivateRequest(int BaselineScore);
 
@@ -683,7 +683,7 @@ public record StudyCommitmentRequest(int DailyMinutes);
 
 public record ExpertAnnotationTemplateRequest(string SubtestCode, string CriterionCode, string Label, string TemplateText, bool IsShared);
 
-// ── Phase 2 DTOs ─────────────────────────────────────
+// Phase 2 DTOs
 
 // L5 Weak-Area Remediation
 public record RemediationStartRequest(string SubtestCode, string? CriterionCode);
@@ -700,7 +700,7 @@ public record CohortCreateRequest(string SponsorId, string Name, string ExamType
 public record CohortUpdateRequest(string? Name, DateOnly? StartDate, DateOnly? EndDate, int? MaxSeats, string? Status);
 public record CohortMemberAddRequest(string LearnerId);
 
-// ── Grammar Admin ──
+// Grammar Admin
 
 public record AdminGrammarLessonCreateRequest(
     string Title,
@@ -751,7 +751,7 @@ public sealed record AdminFreeTierContentSelectionUpdateRequest(
     IReadOnlyDictionary<string, string?> WritingScenarioByProfession,
     IReadOnlyDictionary<string, string?> SpeakingCardByProfession);
 
-// ── Conversation Template Admin ──
+// Conversation Template Admin
 
 public record AdminConversationTemplateCreateRequest(
     string Title,
@@ -784,7 +784,7 @@ public record AdminConversationTemplateUpdateRequest(
     Dictionary<string, object?>? PatientVoice,
     string? Status);
 
-// ── Pronunciation Drill Admin ──
+// Pronunciation Drill Admin
 
 public record AdminPronunciationDrillCreateRequest(
     string Word,
@@ -830,7 +830,7 @@ public record AdminPronunciationDrillAiDraftRequest(
     string? Prompt,
     string? PrimaryRuleId);
 
-// ── Notification Template Admin ──
+// Notification Template Admin
 
 public record AdminNotificationTemplateCreateRequest(
     string EventKey,
@@ -849,7 +849,7 @@ public record AdminNotificationTemplateUpdateRequest(
 /// <summary>Status toggle from the admin templates table. Status is "active" or "inactive".</summary>
 public record AdminNotificationTemplateStatusRequest(string Status);
 
-// ── Free Tier ──
+// Free Tier
 
 public record AdminFreeTierConfigUpdateRequest(
     bool Enabled,
@@ -861,7 +861,7 @@ public record AdminFreeTierConfigUpdateRequest(
     bool ShowUpgradePrompts,
     int? MaxSpeakingMockSets = null);
 
-// -- Conversation Runtime Settings Admin --
+// Conversation Runtime Settings Admin
 
 public record AdminConversationSettingsRequest(
     bool? Enabled,

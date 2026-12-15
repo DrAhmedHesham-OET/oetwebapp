@@ -606,7 +606,7 @@ public sealed class WritingPaperProcessingService(
             decision.Items.Select(i => i.Text.Length > 0 ? $"{i.Note} ({i.Text})" : i.Note).ToList());
     }
 
-    // ── internal word resolution and the owner's word review (owner directive 13 Nov 2026) ─────────────────────────────
+    // internal word resolution and the owner's word review (owner directive 13 Nov 2026)
 
     /// <summary>One uncertain word on its way through the internal resolution: where it is, and what memory said about it.</summary>
     private sealed class IssueWork
@@ -1192,7 +1192,7 @@ public sealed class WritingPaperProcessingService(
             .ToList();
     }
 
-    // ── shared by the admin read-again path ───────────────────────────────────
+    // shared by the admin read-again path
 
     /// <summary>
     /// The gate's input for every live page: both reads, the second read's provenance (printed / handwritten / uncertain lines),

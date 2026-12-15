@@ -33,7 +33,7 @@ public interface IWritingDailyPlanServiceV2
     Task<WritingDailyPlanView> RegenerateAsync(string userId, CancellationToken ct);
     Task<WritingDailyPlanItemView> MarkCompleteAsync(string userId, Guid itemId, CancellationToken ct);
 
-    // ── V2 endpoint contract adapters ────────────────────────────────────────
+    // V2 endpoint contract adapters
     Task<WritingTodayPlanResponseV2> GetTodayPlanAsync(string userId, CancellationToken ct);
     Task<WritingTodayPlanResponseV2> RegenerateTodayPlanAsync(string userId, CancellationToken ct);
     Task<WritingTodayPlanItemResponseV2> MarkItemCompleteAsync(string userId, Guid itemId, CancellationToken ct);

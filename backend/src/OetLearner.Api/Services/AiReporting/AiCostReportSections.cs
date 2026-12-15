@@ -21,7 +21,7 @@ internal static class AiCostReportSections
     private static string Ms(int? v) => v is { } m ? m.ToString("N0", Inv) + " ms" : "Unknown";
     private static string Tok(long? v) => v is { } t ? t.ToString("N0", Inv) : "Unknown";
 
-    // ── Cash versus subscription ───────────────────────────────────────────
+    // Cash versus subscription
 
     public static ReportTable CashVersusSubscription(AiCostReport report)
     {
@@ -42,7 +42,7 @@ internal static class AiCostReportSections
             ]);
     }
 
-    // ── Paper-Based OCR ────────────────────────────────────────────────────
+    // Paper-Based OCR
 
     private static long ReadsByProvider(OcrMonitorReport r, string fragment)
         => r.Providers.Where(p => p.ProviderId.Contains(fragment, StringComparison.OrdinalIgnoreCase)).Sum(p => p.Reads);
@@ -107,7 +107,7 @@ internal static class AiCostReportSections
         return [main, providers, errors, second];
     }
 
-    // ── Reviewer subscriptions ─────────────────────────────────────────────
+    // Reviewer subscriptions
 
     public static IReadOnlyList<ReportTable> Reviewer(ReviewerUsageReport r)
     {
@@ -140,7 +140,7 @@ internal static class AiCostReportSections
         return [accounts, fallback];
     }
 
-    // ── Candidate Sami ─────────────────────────────────────────────────────
+    // Candidate Sami
 
     private static string RoleLabel(SamiModelUsage m)
         => !string.IsNullOrEmpty(m.Role) ? m.Role : m.IsPrimary ? "Primary" : "Other";

@@ -9,7 +9,7 @@ namespace OetLearner.Api.Services.TunableConfig;
 /// </summary>
 public static partial class Tunables
 {
-    // ── Switches ─────────────────────────────────────────────────────────────────────────────────────────────
+    // Switches
 
     public static readonly Tunable<bool> FreeTrialGrantsEnabled = Bool(
         "free_trial.grants_enabled", AreaFreeTrial, "New grants (claims) switch",
@@ -37,7 +37,7 @@ public static partial class Tunables
         "free_trial.skill_enabled_speaking", AreaFreeTrial, "Free Speaking switch",
         "On (default): a Live Virtual Patient card can be started with free credits. Off: it cannot.", true);
 
-    // ── Attempt maxima (0 = no extra limit beyond the wallet balance) ────────────────────────────────────────
+    // Attempt maxima (0 = no extra limit beyond the wallet balance)
 
     public static readonly Tunable<int> FreeTrialMaxAttemptsPerUser = Int(
         "free_trial.max_attempts_per_user", AreaFreeTrial, "Most free attempts per learner (all skills)",
@@ -60,14 +60,14 @@ public static partial class Tunables
         "free_trial.max_attempts_speaking", AreaFreeTrial, "Most free Speaking attempts per learner",
         "Optional cap per learner on free Live Virtual Patient cards. 0 (default) = no limit beyond the wallet balance (three cards fit a 600-credit wallet).", 0, 0, 100, "attempts");
 
-    // ── Validity ─────────────────────────────────────────────────────────────────────────────────────────────
+    // Validity
 
     public static readonly Tunable<int> FreeTrialValidityDays = Int(
         "free_trial.validity_days", AreaFreeTrial, "Wallet validity (days)",
         "How long a NEW wallet stays usable after it is granted. 0 (default) = no expiry. A change applies to wallets granted after it: an existing wallet is never shortened by it (an administrator can set or clear one wallet's expiry from its account page). The learner sees the date on the Free Practice Centre.",
         0, 0, 3650, "days");
 
-    // ── Usage limits (default OFF): a limit defers new claims or starts until the period resets ──────────────
+    // Usage limits (default OFF): a limit defers new claims or starts until the period resets
 
     public static readonly Tunable<bool> FreeTrialUsageDailyEnabled = Bool(
         "free_trial.usage_limits_daily_enabled", AreaFreeTrial, "Daily usage limits ON/OFF",
@@ -129,7 +129,7 @@ public static partial class Tunables
         "free_trial.limit_speaking_monthly", AreaFreeTrial, "Most free Speaking starts per month",
         "Used only while the monthly usage limits are ON. 0 = no limit.", 0, 0, 1000000, "attempts");
 
-    // ── Spend caps (default OFF): a cap defers new free starts; it never touches a paid user or an ordinary paid operation ──
+    // Spend caps (default OFF): a cap defers new free starts; it never touches a paid user or an ordinary paid operation
 
     public static readonly Tunable<bool> FreeTrialCapDailyEnabled = Bool(
         "free_trial.cap_daily_enabled", AreaFreeTrial, "Daily spend cap ON/OFF",
@@ -183,7 +183,7 @@ public static partial class Tunables
         "free_trial.cap_speaking_monthly_usd", AreaFreeTrial, "Monthly spend cap: Speaking (USD, optional)",
         "Optional extra monthly cap for free Speaking only. Used only while the monthly cap is ON; 0 = none.", 0, 0, 10000000, "USD");
 
-    // ── Unusual-activity alerts (closeout 11 Dec 2026): alert-only, they never stop a claim or touch a balance ──
+    // Unusual-activity alerts (closeout 11 Dec 2026): alert-only, they never stop a claim or touch a balance
 
     public static readonly Tunable<int> FreeTrialAlertGrantsPerHour = Int(
         "free_trial.alert_grants_per_hour", AreaFreeTrial, "Alert: free-trial grants in one hour",
@@ -205,7 +205,7 @@ public static partial class Tunables
         "Comma-separated percentages of a cap at which an alert is recorded on the Cost and spend caps panel (once per level per period), for example 50,75,90,100. Alerts never impose a cap by themselves.",
         "50,75,90,100");
 
-    // ── Estimated cost of one free attempt (planning figures; replaced by reconciled provider usage) ─────────
+    // Estimated cost of one free attempt (planning figures; replaced by reconciled provider usage)
 
     public static readonly Tunable<double> FreeTrialEstListeningUsd = Decimal(
         "free_trial.est_cost_listening_usd", AreaFreeTrial, "Estimated cost: one Listening test (USD)",

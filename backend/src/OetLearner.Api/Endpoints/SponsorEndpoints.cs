@@ -28,7 +28,7 @@ public static class SponsorEndpoints
         sponsor.MapGet("/billing", async (HttpContext http, SponsorService service, CancellationToken ct)
             => Results.Ok(await service.GetBillingAsync(http.SponsorId(), ct)));
 
-        // ─── Seat Pack endpoints ───────────────────────────────────────────
+        // Seat Pack endpoints
         sponsor.MapGet("/seat-packs", async (HttpContext http, ISponsorSeatPackService service, CancellationToken ct)
             => Results.Ok(await service.ListPacksAsync(http.SponsorId(), ct)));
 

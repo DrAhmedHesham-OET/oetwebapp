@@ -115,7 +115,7 @@ public sealed partial class MockExamService
             Details = MockExamLedger.Fit($"{set.Code} v{set.Version} ({set.Status})", 2000),
         });
 
-    // ── Products ────────────────────────────────────────────────────────────────────────────────────────────────
+    // Products
 
     public async Task<object> AdminProductsAsync(CancellationToken ct)
     {

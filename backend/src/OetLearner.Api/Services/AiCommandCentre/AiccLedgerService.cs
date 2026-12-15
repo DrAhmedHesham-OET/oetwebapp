@@ -354,7 +354,7 @@ public sealed class AiccLedgerService(LearnerDbContext db, IAiProviderRegistry r
         }
     }
 
-    // ── internals ───────────────────────────────────────────────────────────
+    // internals
 
     private static (DateTimeOffset Since, DateTimeOffset Until) Range(DateTimeOffset since, DateTimeOffset until)
     {

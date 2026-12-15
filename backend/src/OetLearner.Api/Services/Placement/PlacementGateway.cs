@@ -23,7 +23,7 @@ public sealed class PlacementGateway(
 {
     private static JsonDocument Doc(object value) => JsonSerializer.SerializeToDocument(value, PlacementJson.Options);
 
-    // ── Error mapping ────────────────────────────────────────────────
+    // Error mapping
 
     /// <summary>Engine messages are written for candidates and carry no internals,
     /// so they are safe to show; unexpected failures are logged and generalised.</summary>
@@ -64,7 +64,7 @@ public sealed class PlacementGateway(
     private Task OwnerAsync(string uid, string sessionId, CancellationToken ct) =>
         assessment.AssertOwnerAsync(sessionId, uid, ct);
 
-    // ── Session lifecycle ────────────────────────────────────────────
+    // Session lifecycle
 
     public Task<PlacementCreateSessionResult> CreateSessionAsync(
         string candidateUid, PlacementCreateSessionParams parameters, CancellationToken ct) =>
@@ -168,7 +168,7 @@ public sealed class PlacementGateway(
             return Doc(await assessment.ReportTechnicalFailureAsync(sessionId, module, reason, ct));
         });
 
-    // ── Results ──────────────────────────────────────────────────────
+    // Results
 
     public Task<JsonDocument> GetReceptiveResultAsync(string uid, string sessionId, CancellationToken ct) =>
         RunAsync(async () =>
@@ -238,7 +238,7 @@ public sealed class PlacementGateway(
     public Task<JsonDocument> GetOverviewAsync(string uid, CancellationToken ct) =>
         RunAsync(async () => Doc(new { modes = await assessment.GetOverviewAsync(uid, ct) }));
 
-    // ── Speaking ─────────────────────────────────────────────────────
+    // Speaking
 
     public Task<JsonDocument> GetSpeakingTasksAsync(string uid, string sessionId, CancellationToken ct) =>
         RunAsync(async () =>
@@ -290,7 +290,7 @@ public sealed class PlacementGateway(
             return Doc(await productive.ReportSpeakingRecordingUnavailableAsync(sessionId, taskId, ct));
         });
 
-    // ── Writing ──────────────────────────────────────────────────────
+    // Writing
 
     public Task<JsonDocument> GetWritingTasksAsync(string uid, string sessionId, CancellationToken ct) =>
         RunAsync(async () =>
@@ -327,7 +327,7 @@ public sealed class PlacementGateway(
             return Doc(await productive.StartWritingTaskAsync(sessionId, taskId, ct));
         });
 
-    // ── Browser telemetry ────────────────────────────────────────────
+    // Browser telemetry
 
     /// <summary>Count browser-reported events. With a session id the caller must own that session; without
     /// one (the readiness check runs before a session exists) the events only feed the launch counters.</summary>
@@ -344,7 +344,7 @@ public sealed class PlacementGateway(
             return Doc(new { ok = true });
         });
 
-    // ── Shipped audio (Listening stimuli, Speaking prompts, sound check) ─
+    // Shipped audio (Listening stimuli, Speaking prompts, sound check)
 
     /// <summary>The produced mp3 for a stimulus or Speaking prompt (<c>LSN-B1-S1.mp3</c>,
     /// <c>SPK-A2B1-RT.mp3</c>, <c>sample_tone.mp3</c>). An unknown asset is a 404: a stand-in
@@ -382,7 +382,7 @@ public sealed class PlacementGateway(
         return new PlacementAudioFile(GetAudioPath(fileName), null, "audio/mpeg");
     }
 
-    // ── Staff response viewer (OET admin / expert console) ───────────
+    // Staff response viewer (OET admin / expert console)
 
     public Task<JsonDocument> GetReviewSessionAsync(string sessionId, string? taskId, CancellationToken ct) =>
         RunAsync(async () =>
@@ -417,7 +417,7 @@ public sealed class PlacementGateway(
         RunAsync(async () => Doc(await productive.RescoreAsync(
             sessionId, TextOf(body, "task_id"), TextOf(body, "reason"), actor, ct)));
 
-    // ── Ops ──────────────────────────────────────────────────────────
+    // Ops
 
     public Task<JsonDocument> GetInventoryAsync(CancellationToken ct) =>
         RunAsync(async () => Doc(await productive.GetInventoryAsync(ct)));

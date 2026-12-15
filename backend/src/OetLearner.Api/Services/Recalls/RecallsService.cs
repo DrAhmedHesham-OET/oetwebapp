@@ -653,7 +653,7 @@ public sealed class RecallsService(
 
 }
 
-// ── DTOs ────────────────────────────────────────────────────────────────
+// DTOs
 
 public record RecallsTodayResponse(
     int DueToday,

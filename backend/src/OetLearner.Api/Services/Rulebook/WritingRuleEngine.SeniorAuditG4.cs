@@ -17,9 +17,7 @@ namespace OetLearner.Api.Services.Rulebook;
 /// </summary>
 public sealed partial class WritingRuleEngine
 {
-    // ---------------------------------------------------------------------
     // Shared helpers (G4)
-    // ---------------------------------------------------------------------
 
     // A reader request in any wording: "I would be grateful", "I would
     // appreciate", "Please review ...", "could you". "Please find enclosed" and
@@ -46,13 +44,11 @@ public sealed partial class WritingRuleEngine
         return index < 0 ? null : BodyOffset(s) + index;
     }
 
-    // ---------------------------------------------------------------------
     // G4a — no_duplicated_request: semantic paraphrase of the introduction's
     // request in the closure (Mathis, Irving, Khaze, Karen Smith, Barry Jones,
     // Collister, Cochrane, Greenbaum, Seymour, McDonald, Weir, Newton, Evans,
     // Foster, Karen Jackson, Walter, Woods, Sullivne, Sarah Miller). The
     // existing detector only sees a 4-word verbatim run.
-    // ---------------------------------------------------------------------
 
     // One introductory adverbial before the request ("Given ...,", "At Mrs
     // Woods's request,") is not part of the requested action.
@@ -198,7 +194,6 @@ public sealed partial class WritingRuleEngine
             FixSuggestion: "I would be grateful if you could [one distinct, source-supported next step, e.g. consider MRI if clinically indicated].");
     }
 
-    // ---------------------------------------------------------------------
     // G4b — closure_request_paragraph: no canonical "I would be grateful if you
     // could ..." request paragraph before the contact offer (Ling Wu "Please
     // monitor ...", Yanlin Ma, Janet Pristiely, Sandra Peterson; also Betty
@@ -206,7 +201,6 @@ public sealed partial class WritingRuleEngine
     // Lucy Clarke "I counselled ... and would be grateful ..."). The existing
     // detector goes silent when no paragraph matches ClosureRequestRe and
     // accepts "please assess/review/see/monitor" as a request.
-    // ---------------------------------------------------------------------
 
     // One introductory adverbial ("Given ...,", "At Mrs Woods's request,",
     // "On discharge,") may precede the canonical request family.
@@ -252,13 +246,11 @@ public sealed partial class WritingRuleEngine
             FixSuggestion: "I would be grateful if you could [the source-supported action the task requires].");
     }
 
-    // ---------------------------------------------------------------------
     // G4c — intro_purpose_vague: a discharge/"introduce" introduction that
     // states admission and discharge facts but no ongoing-care request
     // (Pristiely, Peterson, Betty Johnson). The existing branch needs a
     // request elsewhere in the letter and accepts the history noun
     // "admission" as an action.
-    // ---------------------------------------------------------------------
 
     private static readonly Regex SaG4IntroduceOpeningRe = new(@"^I am writing to introduce\b");
 
@@ -290,13 +282,11 @@ public sealed partial class WritingRuleEngine
             FixSuggestion: "..., and to request your ongoing [monitoring/management] of [the source-supported issue].");
     }
 
-    // ---------------------------------------------------------------------
     // G4d — background_paragraph_placement: remote history opening a body
     // paragraph that comes before current-episode content (Sorocco, Evans,
     // Foster, Browne, pack Lucy Clarke), or background mixed into a
     // current-episode paragraph (Macalaque, Mary Clarke, Bennet, Hall,
     // Newton, Poulos). The existing branch scans BodyParagraphs[1] only.
-    // ---------------------------------------------------------------------
 
     // Background: habits, family and social history, allergies, labelled
     // history and childhood history. "smoking cessation", "alcohol intake",
@@ -419,14 +409,12 @@ public sealed partial class WritingRuleEngine
         }
     }
 
-    // ---------------------------------------------------------------------
     // G4e — letter_type_function_mismatch (NEW): the case notes or the exact
     // task prove an urgent function while the task is catalogued as a routine
     // referral (Cochrane: Emergency Registrar, "needs admission ... for
     // stabilisation"; OET test 14 / Brian Morgan: Emergency Department
     // Medical Officer, "urgent surgical opinion; send to hospital"). Suspected
     // cancer alone is never an urgency marker (house rule 0).
-    // ---------------------------------------------------------------------
 
     // Present-tense plan lines only; a negated line ("No urgent systemic
     // signs", "non-urgent referral") never matches, and past events
@@ -470,11 +458,9 @@ public sealed partial class WritingRuleEngine
             FixSuggestion: "Re-catalogue the task as LT-UR, then write \"I am writing to request the urgent ...\" and \"I would be grateful if you could ... at your earliest convenience.\"");
     }
 
-    // ---------------------------------------------------------------------
     // G4f — register_colloquial: unidiomatic request wording (Cathy Jones
     // "per this referral"; Sullivne "please see him for dermatologist
     // review"; Meadows "an outpatient endocrinologist review").
-    // ---------------------------------------------------------------------
 
     // A personal specialist noun used as a modifier ("dermatologist review").
     // Not matched: "dermatological assessment", "occupational therapy

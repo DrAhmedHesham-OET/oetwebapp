@@ -16,7 +16,7 @@ public sealed class InterlocutorTrainingService(LearnerDbContext db)
 {
     private readonly TimeProvider _clock = TimeProvider.System;
 
-    // ── Admin ──────────────────────────────────────────────────────────────
+    // Admin
 
     public async Task<IReadOnlyList<object>> ListModulesAsync(
         string? stage,
@@ -156,7 +156,7 @@ public sealed class InterlocutorTrainingService(LearnerDbContext db)
         return Project(row);
     }
 
-    // ── Tutor ──────────────────────────────────────────────────────────────
+    // Tutor
 
     public async Task<object> ListForTutorAsync(string tutorId, CancellationToken ct)
     {
@@ -240,7 +240,7 @@ public sealed class InterlocutorTrainingService(LearnerDbContext db)
         };
     }
 
-    // ── Eligibility ────────────────────────────────────────────────────────
+    // Eligibility
 
     public async Task<bool> IsTutorEligibleForLiveRoomsAsync(string tutorId, CancellationToken ct)
     {
@@ -259,8 +259,6 @@ public sealed class InterlocutorTrainingService(LearnerDbContext db)
 
         return required.All(id => completed.Contains(id));
     }
-
-    // ── Helpers ────────────────────────────────────────────────────────────
 
     private static object Project(InterlocutorTrainingModule m) => new
     {

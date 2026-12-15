@@ -23,7 +23,7 @@ namespace OetLearner.Api.Services;
 public partial class LearnerService
 {
 
-    // ── Wallet Transactions ──
+    // Wallet Transactions
 
     public object GetWalletTopUpTiers()
     {

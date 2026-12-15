@@ -21,7 +21,7 @@ namespace OetLearner.Api.Services;
 
 public sealed partial class PrivateSpeakingService
 {
-    // ── Booking Flow ────────────────────────────────────────────────────
+    // Booking Flow
 
     /// <summary>
     /// Reserve a slot by consuming one bundled/private-speaking entitlement.
@@ -443,7 +443,7 @@ public sealed partial class PrivateSpeakingService
         await db.SaveChangesAsync(ct);
     }
 
-    // ── Cancellation ────────────────────────────────────────────────────
+    // Cancellation
 
     public async Task<(bool Success, string? Error)> CancelBookingAsync(
         string bookingId, string actorId, string actorRole, string? reason, CancellationToken ct)

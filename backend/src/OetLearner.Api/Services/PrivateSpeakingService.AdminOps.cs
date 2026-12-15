@@ -21,7 +21,7 @@ namespace OetLearner.Api.Services;
 
 public sealed partial class PrivateSpeakingService
 {
-    // ── Learner Queries ─────────────────────────────────────────────────
+    // Learner Queries
 
     public async Task<List<PrivateSpeakingBooking>> GetLearnerBookingsAsync(
         string learnerUserId, string? statusFilter, CancellationToken ct)
@@ -46,7 +46,7 @@ public sealed partial class PrivateSpeakingService
             .Include(b => b.TutorProfile)
             .FirstOrDefaultAsync(b => b.Id == bookingId, ct);
 
-    // ── Expert Queries ──────────────────────────────────────────────────
+    // Expert Queries
 
     public async Task<List<PrivateSpeakingBooking>> GetExpertBookingsAsync(
         string expertUserId, string? statusFilter, CancellationToken ct)
@@ -126,7 +126,7 @@ public sealed partial class PrivateSpeakingService
         return new PrivateSpeakingCalendarInvite(fileName, "text/calendar; method=REQUEST", ics);
     }
 
-    // ── Admin Queries ───────────────────────────────────────────────────
+    // Admin Queries
 
     public async Task<List<PrivateSpeakingBooking>> GetAllBookingsAsync(
         string? tutorProfileId, string? statusFilter, string? learnerUserId,
@@ -186,7 +186,7 @@ public sealed partial class PrivateSpeakingService
             .ToListAsync(ct);
     }
 
-    // ── Session Completion ──────────────────────────────────────────────
+    // Session Completion
 
     public async Task MarkSessionCompletedAsync(string bookingId, string actorId, CancellationToken ct)
     {
@@ -207,7 +207,7 @@ public sealed partial class PrivateSpeakingService
         await AuditAsync(booking.Id, actorId, "system", "session_completed", null, ct);
     }
 
-    // ── Admin / Tutor Booking Actions (PDF §7.1 / §7.3 / §11) ───────────
+    // Admin / Tutor Booking Actions (PDF §7.1 / §7.3 / §11)
 
     /// <summary>
     /// Admin edits booking metadata only: scheduling time, duration, profession
@@ -585,7 +585,7 @@ public sealed partial class PrivateSpeakingService
         await db.SaveChangesAsync(ct);
     }
 
-    // ── Admin Dashboard Stats ───────────────────────────────────────────
+    // Admin Dashboard Stats
 
     public async Task<PrivateSpeakingDashboardStats> GetDashboardStatsAsync(CancellationToken ct)
     {

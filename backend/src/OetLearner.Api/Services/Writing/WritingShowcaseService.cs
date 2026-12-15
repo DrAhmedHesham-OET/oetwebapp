@@ -23,7 +23,7 @@ public interface IWritingShowcaseService
     Task<WritingShowcasePostView> ApproveAsync(string adminId, Guid postId, CancellationToken ct);
     Task<WritingShowcasePostView> RejectAsync(string adminId, Guid postId, string? reason, CancellationToken ct);
 
-    // ── V2 endpoint contract adapters ────────────────────────────────────────
+    // V2 endpoint contract adapters
     Task<WritingShowcaseListResponse> ListShowcasePostsAsync(string viewerUserId, string? profession, string? letterType, int page, int pageSize, CancellationToken ct);
     Task<WritingShowcasePostResponse?> PublishToShowcaseAsync(string userId, Guid submissionId, CancellationToken ct);
 }
@@ -162,9 +162,7 @@ public sealed class WritingShowcaseService(LearnerDbContext db, TimeProvider clo
     private static WritingShowcasePostView ToView(WritingShowcasePost post)
         => new(post.Id, post.SubmissionId, post.AnonymizedLetterContent, post.Profession, post.LetterType, post.Status, post.PublishedAt, post.CreatedAt);
 
-    // ─────────────────────────────────────────────────────────────────────────
     // V2 endpoint adapters
-    // ─────────────────────────────────────────────────────────────────────────
 
     public async Task<WritingShowcaseListResponse> ListShowcasePostsAsync(string viewerUserId, string? profession, string? letterType, int page, int pageSize, CancellationToken ct)
     {

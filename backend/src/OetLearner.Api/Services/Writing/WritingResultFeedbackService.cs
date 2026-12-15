@@ -8,7 +8,6 @@ using OetLearner.Api.Services;
 
 namespace OetLearner.Api.Services.Writing;
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Learner-facing gated feedback (spec §15.2, WS-B4 Section D). The
 // result-visibility CONFIG resolver/upsert lives in WritingResultVisibilityService;
 // THIS service composes the gated learner bundle (owner-checked). Every
@@ -20,7 +19,6 @@ namespace OetLearner.Api.Services.Writing;
 // WritingTutorReviewDto, WritingFeedbackAnnotationDto, WritingContentChecklistItemDto,
 // WritingSubmissionSummaryDto, WritingCriteriaScoresDto) are reused from the
 // already-built marking/authoring code to avoid duplicate declarations.
-// ─────────────────────────────────────────────────────────────────────────────
 
 public interface IWritingResultFeedbackService
 {
@@ -117,7 +115,7 @@ public sealed class WritingResultFeedbackService(
             status = "submitted_awaiting_review";
         }
 
-        // ── Gated grade ──────────────────────────────────────────────────────────
+        // Gated grade
         // Tutor score gated by ShowTutorScore; AI estimate gated by ShowAiEstimate.
         WritingGradeDto? gradeDto = null;
         if (grade is not null)
@@ -132,14 +130,14 @@ public sealed class WritingResultFeedbackService(
             }
         }
 
-        // ── Gated tutor review ───────────────────────────────────────────────────
+        // Gated tutor review
         WritingTutorReviewDto? reviewDto = null;
         if (review is not null && vis.ShowTutorScore)
         {
             reviewDto = MapReview(review);
         }
 
-        // ── Gated annotations ────────────────────────────────────────────────────
+        // Gated annotations
         var annotations = new List<WritingFeedbackAnnotationDto>();
         if (vis.ShowAnnotatedResponse)
         {
@@ -152,7 +150,7 @@ public sealed class WritingResultFeedbackService(
             annotations = rows.Select(MapAnnotation).ToList();
         }
 
-        // ── Next steps (weakest criteria → short prompts) ─────────────────────────
+        // Next steps (weakest criteria → short prompts)
         var nextSteps = released ? BuildNextSteps(gradeDto is null ? null : grade, vis) : new List<string>();
 
         // assessment is only loaded once released, so Map never sees a held result.
@@ -177,9 +175,7 @@ public sealed class WritingResultFeedbackService(
             assessmentDto);
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
     // Helpers
-    // ─────────────────────────────────────────────────────────────────────────
 
     private static List<string> BuildNextSteps(
         WritingGrade? grade,
@@ -216,7 +212,7 @@ public sealed class WritingResultFeedbackService(
         return steps;
     }
 
-    // ── Mapping (mirrors WritingMarkingEndpoints camelCase DTOs) ────────────────
+    // Mapping (mirrors WritingMarkingEndpoints camelCase DTOs)
 
     /// <param name="effectiveStatus">The learner-facing status: a graded letter inside its release window reads as grading.</param>
     private static WritingSubmissionSummaryDto MapSubmission(WritingSubmission s, string effectiveStatus)
@@ -325,7 +321,7 @@ public sealed class WritingResultFeedbackService(
             c.ShowContentChecklist,
             c.UpdatedAt);
 
-    // ── JSON helpers (mirror WritingMarkingEndpoints) ───────────────────────────
+    // JSON helpers (mirror WritingMarkingEndpoints)
 
     private static Dictionary<string, string> DeserializeStringMap(string? json)
     {
@@ -386,12 +382,10 @@ public sealed class WritingResultFeedbackService(
     }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Learner gated-feedback DTO (mirrors lib/writing/types.ts).
 // WritingResultVisibilityDto / WritingGradeDto / WritingTutorReviewDto /
 // WritingFeedbackAnnotationDto / WritingContentChecklistItemDto /
 // WritingSubmissionSummaryDto are reused from existing code.
-// ─────────────────────────────────────────────────────────────────────────────
 
 public sealed record WritingSubmissionFeedbackDto(
     WritingSubmissionSummaryDto Submission,

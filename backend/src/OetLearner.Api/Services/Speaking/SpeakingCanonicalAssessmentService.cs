@@ -214,7 +214,7 @@ public sealed class SpeakingCanonicalAssessmentService(
     public Task AssessNowAsync(string sessionId, CancellationToken ct)
         => AssessCoreAsync(sessionId, claim: true, ct);
 
-    // ── The combined Full Mock judgement (one durable operation per exam) ─────────────────
+    // The combined Full Mock judgement (one durable operation per exam)
 
     public async Task<SpeakingFinalizationTicket> EnqueueExamCombinedAsync(string examId, CancellationToken ct)
     {

@@ -20,9 +20,7 @@ namespace OetLearner.Api.Services;
 public partial class AdminService
 {
 
-    // ════════════════════════════════════════════
     //  Content Management
-    // ════════════════════════════════════════════
 
     public async Task<object> GetContentListAsync(string? contentType, string? subtestCode, string? profession,
         string? status, string? search, int page, int pageSize, CancellationToken ct)
@@ -312,9 +310,7 @@ public partial class AdminService
         return new { id = contentId, restoredRevision = revision.RevisionNumber };
     }
 
-    // ════════════════════════════════════════════
     //  Criteria / Rubric Mapping
-    // ════════════════════════════════════════════
 
     public async Task<object> GetCriteriaListAsync(string? subtestCode, string? status, CancellationToken ct)
     {
@@ -380,9 +376,7 @@ public partial class AdminService
         return new { id = criterionId, status = c.Status };
     }
 
-    // ════════════════════════════════════════════
     //  Content Bulk Actions  (B1)
-    // ════════════════════════════════════════════
 
     public async Task<object> BulkActionContentAsync(string adminId, string adminName,
         AdminBulkActionRequest request, CancellationToken ct)
@@ -460,9 +454,7 @@ public partial class AdminService
         return new { action = request.Action, dryRun = request.DryRun, total = request.ContentIds.Length, succeeded, failed, results };
     }
 
-    // ════════════════════════════════════════════
     //  Impact Summary  (B2/B3)
-    // ════════════════════════════════════════════
 
     public async Task<object> GetContentImpactSummaryAsync(string contentId, CancellationToken ct)
     {
@@ -506,9 +498,7 @@ public partial class AdminService
         };
     }
 
-    // ════════════════════════════════════════════
     //  Content Publishing Workflow
-    // ════════════════════════════════════════════
 
     public async Task<object> RequestContentPublishAsync(
         string actorId, string actorName, string contentId,
@@ -666,7 +656,7 @@ public partial class AdminService
         return new { requestId, contentId = pr.ContentItemId, status = "rejected" };
     }
 
-    // ── Multi-Stage Approval Workflow ──
+    // Multi-Stage Approval Workflow
 
     public async Task<object> SubmitContentForReviewAsync(
         string actorId, string actorName, string contentId,
@@ -927,9 +917,7 @@ public partial class AdminService
         };
     }
 
-    // ══════════════════════════════════════════════════════
     // A4 · Content Quality Scoring
-    // ══════════════════════════════════════════════════════
 
     public async Task<object> GetContentQualityOverviewAsync(int page, int pageSize, CancellationToken ct)
     {

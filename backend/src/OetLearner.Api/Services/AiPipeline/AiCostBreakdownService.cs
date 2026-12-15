@@ -384,7 +384,7 @@ public sealed class AiCostBreakdownService(
         _ => null,
     };
 
-    // ── rates ────────────────────────────────────────────────────────────────
+    // rates
 
     private sealed record StoredRate(
         decimal PerMinuteUsd,
@@ -485,7 +485,7 @@ public sealed class AiCostBreakdownService(
         return views;
     }
 
-    // ── one window ───────────────────────────────────────────────────────────
+    // one window
 
     private static string BucketOf(AiUsageGroup g) => AiUsageStageBuckets.For(g.FeatureCode);
 
@@ -604,7 +604,7 @@ public sealed class AiCostBreakdownService(
         rows.Sum(r => r.ApiEquivalentUsd ?? 0m),
         rows);
 
-    // ── live voice (connected minutes + provider-reported tokens) ─────────────
+    // live voice (connected minutes + provider-reported tokens)
 
     private sealed record LiveUsage(string Provider, string Model, long Input, long Output, long Cached, long InAudio, long OutAudio, string Basis, double BilledSeconds = 0);
 
@@ -888,7 +888,7 @@ public sealed class AiCostBreakdownService(
             : (text.Trim().ToLowerInvariant(), "unknown");
     }
 
-    // ── promotional credits and out-of-pocket ────────────────────────────────
+    // promotional credits and out-of-pocket
 
     private static async Task<MoneyBlock> MoneyAsync(
         LearnerDbContext db,
@@ -985,7 +985,7 @@ public sealed class AiCostBreakdownService(
         b.Money.PromoConsumedUsd,
         b.Money.OutOfPocketUsd);
 
-    // ── reconstructed runs ───────────────────────────────────────────────────
+    // reconstructed runs
 
     private sealed record RunRow(
         string UserId,

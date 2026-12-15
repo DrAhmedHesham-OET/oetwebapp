@@ -9,7 +9,7 @@ public static partial class Tunables
 {
     private const string AreaWritingLeft = "Writing";
 
-    // ---- WR-09 / WR-10: result release and unrestricted accounts ------------------------------------------------------------
+    // WR-09 / WR-10: result release and unrestricted accounts
 
     public static readonly Tunable<int> WritingLeftResultReleaseWindowMinutes = Int(
         "writing.result_release_window_minutes", AreaWritingLeft, "Result release window",
@@ -36,7 +36,7 @@ public static partial class Tunables
         "How many of the oldest due letters the recovery sweep orders at a time (the priority lane ordering works inside this window).",
         500, 50, 5000, "letters");
 
-    // ---- Model answer generation loops ---------------------------------------------------------------------------------------
+    // Model answer generation loops
 
     public static readonly Tunable<int> WritingLeftModelAnswerMaxAttempts = Int(
         "writing.model_answer_max_attempts", AreaWritingLeft, "Model answer repair attempts",
@@ -53,7 +53,7 @@ public static partial class Tunables
         "How many 4-second rounds a model answer waits for an identical call that is still running before it falls back to a new version (90 rounds is about 6 minutes).",
         90, 1, 600, "rounds");
 
-    // ---- Writing coach pacing ------------------------------------------------------------------------------------------------
+    // Writing coach pacing
 
     public static readonly Tunable<int> WritingLeftCoachPacingCacheMinutes = Int(
         "writing.coach_pacing_cache_minutes", AreaWritingLeft, "Coach pacing memory",
@@ -65,7 +65,7 @@ public static partial class Tunables
         "How long the number of hints already given in a coaching session is remembered (the per-session hint cap counts against it).",
         6, 1, 48, "hours");
 
-    // ---- Paper-Based Writing -------------------------------------------------------------------------------------------------
+    // Paper-Based Writing
 
     public static readonly Tunable<int> WritingLeftPaperDefaultReadingSeconds = Int(
         "writing.paper_default_reading_seconds", AreaWritingLeft, "Paper-Based reading time",
@@ -97,7 +97,7 @@ public static partial class Tunables
         "A page file smaller than this is treated as empty and refused with a retake message.",
         10, 1, 1000, "KB");
 
-    // ---- Model pins (WritingSubscriptionProviders) ---------------------------------------------------------------------------
+    // Model pins (WritingSubscriptionProviders)
 
     public static readonly Tunable<string> WritingLeftClaudeMaxModel = Text(
         "writing.claude_max_model", AreaWritingLeft, "Claude Max model for Writing grading",
@@ -109,7 +109,7 @@ public static partial class Tunables
         "Model id requested on the Codex subscription route (the Writing reviewer and the Codex fallback hop).",
         "gpt-6.1-sol");
 
-    // ---- Crons and caches ----------------------------------------------------------------------------------------------------
+    // Crons and caches
 
     public static readonly Tunable<int> WritingLeftCronIntervalMinutes = Int(
         "writing.cron_interval_minutes", AreaWritingLeft, "Hourly Writing jobs: check interval",
@@ -141,7 +141,7 @@ public static partial class Tunables
         "How long the Writing options row is cached in each process, so an admin change is seen after at most this long.",
         30, 5, 600, "seconds");
 
-    // ---- Mock test -----------------------------------------------------------------------------------------------------------
+    // Mock test
 
     public static readonly Tunable<int> WritingLeftMockReadingSeconds = Int(
         "writing.mock_reading_seconds", AreaWritingLeft, "Writing mock: reading phase",
@@ -153,7 +153,7 @@ public static partial class Tunables
         "Length of the writing phase of a Writing mock test.",
         2400, 300, 7200, "seconds");
 
-    // ---- Buddy, analytics and tutor review -----------------------------------------------------------------------------------
+    // Buddy, analytics and tutor review
 
     public static readonly Tunable<int> WritingLeftBuddyMessagesPerDay = Int(
         "writing.buddy_messages_per_day", AreaWritingLeft, "Writing buddy messages per day",
@@ -240,7 +240,7 @@ public static partial class Tunables
         "Most lines kept when case notes are extracted from a source document.",
         500, 50, 5000, "lines");
 
-    // ---- Lookback windows ----------------------------------------------------------------------------------------------------
+    // Lookback windows
 
     public static readonly Tunable<int> WritingLeftRecentLookbackDays = Int(
         "writing.recent_lookback_days", AreaWritingLeft, "Recent Writing activity window",

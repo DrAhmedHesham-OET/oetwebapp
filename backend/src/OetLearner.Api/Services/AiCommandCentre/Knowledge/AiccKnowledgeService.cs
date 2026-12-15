@@ -52,7 +52,7 @@ public sealed class AiccKnowledgeService(
 
     private sealed record SourceRow(string RowId, string Status, AiccKbVersionBody Body, DateTimeOffset UpdatedAt);
 
-    // ── Reading ─────────────────────────────────────────────────────────────
+    // Reading
 
     private static AiccKbVersionBody? ReadBody(string json) => JsonSupport.Deserialize<AiccKbVersionBody?>(json, null);
 
@@ -188,7 +188,7 @@ public sealed class AiccKnowledgeService(
         return new AiccKbDiffReport(a with { Text = null }, b with { Text = null }, diff, a.Sha256 == b.Sha256);
     }
 
-    // ── Writing: create, new version, import ────────────────────────────────
+    // Writing: create, new version, import
 
     private static void RequireEdit(AiccActor actor)
     {
@@ -344,7 +344,7 @@ public sealed class AiccKnowledgeService(
         return ToView(versionRowId, status, body, now, actor.Id, null);
     }
 
-    // ── Approval, rollback, retirement (Super Admin) ────────────────────────
+    // Approval, rollback, retirement (Super Admin)
 
     private static string RequireReason(string? reason, string what)
     {
@@ -444,7 +444,7 @@ public sealed class AiccKnowledgeService(
         return await GetAsync(sourceId, ct);
     }
 
-    // ── Future source slots ─────────────────────────────────────────────────
+    // Future source slots
 
     private static readonly IReadOnlyDictionary<string, string[]> SlotKeywords = new Dictionary<string, string[]>(StringComparer.Ordinal)
     {

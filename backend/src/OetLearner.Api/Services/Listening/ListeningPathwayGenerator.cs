@@ -3,7 +3,6 @@ using OetLearner.Api.Contracts;
 
 namespace OetLearner.Api.Services.Listening;
 
-// ═════════════════════════════════════════════════════════════════════════════
 // Listening Pathway Generator — Phase 1 (A11)
 //
 // Pure-function service that turns a learner profile + diagnostic
@@ -34,7 +33,6 @@ namespace OetLearner.Api.Services.Listening;
 //      mocks every 4 weeks; if accent variance > 30pp, dedicate one practice
 //      week to an "Accent immersion week".
 //   7. Mastery weeks → mixed-skill full mocks every week with strategy review.
-// ═════════════════════════════════════════════════════════════════════════════
 
 /// <summary>Pure-function generator that produces a Listening study roadmap
 /// from a learner profile + diagnostic snapshot.</summary>
@@ -242,7 +240,7 @@ public sealed class ListeningPathwayGenerator : IListeningPathwayGenerator
         return weeks;
     }
 
-    // ── Phase helpers ────────────────────────────────────────────────────────
+    // Phase helpers
 
     private static int ComputeWeeksToExam(DateTimeOffset? examDate, DateTimeOffset now)
     {

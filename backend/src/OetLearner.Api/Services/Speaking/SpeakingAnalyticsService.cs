@@ -34,7 +34,7 @@ public sealed class SpeakingAnalyticsService(
         "informationGathering", "informationGiving",
     };
 
-    // ── 1. Learner analytics ────────────────────────────────────────────────
+    // 1. Learner analytics
     public async Task<object> GetLearnerAnalyticsAsync(string userId, CancellationToken ct)
     {
         var key = $"{CachePrefix}learner:{userId}";
@@ -178,7 +178,7 @@ public sealed class SpeakingAnalyticsService(
         return result;
     }
 
-    // ── 2. Class analytics (teacher view) ───────────────────────────────────
+    // 2. Class analytics (teacher view)
     public async Task<object> GetClassAnalyticsAsync(
         string? cohortId,
         string? professionId,
@@ -288,7 +288,7 @@ public sealed class SpeakingAnalyticsService(
         return result;
     }
 
-    // ── 3. Tutor consistency ───────────────────────────────────────────────
+    // 3. Tutor consistency
     public async Task<object> GetTutorConsistencyAsync(string? tutorId, CancellationToken ct)
     {
         var key = $"{CachePrefix}tutor-consistency:{tutorId ?? "_all"}";
@@ -356,7 +356,7 @@ public sealed class SpeakingAnalyticsService(
         return result;
     }
 
-    // ── 4. Content difficulty (admin) ──────────────────────────────────────
+    // 4. Content difficulty (admin)
     public async Task<object> GetContentDifficultyAsync(string? professionId, CancellationToken ct)
     {
         var key = $"{CachePrefix}content-difficulty:{professionId ?? "_all"}";
@@ -414,8 +414,6 @@ public sealed class SpeakingAnalyticsService(
         cache.Set(key, (object)result, CacheTtl);
         return result;
     }
-
-    // ── Helpers ────────────────────────────────────────────────────────────
 
     private static IEnumerable<(string code, int score)> EnumerateCriteria(SpeakingAiAssessment a)
     {

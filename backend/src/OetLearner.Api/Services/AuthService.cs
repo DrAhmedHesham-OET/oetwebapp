@@ -674,7 +674,6 @@ public sealed partial class AuthService(
         await db.SaveChangesAsync(cancellationToken);
     }
 
-    // ═══════════════════════════════════════════════════════════════════════
     //  Refresh cookie helpers — C1 (HttpOnly refresh cookie migration)
     //
     //  Web clients receive refresh tokens only in this cookie. Native/mobile
@@ -695,7 +694,6 @@ public sealed partial class AuthService(
     //                  since browsers reject SameSite=None without Secure.
     //   * Path=/       - allows same-site proxied web refresh/sign-out calls
     //                  to carry the cookie across deployment topologies.
-    // ═══════════════════════════════════════════════════════════════════════
     private const string RefreshCookieName = "oet_rt";
     private const string CsrfCookieName = "oet_csrf";
     // HttpOnly continuity for the browser/device identity. The client-generated

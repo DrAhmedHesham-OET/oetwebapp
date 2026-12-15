@@ -34,7 +34,7 @@ public static class CompanionKnowledgeAdminEndpoints
             .RequireAuthorization("AdminAiConfig")
             .RequireRateLimiting("PerUser");
 
-        // ── Corpus status and acceptance readiness ──────────────────────────
+        // Corpus status and acceptance readiness
         //
         // This is deliberately more than a row count. The acceptance packs must
         // run against the candidate-intended build, and the two ways that
@@ -43,7 +43,7 @@ public static class CompanionKnowledgeAdminEndpoints
         // prompt, and (b) the corpus holds only one authority class, so every
         // "official fact" answer is really a teaching rule. Neither is visible
         // from a total chunk count, and both invalidate a whole test run.
-        // ── Operations reporting (F-126..F-129/F-132 companion slice) ────────
+        // Operations reporting (F-126..F-129/F-132 companion slice)
         group.MapGet("/ops/quality", async (
             OetLearner.Api.Services.Companion.ICompanionOpsService ops,
             CancellationToken ct, int days = 30, int take = 15)
@@ -178,7 +178,7 @@ public static class CompanionKnowledgeAdminEndpoints
             });
         });
 
-        // ── Pending proposals (F-131) ────────────────────────────────────────
+        // Pending proposals (F-131)
         // The one review queue for corpus sources awaiting approval — the paper
         // indexer writes PendingApproval and THIS list (with the existing
         // /sources/{key}/approve flow) is the unified proposals pipeline. Only
@@ -211,7 +211,7 @@ public static class CompanionKnowledgeAdminEndpoints
             });
         });
 
-        // ── Paper-inventory reconciliation (F-018, plan P05 exit) ────────────
+        // Paper-inventory reconciliation (F-018, plan P05 exit)
         // The honest count triangle for the practice-paper corpus: what is
         // ELIGIBLE, what is EXCLUDED and why (by role), what FAILED to have text
         // (extraction cache empty), and what is actually INDEXED by state. An
@@ -306,7 +306,7 @@ public static class CompanionKnowledgeAdminEndpoints
             });
         });
 
-        // ── Feedback triage (P11) ────────────────────────────────────────────
+        // Feedback triage (P11)
         // The learner-verdict queue: open reports first, then the rest. Aggregated
         // action-result quality comes from AiToolInvocations (the /ops/quality
         // and /ops/turn-quality views); this queue is for human triage.
@@ -356,7 +356,7 @@ public static class CompanionKnowledgeAdminEndpoints
             return updated == 0 ? Results.NotFound() : Results.Ok(new { id, triageStatus = status });
         });
 
-        // ── Turn-quality aggregation (P11) ───────────────────────────────────
+        // Turn-quality aggregation (P11)
         // Per-tool action results from AiToolInvocations, aggregated without any
         // learner identifier: outcome counts and error rates per tool. Empty
         // samples are unknown, not zero-quality incidents.
@@ -429,7 +429,7 @@ public static class CompanionKnowledgeAdminEndpoints
             });
         });
 
-        // ── Topic clustering (F-125) ─────────────────────────────────────────
+        // Topic clustering (F-125)
         // Learner signals clustered by profession and subtest from real stored
         // rows: feedback verdicts joined to the learner's active profession, and
         // Error-DNA evidence grouped by subtest × category. Aggregates only — no
@@ -485,7 +485,7 @@ public static class CompanionKnowledgeAdminEndpoints
             });
         });
 
-        // ── Rebuild the corpus ──────────────────────────────────────────────
+        // Rebuild the corpus
         //
         // Audited, because it writes an approved knowledge corpus and calls a
         // paid embedding provider. "Who reindexed, when, and what came back" is
@@ -531,7 +531,7 @@ public static class CompanionKnowledgeAdminEndpoints
             });
         });
 
-        // ── Approval gate ───────────────────────────────────────────────────
+        // Approval gate
         //
         // The official-fact layer seeds PendingApproval on purpose: a fact
         // nobody has checked is worse than no fact, because the companion states
@@ -581,7 +581,7 @@ public static class CompanionKnowledgeAdminEndpoints
             return Results.Ok(new { retired = true, sourcesAffected = result.SourcesAffected });
         });
 
-        // ── Effective-dated override audit view (F-028) ─────────────────────
+        // Effective-dated override audit view (F-028)
         // "Teacher override" is only auditable if the whole timeline is visible:
         // which version was live in which effective window, why each act was
         // taken, and who took it. The source row remembers only the LAST act —
@@ -602,7 +602,7 @@ public static class CompanionKnowledgeAdminEndpoints
                 : Results.Ok(history);
         });
 
-        // ── Releases: publish and roll back without an application deploy ───
+        // Releases: publish and roll back without an application deploy
         group.MapGet("/releases", async (
             ICompanionKnowledgeGovernance governance,
             int? limit,
@@ -652,7 +652,7 @@ public static class CompanionKnowledgeAdminEndpoints
             return Results.Ok(release);
         });
 
-        // ── Asset register, and the list of what is deliberately absent ─────
+        // Asset register, and the list of what is deliberately absent
         group.MapGet("/assets", async (
             ICompanionKnowledgeGovernance governance,
             CancellationToken ct) =>

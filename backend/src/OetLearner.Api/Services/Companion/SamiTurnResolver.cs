@@ -300,9 +300,7 @@ public sealed class SamiTurnResolver(
             QueryHash: wordingHash);
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
     // Hybrid stages (cache, embedding, model)
-    // ─────────────────────────────────────────────────────────────────────────
 
     private sealed record Hybrid(SamiIntentMatchResult Match, string Method, bool Cached, string Hash);
 
@@ -434,9 +432,7 @@ public sealed class SamiTurnResolver(
         $"_فهمت سؤالك كده: «{intent.Question}»._",
         $"_Fhemt so2alak keda: “{intent.Question}”._");
 
-    // ─────────────────────────────────────────────────────────────────────────
     // Unmatched
-    // ─────────────────────────────────────────────────────────────────────────
 
     /// <summary>
     /// A question no stage could settle. When it is location-shaped, the learner is told in
@@ -624,9 +620,7 @@ public sealed class SamiTurnResolver(
         + "not verify the exact destination; do not guess, do not describe a menu path and do not write a URL. "
         + $"Offer the support team ({SupportEmail}) and any verified places the tools returned.";
 
-    // ─────────────────────────────────────────────────────────────────────────
     // Named page ("the page called ...")
-    // ─────────────────────────────────────────────────────────────────────────
 
     internal static bool TryExtractPageName(string message, out string name)
     {
@@ -709,9 +703,7 @@ public sealed class SamiTurnResolver(
             languageTag, ScreenQuery(pageName));
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
     // Deterministic answers
-    // ─────────────────────────────────────────────────────────────────────────
 
     private sealed record Built(string Text, string Outcome, string? ResourceId, string? Route, string? Reason);
 
@@ -735,7 +727,7 @@ public sealed class SamiTurnResolver(
         }
     }
 
-    // ── Navigation ───────────────────────────────────────────────────────────
+    // Navigation
 
     private async Task<Built> BuildNavigationAsync(
         SamiIntent intent, CompanionTurnContext context, Lang lang, CancellationToken ct)
@@ -1035,7 +1027,7 @@ public sealed class SamiTurnResolver(
         return new Built(text, "unverified", r.Id, null, "route_unverified");
     }
 
-    // ── Account facts ────────────────────────────────────────────────────────
+    // Account facts
 
     private async Task<Built> BuildFactAsync(
         SamiIntent intent, CompanionTurnContext context, Lang lang, CancellationToken ct)
@@ -1063,7 +1055,7 @@ public sealed class SamiTurnResolver(
         }
     }
 
-    // ── Tutor Book / latest recalls product (owner order D-016) ──────────────
+    // Tutor Book / latest recalls product (owner order D-016)
 
     /// <summary>
     /// True when the learner already has the Tutor Book: the unlock flag, or an active standalone Tutor Book
@@ -1590,7 +1582,7 @@ public sealed class SamiTurnResolver(
         return new Built(Join(text, link), "fact", "devices", null, "ok");
     }
 
-    // ── Support ──────────────────────────────────────────────────────────────
+    // Support
 
     private async Task<Built> BuildSupportAsync(
         SamiIntent intent, CompanionTurnContext context, Lang lang, CancellationToken ct)
@@ -1658,7 +1650,7 @@ public sealed class SamiTurnResolver(
         }
     }
 
-    // ── Boundaries ───────────────────────────────────────────────────────────
+    // Boundaries
 
     private async Task<Built> BuildBoundaryAsync(
         SamiIntent intent, CompanionTurnContext context, Lang lang, CancellationToken ct)
@@ -1793,7 +1785,7 @@ public sealed class SamiTurnResolver(
         return new Built(Join(body, link is null ? null : offer, link), "refused", linkId, route, intent.AnswerKey);
     }
 
-    // ── Trust ────────────────────────────────────────────────────────────────
+    // Trust
 
     private async Task<string?> LastResourceIdAsync(string threadId, CancellationToken ct)
     {
@@ -1928,9 +1920,7 @@ public sealed class SamiTurnResolver(
         return rendered;
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
     // Assisted turns: the verified block handed to the model
-    // ─────────────────────────────────────────────────────────────────────────
 
     private async Task<string> BuildPromptBlockAsync(
         SamiIntentMatchResult match,
@@ -2100,9 +2090,7 @@ public sealed class SamiTurnResolver(
         }
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
     // Telemetry
-    // ─────────────────────────────────────────────────────────────────────────
 
     public async Task RecordAsync(
         SamiTurnResolution resolution, string userId, string? threadId, string? messageId, CancellationToken ct)
@@ -2173,9 +2161,7 @@ public sealed class SamiTurnResolver(
     private static string? Truncate(string? value, int max) =>
         string.IsNullOrEmpty(value) ? value : (value.Length <= max ? value : value[..max]);
 
-    // ─────────────────────────────────────────────────────────────────────────
     // Own package or catalogue?
-    // ─────────────────────────────────────────────────────────────────────────
 
     // Compared with SamiText.Normalize output: apostrophes are gone (I've is ive, I'm is im) and Arabic
     // letters are folded (ى is ي, ة is ه), so only the folded spellings are listed.
@@ -2266,9 +2252,7 @@ public sealed class SamiTurnResolver(
         return own;
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
     // Small helpers
-    // ─────────────────────────────────────────────────────────────────────────
 
     /// <summary>
     /// An explicit English-only choice wins first. Otherwise Arabic script gets Modern Standard or
@@ -2334,7 +2318,7 @@ public sealed class SamiTurnResolver(
             : utc.ToString("d MMMM yyyy", CultureInfo.InvariantCulture);
     }
 
-    // ── Credit wallet ────────────────────────────────────────────────────────
+    // Credit wallet
 
     /// <summary>A package the learner bought on its own, with the day its access ends (null: open-ended).</summary>
     private sealed record HeldPackage(string Name, DateTimeOffset? ExpiresAt, bool DateKnown = true);
