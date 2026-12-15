@@ -47,6 +47,10 @@ if (changes.length) await send({ changes });
 const live = async url => (await fetch(url, { cache: 'no-store' })).headers.get('x-oet-release');
 const web = await live('https://app.oetwithdrhesham.co.uk/api/health');
 if (/^[0-9a-f]{40}$/.test(web) && web === await live(api + '/health/ready') && ancestors.includes(web)) {
-  await send({ release: web, ancestors: history(web) });
+  const status = await send({ release: web, ancestors: history(web) });
   console.log('Registered serving revision', web);
+  if (typeof status.connected === 'boolean') {
+    console.log('Recent QA worker heartbeat:', status.connected);
+    console.log('OpenCode Go route configured:', status.configured);
+  }
 } else if (env.GITHUB_EVENT_NAME !== 'push') throw Error('No matching web and API release yet');

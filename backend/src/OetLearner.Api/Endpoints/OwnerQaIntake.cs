@@ -6,6 +6,7 @@ using Microsoft.IdentityModel.Protocols;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.IdentityModel.Tokens;
 using OetLearner.Api.Data;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Endpoints;
 
@@ -63,6 +64,12 @@ public static partial class OwnerQaEndpoints
                 INSERT INTO owner_qa_releases(sha,ancestors) VALUES ({input.Release},{input.Ancestors})
                 ON CONFLICT (sha) DO UPDATE SET recorded=now(),ancestors=excluded.ancestors
                 """, ct);
+            // Report deployment readiness to the signed workflow without calling a model or claiming work.
+            var connected = (await db.Database.SqlQuery<bool>($"""
+                SELECT EXISTS (SELECT 1 FROM owner_qa_health WHERE seen>now()-interval '90 seconds')
+                """).ToListAsync(ct)).Single();
+            var row = await db.AiProviders.AsNoTracking().FirstOrDefaultAsync(p => p.Code == "opencode", ct);
+            return Results.Ok(new { accepted = true, connected, configured = GoConfigured(row, Tunables.QaModel.Value) });
         }
         if (input.Ancestors is { Length: > 0 } && input.Release is null)
         {

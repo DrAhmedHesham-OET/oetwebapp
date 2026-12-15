@@ -12,6 +12,7 @@ mkdir -m 700 "$DOCKER_CONFIG"
 trap 'rm -f "$DOCKER_CONFIG/config.json"; rmdir "$DOCKER_CONFIG" || true' EXIT
 docker login ghcr.io --username "$2" --password-stdin
 pull_image() {
+  if [[ "$1" == *@sha256:* ]] && docker image inspect "$1" >/dev/null 2>&1; then return 0; fi
   for delay in 0 5 15 30 60; do
     sleep "$delay"
     if docker pull -q "$1"; then return 0; fi
@@ -38,8 +39,17 @@ systemctl stop oet-qa.service 2>/dev/null || true
 install -m 0644 worker.py compose.yml nginx.conf images /opt/oet-qa/
 install -m 0644 oet-qa.service oetqa.slice /etc/systemd/system/
 systemctl daemon-reload
+since=$(date +%s)
 systemctl enable --now oet-qa.service
 systemctl is-active oet-qa.service
 systemctl show oetqa.slice -p MemoryMax -p MemorySwapMax -p CPUQuotaPerSecUSec
 awk '/^Mem(Total|Available):/ {print $1, int($2/1024), "MiB"}' /proc/meminfo
+for _ in {1..18}; do
+  sleep 2
+  state=$(journalctl --since "@$since" -u oet-qa.service -o cat --no-pager \
+    | grep -E '^QA (connected|worker unavailable): [A-Za-z0-9 ]+$' | tail -1 || true)
+  if [[ "$state" == "QA connected: "* && "$state" != "QA connected: Checking resources" ]]; then break; fi
+done
+echo "${state:-Waiting for the first worker heartbeat}"
+systemctl is-active oet-qa.service
 rm -f worker.py compose.yml nginx.conf images deploy.sh oet-qa.service oetqa.slice

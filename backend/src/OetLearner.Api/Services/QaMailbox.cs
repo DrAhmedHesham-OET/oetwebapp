@@ -26,6 +26,18 @@ internal sealed class QaMailbox : IEmailSender, IOtpDeliveryOrchestrator
             account.PasswordHash = hasher.HashPassword(account, password);
         }
         await db.SaveChangesAsync(ct);
+
+        // Only the disposable database has this fixture mount. Decisions here never reach a live worker.
+        await db.Database.ExecuteSqlRawAsync("""
+            INSERT INTO owner_qa(id,source,title,instructions,area,author)
+            SELECT gen_random_uuid(),'fixture-' || n,'Sample request ' || n,'Open a practice paper and check the timer.',
+                CASE WHEN n <= 3 THEN 'Reading' ELSE 'Listening' END,'Sample'
+            FROM generate_series(1,6) AS sample(n) ON CONFLICT (source) DO NOTHING;
+            INSERT INTO owner_qa(id,source,title,instructions,area,author,state,decided,ended,progress)
+            VALUES (gen_random_uuid(),'fixture-history','Sample cancelled request','Check the writing timer.',
+                'Writing','Sample','cancelled',now(),now(),'Cancelled by owner')
+            ON CONFLICT (source) DO NOTHING;
+            """, ct);
     }
 
     public async Task SendAsync(EmailMessage message, CancellationToken cancellationToken = default)

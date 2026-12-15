@@ -82,6 +82,12 @@ public static partial class OwnerQaEndpoints
         return updated == 1 ? Results.Ok(new { active = true }) : Results.Conflict();
     }
 
+    private static bool GoConfigured(AiProvider? row, string model)
+        => row is { IsActive: true, Dialect: AiProviderDialect.OpenAiCompatible }
+            && !string.IsNullOrWhiteSpace(row.EncryptedApiKey)
+            && string.Equals(row.BaseUrl.TrimEnd('/'), OpenCodeProviderDefaults.GoBaseUrl, StringComparison.OrdinalIgnoreCase)
+            && (row.AllowedModelsCsv.Length == 0 || row.AllowedModelsCsv.Split(',', StringSplitOptions.TrimEntries).Contains(model));
+
     private static async Task<IResult> Action(Observation p, LearnerDbContext db, IAiProviderRegistry registry,
         IAiGatewayService gateway, CancellationToken ct)
     {
@@ -94,10 +100,7 @@ public static partial class OwnerQaEndpoints
         var job = work[0];
         var model = job.GetProperty("model").GetString()!;
         var row = await registry.FindByCodeAsync("opencode", ct);
-        if (row is null || !row.IsActive || row.Dialect != AiProviderDialect.OpenAiCompatible ||
-            !string.Equals(row.BaseUrl.TrimEnd('/'), OpenCodeProviderDefaults.GoBaseUrl, StringComparison.OrdinalIgnoreCase)
-            || (row.AllowedModelsCsv.Length > 0 && !row.AllowedModelsCsv.Split(',', StringSplitOptions.TrimEntries).Contains(model))
-            || string.IsNullOrWhiteSpace(await registry.GetPlatformKeyAsync("opencode", ct)))
+        if (!GoConfigured(row, model) || string.IsNullOrWhiteSpace(await registry.GetPlatformKeyAsync("opencode", ct)))
             return Results.Ok(new { error = "OpenCode Go or the selected model is unavailable in AI Providers." });
 
         var prompt = gateway.BuildGroundedPrompt(new AiGroundingContext { Kind = RuleKind.Vocabulary, Task = AiTaskMode.ReviewContent });

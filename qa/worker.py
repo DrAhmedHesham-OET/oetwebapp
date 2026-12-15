@@ -191,6 +191,7 @@ def run(live, settings, job):
 def main():
     settings = None
     clean = False
+    last_status = None
     while True:
         try:
             live = serving()
@@ -200,13 +201,21 @@ def main():
             wait = capacity(settings) if settings else "Checking resources"
             settings = call("poll", {"release": live["RELEASE_SHA"], "detail": wait or "QA worker ready",
                                      "ready": not wait})
+            status = "QA connected: " + (wait or "ready")
+            if status != last_status:
+                print(status, flush=True)
+                last_status = status
             if settings.get("job"):
                 clean = False
                 run(live, settings, settings["job"])
                 clean = True
                 continue
         except Exception as error:
-            print("QA worker unavailable", type(error).__name__, flush=True)
+            reason = str(error) if re.fullmatch(r"QA API HTTP [0-9]{3}", str(error)) else type(error).__name__
+            status = "QA worker unavailable: " + reason
+            if status != last_status:
+                print(status, flush=True)
+                last_status = status
         time.sleep(20)
 
 
