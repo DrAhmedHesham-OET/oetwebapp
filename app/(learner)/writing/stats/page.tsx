@@ -117,9 +117,9 @@ export default function WritingStatsPage() {
         title={t('writing.stats.title')}
         description={t('writing.stats.description')}
         highlights={[
-          { icon: Flame, label: t('writing.stats.highlights.streak'), value: dashboard ? t('writing.stats.highlights.streakDays', { days: dashboard.streakDays }) : '-' },
-          { icon: Target, label: t('writing.stats.highlights.latestBand'), value: dashboard?.latestBand ?? '-' },
-          { icon: Calendar, label: t('writing.stats.highlights.daysToExam'), value: dashboard?.daysToExam === null ? '-' : `${dashboard?.daysToExam ?? '-'}` },
+          { icon: Flame, label: t('writing.stats.highlights.streak'), value: dashboard ? t('writing.stats.highlights.streakDays', { days: dashboard.streakDays }) : t('writing.common.noData') },
+          { icon: Target, label: t('writing.stats.highlights.latestBand'), value: dashboard?.latestBand ?? t('writing.common.notGraded') },
+          { icon: Calendar, label: t('writing.stats.highlights.daysToExam'), value: dashboard?.daysToExam == null ? t('writing.common.notSet') : `${dashboard.daysToExam}` },
         ]}
         aside={<Button onClick={() => void onExport()} loading={exporting} variant="outline" size="sm">{t('writing.stats.export')}</Button>}
       />

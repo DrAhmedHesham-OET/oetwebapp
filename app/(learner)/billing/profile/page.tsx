@@ -116,7 +116,7 @@ export default function BillingProfilePage() {
                 <div className="rounded-xl bg-background-light p-4 text-sm">
                   <p className="eyebrow text-muted">Detected</p>
                   <p className="mt-1 font-medium text-navy">
-                    {profile.detectedCountry || '-'} · {profile.detectedRegion} · {profile.detectedCurrency}{' '}
+                    {profile.detectedCountry || 'Not detected'} ·{profile.detectedRegion} · {profile.detectedCurrency}{' '}
                     <span className="text-xs font-normal text-muted">({profile.detectionSource})</span>
                   </p>
                 </div>

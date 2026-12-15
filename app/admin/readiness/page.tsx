@@ -99,7 +99,7 @@ export default function AdminReadinessLearnersPage() {
       accessorKey: 'weakestSubtest',
       header: 'Weakest',
       cell: ({ row }) => (
-        <span className="text-admin-fg-muted">{row.original.weakestSubtest ?? '-'}</span>
+        <span className="text-admin-fg-muted">{row.original.weakestSubtest ?? 'No data'}</span>
       ),
     },
     {

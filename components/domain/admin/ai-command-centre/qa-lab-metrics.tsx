@@ -35,8 +35,8 @@ function GroupTable({ title, rows, labelOf }: { title: string; rows: QaGroupMetr
                 <td className={tdClass}>{pct(row.sensitivity)}</td>
                 <td className={tdClass}>{ratio(row.falseAlarms, row.cleanCases)}</td>
                 <td className={tdClass}>{row.calls}</td>
-                <td className={tdClass}>{row.calls === 0 ? '-' : usd(row.costUsd)}</td>
-                <td className={tdClass}>{row.calls === 0 ? '-' : `${Math.round(row.averageLatencyMs / 100) / 10} s`}</td>
+                <td className={tdClass}>{row.calls === 0 ? 'No data' : usd(row.costUsd)}</td>
+                <td className={tdClass}>{row.calls === 0 ? 'No data' : `${Math.round(row.averageLatencyMs / 100) / 10} s`}</td>
                 <td className={tdClass}>{row.failedCalls}</td>
               </tr>
             ))}
@@ -108,10 +108,10 @@ export default function QaMetricsView({
           hint="Planted canaries kept to watch for drift"
         />
         <Stat label="Provider calls" value={m.totalCalls} hint={`${m.failedCalls} failed`} />
-        <Stat label="Cost (ledger)" value={m.totalCalls === 0 ? '-' : usd(m.totalCostUsd)} hint="The provider's own charge when reported, else the platform's estimate" />
+        <Stat label="Cost (ledger)" value={m.totalCalls === 0 ? 'No data' : usd(m.totalCostUsd)} hint="The provider's own charge when reported, else the platform's estimate" />
         <Stat
           label="Average latency"
-          value={m.totalCalls === 0 ? '-' : `${Math.round(m.averageLatencyMs / 100) / 10} s`}
+          value={m.totalCalls === 0 ? 'No data' : `${Math.round(m.averageLatencyMs / 100) / 10} s`}
           hint="Per reviewer call"
         />
       </div>
@@ -154,7 +154,7 @@ export default function QaMetricsView({
                     <td className={tdClass}>
                       <SeverityBadge severity={x.severity} />
                     </td>
-                    <td className={tdClass}>{x.reviewedByRoles.map(roleLabel).join(', ') || '-'}</td>
+                    <td className={tdClass}>{x.reviewedByRoles.map(roleLabel).join(', ') || 'None'}</td>
                     <td className={tdClass}>
                       {onConvert && x.caseKind === 'golden' ? (
                         <Button variant="outline" size="sm" disabled={busy} onClick={() => onConvert(x)}>

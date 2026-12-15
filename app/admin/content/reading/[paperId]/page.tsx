@@ -267,11 +267,11 @@ export default function AdminReadingPaperOverviewPage() {
                   <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
                     <div>
                       <dt className="text-xs uppercase tracking-wider text-admin-fg-muted">Title</dt>
-                      <dd className="mt-1 text-admin-fg-strong">{paper?.title ?? '-'}</dd>
+                      <dd className="mt-1 text-admin-fg-strong">{paper?.title ?? 'Not set'}</dd>
                     </div>
                     <div>
                       <dt className="text-xs uppercase tracking-wider text-admin-fg-muted">Difficulty</dt>
-                      <dd className="mt-1 text-admin-fg-strong capitalize">{paper?.difficulty ?? '-'}</dd>
+                      <dd className="mt-1 text-admin-fg-strong capitalize">{paper?.difficulty ?? 'Not set'}</dd>
                     </div>
                     <div>
                       <dt className="text-xs uppercase tracking-wider text-admin-fg-muted">Duration</dt>
@@ -279,7 +279,7 @@ export default function AdminReadingPaperOverviewPage() {
                     </div>
                     <div>
                       <dt className="text-xs uppercase tracking-wider text-admin-fg-muted">Source</dt>
-                      <dd className="mt-1 text-admin-fg-strong">{paper?.sourceProvenance ?? '-'}</dd>
+                      <dd className="mt-1 text-admin-fg-strong">{paper?.sourceProvenance ?? 'Not recorded'}</dd>
                     </div>
                   </dl>
                 ) : (

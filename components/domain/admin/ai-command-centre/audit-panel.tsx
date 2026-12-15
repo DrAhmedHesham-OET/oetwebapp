@@ -86,7 +86,7 @@ export default function AuditPanel() {
                   <td className={tdClass}>
                     {a.entityKind} <code className="text-xs">{a.entityId.slice(0, 8)}</code>
                   </td>
-                  <td className={tdClass}>{a.reason ?? '-'}</td>
+                  <td className={tdClass}>{a.reason ?? 'None'}</td>
                 </tr>
               ))}
             </tbody>

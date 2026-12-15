@@ -267,11 +267,11 @@ export function PaperSettingsPanel() {
           <dl className="grid gap-3 sm:grid-cols-3">
             <div>
               <dt className="text-xs font-semibold uppercase tracking-wide text-admin-fg-muted">Handwriting OCR provider</dt>
-              <dd className="mt-1 text-sm text-admin-fg-strong">{settings.ocrProvider || '-'}</dd>
+              <dd className="mt-1 text-sm text-admin-fg-strong">{settings.ocrProvider || 'Not set'}</dd>
             </div>
             <div>
               <dt className="text-xs font-semibold uppercase tracking-wide text-admin-fg-muted">Second read provider</dt>
-              <dd className="mt-1 text-sm text-admin-fg-strong">{settings.secondReadProvider || '-'}</dd>
+              <dd className="mt-1 text-sm text-admin-fg-strong">{settings.secondReadProvider || 'Not set'}</dd>
             </div>
             <div>
               <dt className="text-xs font-semibold uppercase tracking-wide text-admin-fg-muted">Second read configured</dt>

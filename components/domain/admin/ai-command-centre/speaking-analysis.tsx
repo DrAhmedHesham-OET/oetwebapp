@@ -42,7 +42,7 @@ export default function SpeakingAnalysisView({ analysis }: { analysis: SpAnalysi
             <span className="text-admin-fg-muted">You are the:</span> {candidate.candidateRole}
           </p>
           <p>
-            <span className="text-admin-fg-muted">Patient:</span> {candidate.patient || '-'}
+            <span className="text-admin-fg-muted">Patient:</span> {candidate.patient || 'Not set'}
           </p>
           <p>{candidate.background}</p>
           <ol className="list-decimal space-y-1 pl-5">

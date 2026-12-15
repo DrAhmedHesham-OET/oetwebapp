@@ -302,7 +302,7 @@ export default function VoiceStudioPanel() {
                     <td className={tdClass}>
                       <span className="text-xs text-admin-fg-muted">resolved by the live runtime</span>
                     </td>
-                    <td className={tdClass}>{d.body.elevenLabsVoiceId ? `${d.body.elevenLabsVoiceName ?? ''} ${d.body.elevenLabsVoiceId.slice(0, 8)}...` : '-'}</td>
+                    <td className={tdClass}>{d.body.elevenLabsVoiceId ? `${d.body.elevenLabsVoiceName ?? ''} ${d.body.elevenLabsVoiceId.slice(0, 8)}...` : 'None'}</td>
                     <td className={tdClass}>
                       <StatusBadge status={d.status} />
                     </td>
@@ -427,7 +427,7 @@ export default function VoiceStudioPanel() {
                         </span>
                       </td>
                       <td className={tdClass}>
-                        <span className="text-xs text-admin-fg-muted">{Object.entries(v.labels ?? {}).map(([k, val]) => `${k}: ${val}`).join(', ') || '-'}</span>
+                        <span className="text-xs text-admin-fg-muted">{Object.entries(v.labels ?? {}).map(([k, val]) => `${k}: ${val}`).join(', ') || 'None'}</span>
                       </td>
                       <td className={tdClass}>
                         <div className="flex flex-wrap gap-1">
@@ -505,7 +505,7 @@ export default function VoiceStudioPanel() {
                 {(licences.data?.items ?? []).map((d) => (
                   <tr key={d.id}>
                     <td className={tdClass}>
-                      {d.body.voiceName ?? '-'}
+                      {d.body.voiceName ?? 'Not set'}
                       <span className="block text-xs text-admin-fg-muted">
                         <code>{d.body.voiceId}</code> / added {formatTime(d.createdAt)}
                       </span>

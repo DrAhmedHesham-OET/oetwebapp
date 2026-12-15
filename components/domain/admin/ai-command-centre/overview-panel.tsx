@@ -73,7 +73,7 @@ export default function OverviewPanel() {
                     </td>
                     {(['draft', 'staging', 'production'] as const).map((env) => (
                       <td key={env} className={tdClass}>
-                        {ptr(env) ? `Bundle ${ptr(env)!.bundleNumber}` : <span className="text-admin-fg-muted">-</span>}
+                        {ptr(env) ? `Bundle ${ptr(env)!.bundleNumber}` : <span className="text-admin-fg-muted">None</span>}
                       </td>
                     ))}
                     <td className={tdClass}>

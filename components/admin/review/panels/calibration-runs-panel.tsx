@@ -85,7 +85,7 @@ export default function SpeakingGraderCalibrationRunsPage() {
                 <tr key={run.id} data-testid="calibration-run-row">
                   <td className="p-3">
                     <p className="tabular-nums">{new Date(run.createdAt).toLocaleString()}</p>
-                    <p className="text-xs text-admin-fg-muted">Grader <code>{run.graderVersion || '-'}</code></p>
+                    <p className="text-xs text-admin-fg-muted">Grader <code>{run.graderVersion || 'Not recorded'}</code></p>
                   </td>
                   <td className="p-3">
                     <div className="flex flex-wrap items-center gap-2">

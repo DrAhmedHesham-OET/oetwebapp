@@ -256,7 +256,7 @@ function SettingRow({ item, canWrite, onSaved }: { item: TunableItem; canWrite: 
     }
   };
 
-  const range = item.min !== null || item.max !== null ? ` Range ${item.min ?? '-'} to ${item.max ?? '-'}.` : '';
+  const range = item.min !== null || item.max !== null ? ` Range ${item.min ?? 'no limit'} to ${item.max ?? 'no limit'}.` : '';
   return (
     <li className="grid gap-2 py-3 md:grid-cols-[minmax(0,1fr)_minmax(0,18rem)_auto] md:items-start">
       <div className="min-w-0">

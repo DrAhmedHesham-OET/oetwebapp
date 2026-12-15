@@ -77,9 +77,9 @@ function EmailDeliveryCell({ delivery }: { delivery: AccessEmailDelivery }) {
 }
 
 function formatWhen(value: string | null): string {
-  if (!value) return '-';
+  if (!value) return 'No date';
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? '-' : date.toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
+  return Number.isNaN(date.getTime()) ? 'No date' : date.toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
 }
 
 /**
@@ -182,7 +182,7 @@ export function AccessActivationsPanel() {
             </p>
           </div>
         ) : (
-          <span className="text-xs text-admin-fg-muted">{row.emailState === 'skipped' ? 'not sent' : '-'}</span>
+          <span className="text-xs text-admin-fg-muted">{row.emailState === 'skipped' ? 'not sent' : 'none'}</span>
         ),
     },
     {

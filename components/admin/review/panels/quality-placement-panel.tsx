@@ -406,7 +406,7 @@ export default function AdminPlacementReviewPage() {
         <KpiTile
           size="sm"
           label="Thin bands"
-          value={thinBands ?? '-'}
+          value={thinBands ?? 'No data'}
           tone={thinBands === null ? 'default' : thinBands > 0 ? 'warning' : 'success'}
           hint={`Under ${thinBandItems} active items`}
           loading={!inventory && !inventoryError}

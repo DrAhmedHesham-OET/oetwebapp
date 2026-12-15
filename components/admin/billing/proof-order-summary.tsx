@@ -35,7 +35,7 @@ export function titleiseProofValue(value: string | null | undefined): string {
 }
 
 export function formatProofAmount(amount: number | null | undefined, currency: string | null | undefined): string {
-  if (amount == null || Number.isNaN(Number(amount))) return '-';
+  if (amount == null || Number.isNaN(Number(amount))) return 'Not recorded';
   return `${Number(amount).toFixed(2)} ${currency ?? ''}`.trim();
 }
 
@@ -66,7 +66,7 @@ export function proofItems(row: ManualPaymentDto): { items: ManualPaymentOrderIt
 /** One-line queue summary: item count, first item and "and N more". */
 export function proofItemSummary(row: ManualPaymentDto): { count: number; first: string; more: number } {
   const { items } = proofItems(row);
-  return { count: items.length, first: items[0]?.name || '-', more: Math.max(0, items.length - 1) };
+  return { count: items.length, first: items[0]?.name || 'Item not recorded', more: Math.max(0, items.length - 1) };
 }
 
 /** Plain-language meaning of the current status, for the person about to act on it. */

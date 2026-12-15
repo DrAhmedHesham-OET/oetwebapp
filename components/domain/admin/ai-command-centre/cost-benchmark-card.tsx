@@ -25,7 +25,7 @@ const counts = (v: Record<string, number> | null) =>
     ? Object.entries(v)
         .map(([k, n]) => `${k} ${n}`)
         .join(', ')
-    : '-';
+    : 'None';
 
 const EMPTY_FORM = {
   operation: 'letter_only',
@@ -474,8 +474,8 @@ function BenchmarkDetail({ id, canExport }: { id: string; canExport: boolean }) 
                       <td className={tdClass}>{r.calls}</td>
                       <td className={tdClass}>{usd(r.costUsd)}</td>
                       <td className={tdClass}>{secs(r.latencyMs)}</td>
-                      <td className={tdClass}>{r.versionId ?? r.jobId ?? '-'}</td>
-                      <td className={tdClass}>{r.error ?? '-'}</td>
+                      <td className={tdClass}>{r.versionId ?? r.jobId ?? 'None'}</td>
+                      <td className={tdClass}>{r.error ?? 'None'}</td>
                     </tr>
                   ))}
                 </tbody>

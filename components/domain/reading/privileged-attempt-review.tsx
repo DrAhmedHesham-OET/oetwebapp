@@ -34,22 +34,22 @@ import type {
  */
 
 function formatValue(value: unknown): string {
-  if (value === null || value === undefined) return '-';
-  if (typeof value === 'string') return value.length > 0 ? value : '-';
+  if (value === null || value === undefined) return 'No answer';
+  if (typeof value === 'string') return value.length > 0 ? value : 'No answer';
   if (typeof value === 'number' || typeof value === 'boolean') return String(value);
   if (Array.isArray(value)) {
-    const parts = value.map((v) => formatValue(v)).filter((v) => v !== '-');
-    return parts.length > 0 ? parts.join(', ') : '-';
+    const parts = value.map((v) => formatValue(v)).filter((v) => v !== 'No answer');
+    return parts.length > 0 ? parts.join(', ') : 'No answer';
   }
   try {
     return JSON.stringify(value);
   } catch {
-    return '-';
+    return 'No answer';
   }
 }
 
 function formatMs(ms: number | null): string {
-  if (ms === null || Number.isNaN(ms)) return '-';
+  if (ms === null || Number.isNaN(ms)) return 'Not recorded';
   if (ms < 1000) return `${ms} ms`;
   const seconds = ms / 1000;
   if (seconds < 60) return `${seconds.toFixed(1)} s`;
@@ -59,10 +59,11 @@ function formatMs(ms: number | null): string {
 }
 
 function formatScore(raw: number | null, scaled: number | null, gradeLetter: string): string {
-  const rawText = raw === null ? '-' : String(raw);
-  const scaledText = scaled === null ? '-' : String(scaled);
+  if (raw === null && scaled === null) return 'Not scored';
+  const rawText = raw === null ? 'raw not recorded' : `${raw} raw`;
+  const scaledText = scaled === null ? 'scaled not recorded' : `${scaled} scaled`;
   const grade = gradeLetter ? ` · Grade ${gradeLetter}` : '';
-  return `${rawText} raw · ${scaledText} scaled${grade}`;
+  return `${rawText} · ${scaledText}${grade}`;
 }
 
 const PART_LABELS: Record<string, string> = {
@@ -207,7 +208,7 @@ function SectionTable({ sections }: { sections: ReadingPrivilegedSection[] }) {
                 {section.rawScore}/{section.maxRawScore}
               </td>
               <td className="px-4 py-2.5 text-right tabular-nums text-navy">
-                {section.accuracyPercent === null ? '-' : `${section.accuracyPercent}%`}
+                {section.accuracyPercent === null ? 'No data' : `${section.accuracyPercent}%`}
               </td>
               <td className="px-4 py-2.5 text-right tabular-nums text-success-strong">
                 {section.correctCount}
@@ -306,7 +307,7 @@ function QuestionCard({ question }: { question: ReadingPrivilegedQuestion }) {
             </div>
             <div>
               <dt className="eyebrow text-muted">Skill tag</dt>
-              <dd className="mt-0.5 text-navy">{question.skillTag ?? '-'}</dd>
+              <dd className="mt-0.5 text-navy">{question.skillTag ?? 'None'}</dd>
             </div>
             <div className="flex items-center gap-1.5">
               <Clock className="h-3.5 w-3.5 text-muted" aria-hidden="true" />
@@ -340,7 +341,7 @@ function QuestionCard({ question }: { question: ReadingPrivilegedQuestion }) {
               <p className="eyebrow text-muted">
                 Distractor: {question.selectedDistractorCategory}
               </p>
-              {formatValue(question.distractorRationale) !== '-' ? (
+              {formatValue(question.distractorRationale) !== 'No answer' ? (
                 <p className="mt-0.5 text-navy">
                   {formatValue(question.distractorRationale)}
                 </p>

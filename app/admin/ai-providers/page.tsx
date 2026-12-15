@@ -642,7 +642,7 @@ export default function AiProvidersPage() {
             {p.lastTestedAt && <span className="text-3xs text-admin-fg-muted">{new Date(p.lastTestedAt).toLocaleString()}</span>}
           </div>
         )
-        : <span className="text-xs text-admin-fg-muted">-</span>,
+        : <span className="text-xs text-admin-fg-muted">Never</span>,
     },
     {
       key: 'acts', header: 'Actions', render: (p) => (

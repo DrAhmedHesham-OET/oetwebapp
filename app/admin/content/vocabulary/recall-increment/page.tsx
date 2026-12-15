@@ -333,7 +333,7 @@ export default function AdminRecallIncrementPage() {
                               {l.outcome}
                             </Badge>
                           </td>
-                          <td className="py-1 pr-3">{l.term ?? '-'}{l.matchedBy === 'merged-form' ? ' (merged form)' : ''}</td>
+                          <td className="py-1 pr-3">{l.term ?? 'None'}{l.matchedBy === 'merged-form' ? ' (merged form)' : ''}</td>
                           <td className="py-1 pr-3">{l.setBefore} → {l.setAfter}</td>
                           <td className="py-1">{l.totalBefore} → {l.totalAfter}</td>
                         </tr>

@@ -239,8 +239,8 @@ export default function AgentsPanel() {
                         <StatusBadge status={b.environmentStatus} />
                       </td>
                       <td className={tdClass}><code className="text-xs">{b.promptVersion}</code></td>
-                      <td className={tdClass}>{b.rulebookVersion ?? '-'}</td>
-                      <td className={tdClass}>{b.releaseNotes ?? '-'}</td>
+                      <td className={tdClass}>{b.rulebookVersion ?? 'None'}</td>
+                      <td className={tdClass}>{b.releaseNotes ?? 'None'}</td>
                       <td className={tdClass}>{formatTime(b.createdAt)}</td>
                       {isSuper ? (
                         <td className={tdClass}>

@@ -31,7 +31,7 @@ function ms(value: number): string | null {
 }
 
 function tools(r: OpenCodeModelResult): string {
-  if (!r.chatOk) return '-';
+  if (!r.chatOk) return 'Not checked';
   if (r.toolCalled) return 'Called';
   return r.toolsAccepted ? 'Accepted' : 'No';
 }
@@ -188,12 +188,12 @@ export function OpenCodeLiveCheck({ onFinished }: { onFinished?: () => void }) {
                       </td>
                       <td className="px-3 py-2">{r.protocol}</td>
                       <td className="px-3 py-2">{r.chatOk ? (ms(r.chatLatencyMs) ?? 'Yes') : 'No'}</td>
-                      <td className="px-3 py-2">{r.chatOk ? yesNo(r.streamingOk) : '-'}</td>
+                      <td className="px-3 py-2">{r.chatOk ? yesNo(r.streamingOk) : 'Not checked'}</td>
                       <td className="px-3 py-2">{tools(r)}</td>
-                      <td className="px-3 py-2">{r.chatOk ? yesNo(r.visionOk) : '-'}</td>
+                      <td className="px-3 py-2">{r.chatOk ? yesNo(r.visionOk) : 'Not checked'}</td>
                       <td className="px-3 py-2">
                         {!r.chatOk
-                          ? '-'
+                          ? 'Not checked'
                           : accepted.length === 0
                             ? 'None accepted'
                             : accepted
@@ -205,7 +205,7 @@ export function OpenCodeLiveCheck({ onFinished }: { onFinished?: () => void }) {
                           ? r.endToEndOk
                             ? ['Yes', ms(r.endToEndLatencyMs)].filter(Boolean).join(' · ')
                             : `No${r.endToEndError ? `: ${r.endToEndError}` : ''}`
-                          : '-'}
+                          : 'Not checked'}
                       </td>
                     </tr>
                   );

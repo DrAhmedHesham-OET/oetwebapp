@@ -26,7 +26,7 @@ function ConflictTable({ rows, empty }: { rows: QaConflictRow[]; empty: string }
           {rows.map((r) => (
             <tr key={`${r.kind}:${r.label}:${r.ruleId ?? ''}`}>
               <td className={tdClass}>{r.label.replace(/_/g, ' ')}</td>
-              <td className={tdClass}>{r.ruleId ?? '-'}</td>
+              <td className={tdClass}>{r.ruleId ?? 'None'}</td>
               <td className={tdClass}>{r.count}</td>
               <td className={tdClass}>{r.roles.map(roleLabel).join(', ')}</td>
               <td className={tdClass}>

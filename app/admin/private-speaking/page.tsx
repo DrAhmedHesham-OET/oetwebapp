@@ -718,7 +718,7 @@ function AdminPrivateSpeakingPageInner() {
                       {b.id.slice(0, 12)}…
                     </button>
                   </td>
-                  <td className="py-2 pr-3">{b.tutorName ?? '-'}</td>
+                  <td className="py-2 pr-3">{b.tutorName ?? 'Not assigned'}</td>
                   <td className="py-2 pr-3">{new Date(b.sessionStartUtc).toLocaleString('en-AU', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</td>
                   <td className="py-2 pr-3">
                     <Badge variant={b.status === 'NoShow' ? 'warning' : 'default'} intensity="tinted" size="sm">
@@ -758,7 +758,7 @@ function AdminPrivateSpeakingPageInner() {
                           <dd className="mt-0.5 text-admin-fg-strong">
                             {b.professionTrack
                               ? <Badge variant="default" intensity="tinted" size="sm">{b.professionTrack}</Badge>
-                              : '-'}
+                              : 'Not set'}
                           </dd>
                         </div>
                         <div>
@@ -766,7 +766,7 @@ function AdminPrivateSpeakingPageInner() {
                           <dd className="mt-0.5 text-admin-fg-strong">
                             {b.refundIssued
                               ? <Badge variant="success" intensity="tinted" size="sm">{b.refundAmountMinorUnits != null ? formatPrice(b.refundAmountMinorUnits, b.currency) : 'Issued'}</Badge>
-                              : '-'}
+                              : 'None'}
                           </dd>
                         </div>
                         <div>
@@ -774,7 +774,7 @@ function AdminPrivateSpeakingPageInner() {
                           <dd className="mt-0.5 text-admin-fg-strong">
                             {b.penaltyAmountMinorUnits != null && b.penaltyAmountMinorUnits > 0
                               ? <Badge variant="warning" intensity="tinted" size="sm">{formatPrice(b.penaltyAmountMinorUnits, b.currency)}</Badge>
-                              : '-'}
+                              : 'None'}
                           </dd>
                         </div>
                         <div>
@@ -785,7 +785,7 @@ function AdminPrivateSpeakingPageInner() {
                         </div>
                         <div>
                           <dt className="text-admin-fg-muted">Calendar</dt>
-                          <dd className="mt-0.5 text-admin-fg-strong">{b.googleCalendarSyncStatus ?? '-'}</dd>
+                          <dd className="mt-0.5 text-admin-fg-strong">{b.googleCalendarSyncStatus ?? 'Not synced'}</dd>
                         </div>
                       </dl>
                     </td>

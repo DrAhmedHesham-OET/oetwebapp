@@ -186,10 +186,10 @@ function CallsTable({ range }: { range: string }) {
                     {c.operation}
                     {c.stepName ? <span className="block text-xs text-admin-fg-muted">{c.stepName}</span> : null}
                   </td>
-                  <td className={tdClass}>{c.reviewerRole ?? '-'}</td>
+                  <td className={tdClass}>{c.reviewerRole ?? 'None'}</td>
                   <td className={tdClass}>{c.provider}</td>
                   <td className={tdClass}>
-                    {c.model ?? '-'}
+                    {c.model ?? 'Not recorded'}
                     {c.fallbackServed ? <span className="block text-xs text-admin-fg-muted">fallback</span> : null}
                   </td>
                   <td className={tdClass}>
@@ -201,7 +201,7 @@ function CallsTable({ range }: { range: string }) {
                   </td>
                   <td className={tdClass}>{c.funding}</td>
                   <td className={tdClass}>{c.outcome}</td>
-                  <td className={tdClass}>{c.failureReason ?? c.errorCode ?? (c.stopReason || '-')}</td>
+                  <td className={tdClass}>{c.failureReason ?? c.errorCode ?? (c.stopReason || 'None')}</td>
                   <td className={tdClass}>{c.batch ? (c.batchNote ? `yes (${c.batchNote})` : 'yes') : 'no'}</td>
                 </tr>
               ))}

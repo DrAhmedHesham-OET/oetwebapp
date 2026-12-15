@@ -163,9 +163,9 @@ export default function AssignedLearnerPage() {
                         {learner.subTestScores.map((subTestScore) => (
                           <tr key={subTestScore.subTest} className="border-b border-border last:border-0">
                             <td className="p-3 font-medium capitalize text-navy">{subTestScore.subTest}</td>
-                            <td className="p-3 text-right tabular-nums">{subTestScore.latestScore ?? '-'}</td>
+                            <td className="p-3 text-right tabular-nums">{subTestScore.latestScore ?? 'Not scored'}</td>
                             <td className="p-3">
-                              {subTestScore.latestGrade ? <Badge variant={subTestScore.latestGrade.startsWith('A') || subTestScore.latestGrade.startsWith('B') ? 'success' : 'warning'}>{subTestScore.latestGrade}</Badge> : '-'}
+                              {subTestScore.latestGrade ? <Badge variant={subTestScore.latestGrade.startsWith('A') || subTestScore.latestGrade.startsWith('B') ? 'success' : 'warning'}>{subTestScore.latestGrade}</Badge> : 'Not graded'}
                             </td>
                             <td className="p-3 text-right tabular-nums">{subTestScore.attempts}</td>
                           </tr>

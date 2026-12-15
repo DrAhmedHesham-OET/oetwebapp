@@ -87,7 +87,7 @@ function ProviderBoard() {
                       {p.code} / {p.dialect} / {p.category}
                     </span>
                   </td>
-                  <td className={tdClass}>{p.defaultModel || '-'}</td>
+                  <td className={tdClass}>{p.defaultModel || 'Not set'}</td>
                   <td className={tdClass}>
                     <Badge variant={p.keyPresent ? 'success' : 'warning'}>{p.keyPresent ? 'key stored' : 'no key'}</Badge>
                   </td>
@@ -206,14 +206,14 @@ function ModelCatalogue() {
                           {!m.probed ? <span className="text-xs text-admin-fg-muted">unknown</span> : null}
                         </div>
                       </td>
-                      <td className={tdClass}>{m.efforts.length > 0 ? m.efforts.join(', ') : '-'}</td>
+                      <td className={tdClass}>{m.efforts.length > 0 ? m.efforts.join(', ') : 'None'}</td>
                       <td className={tdClass}>
                         <span className="text-xs">
                           {m.maxTokensCeiling > 0 ? `max output ${m.maxTokensCeiling.toLocaleString()}` : 'output limit unknown'}
                           {m.contextTokens > 0 ? `, context ${m.contextTokens.toLocaleString()}` : ''}
                         </span>
                       </td>
-                      <td className={tdClass}>{m.probedAt ? formatTime(m.probedAt) : '-'}</td>
+                      <td className={tdClass}>{m.probedAt ? formatTime(m.probedAt) : 'Never'}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -379,8 +379,8 @@ function ForecastTable({ forecast }: { forecast: PgForecast }) {
                 <td className={tdClass}>{l.measured}</td>
                 <td className={tdClass}>{money(l.meanUsd)}</td>
                 <td className={tdClass}>{money(l.p95Usd)}</td>
-                <td className={tdClass}>{l.monthlyVolume === 0 ? '-' : money(l.forecastMeanUsd)}</td>
-                <td className={tdClass}>{l.monthlyVolume === 0 ? '-' : money(l.forecastP95Usd)}</td>
+                <td className={tdClass}>{l.monthlyVolume === 0 ? 'No data' : money(l.forecastMeanUsd)}</td>
+                <td className={tdClass}>{l.monthlyVolume === 0 ? 'No data' : money(l.forecastP95Usd)}</td>
               </tr>
             ))}
             <tr className="font-semibold">
@@ -649,7 +649,7 @@ function Reconciliation() {
                     <td className={tdClass}>{d.ledgerActualUsd === null ? 'not reported' : usd(d.ledgerActualUsd)}</td>
                     <td className={tdClass}>{d.statementUsd === null ? 'not entered' : usd(d.statementUsd)}</td>
                     <td className={tdClass}>
-                      {d.diffPct === null ? '-' : <Badge variant={d.flagged ? 'danger' : 'success'}>{pct(d.diffPct)}</Badge>}
+                      {d.diffPct === null ? 'No data' : <Badge variant={d.flagged ? 'danger' : 'success'}>{pct(d.diffPct)}</Badge>}
                       {d.flagged && d.explanation ? <span className="block text-xs text-admin-fg-muted">{d.explanation}</span> : null}
                     </td>
                     <td className={tdClass}>
@@ -1201,7 +1201,7 @@ function CaseIntake() {
                     <td className={tdClass}>{formatTime(c.createdAt)}</td>
                     <td className={tdClass}>
                       {c.source.replace(/_/g, ' ')}
-                      <span className="block text-xs text-admin-fg-muted">{c.assetTitle ?? c.itemRef ?? '-'}</span>
+                      <span className="block text-xs text-admin-fg-muted">{c.assetTitle ?? c.itemRef ?? 'Unknown'}</span>
                     </td>
                     <td className={tdClass}>{c.severity}</td>
                     <td className={tdClass}>
@@ -1351,7 +1351,7 @@ function Errors() {
                       <Badge variant={j.status === 'failed' ? 'danger' : 'warning'}>{j.status}</Badge>
                     </td>
                     <td className={tdClass}>
-                      {j.errorCode ?? '-'}
+                      {j.errorCode ?? 'None'}
                       {j.errorMessage ? <span className="block text-xs text-admin-fg-muted">{j.errorMessage}</span> : null}
                     </td>
                     <td className={tdClass}>

@@ -479,7 +479,7 @@ export default function AdminLearnerStudyPlanPage() {
                           ? '✅ OK'
                           : item.feedbackRating === 3
                           ? '😓 Hard'
-                          : '-'}
+                          : 'Not rated'}
                       </td>
                       <td className="px-4 py-3">
                         <Button

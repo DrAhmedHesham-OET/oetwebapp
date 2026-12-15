@@ -94,41 +94,41 @@ export default function PerformanceMetricsPage() {
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
               <ExpertRouteSummaryCard
                 label="Total Completed"
-                value={metrics?.totalReviewsCompleted ?? '-'}
+                value={metrics?.totalReviewsCompleted ?? 'No data'}
                 hint="Completed tutor reviews in the selected window."
                 icon={TrendingUp}
               />
               <ExpertRouteSummaryCard
                 label="Draft Reviews"
-                value={metrics?.draftReviews ?? '-'}
+                value={metrics?.draftReviews ?? 'No data'}
                 hint="Draft review workspaces still open."
                 accent="navy"
                 icon={Clock}
               />
               <ExpertRouteSummaryCard
                 label="SLA Compliance"
-                value={`${metrics?.averageSlaCompliance ?? '-'}%`}
+                value={metrics?.averageSlaCompliance == null ? 'No data' : `${metrics?.averageSlaCompliance}%`}
                 hint="Average compliance across the selected window."
                 accent="emerald"
                 icon={Clock}
               />
               <ExpertRouteSummaryCard
                 label="Avg Turnaround"
-                value={`${metrics?.averageTurnaroundHours ?? '-'}h`}
+                value={metrics?.averageTurnaroundHours == null ? 'No data' : `${metrics?.averageTurnaroundHours}h`}
                 hint="Average time from assignment to completion."
                 accent="primary"
                 icon={Clock}
               />
               <ExpertRouteSummaryCard
                 label="Alignment Score"
-                value={`${metrics?.averageCalibrationAlignment ?? '-'}%`}
+                value={metrics?.averageCalibrationAlignment == null ? 'No data' : `${metrics?.averageCalibrationAlignment}%`}
                 hint="Calibration alignment against benchmark review."
                 accent="emerald"
                 icon={CheckCircle}
               />
               <ExpertRouteSummaryCard
                 label="Rework Rate"
-                value={`${metrics?.reworkRate ?? '-'}%`}
+                value={metrics?.reworkRate == null ? 'No data' : `${metrics?.reworkRate}%`}
                 hint="Reviews that need rework or follow-up."
                 accent="amber"
                 icon={AlertTriangle}

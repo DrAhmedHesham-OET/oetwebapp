@@ -776,7 +776,7 @@ function RulesSection({ settings }: { settings: KbSettings | null }) {
                   {governing.data.rules.map((r) => (
                     <li key={r.id}>
                       <Badge variant={CLASS_TONE[r.class]}>{r.class}</Badge> {r.skill} / {r.profession ?? 'all'} / {r.ruleId} {r.title ? `- ${r.title}` : ''}{' '}
-                      <span className="text-admin-fg-muted">(golden run {r.goldenSetRunRef ?? '-'})</span>
+                      <span className="text-admin-fg-muted">(golden run {r.goldenSetRunRef ?? 'none'})</span>
                     </li>
                   ))}
                 </ul>
@@ -994,7 +994,7 @@ function RulesSection({ settings }: { settings: KbSettings | null }) {
               {suggestion ? (
                 <div className="text-xs">
                   <p>
-                    {suggestion.dryRun ? 'Preview' : 'Created'}: rulebook {suggestion.rulebookVersion ?? '-'} has {suggestion.rulesRead} rule(s); {suggestion.created} {suggestion.dryRun ? 'would be created' : 'created'},{' '}
+                    {suggestion.dryRun ? 'Preview' : 'Created'}: rulebook {suggestion.rulebookVersion ?? '(no version)'} has {suggestion.rulesRead} rule(s); {suggestion.created} {suggestion.dryRun ? 'would be created' : 'created'},{' '}
                     {suggestion.alreadyClassified} already classified{suggestion.skippedByLimit > 0 ? `, ${suggestion.skippedByLimit} left for another run (the per-run limit)` : ''}.
                   </p>
                   <p>

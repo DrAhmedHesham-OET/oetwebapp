@@ -127,17 +127,17 @@ export function ProofReviewPanel({ row, onClose, onApprove, onReject, onWaive, o
             </Section>
             <Section title="Learner">
               <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
-                <Field label="Name" value={row.candidateFullName || '-'} />
+                <Field label="Name" value={row.candidateFullName || 'No name'} />
                 <Field
                   label="Registered email"
-                  value={row.candidateEmail ? <a className="break-all text-admin-primary hover:underline" href={`mailto:${row.candidateEmail}`}>{row.candidateEmail}</a> : '-'}
+                  value={row.candidateEmail ? <a className="break-all text-admin-primary hover:underline" href={`mailto:${row.candidateEmail}`}>{row.candidateEmail}</a> : 'No email'}
                 />
                 <Field
                   label="WhatsApp"
                   value={
                     row.candidateWhatsApp
                       ? <a className="break-all text-admin-primary hover:underline" href={`https://wa.me/${row.candidateWhatsApp.replace(/\D/g, '')}`} target="_blank" rel="noopener noreferrer">{row.candidateWhatsApp}</a>
-                      : '-'
+                      : 'No WhatsApp'
                   }
                 />
                 <Field label="User ID" value={<span className="break-all font-mono text-xs">{row.userId}</span>} />
@@ -181,9 +181,9 @@ export function ProofReviewPanel({ row, onClose, onApprove, onReject, onWaive, o
                 />
                 <Field label="Transfer reference" value={row.reference || <span className="text-admin-fg-muted">None supplied</span>} />
                 <Field label="Submitted" value={new Date(row.submittedAt).toLocaleString()} />
-                <Field label="Region" value={titleiseProofValue(row.paymentCategory) || '-'} />
+                <Field label="Region" value={titleiseProofValue(row.paymentCategory) || 'Not recorded'} />
                 {row.gateway ? <Field label="Gateway" value={titleiseProofValue(row.gateway)} /> : null}
-                <Field label="Order ID" value={orderId ? <CopyValue text={orderId} label="Order ID" /> : '-'} />
+                <Field label="Order ID" value={orderId ? <CopyValue text={orderId} label="Order ID" /> : 'None'} />
                 <Field label="Proof ID" value={<CopyValue text={proofId} label="Proof ID" />} />
                 {payable ? <Field label="Customer paid (method currency)" value={payable} /> : null}
                 {sourceLabel ? (

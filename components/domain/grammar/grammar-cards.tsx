@@ -389,7 +389,7 @@ function ResultPanel({ title, value, accent = 'default' }: { title: string; valu
       )}
     >
       <p className="eyebrow text-muted">{title}</p>
-      <p className="mt-1 whitespace-pre-wrap leading-6">{value || '-'}</p>
+      <p className="mt-1 whitespace-pre-wrap leading-6">{value || 'No answer'}</p>
     </div>
   );
 }
@@ -424,11 +424,11 @@ function formatAnswer(answer: unknown, exerciseType: GrammarExerciseLearner['typ
         .join('\n');
     }
 
-    return '-';
+    return 'No answer';
   }
 
-  if (typeof answer === 'string') return answer || '-';
-  if (answer == null) return '-';
+  if (typeof answer === 'string') return answer || 'No answer';
+  if (answer == null) return 'No answer';
   return JSON.stringify(answer);
 }
 

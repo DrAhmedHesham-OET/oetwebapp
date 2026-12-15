@@ -347,7 +347,7 @@ export default function AdminFreePracticeCampaignPage() {
                     Scheduled end: <span className="text-admin-fg-default">{campaign.scheduledEndAt ? formatBoth(campaign.scheduledEndAt) : 'none'}</span>
                   </div>
                   <div>
-                    Wave: <span className="break-all text-admin-fg-default">{campaign.waveId ?? '-'}</span>
+                    Wave: <span className="break-all text-admin-fg-default">{campaign.waveId ?? 'None'}</span>
                   </div>
                   <div>
                     Campaign id: <span className="break-all text-admin-fg-default">{campaign.id}</span>

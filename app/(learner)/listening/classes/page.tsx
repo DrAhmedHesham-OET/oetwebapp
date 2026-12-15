@@ -149,7 +149,7 @@ function AnalyticsPanel({
           <p className="mt-1 text-2xl font-bold tabular-nums text-navy">
             {analytics.averageScore !== null && analytics.averageScore !== undefined
               ? analytics.averageScore.toFixed(1)
-              : '-'}
+              : 'Not scored'}
           </p>
         </div>
       </div>
@@ -185,7 +185,7 @@ function AnalyticsPanel({
                     <td className="py-2 pe-3 text-end text-sm tabular-nums text-navy">
                       {l.averageScore !== null && l.averageScore !== undefined
                         ? l.averageScore.toFixed(1)
-                        : '-'}
+                        : 'Not scored'}
                     </td>
                   </tr>
                 ))}

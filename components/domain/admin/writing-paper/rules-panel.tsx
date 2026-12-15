@@ -160,7 +160,7 @@ export function PaperRulesPanel() {
                     <td className="px-3 py-2">
                       {r.enabled ? <Badge variant="success">Enabled</Badge> : <Badge variant="danger">Disabled</Badge>}
                     </td>
-                    <td className="px-3 py-2 text-admin-fg-muted">{r.note ?? '-'}</td>
+                    <td className="px-3 py-2 text-admin-fg-muted">{r.note ?? 'None'}</td>
                     <td className="px-3 py-2 text-xs text-admin-fg-muted">
                       {fmtDateTime(r.updatedAt)}
                       {r.updatedBy ? <span className="block">{r.updatedBy}</span> : null}

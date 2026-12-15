@@ -850,7 +850,7 @@ export default function SpeakingReviewWorkspace() {
                 </div>
                 <div className="mt-3 flex flex-wrap gap-3 text-xs text-muted">
                   <span>{learnerContext.examDate ? `Exam ${new Date(learnerContext.examDate).toLocaleDateString()}` : 'Exam date not set'}</span>
-                  {learnerContext.subTestScores.length > 0 ? <span>{learnerContext.subTestScores.map((item) => `${item.subTest}:${item.latestScore ?? '-'}`).join(' • ')}</span> : null}
+                  {learnerContext.subTestScores.length > 0 ? <span>{learnerContext.subTestScores.map((item) => `${item.subTest}:${item.latestScore ?? 'Not scored'}`).join(' • ')}</span> : null}
                 </div>
               </div>
             )}
@@ -863,7 +863,7 @@ export default function SpeakingReviewWorkspace() {
                   {ALL_CRITERIA.map(({ key, label }) => (
                     <div key={`ai-${key}`} className="rounded-lg bg-surface px-3 py-2 text-sm text-navy">
                       <span className="font-medium">{label}</span>
-                      <span className="ml-2 tabular-nums text-info">{reviewDetail.aiSuggestedScores?.[key] ?? '-'}</span>
+                      <span className="ml-2 tabular-nums text-info">{reviewDetail.aiSuggestedScores?.[key] ?? 'Not scored'}</span>
                     </div>
                   ))}
                 </div>

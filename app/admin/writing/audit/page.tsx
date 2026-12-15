@@ -97,7 +97,7 @@ export default function AdminWritingAuditPage() {
                   <td><Badge variant={toneForAction(entry.action)} size="sm">{entry.action}</Badge></td>
                   <td><span className="font-bold text-navy">{entry.entityType}</span><span className="block max-w-64 truncate text-xs text-muted">{entry.entityId}</span></td>
                   <td className="max-w-44 truncate text-xs">{entry.actorUserId}</td>
-                  <td className="max-w-xl text-xs">{entry.note ?? '-'}</td>
+                  <td className="max-w-xl text-xs">{entry.note ?? 'None'}</td>
                 </tr>
               ))}
             </tbody>

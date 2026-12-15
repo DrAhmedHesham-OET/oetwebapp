@@ -672,7 +672,7 @@ export default function WritingAssessPanel({ readiness, canEdit }: Props) {
                           {row.status}
                         </Badge>
                       </td>
-                      <td className={tdClass}>{row.score !== null ? `${row.score} (${row.grade})` : row.mode === 'letter_only' && row.status === 'completed' ? 'letter only' : '-'}</td>
+                      <td className={tdClass}>{row.score !== null ? `${row.score} (${row.grade})` : row.mode === 'letter_only' && row.status === 'completed' ? 'letter only' : 'Not scored'}</td>
                       <td className={tdClass}>
                         <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => void open(row.id)}>
                           Open

@@ -121,7 +121,7 @@ export default function WebhooksPage() {
     {
       key: 'normalizedStatus',
       header: 'Payment',
-      render: (e) => e.normalizedStatus ? <Badge variant="muted">{e.normalizedStatus}</Badge> : <span className="text-xs text-admin-fg-muted">-</span>,
+      render: (e) => e.normalizedStatus ? <Badge variant="muted">{e.normalizedStatus}</Badge> : <span className="text-xs text-admin-fg-muted">None</span>,
     },
     {
       key: 'processingStatus',

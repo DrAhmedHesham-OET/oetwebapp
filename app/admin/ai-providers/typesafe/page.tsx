@@ -44,7 +44,7 @@ const FLIP_ORDER = [
 
 const fmtInt = (n: number) => n.toLocaleString();
 const fmtUsd = (n: number) => `$${n.toFixed(4)}`;
-const fmtMs = (n: number) => (n > 0 ? `${fmtInt(n)} ms` : '-');
+const fmtMs = (n: number) => (n > 0 ? `${fmtInt(n)} ms` : 'No data');
 
 function OnOff({ on }: { on: boolean }) {
   return on ? <Badge variant="success">On</Badge> : <Badge variant="muted">Off</Badge>;
@@ -271,7 +271,7 @@ export default function TypeSafeStatusPage() {
                     <div className="font-mono text-xs text-admin-fg-muted">{r.featureCode}</div>
                     {r.envVar ? <div className="font-mono text-xs text-admin-fg-muted">{r.envVar}</div> : null}
                   </td>
-                  <td className={td}>{r.enabled === null ? <span className="text-admin-fg-muted">-</span> : <OnOff on={r.enabled} />}</td>
+                  <td className={td}>{r.enabled === null ? <span className="text-admin-fg-muted">No flag</span> : <OnOff on={r.enabled} />}</td>
                   <td className={tdNum}>{fmtInt(r.calls)}</td>
                   <td className={`${tdNum} ${r.failures > 0 ? 'text-danger-strong' : ''}`}>{fmtInt(r.failures)}</td>
                   <td className={tdNum}>{fmtMs(r.avgLatencyMs)}</td>

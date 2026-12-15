@@ -35,12 +35,12 @@ export function HistoryTable({ items }: { items: QaCaseHistoryItem[] }) {
               <td className={tdClass}>{formatTime(h.createdAt)}</td>
               <td className={tdClass}>{h.variant}</td>
               <td className={tdClass}>{h.state.replace(/_/g, ' ')}</td>
-              <td className={tdClass}>{h.finalResult ? <StatusBadge status={h.finalResult} /> : '-'}</td>
+              <td className={tdClass}>{h.finalResult ? <StatusBadge status={h.finalResult} /> : 'None'}</td>
               <td className={tdClass}>
-                {h.state === 'finished' ? ratio(h.defectsDetected, h.defectsTotal) : '-'}
+                {h.state === 'finished' ? ratio(h.defectsDetected, h.defectsTotal) : 'No data'}
                 {h.missedDefects.length > 0 ? <span className="block text-xs text-admin-fg-muted">Missed: {h.missedDefects.join('; ')}</span> : null}
               </td>
-              <td className={tdClass}>{h.falseAlarm === null ? '-' : h.falseAlarm ? <Badge variant="danger">yes</Badge> : <Badge variant="success">no</Badge>}</td>
+              <td className={tdClass}>{h.falseAlarm === null ? 'No data' : h.falseAlarm ? <Badge variant="danger">yes</Badge> : <Badge variant="success">no</Badge>}</td>
             </tr>
           ))}
         </tbody>
@@ -156,7 +156,7 @@ export default function QaCasesSection() {
                         {c.isCanary ? <Badge variant="info">canary</Badge> : null}
                       </span>
                     </td>
-                    <td className={tdClass}>{c.isClean ? '-' : `${c.defectCount} (${c.criticalHighCount} critical or high)`}</td>
+                    <td className={tdClass}>{c.isClean ? 'None' : `${c.defectCount} (${c.criticalHighCount} critical or high)`}</td>
                     <td className={tdClass}>
                       <StatusBadge status={c.status} />
                     </td>

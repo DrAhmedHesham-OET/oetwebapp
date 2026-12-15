@@ -362,7 +362,7 @@ export default function WritingSubmissionResultsPage() {
             gaugeLabel={`${t('writing.submissions.results.highlights.criteriaScore')} ${grade.rawTotal}/${WRITING_RAW_MAX}`}
             stats={[
               { label: t('writing.submissions.results.highlights.criteriaScore'), value: <span data-testid="criteria-score">{`${grade.rawTotal}/${WRITING_RAW_MAX}`}</span>, tone: 'info', icon: <Award /> },
-              { label: t('writing.submissions.results.highlights.mode'), value: submission?.mode ?? '-', tone: 'default', icon: <FileText /> },
+              { label: t('writing.submissions.results.highlights.mode'), value: submission?.mode ?? t('writing.common.notRecorded'), tone: 'default', icon: <FileText /> },
               // Confidence is an AI signal — hide it on mocks (human-marked, zero AI).
               ...(isMock || !confidenceLabel ? [] : [{ label: t('writing.submissions.results.highlights.confidence'), value: confidenceLabel, tone: 'default' as const, icon: <Gauge /> }]),
             ]}

@@ -57,7 +57,7 @@ export function ProofQueueCards({ rows, loading, emptyMessage, onReview, renderA
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <p className="break-words font-semibold text-admin-fg-strong">{row.candidateFullName || row.userId}</p>
-                <p className="break-all text-xs text-admin-fg-muted">{row.candidateEmail || '-'}</p>
+                <p className="break-all text-xs text-admin-fg-muted">{row.candidateEmail || 'No email'}</p>
               </div>
               <div className="shrink-0 text-right">
                 <Badge variant={display.variant}>{display.label}</Badge>

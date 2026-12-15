@@ -39,7 +39,7 @@ function PeriodCard({ period, zone }: { period: FreeTrialCostPeriod; zone: strin
         <KpiTile label="Counted cost" value={usd(period.countedUsd)} size="sm" tone={period.percentOfCap !== null && period.percentOfCap >= 90 ? 'warning' : 'default'} />
         <KpiTile label="Attempts started" value={period.attempts} size="sm" />
         <KpiTile label="Wallets granted" value={period.claims} size="sm" />
-        <KpiTile label="Percent of cap" value={period.percentOfCap === null ? '-' : `${period.percentOfCap}%`} size="sm" />
+        <KpiTile label="Percent of cap" value={period.percentOfCap === null ? 'No cap' : `${period.percentOfCap}%`} size="sm" />
       </div>
       <div className="mt-3 overflow-x-auto">
         <table className="w-full min-w-[36rem] text-left text-xs">
@@ -61,9 +61,9 @@ function PeriodCard({ period, zone }: { period: FreeTrialCostPeriod; zone: strin
                 <td className="py-1.5 pr-3 tabular-nums">{row.attempts}</td>
                 <td className="py-1.5 pr-3 tabular-nums">{usd(row.countedUsd)}</td>
                 <td className="py-1.5 pr-3 tabular-nums">{usd(row.estimatedUsd)}</td>
-                <td className="py-1.5 pr-3 tabular-nums">{row.reconciled > 0 ? `${usd(row.actualUsd)} (${row.reconciled})` : '-'}</td>
-                <td className="py-1.5 pr-3 tabular-nums">{period.capEnabled && row.capUsd > 0 ? usd(row.capUsd) : '-'}</td>
-                <td className="py-1.5 pr-3 tabular-nums">{period.usageLimitsEnabled && row.startsLimit > 0 ? row.startsLimit : '-'}</td>
+                <td className="py-1.5 pr-3 tabular-nums">{row.reconciled > 0 ? `${usd(row.actualUsd)} (${row.reconciled})` : 'None'}</td>
+                <td className="py-1.5 pr-3 tabular-nums">{period.capEnabled && row.capUsd > 0 ? usd(row.capUsd) : 'No cap'}</td>
+                <td className="py-1.5 pr-3 tabular-nums">{period.usageLimitsEnabled && row.startsLimit > 0 ? row.startsLimit : 'No limit'}</td>
               </tr>
             ))}
           </tbody>

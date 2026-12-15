@@ -332,7 +332,7 @@ export default function DiscountCodePage() {
             <KpiTile size="sm" label="Confirmed orders" value={totals?.confirmedOrders ?? 0} />
             <KpiTile size="sm" label="Discount given" value={formatMoney(totals?.totalDiscountGiven ?? 0, totals?.currency ?? 'GBP')} tone="warning" />
             <KpiTile size="sm" label="Net sales" value={formatMoney(totals?.netSales ?? 0, totals?.currency ?? 'GBP')} tone="success" />
-            <KpiTile size="sm" label="Refused attempts" value={failed ? failed.total : '-'} hint={failedHint} />
+            <KpiTile size="sm" label="Refused attempts" value={failed ? failed.total : 'Not available'} hint={failedHint} />
           </div>
           <Suspense fallback={null}>
             <HubTabs tabs={tabs} param="tab" />

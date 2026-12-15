@@ -284,7 +284,7 @@ export default function UsersPage() {
         header: 'Created',
         render: (user) => (
           <span className="text-sm text-muted">
-            {user.createdAt ? new Date(user.createdAt).toLocaleDateString() : '-'}
+            {user.createdAt ? new Date(user.createdAt).toLocaleDateString() : 'Not recorded'}
           </span>
         ),
       },
@@ -335,7 +335,7 @@ export default function UsersPage() {
         </div>
         <div className="rounded-2xl bg-admin-bg-subtle px-3 py-2">
           <p className="text-2xs uppercase tracking-[0.12em] text-muted">Created</p>
-          <p className="mt-1 font-medium text-admin-fg-strong">{user.createdAt ? new Date(user.createdAt).toLocaleDateString() : '-'}</p>
+          <p className="mt-1 font-medium text-admin-fg-strong">{user.createdAt ? new Date(user.createdAt).toLocaleDateString() : 'Not recorded'}</p>
         </div>
       </div>
       <div className="flex justify-end gap-2">

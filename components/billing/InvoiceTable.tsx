@@ -58,10 +58,10 @@ export function InvoiceTable({ invoices, loading, emptyMessage }: InvoiceTablePr
           {invoices.map((invoice) => (
             <tr key={invoice.invoiceId} className="hover:bg-background-light/50">
               <td className="whitespace-nowrap px-4 py-3 text-muted">
-                {invoice.date ? formatLocale(invoice.date, 'date') : '-'}
+                {invoice.date ? formatLocale(invoice.date, 'date') : 'No date'}
               </td>
               <td className="px-4 py-3 font-medium text-navy">{invoice.number ?? invoice.invoiceId}</td>
-              <td className="px-4 py-3 text-muted">{invoice.description ?? '-'}</td>
+              <td className="px-4 py-3 text-muted">{invoice.description ?? 'None'}</td>
               <td className="px-4 py-3">
                 <StatusPill status={invoice.status} />
               </td>

@@ -183,7 +183,7 @@ export function WritingDualAssessmentSection({ evaluationId, tutorPollMs = 30000
                 </td>
                 <td className="px-4 py-2 text-center text-xs tabular-nums">
                   {row.delta === null
-                    ? <span className="text-muted">-</span>
+                    ? <span className="text-muted">No data</span>
                     : row.delta === 0
                       ? <span className="text-muted">0</span>
                       : <span className={row.delta > 0 ? 'text-success-strong font-semibold' : 'text-danger-strong font-semibold'}>

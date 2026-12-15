@@ -296,7 +296,7 @@ export default function AdminCampaignsPage() {
       header: 'Recipients',
       render: (campaign) => (
         <span className="font-semibold tabular-nums text-admin-fg-strong">
-          {campaign.recipientCount === null ? '-' : campaign.recipientCount.toLocaleString()}
+          {campaign.recipientCount === null ? 'Not counted' : campaign.recipientCount.toLocaleString()}
         </span>
       ),
       hideOnMobile: true,
@@ -310,7 +310,7 @@ export default function AdminCampaignsPage() {
             {new Date(campaign.scheduledAt).toLocaleString()}
           </span>
         ) : (
-          <span className="text-xs text-admin-fg-muted">-</span>
+          <span className="text-xs text-admin-fg-muted">Not scheduled</span>
         ),
       hideOnMobile: true,
     },

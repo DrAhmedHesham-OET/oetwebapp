@@ -110,11 +110,11 @@ function GradeBlock({ performance, grade, mappingVersion, graderVersion }: {
                   <th scope="row" className="p-2 text-left font-normal text-admin-fg-default">
                     {criterion.label} <span className="text-admin-fg-muted">/{criterion.max}</span>
                   </th>
-                  <td className="p-2">{expert ?? '-'}</td>
-                  <td className="p-2">{primary ?? '-'}</td>
-                  <td className="p-2">{proposed ?? '-'}{moved ? ' (moved the grade)' : ''}</td>
-                  <td className="p-2">{final ?? '-'}</td>
-                  <td className="p-2">{expert != null && final != null ? signed(final - expert) : '-'}</td>
+                  <td className="p-2">{expert ?? 'Not scored'}</td>
+                  <td className="p-2">{primary ?? 'Not scored'}</td>
+                  <td className="p-2">{proposed ?? 'None'}{moved ? ' (moved the grade)' : ''}</td>
+                  <td className="p-2">{final ?? 'Not scored'}</td>
+                  <td className="p-2">{expert != null && final != null ? signed(final - expert) : 'No data'}</td>
                 </tr>
               );
             })}

@@ -168,7 +168,7 @@ function UsagePanel({ onToast }: { onToast: (t: ToastState) => void }) {
       key: 'f', header: 'Feature', render: (r) => (
         <div>
           <span className="font-mono text-xs">{r.featureCode}</span>
-          <div className="text-3xs text-admin-fg-muted">{r.providerId ?? '-'}</div>
+          <div className="text-3xs text-admin-fg-muted">{r.providerId ?? 'Not recorded'}</div>
         </div>
       ),
     },
@@ -178,7 +178,7 @@ function UsagePanel({ onToast }: { onToast: (t: ToastState) => void }) {
       render: (r) => (
         <div className="flex flex-col items-start gap-1">
           <span className="font-mono text-xs">
-            {r.accountId ? r.accountId.slice(0, 8) : '-'}
+            {r.accountId ? r.accountId.slice(0, 8) : 'None'}
             {r.failoverTrace && (
               <span className="ml-1 text-3xs text-admin-fg-muted">⤳</span>
             )}
@@ -209,7 +209,7 @@ function UsagePanel({ onToast }: { onToast: (t: ToastState) => void }) {
 
   const accountColumns: Column<AiUsageSummaryRow>[] = [
     { key: 'a', header: 'Account', render: (r) => <span className="font-mono text-xs">{r.key.slice(0, 12)}…</span> },
-    { key: 'p', header: 'Provider', render: (r) => r.providerId ?? '-' },
+    { key: 'p', header: 'Provider', render: (r) => r.providerId ?? 'Not recorded' },
     { key: 'calls', header: 'Calls', render: (r) => fmt(r.calls) },
     { key: 'tokens', header: 'Tokens', render: (r) => fmt(r.totalTokens) },
     {

@@ -271,7 +271,7 @@ export default function QaIncidentsSection() {
                       {open.attribution.reviewers.map((r, i) => (
                         <tr key={`${r.runId}:${r.role}:${r.model}:${i}`}>
                           <td className={tdClass}>{r.roleLabel}</td>
-                          <td className={tdClass}>{r.provider ? `${r.provider} / ${r.model ?? '-'}` : 'the platform'}</td>
+                          <td className={tdClass}>{r.provider ? `${r.provider} / ${r.model ?? 'Not recorded'}` : 'the platform'}</td>
                           <td className={tdClass}>
                             {r.profile}, round {r.round}
                           </td>

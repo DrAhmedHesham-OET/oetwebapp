@@ -45,7 +45,7 @@ type Kind = 'cards' | 'mocks';
 type Tab = 'set' | 'candidates';
 
 function formatDate(iso: string | null): string {
-  if (!iso) return '-';
+  if (!iso) return 'No date';
   const parsed = new Date(iso);
   return Number.isNaN(parsed.getTime()) ? iso : parsed.toLocaleDateString();
 }
@@ -346,7 +346,7 @@ export default function SpeakingGraderCalibrationPage() {
                       <td className="p-3">{sample.hasAudio ? 'Yes' : 'No'}</td>
                       <td className="p-3"><StatusBadge status={sample.status} usable={sample.usable} /></td>
                       <td className="p-3 tabular-nums">
-                        {sample.expertOverallScaled != null ? `${sample.expertOverallScaled} · ${sample.expertGrade}` : '-'}
+                        {sample.expertOverallScaled != null ? `${sample.expertOverallScaled} · ${sample.expertGrade}` : 'Not scored'}
                       </td>
                       <td className="p-3">{formatDate(sample.promotedAt)}</td>
                       <td className="p-3 text-right">
@@ -435,7 +435,7 @@ export default function SpeakingGraderCalibrationPage() {
                     <td className="p-3">{sample.hasAudio ? 'Both cards' : 'Not both'}</td>
                     <td className="p-3"><StatusBadge status={sample.status} usable={sample.usable} /></td>
                     <td className="p-3 tabular-nums">
-                      {sample.expertOverallScaled != null ? `${sample.expertOverallScaled} · ${sample.expertGrade}` : '-'}
+                      {sample.expertOverallScaled != null ? `${sample.expertOverallScaled} · ${sample.expertGrade}` : 'Not scored'}
                     </td>
                     <td className="p-3">{formatDate(sample.promotedAt)}</td>
                     <td className="p-3 text-right">

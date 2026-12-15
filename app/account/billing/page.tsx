@@ -159,7 +159,7 @@ export default function AccountBillingPage() {
                 <div className="min-w-0">
                   <p className="truncate font-medium text-navy">{invoice.number ?? invoice.invoiceId}</p>
                   <p className="text-xs text-muted">
-                    {invoice.date ? formatInZone(invoice.date, 'date') : '-'} - {invoice.status}
+                    {invoice.date ? formatInZone(invoice.date, 'date') : 'No date'} - {invoice.status}
                   </p>
                 </div>
                 <p className="shrink-0 font-semibold text-navy">

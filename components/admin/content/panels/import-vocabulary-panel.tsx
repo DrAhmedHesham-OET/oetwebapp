@@ -622,7 +622,7 @@ export default function AdminVocabularyImportPage() {
                           <div className="text-3xs text-admin-fg-muted uppercase tracking-wide">Queued</div>
                         </div>
                         <div className="rounded-lg bg-surface p-2">
-                          <div className="text-lg font-bold text-navy">{remaining > 0 ? `${etaMin}m ${etaSec}s` : '-'}</div>
+                          <div className="text-lg font-bold text-navy">{remaining > 0 ? `${etaMin}m ${etaSec}s` : 'None'}</div>
                           <div className="text-3xs text-admin-fg-muted uppercase tracking-wide">ETA</div>
                         </div>
                       </div>
@@ -710,13 +710,13 @@ export default function AdminVocabularyImportPage() {
                           const statusTone = row.status === 'matched' ? 'success' : row.status.includes('invalid') || row.status.includes('duplicate') ? 'danger' : 'warning';
                           return (
                             <tr key={`${row.key}-${row.lineNumber ?? index}`} className={row.status === 'matched' ? '' : 'bg-warning/10'}>
-                              <td className="px-3 py-1.5 text-xs text-muted">{row.lineNumber ?? '-'}</td>
+                              <td className="px-3 py-1.5 text-xs text-muted">{row.lineNumber ?? 'None'}</td>
                               <td className="px-3 py-1.5"><Badge variant={statusTone}>{row.status}</Badge></td>
                               <td className="px-3 py-1.5 font-mono text-xs text-navy">{row.key}</td>
                               <td className="px-3 py-1.5 text-xs text-muted">
                                 {row.mismatches.length > 0
                                   ? row.mismatches.map((m) => `${m.field}: expected ${m.expected ?? 'blank'} / stored ${m.actual ?? 'blank'}`).join('; ')
-                                  : '-'}
+                                  : 'None'}
                               </td>
                               <td className="px-3 py-1.5 text-xs text-danger-strong">{row.error ?? ''}</td>
                             </tr>
@@ -809,10 +809,10 @@ export default function AdminVocabularyImportPage() {
                                     : <Badge variant="danger"><AlertTriangle className="mr-1 h-3 w-3" />Error</Badge>
                             }
                           </td>
-                          <td className="px-3 py-1.5 font-medium">{r.term ?? '-'}</td>
-                          <td className="px-3 py-1.5 text-xs text-muted line-clamp-1 max-w-xs">{r.definition ?? '-'}</td>
-                          <td className="px-3 py-1.5 text-xs">{r.americanSpelling ?? '-'}</td>
-                          <td className="px-3 py-1.5 text-xs">{r.category ?? '-'}</td>
+                          <td className="px-3 py-1.5 font-medium">{r.term ?? 'None'}</td>
+                          <td className="px-3 py-1.5 text-xs text-muted line-clamp-1 max-w-xs">{r.definition ?? 'None'}</td>
+                          <td className="px-3 py-1.5 text-xs">{r.americanSpelling ?? 'None'}</td>
+                          <td className="px-3 py-1.5 text-xs">{r.category ?? 'None'}</td>
                           <td className={`px-3 py-1.5 text-xs ${kind === 'error' ? 'text-danger-strong' : kind === 'tag' ? 'text-success-strong' : 'text-muted'}`}>{err}</td>
                         </tr>
                         );

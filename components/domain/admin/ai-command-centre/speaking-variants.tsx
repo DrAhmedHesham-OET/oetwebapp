@@ -113,7 +113,7 @@ export default function SpeakingVariants({ versionId, canEdit, onOpen }: { versi
                   <td className={tdClass}>
                     {v.title} <span className="text-xs text-admin-fg-muted">v{v.versionNumber}</span>
                   </td>
-                  <td className={tdClass}>{v.emotionalStance || '-'}</td>
+                  <td className={tdClass}>{v.emotionalStance || 'Not set'}</td>
                   <td className={tdClass}>
                     <StatusBadge status={v.status} />
                   </td>

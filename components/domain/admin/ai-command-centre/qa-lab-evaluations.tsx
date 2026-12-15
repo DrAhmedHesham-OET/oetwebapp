@@ -45,9 +45,9 @@ function EntryRow({ entry }: { entry: QaEntryView }) {
         {entry.state === 'not_started' ? <Badge variant="danger">did not start</Badge> : null}
         {entry.startError ? <p className="mt-1 max-w-xs text-xs text-admin-fg-muted">{entry.startError}</p> : null}
       </td>
-      <td className={tdClass}>{entry.validatorStatus ? <StatusBadge status={entry.validatorStatus} /> : '-'}</td>
+      <td className={tdClass}>{entry.validatorStatus ? <StatusBadge status={entry.validatorStatus} /> : 'None'}</td>
       <td className={tdClass}>
-        {entry.finalResult ? <StatusBadge status={entry.finalResult} /> : '-'}
+        {entry.finalResult ? <StatusBadge status={entry.finalResult} /> : 'None'}
         {entry.degraded ? <Badge variant="danger" className="ml-1">incomplete</Badge> : null}
       </td>
       <td className={tdClass}>
@@ -73,7 +73,7 @@ function EntryRow({ entry }: { entry: QaEntryView }) {
             ))}
           </ul>
         ) : entry.falseAlarm === null ? (
-          '-'
+          'No data'
         ) : entry.falseAlarm ? (
           <Badge variant="danger">false alarm</Badge>
         ) : (

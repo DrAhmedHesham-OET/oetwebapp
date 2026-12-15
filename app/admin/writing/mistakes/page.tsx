@@ -145,8 +145,8 @@ export default function AdminWritingMistakesPage() {
                 <tr key={mistake.id} className="border-b border-border/60 align-top">
                   <td className="max-w-xl py-2 font-bold text-navy">{mistake.summary}</td>
                   <td><Badge variant="info" size="sm">{mistake.category}</Badge></td>
-                  <td>{mistake.canonRuleId ?? '-'}</td>
-                  <td>{mistake.relatedSubSkill ?? '-'}</td>
+                  <td>{mistake.canonRuleId ?? 'None'}</td>
+                  <td>{mistake.relatedSubSkill ?? 'None'}</td>
                   <td className="text-right">
                     {canWriteContent ? (
                       <>

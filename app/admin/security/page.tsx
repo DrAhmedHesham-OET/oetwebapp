@@ -153,7 +153,7 @@ function AdminSecurityPageInner() {
     {
       key: 'account',
       header: 'Account',
-      render: (row) => <span className="font-mono text-xs text-admin-fg-muted">{row.authAccountId ?? '-'}</span>,
+      render: (row) => <span className="font-mono text-xs text-admin-fg-muted">{row.authAccountId ?? 'None'}</span>,
     },
     {
       key: 'context',

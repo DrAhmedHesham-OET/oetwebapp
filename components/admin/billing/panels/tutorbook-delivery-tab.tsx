@@ -71,7 +71,7 @@ export function TutorBookDeliveryTab({ onCountChange }: { onCountChange?: (owed:
       header: 'Learner',
       cell: ({ row }) => (
         <div>
-          <p className="font-medium text-admin-fg-strong">{row.original.displayName || '-'}</p>
+          <p className="font-medium text-admin-fg-strong">{row.original.displayName || 'No name'}</p>
           <p className="text-xs text-admin-fg-muted">{row.original.email || row.original.userId}</p>
         </div>
       ),

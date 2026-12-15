@@ -41,7 +41,7 @@ function Segments({ rows }: { rows: WebinarSegment[] }) {
         {rows.map((row) => (
           <tr key={row.id} className="border-t border-admin-border">
             <td className="p-1">{formatLondon(row.joinAt)}</td><td className="p-1">{formatLondon(row.leaveAt)}</td>
-            <td className="p-1">{formatDuration(row.durationSeconds)}</td><td className="p-1">{row.matchedBy.replace('_', ' ')}</td><td className="p-1">{row.displayName ?? '-'}</td>
+            <td className="p-1">{formatDuration(row.durationSeconds)}</td><td className="p-1">{row.matchedBy.replace('_', ' ')}</td><td className="p-1">{row.displayName ?? 'No name'}</td>
           </tr>
         ))}
       </tbody>
@@ -103,9 +103,9 @@ function RegistrantDetailPanel({ webinarId, registrationId, onClose, onChanged }
         <div><dt className="text-xs text-admin-fg-muted">Attendance</dt><dd><Badge variant={att.tone} size="sm">{att.label}</Badge>{r.attendanceSource ? <span className="ml-1 text-xs text-admin-fg-muted">({r.attendanceSource.replace('_', ' ')})</span> : null}</dd></div>
         <div><dt className="text-xs text-admin-fg-muted">Invitation email</dt><dd>{labelOf(EMAIL_LABEL, r.emailStatus).label}{r.confirmationSentAt ? ` · ${formatLondon(r.confirmationSentAt)}` : ''}</dd></div>
         <div><dt className="text-xs text-admin-fg-muted">Registered (UK)</dt><dd>{formatLondon(r.createdAt)}</dd></div>
-        <div><dt className="text-xs text-admin-fg-muted">Profession / country</dt><dd>{r.profession ?? '-'} / {r.country ?? '-'}</dd></div>
-        <div><dt className="text-xs text-admin-fg-muted">Source</dt><dd>{r.source ?? '-'}{r.sourceCampaign ? ` (${r.sourceCampaign})` : ''}</dd></div>
-        <div><dt className="text-xs text-admin-fg-muted">Zoom registrant</dt><dd className="break-all">{r.zoomRegistrantId ?? '-'}{r.zoomStatus ? ` (${r.zoomStatus})` : ''}</dd></div>
+        <div><dt className="text-xs text-admin-fg-muted">Profession / country</dt><dd>{r.profession ?? 'Not given'} / {r.country ?? 'Not given'}</dd></div>
+        <div><dt className="text-xs text-admin-fg-muted">Source</dt><dd>{r.source ?? 'Not recorded'}{r.sourceCampaign ? ` (${r.sourceCampaign})` : ''}</dd></div>
+        <div><dt className="text-xs text-admin-fg-muted">Zoom registrant</dt><dd className="break-all">{r.zoomRegistrantId ?? 'None'}{r.zoomStatus ? ` (${r.zoomStatus})` : ''}</dd></div>
         <div><dt className="text-xs text-admin-fg-muted">Time in Zoom</dt><dd>{formatDuration(r.totalDurationSeconds)} · {r.joinCount} join(s)</dd></div>
         <div><dt className="text-xs text-admin-fg-muted">Consent</dt><dd>Marketing {r.marketingConsent ? 'yes' : 'no'} · privacy v{r.privacyPolicyVersion} · account {r.linkedAccount ? 'linked' : 'not linked'}</dd></div>
       </dl>
@@ -237,9 +237,9 @@ export function WebinarRegistrants({ webinarId, slug, canAct, onChanged }: { web
         </button>
       ),
     },
-    { id: 'phone', header: 'Phone', accessorFn: (row) => row.phone ?? '', cell: ({ row }) => <span className="text-xs">{row.original.phone ?? '-'}</span> },
-    { id: 'profession', header: 'Profession', accessorFn: (row) => row.profession ?? '', cell: ({ row }) => <span className="text-xs">{row.original.profession ?? '-'}</span> },
-    { id: 'country', header: 'Country', accessorFn: (row) => row.country ?? '', cell: ({ row }) => <span className="text-xs">{row.original.country ?? '-'}</span> },
+    { id: 'phone', header: 'Phone', accessorFn: (row) => row.phone ?? '', cell: ({ row }) => <span className="text-xs">{row.original.phone ?? 'Not given'}</span> },
+    { id: 'profession', header: 'Profession', accessorFn: (row) => row.profession ?? '', cell: ({ row }) => <span className="text-xs">{row.original.profession ?? 'Not given'}</span> },
+    { id: 'country', header: 'Country', accessorFn: (row) => row.country ?? '', cell: ({ row }) => <span className="text-xs">{row.original.country ?? 'Not given'}</span> },
     { id: 'created', header: 'Signed up (UK)', accessorFn: (row) => row.createdAt, cell: ({ row }) => <span className="whitespace-nowrap text-xs">{formatLondon(row.original.createdAt)}</span> },
     {
       id: 'status', header: 'Registration / Zoom', accessorFn: (row) => row.status,
@@ -260,7 +260,7 @@ export function WebinarRegistrants({ webinarId, slug, canAct, onChanged }: { web
       },
     },
     { id: 'duration', header: 'Time in Zoom', accessorFn: (row) => row.totalDurationSeconds ?? -1, cell: ({ row }) => <span className="text-xs tabular-nums">{formatDuration(row.original.totalDurationSeconds)}</span> },
-    { id: 'source', header: 'Source', accessorFn: (row) => row.source ?? '', cell: ({ row }) => <span className="text-xs">{row.original.source ?? '-'}</span> },
+    { id: 'source', header: 'Source', accessorFn: (row) => row.source ?? '', cell: ({ row }) => <span className="text-xs">{row.original.source ?? 'Not recorded'}</span> },
     {
       id: 'actions', header: '', enableSorting: false,
       cell: ({ row }) => canAct && !row.original.anonymisedAt ? (
@@ -312,7 +312,7 @@ export function WebinarRegistrants({ webinarId, slug, canAct, onChanged }: { web
               <tbody>
                 {unmatched.map((row) => (
                   <tr key={row.id} className="border-t border-admin-border">
-                    <td className="p-1">{row.displayName ?? '-'}</td><td className="p-1">{row.email ?? '(hidden by Zoom)'}</td>
+                    <td className="p-1">{row.displayName ?? 'No name'}</td><td className="p-1">{row.email ?? '(hidden by Zoom)'}</td>
                     <td className="p-1">{formatLondon(row.joinAt)}</td><td className="p-1">{formatDuration(row.durationSeconds)}</td><td className="p-1">{row.matchedBy === 'staff' ? 'host / staff' : 'unmatched'}</td>
                   </tr>
                 ))}

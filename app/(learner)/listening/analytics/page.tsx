@@ -20,7 +20,7 @@ import { EmptyState, ErrorState } from '@/components/ui/empty-error';
 import { ProgressBar } from '@/components/ui/progress';
 
 function pct(value: number | null | undefined) {
-  if (value == null) return '-';
+  if (value == null) return 'No data';
   return Number.isInteger(value) ? `${value}%` : `${value.toFixed(1)}%`;
 }
 
@@ -29,7 +29,7 @@ const STAT_GRID = 'grid grid-cols-[repeat(auto-fit,minmax(min(100%,8.5rem),1fr))
 
 /** CountUp shows integers; an average such as 345.5 keeps its exact value. */
 function scoreValue(value: number | null | undefined) {
-  if (value == null) return '-';
+  if (value == null) return 'Not scored';
   return Number.isInteger(value) ? <CountUp value={value} /> : value;
 }
 

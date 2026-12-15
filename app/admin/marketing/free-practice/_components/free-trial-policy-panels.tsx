@@ -532,7 +532,7 @@ export function FreeTrialOverridesPanel({ canWrite }: { canWrite: boolean }) {
                     {preview.rows.map((row) => (
                       <tr key={row.key}>
                         <td className="py-1 pr-3 text-admin-fg-default">{row.email}</td>
-                        <td className="py-1 pr-3">{row.displayName ?? '-'}</td>
+                        <td className="py-1 pr-3">{row.displayName ?? 'No name'}</td>
                         <td className="py-1 pr-3"><Badge variant={row.state === 'conflict' ? 'warning' : row.state === 'unknown' ? 'muted' : 'info'}>{STATE_LABEL[row.state] ?? row.state}</Badge></td>
                         <td className="py-1 pr-3 text-admin-fg-muted">{row.walletStatus ? `wallet ${row.walletStatus}${row.walletBalance !== null ? ` (${row.walletBalance})` : ''}` : ''}</td>
                       </tr>

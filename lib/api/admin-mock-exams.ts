@@ -87,7 +87,7 @@ export const ROUTE_LABEL: Record<string, string> = {
 };
 
 export function labelOf(map: LabelMap, key: string | null | undefined): { label: string; tone: Tone } {
-  return (key && map[key]) || { label: key || '-', tone: 'default' };
+  return (key && map[key]) || { label: key || 'Not set', tone: 'default' };
 }
 
 // Shapes

@@ -106,7 +106,7 @@ export default function MockExamResultPage() {
         <dl className="grid gap-2 text-sm sm:grid-cols-3">
           <div>
             <dt className="text-muted">Profession</dt>
-            <dd className="font-semibold text-navy">{result.profession ?? '-'}</dd>
+            <dd className="font-semibold text-navy">{result.profession ?? 'Not recorded'}</dd>
           </div>
           <div>
             <dt className="text-muted">Completed</dt>
@@ -123,7 +123,7 @@ export default function MockExamResultPage() {
               <p className="text-sm font-semibold text-navy">
                 {key === 'writing' ? 'Writing Assessment Score' : key === 'speaking' ? 'Speaking Assessment Score' : label}
               </p>
-              <p className="mt-1 text-3xl font-bold text-navy tabular-nums">{result[key].scaled ?? '-'}</p>
+              <p className="mt-1 text-3xl font-bold text-navy tabular-nums">{result[key].scaled ?? 'Not scored'}</p>
               <p className="text-xs text-muted tabular-nums">
                 {result[key].grade ? `Grade ${result[key].grade} · ` : ''}0-500
                 {(key === 'listening' || key === 'reading') && result[key].raw != null

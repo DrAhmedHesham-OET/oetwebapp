@@ -27,12 +27,12 @@ import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
 import { formatLocaleInTimeZone } from '@/lib/domain/local-time';
 
 function formatDate(iso: string | null, timeZone: string): string {
-  if (!iso) return '–';
+  if (!iso) return 'No date';
   return formatLocaleInTimeZone(iso, timeZone, 'dateTime', undefined, undefined, iso);
 }
 
 function formatDuration(seconds: number): string {
-  if (!Number.isFinite(seconds) || seconds <= 0) return '–';
+  if (!Number.isFinite(seconds) || seconds <= 0) return 'Not recorded';
   const m = Math.floor(seconds / 60);
   const s = Math.floor(seconds % 60);
   return `${m}:${String(s).padStart(2, '0')}`;

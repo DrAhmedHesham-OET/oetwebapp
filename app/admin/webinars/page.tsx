@@ -175,7 +175,7 @@ function EventsTab() {
       accessorFn: (row) => row.counts.emailFailed + row.counts.zoomFailed,
       cell: ({ row }) => {
         const issues = row.original.counts.emailFailed + row.original.counts.zoomFailed;
-        return issues > 0 ? <Badge variant="danger" size="sm">{issues}</Badge> : <span className="text-xs text-admin-fg-muted">-</span>;
+        return issues > 0 ? <Badge variant="danger" size="sm">{issues}</Badge> : <span className="text-xs text-admin-fg-muted">None</span>;
       },
     },
     {

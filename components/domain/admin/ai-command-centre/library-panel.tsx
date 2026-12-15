@@ -146,7 +146,7 @@ function DuplicateMatches({ report }: { report: LibDuplicateReport }) {
                     v{m.versionNumber} <StatusBadge status={m.status} />
                   </td>
                   <td className={tdClass}>{percent(m.similarity)}</td>
-                  <td className={tdClass}>{m.isPublished ? <Badge variant="success">published</Badge> : <span className="text-admin-fg-muted">-</span>}</td>
+                  <td className={tdClass}>{m.isPublished ? <Badge variant="success">published</Badge> : <span className="text-admin-fg-muted">Not published</span>}</td>
                 </tr>
               ))}
             </tbody>
@@ -378,20 +378,20 @@ function SearchSection() {
                       {item.skill} / {item.assetType}
                     </td>
                     <td className={tdClass}>
-                      {[item.profession, item.topic, item.difficulty].filter(Boolean).join(' / ') || <span className="text-admin-fg-muted">-</span>}
+                      {[item.profession, item.topic, item.difficulty].filter(Boolean).join(' / ') || <span className="text-admin-fg-muted">None</span>}
                     </td>
                     <td className={tdClass}>
                       v{item.currentVersionNumber} <StatusBadge status={item.currentStatus} />
                       <span className="block text-xs text-admin-fg-muted">{item.approvalCount} approval(s)</span>
                     </td>
                     <td className={tdClass}>
-                      {item.targets.length === 0 ? <span className="text-admin-fg-muted">-</span> : item.targets.map((t) => (
+                      {item.targets.length === 0 ? <span className="text-admin-fg-muted">None</span> : item.targets.map((t) => (
                         <span key={t} className="block text-xs">
                           {t}
                         </span>
                       ))}
                     </td>
-                    <td className={tdClass}>{item.model ?? <span className="text-admin-fg-muted">-</span>}</td>
+                    <td className={tdClass}>{item.model ?? <span className="text-admin-fg-muted">Not recorded</span>}</td>
                     <td className={tdClass}>{formatTime(item.updatedAt)}</td>
                     <td className={tdClass}>
                       <Button variant="outline" size="sm" onClick={() => openItem(item)}>
@@ -869,7 +869,7 @@ function CoverageSection() {
                           const cell = matrix.at.get(`${row}|${column}`);
                           return (
                             <td key={column} className={tdClass}>
-                              {cell ? <Badge variant={cell.missing ? 'danger' : 'success'}>{cell.total}</Badge> : <span className="text-admin-fg-muted">-</span>}
+                              {cell ? <Badge variant={cell.missing ? 'danger' : 'success'}>{cell.total}</Badge> : <span className="text-admin-fg-muted">None</span>}
                             </td>
                           );
                         })}
@@ -924,9 +924,9 @@ function CoverageSection() {
                   {report.gaps.map((g, index) => (
                     <tr key={`${g.skill}|${g.profession}|${g.topic}|${g.difficulty}|${index}`}>
                       <td className={tdClass}>{g.skill}</td>
-                      <td className={tdClass}>{g.profession ?? '-'}</td>
-                      <td className={tdClass}>{g.topic ?? '-'}</td>
-                      <td className={tdClass}>{g.difficulty ?? '-'}</td>
+                      <td className={tdClass}>{g.profession ?? 'Not set'}</td>
+                      <td className={tdClass}>{g.topic ?? 'Not set'}</td>
+                      <td className={tdClass}>{g.difficulty ?? 'Not set'}</td>
                       <td className={tdClass}>{g.needed}</td>
                       <td className={tdClass}>
                         <Badge variant={g.canGenerate ? 'success' : 'muted'}>{g.canGenerate ? 'available' : 'not available'}</Badge>
@@ -1366,7 +1366,7 @@ function CurrencySection() {
                     <td className={tdClass}>
                       <Badge variant="outline">{t.tagType}</Badge> {t.tag}
                     </td>
-                    <td className={tdClass}>{t.sourceLabel ?? '-'}</td>
+                    <td className={tdClass}>{t.sourceLabel ?? 'None'}</td>
                     <td className={tdClass}>{t.reviewedUntil}</td>
                     <td className={tdClass}>
                       {canEdit ? (
@@ -1532,10 +1532,10 @@ function AssemblerSection() {
                 {(exposure.data?.items ?? []).map((row) => (
                   <tr key={row.assetId}>
                     <td className={tdClass}>{row.title ?? row.assetId}</td>
-                    <td className={tdClass}>{row.skill ?? '-'}</td>
+                    <td className={tdClass}>{row.skill ?? 'Not set'}</td>
                     <td className={tdClass}>{row.count}</td>
                     <td className={tdClass}>{formatTime(row.lastUsedAt)}</td>
-                    <td className={tdClass}>{row.lastSource ?? '-'}</td>
+                    <td className={tdClass}>{row.lastSource ?? 'Not recorded'}</td>
                   </tr>
                 ))}
               </tbody>
@@ -1580,8 +1580,8 @@ function PlanView({ plan }: { plan: LibAssemblyPlan }) {
             {plan.items.map((i) => (
               <tr key={i.assetId}>
                 <td className={tdClass}>{i.title}</td>
-                <td className={tdClass}>{i.difficulty ?? '-'}</td>
-                <td className={tdClass}>{i.topic ?? '-'}</td>
+                <td className={tdClass}>{i.difficulty ?? 'Not set'}</td>
+                <td className={tdClass}>{i.topic ?? 'Not set'}</td>
                 <td className={tdClass}>
                   {i.exposureCount} {i.recentlyUsed ? <Badge variant="warning">recent</Badge> : null}
                 </td>

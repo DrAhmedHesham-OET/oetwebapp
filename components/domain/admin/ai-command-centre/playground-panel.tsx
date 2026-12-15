@@ -938,7 +938,7 @@ export default function PlaygroundPanel() {
                             <td className={tdClass}>{SCORE_LABELS[k]}</td>
                             {runs.map((r) => (
                               <td key={r.label} className={tdClass}>
-                                {r.review?.parsed ? (r.review.scores[k] ?? '-') : '-'}
+                                {r.review?.parsed ? (r.review.scores[k] ?? 'No data') : 'No data'}
                               </td>
                             ))}
                           </tr>
@@ -947,7 +947,7 @@ export default function PlaygroundPanel() {
                           <td className={tdClass}>Verdict</td>
                           {runs.map((r) => (
                             <td key={r.label} className={tdClass}>
-                              {r.review?.parsed ? r.review.verdict.replace(/_/g, ' ') : '-'}
+                              {r.review?.parsed ? r.review.verdict.replace(/_/g, ' ') : 'No data'}
                             </td>
                           ))}
                         </tr>
@@ -955,7 +955,7 @@ export default function PlaygroundPanel() {
                           <td className={tdClass}>Defects listed</td>
                           {runs.map((r) => (
                             <td key={r.label} className={tdClass}>
-                              {r.review?.parsed ? r.review.issues.length : '-'}
+                              {r.review?.parsed ? r.review.issues.length : 'No data'}
                             </td>
                           ))}
                         </tr>
@@ -963,7 +963,7 @@ export default function PlaygroundPanel() {
                           <td className={tdClass}>Generation cost</td>
                           {runs.map((r) => (
                             <td key={r.label} className={tdClass}>
-                              {r.run ? usd(r.run.costUsd) : '-'}
+                              {r.run ? usd(r.run.costUsd) : 'No data'}
                             </td>
                           ))}
                         </tr>
@@ -971,7 +971,7 @@ export default function PlaygroundPanel() {
                           <td className={tdClass}>Runtime</td>
                           {runs.map((r) => (
                             <td key={r.label} className={tdClass}>
-                              {r.run ? `${r.run.latencyMs.toLocaleString()} ms` : '-'}
+                              {r.run ? `${r.run.latencyMs.toLocaleString()} ms` : 'No data'}
                             </td>
                           ))}
                         </tr>

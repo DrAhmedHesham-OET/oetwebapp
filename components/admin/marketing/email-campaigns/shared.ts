@@ -37,18 +37,18 @@ export function errorCode(err: unknown): string {
 
 /** UK date and time with GMT or BST, for example `27 Nov 2026, 00:00 GMT`. */
 export function formatLondon(value: string | null | undefined): string {
-  return formatInTimeZone(value, LONDON_TIME_ZONE, 'dateTimeZone', '-');
+  return formatInTimeZone(value, LONDON_TIME_ZONE, 'dateTimeZone', 'No date');
 }
 
 export function formatNumber(value: number | null | undefined): string {
-  return typeof value === 'number' && Number.isFinite(value) ? value.toLocaleString('en-GB') : '-';
+  return typeof value === 'number' && Number.isFinite(value) ? value.toLocaleString('en-GB') : 'Not available';
 }
 
 /** `a***@example.com`: enough to recognise your own address, nothing more. */
 export function maskEmail(value: string | null | undefined): string {
   const text = (value ?? '').trim();
   const at = text.indexOf('@');
-  if (at < 1) return text || '-';
+  if (at < 1) return text || 'No email';
   return `${text.slice(0, 1)}***${text.slice(at)}`;
 }
 

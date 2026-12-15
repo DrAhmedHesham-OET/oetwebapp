@@ -344,7 +344,7 @@ function RescheduleAndCancel({ webinar, disabled, onSaved }: { webinar: WebinarA
         open={confirm !== null}
         title={confirm === 'reschedule' ? 'Reschedule this webinar?' : 'Cancel this webinar?'}
         description={confirm === 'reschedule'
-          ? `New start: ${newStart ? formatInZone(newStart, zone) : '-'} (was ${webinar.localStartText}). ${notify ? `${webinar.counts.confirmed} confirmed registrants will be emailed.` : 'Nobody will be emailed.'}`
+          ? `New start: ${newStart ? formatInZone(newStart, zone) : 'Not set'} (was ${webinar.localStartText}). ${notify ? `${webinar.counts.confirmed} confirmed registrants will be emailed.` : 'Nobody will be emailed.'}`
           : `This cannot be undone. ${notifyCancel ? `${webinar.counts.registered} registrants will be emailed a cancellation notice.` : 'Nobody will be emailed.'}`}
         confirmLabel={confirm === 'reschedule' ? 'Reschedule' : 'Cancel webinar'}
         variant={confirm === 'cancel' ? 'danger' : 'warning'}

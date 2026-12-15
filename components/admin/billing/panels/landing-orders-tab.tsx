@@ -65,7 +65,7 @@ const EMAIL_STATUS: Record<string, string> = {
   failed: 'Failed',
   queued: 'Queued',
   none: 'Not sent',
-  not_applicable: '-',
+  not_applicable: 'Not applicable',
 };
 
 const ANALYTICS_STATUS: Record<string, string> = {
@@ -119,9 +119,9 @@ const SCOPE_OPTIONS: { value: NonNullable<LandingOrderQueryParams['scope']>; lab
 const PAGE_SIZE = 25;
 
 function when(value: string | null | undefined): string {
-  if (!value) return '-';
+  if (!value) return 'No date';
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? '-' : date.toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
+  return Number.isNaN(date.getTime()) ? 'No date' : date.toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
 }
 
 function money(amount: number | null | undefined, currency: string | null | undefined): string {
@@ -348,7 +348,7 @@ export function LandingOrdersTab({ initialSearch }: { initialSearch?: string }) 
         <div className="min-w-[200px] text-sm">
           <div>{row.original.product}</div>
           <div className="text-xs text-admin-fg-muted">
-            {[row.original.profession, row.original.examFormat].filter(Boolean).join(' · ') || '-'}
+            {[row.original.profession, row.original.examFormat].filter(Boolean).join(' · ') || 'Not set'}
           </div>
         </div>
       ),
@@ -375,7 +375,7 @@ export function LandingOrdersTab({ initialSearch }: { initialSearch?: string }) 
       cell: ({ row }) => (
         <div className="min-w-[150px] text-sm">
           <div>{row.original.method}</div>
-          <div className="font-mono text-xs text-admin-fg-muted break-all">{row.original.gatewayReference ?? '-'}</div>
+          <div className="font-mono text-xs text-admin-fg-muted break-all">{row.original.gatewayReference ?? 'None'}</div>
         </div>
       ),
     },
@@ -406,7 +406,7 @@ export function LandingOrdersTab({ initialSearch }: { initialSearch?: string }) 
             <Badge variant="muted" size="sm">No campaign parameters</Badge>
           ) : (
             <div className="text-xs text-admin-fg-muted">
-              {[row.original.utmSource, row.original.utmMedium, row.original.campaign].filter(Boolean).join(' / ') || '-'}
+              {[row.original.utmSource, row.original.utmMedium, row.original.campaign].filter(Boolean).join(' / ') || 'None'}
             </div>
           )}
         </div>
@@ -678,15 +678,15 @@ function OrderDetail({ detail, busy, clickIds, onResend, onInvoice, onClickIds, 
         <Field label="Customer">{row.customerName}</Field>
         <Field label="E-mail">{row.customerEmail}</Field>
         <Field label="Product">{row.items.length > 0 ? row.items.join('; ') : row.product}</Field>
-        <Field label="Profession · exam format">{[row.profession, row.examFormat].filter(Boolean).join(' · ') || '-'}</Field>
+        <Field label="Profession · exam format">{[row.profession, row.examFormat].filter(Boolean).join(' · ') || 'Not set'}</Field>
         <Field label="Order amount">{money(row.amount, row.currency)}{row.couponCode ? ` (code ${row.couponCode})` : ''}</Field>
         <Field label="Charged in">{row.payableAmount != null && row.payableCurrency ? money(row.payableAmount, row.payableCurrency) : 'Same currency'}</Field>
         <Field label="Method">{row.method}</Field>
-        <Field label="Gateway reference">{row.gatewayReference ?? '-'}{row.startedOnNote ? ` - ${row.startedOnNote}` : ''}</Field>
+        <Field label="Gateway reference">{row.gatewayReference ?? 'None'}{row.startedOnNote ? ` - ${row.startedOnNote}` : ''}</Field>
         <Field label="Created">{when(row.createdAt)}</Field>
         <Field label="Payment confirmed">{when(row.paidAt)}</Field>
         <Field label="Source">{row.sourceLabel}</Field>
-        <Field label="Campaign">{row.campaign ?? (row.attributionStatus === 'missing' ? 'Not recorded' : row.attributionStatus === 'landing_only' ? 'Arrived without campaign parameters' : '-')}</Field>
+        <Field label="Campaign">{row.campaign ?? (row.attributionStatus === 'missing' ? 'Not recorded' : row.attributionStatus === 'landing_only' ? 'Arrived without campaign parameters' : 'None')}</Field>
         <Field label="Registration e-mail">{EMAIL_STATUS[row.registrationEmail] ?? row.registrationEmail}{row.registrationEmailAt ? ` (${when(row.registrationEmailAt)})` : ''}</Field>
         <Field label="Google Analytics purchase">
           {ANALYTICS_STATUS[row.analytics.ga4] ?? row.analytics.ga4}{row.analytics.ga4Note ? ` - ${row.analytics.ga4Note}` : ''}

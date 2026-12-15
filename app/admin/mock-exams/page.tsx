@@ -300,7 +300,7 @@ function SittingsTab() {
         {rows.map((row) => (
           <tr key={row.id} className="border-t border-admin-border">
             <td className="p-2"><Link href={sittingHref(row.id)} className="font-semibold hover:underline">{row.reference}</Link></td>
-            <td className="p-2"><span className="block">{row.candidate ?? '-'}</span><span className="text-xs text-admin-fg-muted">{row.email ?? ''}</span></td>
+            <td className="p-2"><span className="block">{row.candidate ?? 'No name'}</span><span className="text-xs text-admin-fg-muted">{row.email ?? ''}</span></td>
             <td className="p-2">{row.profession}</td>
             <td className="p-2"><State map={SITTING_STATE_LABEL} value={row.state} /></td>
             <td className="p-2 text-xs">{ROUTE_LABEL[row.writingRoute] ?? row.writingRoute}<br />{ROUTE_LABEL[row.speakingRoute] ?? row.speakingRoute}</td>
@@ -349,7 +349,7 @@ function AssessmentsTab() {
         empty={!loading && items.length === 0 ? 'Nothing in the queue.' : null}>
         {items.map((a) => (
           <tr key={a.id} className="border-t border-admin-border">
-            <td className="p-2 font-semibold">{a.reference ?? '-'}<span className="block text-xs font-normal text-admin-fg-muted">{a.profession ?? ''}</span></td>
+            <td className="p-2 font-semibold">{a.reference ?? 'No reference'}<span className="block text-xs font-normal text-admin-fg-muted">{a.profession ?? ''}</span></td>
             <td className="p-2">{a.candidate}</td>
             <td className="p-2 text-xs">{ROUTE_LABEL[a.route] ?? `${a.component} (${a.route})`}</td>
             <td className="p-2"><State map={ASSESSMENT_STATE_LABEL} value={a.state} /></td>
@@ -404,8 +404,8 @@ function MentorsTab() {
           {data.mentors.map((m) => (
             <tr key={m.id} className="border-t border-admin-border">
               <td className="p-2"><span className="block font-semibold">{m.displayName}</span><span className="text-xs text-admin-fg-muted">{m.email ?? m.expertUserId}</span></td>
-              <td className="p-2 text-xs">{m.professions.join(', ') || '-'}</td>
-              <td className="p-2 text-xs">{m.timezone ?? '-'}</td>
+              <td className="p-2 text-xs">{m.professions.join(', ') || 'None'}</td>
+              <td className="p-2 text-xs">{m.timezone ?? 'Not set'}</td>
               <td className="p-2">
                 <Badge variant={m.isActive ? 'success' : 'default'} size="sm">{m.isActive ? 'Active' : 'Inactive'}</Badge>
                 {!m.expertActive ? <Badge variant="warning" size="sm" className="ms-1">Expert account off</Badge> : null}
@@ -486,8 +486,8 @@ function AvailabilityPanel({ mentorId, name }: { mentorId: string; name: string 
             <td className="p-2">{DAYS[r.dayOfWeek] ?? r.dayOfWeek}</td>
             <td className="p-2 tabular-nums">{r.startTime}</td>
             <td className="p-2 tabular-nums">{r.endTime}</td>
-            <td className="p-2 text-xs">{r.effectiveFrom ?? '-'}</td>
-            <td className="p-2 text-xs">{r.effectiveTo ?? '-'}</td>
+            <td className="p-2 text-xs">{r.effectiveFrom ?? 'No start'}</td>
+            <td className="p-2 text-xs">{r.effectiveTo ?? 'No end'}</td>
             <td className="p-2"><Button size="sm" variant="ghost" loading={busy === `rule-${r.id}`}
               onClick={() => void apply(`rule-${r.id}`, () => adminMockExams.deleteRule(mentorId, r.id), 'Hours removed.')}>Remove</Button></td>
           </tr>
@@ -744,7 +744,7 @@ function SetPanel({ id, onChanged }: { id: string; onChanged: () => void }) {
   const issues = s.validation?.issues ?? [];
   return (
     <Section title={`${s.code} v${s.version}: ${s.title}`}
-      description={`Created by ${s.createdBy} on ${fmt(s.createdAt)}${s.approvedBy ? ` · approved by ${s.approvedBy} on ${fmt(s.approvedAt)}` : ''} · scoring ${s.scoringMappingVersion || '-'} · calibration ${s.calibrationReference ?? 'not recorded'}`}
+      description={`Created by ${s.createdBy} on ${fmt(s.createdAt)}${s.approvedBy ? ` · approved by ${s.approvedBy} on ${fmt(s.approvedAt)}` : ''} · scoring ${s.scoringMappingVersion || 'not recorded'} · calibration ${s.calibrationReference ?? 'not recorded'}`}
       actions={
         <>
           <State map={SET_STATUS_LABEL} value={s.status} />

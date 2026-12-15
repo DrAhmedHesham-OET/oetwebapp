@@ -40,15 +40,15 @@ export function roleLabel(role: string): string {
   return ROLE_LABELS[role] ?? role.replace(/_/g, ' ');
 }
 
-/** A ratio from 0 to 1 as a percentage; a missing value is a dash, never 0. */
+/** A ratio from 0 to 1 as a percentage; a missing value shows 'No data', never 0. */
 export function pct(value: number | null | undefined, digits = 0): string {
-  if (value === null || value === undefined || Number.isNaN(value)) return '-';
+  if (value === null || value === undefined || Number.isNaN(value)) return 'No data';
   return `${(value * 100).toFixed(digits)}%`;
 }
 
 /** "found of planted", or a dash when there is nothing to count. */
 export function ratio(found: number, total: number): string {
-  return total === 0 ? '-' : `${found} of ${total}`;
+  return total === 0 ? 'No data' : `${found} of ${total}`;
 }
 
 const SEVERITY_TONE = { critical: 'danger', high: 'danger', medium: 'warning', low: 'muted' } as const;

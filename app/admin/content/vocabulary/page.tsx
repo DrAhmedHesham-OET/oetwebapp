@@ -467,7 +467,7 @@ export default function AdminVocabularyPage() {
       ),
     },
     { key: 'category', header: 'Category', render: (row) => <span className="capitalize text-sm">{row.category.replace(/_/g, ' ')}</span> },
-    { key: 'profession', header: 'Profession', render: (row) => <span className="text-sm capitalize">{row.professionId ?? '-'}</span>, hideOnMobile: true },
+    { key: 'profession', header: 'Profession', render: (row) => <span className="text-sm capitalize">{row.professionId ?? 'Not set'}</span>, hideOnMobile: true },
     {
       key: 'audio',
       header: 'Audio',

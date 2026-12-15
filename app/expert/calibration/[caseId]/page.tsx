@@ -394,7 +394,7 @@ export default function CalibrationCaseWorkspacePage() {
                                     <p className="text-sm font-semibold text-navy">{toCriterionLabel(entry.criterion)}</p>
                                     <div className="flex items-center gap-2 text-xs">
                                       <span className="rounded-full bg-background-light px-2 py-1 tabular-nums text-muted">Benchmark {entry.benchmarkScore}</span>
-                                      <span className="rounded-full bg-info/10 px-2 py-1 tabular-nums text-info">You {submitted ?? '-'}</span>
+                                      <span className="rounded-full bg-info/10 px-2 py-1 tabular-nums text-info">{submitted == null ? 'You: not scored' : `You ${submitted}`}</span>
                                       {gap !== null ? <span className="rounded-full bg-warning/10 px-2 py-1 tabular-nums text-warning-strong">Gap {gap}</span> : null}
                                     </div>
                                   </div>

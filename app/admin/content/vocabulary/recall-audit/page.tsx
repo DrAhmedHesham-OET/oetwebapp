@@ -224,7 +224,7 @@ function CandidatesCard({
                   </td>
                   <td className="py-1 pr-3"><strong className="text-admin-fg-strong">{c.keepTerm}</strong> ×{c.keepFrequency} · {c.keepCategory}</td>
                   <td className="py-1 pr-3">{c.otherTerm} ×{c.otherFrequency} · {c.otherCategory}</td>
-                  <td className="py-1 pr-3">{c.sharedSets.join(', ') || '-'}</td>
+                  <td className="py-1 pr-3">{c.sharedSets.join(', ') || 'None'}</td>
                   <td className="py-1">
                     {c.recommended
                       ? 'Recommended'
@@ -372,8 +372,8 @@ function ReportView({ report }: { report: RecallAuditReport }) {
                 <tr key={`${c.termId}-${c.field}-${i}`} className="border-b border-admin-border align-top">
                   <td className="py-1 pr-3 whitespace-nowrap">{reasonLabel(c.reason)}</td>
                   <td className="py-1 pr-3">{c.field}</td>
-                  <td className="py-1 pr-3 max-w-[22rem] break-words">{c.before ?? '-'}</td>
-                  <td className="py-1 max-w-[22rem] break-words">{c.after ?? '-'}</td>
+                  <td className="py-1 pr-3 max-w-[22rem] break-words">{c.before ?? 'None'}</td>
+                  <td className="py-1 max-w-[22rem] break-words">{c.after ?? 'None'}</td>
                 </tr>
               ))}
             </tbody>

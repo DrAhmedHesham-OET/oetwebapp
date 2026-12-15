@@ -113,7 +113,7 @@ export default function WritingRevalidationPanel({ readiness }: Props) {
                         {r.status}
                         {r.candidateVisible ? ' (visible)' : ''}
                       </td>
-                      <td className={tdClass}>{r.storedBodyWordCount ?? '-'}</td>
+                      <td className={tdClass}>{r.storedBodyWordCount ?? 'Not recorded'}</td>
                       <td className={tdClass}>{r.conventionBodyWords}</td>
                       <td className={tdClass}>{r.legacyBodyWords}</td>
                       <td className={tdClass}>

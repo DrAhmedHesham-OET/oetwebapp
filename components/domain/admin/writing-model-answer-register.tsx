@@ -174,7 +174,7 @@ export function WritingModelAnswerRegister() {
                         {row.title}
                       </td>
                       <td className="py-1 pr-3">{(row.recipientRelationship ?? row.readerRelationship).replace(/_/g, ' ')}</td>
-                      <td className="py-1 pr-3">{(row.functionalType ?? '-').replace(/_/g, ' ')}</td>
+                      <td className="py-1 pr-3">{(row.functionalType ?? 'Not set').replace(/_/g, ' ')}</td>
                       <td className="py-1 pr-3">
                         <Badge variant={row.state === 'owner_signed' ? 'success' : row.state === 'independently_reviewed' ? 'info' : 'warning'}>
                           {STATE_LABEL[row.state] ?? row.state}

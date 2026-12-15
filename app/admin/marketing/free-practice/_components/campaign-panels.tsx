@@ -201,7 +201,7 @@ export function PolicyPanel({
                 </td>
                 <td className="py-2 pe-3 tabular-nums">{p.openWindows}</td>
                 <td className="py-2 text-xs text-admin-fg-muted">
-                  {p.reason ?? '-'}
+                  {p.reason ?? 'None'}
                   {canWrite && !locked && !(p.isCurrent && !p.retired) ? (
                     <button type="button" className="mt-1 block text-admin-primary underline" onClick={() => onRollback(p.version)}>
                       Roll back to this version
@@ -301,7 +301,7 @@ export function ExclusionsPanel({
                     <span className="block break-all font-medium text-admin-fg-default">{row.email ?? row.userId}</span>
                     {row.email ? <span className="block break-all text-xs text-admin-fg-muted">{row.userId}</span> : null}
                   </td>
-                  <td className="py-2 pe-3 text-xs text-admin-fg-muted">{row.note ?? '-'}</td>
+                  <td className="py-2 pe-3 text-xs text-admin-fg-muted">{row.note ?? 'None'}</td>
                   <td className="py-2 pe-3 text-xs">
                     {formatBoth(row.addedAt)}
                     <span className="block text-admin-fg-muted">by {row.addedByName}</span>
@@ -353,7 +353,7 @@ function PackageRows({ packages }: { packages: FreePracticePaidPackage[] }) {
                 {p.kind === 'course' ? 'Course' : 'Add-on'}
                 {p.category ? <span className="block text-admin-fg-muted">{p.category}</span> : null}
               </td>
-              <td className="py-2 pe-3 tabular-nums">{p.activeHolders ?? '-'}</td>
+              <td className="py-2 pe-3 tabular-nums">{p.activeHolders ?? 'Not available'}</td>
               <td className="py-2 text-xs text-admin-fg-muted">
                 {p.why}
                 {p.confirmWithOwner ? <Badge variant="warning" className="ms-2">Confirm</Badge> : null}
@@ -590,7 +590,7 @@ export function CommercialPanel({ commercial }: { commercial: FreePracticeCommer
         <KpiTile label="Purchases after limit" value={commercial.purchasers} hint="users with a completed payment" />
         <KpiTile
           label="Revenue after limit"
-          value={commercial.revenue.length === 0 ? '-' : commercial.revenue.map((r) => `${r.currency} ${r.amount.toFixed(2)}`).join(', ')}
+          value={commercial.revenue.length === 0 ? 'None' : commercial.revenue.map((r) => `${r.currency} ${r.amount.toFixed(2)}`).join(', ')}
           hint="completed payments"
         />
         <KpiTile label="AI cost estimate" value={`USD ${commercial.aiCostUsd.toFixed(2)}`} hint="all features, accounts that used the campaign" />

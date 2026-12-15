@@ -139,8 +139,8 @@ export function TraceTable({ rows, facts, coachingTurns }: { rows: SpTraceRow[];
               <tr key={f.factId}>
                 <td className={tdClass}>{f.factId}</td>
                 <td className={tdClass}>{f.disclosure.replace(/_/g, ' ')}</td>
-                <td className={tdClass}>{f.conditionMetTurn ?? '-'}</td>
-                <td className={tdClass}>{f.firstDisclosedTurn ?? '-'}</td>
+                <td className={tdClass}>{f.conditionMetTurn ?? 'Never'}</td>
+                <td className={tdClass}>{f.firstDisclosedTurn ?? 'Never'}</td>
                 <td className={tdClass}>
                   {/* Certain = no question or reassurance could have earned it. Anything else is advisory: an equivalent question may have unlocked the fact. */}
                   {f.premature ? (
@@ -197,8 +197,8 @@ export function TraceTable({ rows, facts, coachingTurns }: { rows: SpTraceRow[];
                       {r.factId}
                       <span className="block text-xs text-admin-fg-muted">{r.disclosure.replace(/_/g, ' ')}</span>
                     </td>
-                    <td className={tdClass}>{r.candidatePrompt || '-'}</td>
-                    <td className={tdClass}>{r.patientExcerpt || '-'}</td>
+                    <td className={tdClass}>{r.candidatePrompt || 'None'}</td>
+                    <td className={tdClass}>{r.patientExcerpt || 'None'}</td>
                     <td className={tdClass}>{r.allowed ? 'yes' : 'no'}</td>
                     <td className={tdClass}>
                       <Badge variant={advisory ? 'warning' : (VERDICT_TONE[r.verdict] ?? 'muted')}>{advisory ? 'possible early disclosure' : r.verdict.replace(/_/g, ' ')}</Badge>

@@ -470,14 +470,14 @@ function ItemRow({
         </p>
       </td>
       <td className={tdClass}>
-        {item.profession ?? '-'}
+        {item.profession ?? 'Not set'}
         <span className="block text-xs text-admin-fg-muted">{item.category ?? ''}</span>
       </td>
       <td className={tdClass}>
         <Badge variant={stage.tone}>{stage.label}</Badge>
         {item.detail ? <p className="mt-1 max-w-md text-xs text-admin-fg-muted">{item.detail}</p> : null}
       </td>
-      <td className={tdClass}>{item.estimateUsd != null ? usd(item.estimateUsd) : '-'}</td>
+      <td className={tdClass}>{item.estimateUsd != null ? usd(item.estimateUsd) : 'Not available'}</td>
       <td className={tdClass}>{usd(item.spentUsd)}</td>
       <td className={tdClass}>
         {item.assetId ? (

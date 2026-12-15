@@ -29,18 +29,18 @@ function parse(value: string | null | undefined): Date | null {
 /** The administrator's own time zone, with its label ("5 Nov 2026, 14:30 GMT"). */
 export function formatLocal(value: string | null | undefined): string {
   const parsed = parse(value);
-  return parsed ? localFormat.format(parsed) : '-';
+  return parsed ? localFormat.format(parsed) : 'No date';
 }
 
 export function formatUtc(value: string | null | undefined): string {
   const parsed = parse(value);
-  return parsed ? `${utcFormat.format(parsed)} UTC` : '-';
+  return parsed ? `${utcFormat.format(parsed)} UTC` : 'No date';
 }
 
 /** Local time with its zone label, and the UTC instant the server stores. */
 export function formatBoth(value: string | null | undefined): string {
   const parsed = parse(value);
-  return parsed ? `${localFormat.format(parsed)} (${utcFormat.format(parsed)} UTC)` : '-';
+  return parsed ? `${localFormat.format(parsed)} (${utcFormat.format(parsed)} UTC)` : 'No date';
 }
 
 export function audienceLabel(mode: FreePracticeAudienceMode | null | undefined): string {
@@ -55,7 +55,7 @@ export function audienceLabel(mode: FreePracticeAudienceMode | null | undefined)
     case 'FIRST_ALL':
       return 'Both: existing + new (first activation)';
     default:
-      return '-';
+      return 'Not set';
   }
 }
 
@@ -106,7 +106,7 @@ export function periodLabel(period: FreePracticePeriod | null | undefined, windo
     default:
       if (windowHours === 24) return 'day';
       if (windowHours === 168) return 'week';
-      return windowHours ? `${windowHours} h` : '-';
+      return windowHours ? `${windowHours} h` : 'period';
   }
 }
 
@@ -127,7 +127,7 @@ export function cohortLabel(cohort: FreePracticeCohort | string | null | undefin
     case 'BOTH':
       return 'Everyone (campaign default)';
     default:
-      return '-';
+      return 'Not set';
   }
 }
 

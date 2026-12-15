@@ -39,7 +39,7 @@ export const MODE_OPTIONS: ReadonlyArray<{ value: DiscountMode; title: string; h
 ];
 
 export function formatMoney(amount: number | null | undefined, currency = 'GBP'): string {
-  if (amount == null || Number.isNaN(amount)) return '-';
+  if (amount == null || Number.isNaN(amount)) return 'Not available';
   try {
     return new Intl.NumberFormat('en-GB', { style: 'currency', currency }).format(amount);
   } catch {
@@ -49,7 +49,7 @@ export function formatMoney(amount: number | null | undefined, currency = 'GBP')
 
 /** UK date and time with GMT or BST, for example `27 Nov 2026, 00:00 GMT`. */
 export function formatLondon(value: string | null | undefined): string {
-  return formatInTimeZone(value, LONDON_TIME_ZONE, 'dateTimeZone', '-');
+  return formatInTimeZone(value, LONDON_TIME_ZONE, 'dateTimeZone', 'No date');
 }
 
 /** What a GBP 100 product costs under the offer: the worked example shown beside the discount fields. */

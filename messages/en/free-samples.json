@@ -1,9 +1,9 @@
 {
   "freeSample.speaking.allowance": "Free sample includes one full attempt. New attempts require Speaking credits.",
-  "freeSample.speaking.gradingFailed": "Your role-play is saved but grading didn't finish — retry (no credits used)",
+  "freeSample.speaking.gradingFailed": "Your role-play is saved but grading didn't finish. Retry (no credits used)",
   "freeSample.writing.allowance": "Free sample includes two graded submissions.",
   "freeSample.writing.anotherAttempt": "Start New Attempt - 1 free attempt remaining",
-  "freeSample.writing.gradingFailed": "Your sample letter is saved but grading didn't finish — retry",
+  "freeSample.writing.gradingFailed": "Your sample letter is saved but grading didn't finish. Retry",
   "freeSample.completed": "Free sample completed",
   "freeSample.unavailable": "Free sample unavailable for your registered profession.",
   "freeSample.inProgress": "Your result is being processed",

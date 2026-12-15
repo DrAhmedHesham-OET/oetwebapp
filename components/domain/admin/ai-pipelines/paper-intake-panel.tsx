@@ -16,7 +16,7 @@ import { getWritingPaperAdminOverview, getWritingPaperAdminSettings } from '@/li
 import type { WritingPaperOverview, WritingPaperSettings } from '@/lib/writing/paper-types';
 
 function count(n: number | null | undefined): string {
-  return n === null || n === undefined ? '-' : n.toLocaleString();
+  return n === null || n === undefined ? 'No data' : n.toLocaleString();
 }
 
 function Stat({ label, value }: { label: string; value: string }) {
@@ -86,12 +86,12 @@ export function PaperIntakePanel() {
             </div>
             <div>
               <dt className="text-xs font-semibold uppercase tracking-wide text-admin-fg-muted">Handwriting OCR provider</dt>
-              <dd className="mt-1 text-sm text-admin-fg-strong">{settings.ocrProvider || '-'}</dd>
+              <dd className="mt-1 text-sm text-admin-fg-strong">{settings.ocrProvider || 'Not set'}</dd>
             </div>
             <div>
               <dt className="text-xs font-semibold uppercase tracking-wide text-admin-fg-muted">Second read provider</dt>
               <dd className="mt-1 text-sm text-admin-fg-strong">
-                {settings.secondReadProvider || '-'}
+                {settings.secondReadProvider || 'Not set'}
                 {settings.secondReadEnabled && !settings.secondReadConfigured ? (
                   <span className="ml-2"><Badge variant="warning" size="sm">Not configured</Badge></span>
                 ) : null}

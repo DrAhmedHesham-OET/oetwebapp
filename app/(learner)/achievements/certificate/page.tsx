@@ -91,7 +91,7 @@ export default function CertificatePage() {
               <p className="text-sm font-medium tabular-nums text-navy">
                 {certificates.length > 0
                   ? formatLocale(certificates[0].issuedAt, 'date')
-                  : '–'}
+                  : 'None yet'}
               </p>
               <p className="tile-label text-muted">Latest Issued</p>
             </Card>

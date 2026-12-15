@@ -206,9 +206,9 @@ export default function BulkImportPage() {
     {
       key: 'sc', header: 'Scope', render: (p) => p.appliesToAllProfessions
         ? <Badge variant="muted">All</Badge>
-        : <Badge variant="info">{p.professionId ?? '-'}</Badge>,
+        : <Badge variant="info">{p.professionId ?? 'Not set'}</Badge>,
     },
-    { key: 'tag', header: 'Card / Letter', render: (p) => p.cardType ?? p.letterType ?? '-' },
+    { key: 'tag', header: 'Card / Letter', render: (p) => p.cardType ?? p.letterType ?? 'None' },
     { key: 'cnt', header: 'Assets', render: (p) => p.assets.length },
     {
       key: 'roles', header: 'Roles', render: (p) => (
@@ -233,7 +233,7 @@ export default function BulkImportPage() {
     },
     { key: 'target', header: 'Target', render: (r) => <Badge variant="info">{r.target}</Badge> },
     { key: 'title', header: 'Title', render: (r) => r.title },
-    { key: 'kind', header: 'Kind', render: (r) => r.kind ?? r.sharedResourceKind ?? r.templateKey ?? '-' },
+    { key: 'kind', header: 'Kind', render: (r) => r.kind ?? r.sharedResourceKind ?? r.templateKey ?? 'None' },
     { key: 'scope', header: 'Scope', render: (r) => r.professionId ? <Badge variant="info">{r.professionId}</Badge> : <Badge variant="muted">All</Badge> },
     { key: 'source', header: 'Source', render: (r) => <span className="text-xs text-admin-fg-muted break-all">{r.sourceRelativePath}</span> },
     { key: 'ready', header: 'Readiness', render: (r) => readinessSummary(r.readinessIssues) },

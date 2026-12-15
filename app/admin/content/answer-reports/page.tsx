@@ -59,7 +59,7 @@ const ACTION_LABELS: Record<ActionMode, string> = {
 };
 
 function formatDateTime(value: string | null): string {
-  if (!value) return '-';
+  if (!value) return 'No date';
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
   return date.toLocaleString();
@@ -287,13 +287,13 @@ export default function AdminAnswerKeyReportsPage() {
                             <p className="font-medium text-admin-fg-strong">
                               Part {row.partCode} · Q{row.questionNumber}
                             </p>
-                            <p className="mt-1 max-w-xs text-xs text-admin-fg-muted">{row.questionStemSnapshot || '-'}</p>
+                            <p className="mt-1 max-w-xs text-xs text-admin-fg-muted">{row.questionStemSnapshot || 'Not recorded'}</p>
                           </td>
                           <td className="px-4 py-3">
                             <p className="text-xs text-admin-fg-muted">Learner</p>
-                            <p className="font-medium text-admin-fg-strong">{row.learnerAnswerSnapshot || '-'}</p>
+                            <p className="font-medium text-admin-fg-strong">{row.learnerAnswerSnapshot || 'No answer'}</p>
                             <p className="mt-2 text-xs text-admin-fg-muted">Official</p>
-                            <p className="font-medium text-admin-fg-strong">{row.officialAnswerSnapshot || '-'}</p>
+                            <p className="font-medium text-admin-fg-strong">{row.officialAnswerSnapshot || 'Not recorded'}</p>
                           </td>
                           <td className="px-4 py-3">
                             <p className="font-medium text-admin-fg-strong">{REASON_LABELS[row.reasonCode] ?? row.reasonCode}</p>

@@ -178,10 +178,10 @@ function Points({ points }: { points: Point[] }) {
                             <Badge variant={p.classification === 'error' ? SEVERITY_TONE(p.severity) : 'muted'} size="sm">
                               {p.severity}
                             </Badge>{' '}
-                            {p.quote ?? '-'}
+                            {p.quote ?? 'None'}
                             <span className="block text-xs text-admin-fg-muted">{p.heading}</span>
                           </td>
-                          <td className={tdClass}>{p.correction ?? '-'}</td>
+                          <td className={tdClass}>{p.correction ?? 'None'}</td>
                           <td className={tdClass}>
                             {p.text}
                             {p.note ? <span className="block text-admin-fg-muted">{p.note}</span> : null}
@@ -309,7 +309,7 @@ function RouteBox({ route }: { route: WrAssessRouteRow[] | null | undefined }) {
                 <td className={tdClass}>{h.step}</td>
                 <td className={tdClass}>{h.order}</td>
                 <td className={tdClass}>{h.provider}</td>
-                <td className={tdClass}>{h.model ?? '-'}</td>
+                <td className={tdClass}>{h.model ?? 'Not recorded'}</td>
                 <td className={tdClass}>{FUNDING_LABEL[h.funding] ?? h.funding}</td>
                 <td className={tdClass}>{h.outcome}</td>
               </tr>

@@ -281,11 +281,11 @@ export function accessStateTone(state: AccessOverviewState): AccessStateTone {
   }
 }
 
-/** `12 May 2027`; an unreadable value is a dash, never "Invalid Date". */
+/** `12 May 2027`; an unreadable value reads "Unknown", never "Invalid Date". */
 export function formatAccessDate(value: string | null | undefined): string {
-  if (!value) return '-';
+  if (!value) return 'Not set';
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '-';
+  if (Number.isNaN(date.getTime())) return 'Unknown';
   return date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
 }
 

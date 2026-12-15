@@ -133,7 +133,7 @@ export default function AchievementsPage() {
                 <Zap className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
                 <span className="eyebrow text-muted">Level</span>
               </div>
-              <div className="text-3xl font-bold tabular-nums text-navy">{xp ? <CountUp value={xp.level} /> : '–'}</div>
+              <div className="text-3xl font-bold tabular-nums text-navy">{xp ? <CountUp value={xp.level} /> : 'Pending'}</div>
               <div className="mt-1 text-xs tabular-nums text-muted">{xp?.totalXP?.toLocaleString() ?? '0'} total XP</div>
             </Card>
           </MotionItem>
@@ -165,7 +165,7 @@ export default function AchievementsPage() {
                 <Flame className="h-4 w-4 shrink-0 text-warning-strong" aria-hidden="true" />
                 <span className="eyebrow text-muted">Streak</span>
               </div>
-              <div className="text-3xl font-bold tabular-nums text-navy">{streak ? <CountUp value={streak.currentStreak} /> : '–'} <span className="text-base font-normal text-muted">days</span></div>
+              <div className="text-3xl font-bold tabular-nums text-navy">{streak ? <><CountUp value={streak.currentStreak} /> <span className="text-base font-normal text-muted">days</span></> : 'Pending'}</div>
               <div className="mt-1 text-xs tabular-nums text-muted">Best: {streak?.longestStreak ?? 0} days</div>
               {shareAvailable && streak && streak.currentStreak > 0 && (
                 <div className="mt-3">

@@ -288,7 +288,7 @@ export default function SpeakingCardTest({
                   </td>
                   <td className={tdClass}>{d.body.turns.filter((t) => t.speaker === 'candidate').length}</td>
                   <td className={tdClass}>
-                    {d.body.blockers.length === 0 ? <span className="text-admin-fg-muted">-</span> : d.body.blockers.map((b, k) => <span key={k} className="block text-xs">{b}</span>)}
+                    {d.body.blockers.length === 0 ? <span className="text-admin-fg-muted">None</span> : d.body.blockers.map((b, k) => <span key={k} className="block text-xs">{b}</span>)}
                   </td>
                   <td className={tdClass}>
                     <div className="flex flex-wrap gap-1">

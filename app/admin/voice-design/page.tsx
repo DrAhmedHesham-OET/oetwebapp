@@ -951,12 +951,12 @@ function VoiceDesignPageInner() {
             </div>
             <div className="flex justify-between text-sm">
               <span className="text-admin-fg-muted">Items:</span>
-              <span className="font-bold text-admin-fg-strong">{dryRunResult?.count.toLocaleString() ?? '-'}</span>
+              <span className="font-bold text-admin-fg-strong">{dryRunResult?.count.toLocaleString() ?? 'Not run'}</span>
             </div>
             <div className="flex justify-between text-sm">
               <span className="text-admin-fg-muted">Est. time:</span>
               <span className="font-bold text-admin-fg-strong">
-                {dryRunResult ? `~${Math.ceil(dryRunResult.count * 3 / 60)} min` : '-'}
+                {dryRunResult ? `~${Math.ceil(dryRunResult.count * 3 / 60)} min` : 'Not run'}
               </span>
             </div>
           </div>

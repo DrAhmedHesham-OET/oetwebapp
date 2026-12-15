@@ -146,11 +146,11 @@ export default function WritingLibraryPanel({ canEdit, isSuper, openRequest, onO
                         </Badge>
                       ) : null}
                     </td>
-                    <td className={tdClass}>{a.profession ?? '-'}</td>
+                    <td className={tdClass}>{a.profession ?? 'Not set'}</td>
                     <td className={tdClass}>
-                      v{a.currentVersionNumber ?? '-'} <StatusBadge status={a.currentStatus} kind="version" />
+                      {a.currentVersionNumber != null ? `v${a.currentVersionNumber}` : 'No version'} <StatusBadge status={a.currentStatus} kind="version" />
                     </td>
-                    <td className={tdClass}>{a.publishedVersionId ? <Badge variant="success">published</Badge> : <span className="text-admin-fg-muted">-</span>}</td>
+                    <td className={tdClass}>{a.publishedVersionId ? <Badge variant="success">published</Badge> : <span className="text-admin-fg-muted">Not published</span>}</td>
                     <td className={tdClass}>{formatTime(a.updatedAt)}</td>
                     <td className={tdClass}>
                       <Button

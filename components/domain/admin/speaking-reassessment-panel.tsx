@@ -144,7 +144,7 @@ export function SpeakingReassessmentPanel() {
                 <span className="min-w-0 flex-1 text-admin-fg-default">
                   {r.sessionId}
                   <span className="text-admin-fg-muted">
-                    {r.ok ? ` (${r.previousScore ?? '-'} to ${r.newScore ?? '-'} of 500)` : ` (${r.message ?? 'failed'})`}
+                    {r.ok ? ` (${r.previousScore ?? 'not scored'} to ${r.newScore ?? 'not scored'} of 500)` : ` (${r.message ?? 'failed'})`}
                   </span>
                 </span>
               </li>

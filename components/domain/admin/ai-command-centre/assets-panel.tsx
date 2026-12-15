@@ -123,9 +123,9 @@ export default function AssetsPanel() {
                     <td className={tdClass}>{a.skill}</td>
                     <td className={tdClass}>{a.assetType}</td>
                     <td className={tdClass}>
-                      v{a.currentVersionNumber ?? '-'} <StatusBadge status={a.currentStatus} kind="version" />
+                      {a.currentVersionNumber != null ? `v${a.currentVersionNumber}` : 'No version'} <StatusBadge status={a.currentStatus} kind="version" />
                     </td>
-                    <td className={tdClass}>{a.publishedVersionId ? <Badge variant="success">published</Badge> : <span className="text-admin-fg-muted">-</span>}</td>
+                    <td className={tdClass}>{a.publishedVersionId ? <Badge variant="success">published</Badge> : <span className="text-admin-fg-muted">Not published</span>}</td>
                     <td className={tdClass}>{formatTime(a.updatedAt)}</td>
                     <td className={tdClass}>
                       <Button variant="outline" size="sm" onClick={() => { url.set({ asset: a.id, version: a.currentVersionId }); setMessage(null); setReason(''); setNewContent(''); }}>

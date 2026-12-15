@@ -63,7 +63,7 @@ function statusBadge(status: string) {
 }
 
 function formatDate(iso: string | null): string {
-  if (!iso) return '-';
+  if (!iso) return 'No date';
   try {
     return new Date(iso).toLocaleDateString();
   } catch {

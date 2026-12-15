@@ -125,7 +125,7 @@ export default function AdminScholarshipsPage() {
     {
       id: 'expires',
       header: 'Expires',
-      cell: ({ row }) => (row.original.expiresAt ? formatDate(row.original.expiresAt) : '-'),
+      cell: ({ row }) => (row.original.expiresAt ? formatDate(row.original.expiresAt) : 'Never'),
     },
     {
       id: 'status',

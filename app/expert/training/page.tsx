@@ -41,7 +41,7 @@ const STAGE_SECTIONS: { stage: string; title: string; description: string }[] = 
 ];
 
 function formatDate(iso: string | null): string {
-  if (!iso) return '-';
+  if (!iso) return '(date not recorded)';
   try {
     return new Date(iso).toLocaleDateString(undefined, {
       year: 'numeric',

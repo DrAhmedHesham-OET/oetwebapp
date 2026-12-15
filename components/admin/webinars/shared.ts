@@ -55,12 +55,12 @@ export const SYNC_LABEL: Record<string, { label: string; tone: Tone }> = {
 };
 
 export function labelOf(map: Record<string, { label: string; tone: Tone }>, key: string | null | undefined) {
-  return (key && map[key]) || { label: key ?? '-', tone: 'default' as Tone };
+  return (key && map[key]) || { label: key ?? 'Not set', tone: 'default' as Tone };
 }
 
 /** An instant shown in the event's own zone with its abbreviation, e.g. "Sat 6 Dec 2026, 18:00 GMT". */
 export function formatInZone(value: string | null | undefined, zone: string): string {
-  return formatInTimeZone(value, zone, 'dateTimeZone', '-');
+  return formatInTimeZone(value, zone, 'dateTimeZone', 'No date');
 }
 
 /** Split an instant into the date and time inputs of the editor, in the event's zone. */
@@ -77,7 +77,7 @@ export function fromZoneInputs(date: string, time: string, zone: string): string
 }
 
 export function formatDuration(seconds: number | null | undefined): string {
-  if (seconds === null || seconds === undefined) return '-';
+  if (seconds === null || seconds === undefined) return 'Not recorded';
   const minutes = Math.round(seconds / 60);
   if (minutes < 60) return `${minutes} min`;
   return `${Math.floor(minutes / 60)} h ${minutes % 60} min`;

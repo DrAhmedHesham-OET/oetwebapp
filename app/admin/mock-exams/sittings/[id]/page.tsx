@@ -180,7 +180,7 @@ function SittingDetail({ id }: { id: string }) {
             <Field label="Profession / country">{s.profession}{s.targetCountry ? ` · ${s.targetCountry}` : ''}</Field>
             <Field label="Writing route">{ROUTE_LABEL[s.writingRoute] ?? s.writingRoute}</Field>
             <Field label="Speaking route">{ROUTE_LABEL[s.speakingRoute] ?? s.speakingRoute}</Field>
-            <Field label="Candidate time zone">{s.candidateTimezone ?? data.candidate?.timezone ?? '-'}</Field>
+            <Field label="Candidate time zone">{s.candidateTimezone ?? data.candidate?.timezone ?? 'Not set'}</Field>
             <Field label="Created">{fmt(s.createdAt)}</Field>
             <Field label="Start by">{fmt(s.startBy)}</Field>
             <Field label="Equipment checked">{fmt(s.equipmentCheckedAt)}</Field>
@@ -190,7 +190,7 @@ function SittingDetail({ id }: { id: string }) {
             <Field label="Completed">{fmt(s.completedAt)}</Field>
             <Field label="Closed">{fmt(s.closedAt)}</Field>
             <Field label="Replacement for">
-              {s.restoredFromSittingId ? <Link href={`${HUB}/sittings/${encodeURIComponent(s.restoredFromSittingId)}`} className="text-admin-primary hover:underline">earlier sitting</Link> : '-'}
+              {s.restoredFromSittingId ? <Link href={`${HUB}/sittings/${encodeURIComponent(s.restoredFromSittingId)}`} className="text-admin-primary hover:underline">earlier sitting</Link> : 'None'}
             </Field>
           </dl>
         </Section>
@@ -200,13 +200,13 @@ function SittingDetail({ id }: { id: string }) {
             {data.sections.map((x) => (
               <tr key={x.id} className="border-t border-admin-border">
                 <td className="p-2 capitalize">{x.component}</td>
-                <td className="p-2 text-xs">{x.route ? ROUTE_LABEL[x.route] ?? x.route : '-'}</td>
+                <td className="p-2 text-xs">{x.route ? ROUTE_LABEL[x.route] ?? x.route : 'None'}</td>
                 <td className="p-2"><State map={SECTION_STATE_LABEL} value={x.state} /></td>
                 <td className="p-2 whitespace-nowrap text-xs">{fmt(x.startedAt)}</td>
                 <td className="p-2 whitespace-nowrap text-xs">{fmt(x.deadlineAt)}</td>
                 <td className="p-2 whitespace-nowrap text-xs">{fmt(x.submittedAt)}{x.submitTrigger ? <span className="block text-admin-fg-muted">{x.submitTrigger}</span> : null}</td>
                 <td className="p-2 text-xs tabular-nums">
-                  {x.rawScore != null ? `${x.rawScore}/${x.rawMax ?? '?'} · ` : ''}{x.scaledScore ?? '-'}{x.grade ? ` (${x.grade})` : ''}
+                  {x.rawScore != null ? `${x.rawScore}/${x.rawMax ?? '?'} · ` : ''}{x.scaledScore ?? 'Not scored'}{x.grade ? ` (${x.grade})` : ''}
                   {x.scoreSource ? <span className="block text-admin-fg-muted">{x.scoreSource}{x.scoringVersion ? ` · ${x.scoringVersion}` : ''}</span> : null}
                 </td>
                 <td className="p-2 whitespace-nowrap text-xs">{fmt(x.assessmentDueAt)}</td>
@@ -239,10 +239,10 @@ function SittingDetail({ id }: { id: string }) {
                 <td className="p-2"><State map={ASSESSMENT_STATE_LABEL} value={a.state} />{a.overdueEscalatedAt ? <Badge variant="danger" size="sm" className="ms-1">Escalated</Badge> : null}</td>
                 <td className="p-2 whitespace-nowrap text-xs">{fmt(a.submittedAt)}</td>
                 <td className="p-2 whitespace-nowrap text-xs">{fmt(a.dueAt)}</td>
-                <td className="p-2 tabular-nums">{a.scaledScore ?? '-'}{a.grade ? ` (${a.grade})` : ''}</td>
+                <td className="p-2 tabular-nums">{a.scaledScore ?? 'Not scored'}{a.grade ? ` (${a.grade})` : ''}</td>
                 <td className="p-2 whitespace-nowrap text-xs">{fmt(a.draftSavedAt)}</td>
                 <td className="p-2 whitespace-nowrap text-xs">{fmt(a.publishedAt)}</td>
-                <td className="p-2 text-xs">{[a.hasVoice ? 'voice' : '', a.hasDocument ? 'document' : ''].filter(Boolean).join(', ') || '-'}</td>
+                <td className="p-2 text-xs">{[a.hasVoice ? 'voice' : '', a.hasDocument ? 'document' : ''].filter(Boolean).join(', ') || 'None'}</td>
                 <td className="p-2"><Link href={`${HUB}/assessments/${encodeURIComponent(a.id)}`} className="font-semibold text-admin-primary hover:underline">Open</Link></td>
               </tr>
             ))}
@@ -254,10 +254,10 @@ function SittingDetail({ id }: { id: string }) {
             <>
               <Table caption="Result" head={['Listening', 'Reading', 'Writing', 'Speaking', 'Completed', 'Published']}>
                 <tr className="border-t border-admin-border tabular-nums">
-                  <td className="p-2">{data.result.listeningRaw != null ? `${data.result.listeningRaw}/42 · ` : ''}{data.result.listeningScaled ?? '-'} {data.result.listeningGrade ?? ''}</td>
-                  <td className="p-2">{data.result.readingRaw != null ? `${data.result.readingRaw}/42 · ` : ''}{data.result.readingScaled ?? '-'} {data.result.readingGrade ?? ''}</td>
-                  <td className="p-2">{data.result.writingScaled ?? '-'} {data.result.writingGrade ?? ''}</td>
-                  <td className="p-2">{data.result.speakingScaled ?? '-'} {data.result.speakingGrade ?? ''}{data.result.speakingStatus ? <span className="block text-xs text-admin-fg-muted">{data.result.speakingStatus}</span> : null}</td>
+                  <td className="p-2">{data.result.listeningRaw != null ? `${data.result.listeningRaw}/42 · ` : ''}{data.result.listeningScaled ?? 'Not scored'} {data.result.listeningGrade ?? ''}</td>
+                  <td className="p-2">{data.result.readingRaw != null ? `${data.result.readingRaw}/42 · ` : ''}{data.result.readingScaled ?? 'Not scored'} {data.result.readingGrade ?? ''}</td>
+                  <td className="p-2">{data.result.writingScaled ?? 'Not scored'} {data.result.writingGrade ?? ''}</td>
+                  <td className="p-2">{data.result.speakingScaled ?? 'Not scored'} {data.result.speakingGrade ?? ''}{data.result.speakingStatus ? <span className="block text-xs text-admin-fg-muted">{data.result.speakingStatus}</span> : null}</td>
                   <td className="p-2 whitespace-nowrap text-xs">{fmt(data.result.completedAt)}</td>
                   <td className="p-2 whitespace-nowrap text-xs">{fmt(data.result.publishedAt)}</td>
                 </tr>
@@ -355,7 +355,7 @@ function SpeakingPanel({ data, id, canManage, busy, act, speakingState }: {
           <Field label="Appointment"><State map={BOOKING_STATUS_LABEL} value={current.status} /></Field>
           <Field label="Start">{fmt(current.startUtc)}</Field>
           <Field label="End">{fmt(current.endUtc)}</Field>
-          <Field label="Mentor">{current.mentor ?? '-'}</Field>
+          <Field label="Mentor">{current.mentor ?? 'Not assigned'}</Field>
           <Field label="Reschedules">{current.rescheduleCount} of {current.rescheduleLimit}</Field>
           <Field label="Meeting">
             {current.meetingReady ? <Badge variant="success" size="sm">Ready</Badge> : <Badge variant="warning" size="sm">Not ready</Badge>}

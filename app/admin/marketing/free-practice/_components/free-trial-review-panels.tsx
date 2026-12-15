@@ -98,7 +98,7 @@ function statusLabel(status: string): string {
 }
 
 function reasonText(codes: string | null): string {
-  if (!codes) return '-';
+  if (!codes) return 'None';
   return codes.split(/[,|]/).map((code) => code.trim()).filter(Boolean).map((code) => REASON_LABELS[code] ?? code).join('; ');
 }
 
@@ -234,7 +234,7 @@ export function FreeTrialReviewQueuePanel({ canWrite, step, onChanged }: { canWr
                     <td className="max-w-[18rem] py-2 pr-3 text-xs text-admin-fg-muted">{reasonText(row.reasonCodes)}</td>
                     <td className="py-2 pr-3 tabular-nums">{row.balance} / {row.allocated}{row.reserved > 0 ? ` (${row.reserved} held)` : ''}</td>
                     <td className="py-2 pr-3 text-xs text-admin-fg-muted">
-                      {row.grantedAt ? formatBoth(row.grantedAt) : '-'}
+                      {row.grantedAt ? formatBoth(row.grantedAt) : 'Not granted'}
                       {row.grantSource ? <span className="block">{SOURCE_LABELS[row.grantSource] ?? row.grantSource}</span> : null}
                     </td>
                     <td className="py-2 pr-3">
@@ -488,11 +488,11 @@ function AccountDetail({ userId, canWrite, step, onClose, onChanged }: { userId:
             {account ? (
               <>
                 <div>Wallet: <span className="text-admin-fg-default">{account.balance} left, {account.reserved} held, {account.spent} spent of {account.allocated}</span></div>
-                <div>Granted: <span className="text-admin-fg-default">{account.grantedAt ? `${formatBoth(account.grantedAt)} (${SOURCE_LABELS[account.grantSource ?? ''] ?? account.grantSource ?? '-'})` : '-'}</span></div>
+                <div>Granted: <span className="text-admin-fg-default">{account.grantedAt ? `${formatBoth(account.grantedAt)} (${SOURCE_LABELS[account.grantSource ?? ''] ?? account.grantSource ?? 'source not recorded'})` : 'Not granted'}</span></div>
                 {account.expiresAt ? <div>Valid until: <span className="text-admin-fg-default">{formatBoth(account.expiresAt)}</span></div> : null}
                 <div>Reasons: <span className="text-admin-fg-default">{reasonText(account.reasonCodes)}</span></div>
                 {account.deviceCleared ? <div>Device match: <span className="text-admin-fg-default">cleared by support</span></div> : null}
-                {account.reviewedAt ? <div>Last decision: <span className="text-admin-fg-default">{formatBoth(account.reviewedAt)} by {account.reviewedByName ?? '-'}</span></div> : null}
+                {account.reviewedAt ? <div>Last decision: <span className="text-admin-fg-default">{formatBoth(account.reviewedAt)} by {account.reviewedByName ?? 'unknown'}</span></div> : null}
               </>
             ) : null}
             {detail.reviewNote ? <div>Note: <span className="text-admin-fg-default">{detail.reviewNote}</span></div> : null}
@@ -827,7 +827,7 @@ export function FreeTrialCataloguePanel({ canWrite }: { canWrite: boolean }) {
                   <li key={candidate.contentId} className="flex flex-wrap items-center gap-2 py-1.5 text-sm">
                     <span className="min-w-0 flex-1 text-admin-fg-default">
                       {candidate.title}
-                      <span className="ml-2 text-xs text-admin-fg-muted">{candidate.professionId ?? '-'}</span>
+                      <span className="ml-2 text-xs text-admin-fg-muted">{candidate.professionId ?? 'No profession'}</span>
                     </span>
                     <Button
                       size="sm"

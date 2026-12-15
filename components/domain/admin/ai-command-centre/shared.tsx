@@ -142,13 +142,13 @@ export function StatusBadge({ status, kind }: { status: string | null | undefine
 }
 
 export function formatTime(value: string | null | undefined): string {
-  if (!value) return '-';
+  if (!value) return 'No date';
   const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? '-' : d.toLocaleString();
+  return Number.isNaN(d.getTime()) ? 'No date' : d.toLocaleString();
 }
 
 export function usd(value: number | null | undefined): string {
-  if (value === null || value === undefined) return '-';
+  if (value === null || value === undefined) return 'Not available';
   return `$${value.toFixed(value < 1 ? 4 : 2)}`;
 }
 

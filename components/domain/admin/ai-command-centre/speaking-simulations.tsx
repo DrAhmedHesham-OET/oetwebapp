@@ -82,7 +82,7 @@ export default function SpeakingSimulationsView({
                       <StatusBadge status={d.status} />
                     </td>
                     <td className={tdClass}>{flagged === 0 ? <Badge variant="success">none</Badge> : <Badge variant="danger">{flagged}</Badge>}</td>
-                    <td className={tdClass}>{coached === 0 ? '-' : <Badge variant="danger">{coached}</Badge>}</td>
+                    <td className={tdClass}>{coached === 0 ? 'None' : <Badge variant="danger">{coached}</Badge>}</td>
                     <td className={tdClass}>{usd(d.body.costUsd)}</td>
                     <td className={tdClass}>
                       <Button variant="outline" size="sm" onClick={() => setOpenId(d.id)}>
@@ -103,7 +103,7 @@ export default function SpeakingSimulationsView({
               <strong>{BEHAVIOUR_LABEL[open.body.behaviour] ?? open.body.behaviour}</strong>
               <StatusBadge status={open.status} />
               <span className="text-xs text-admin-fg-muted">
-                {open.body.provider ?? '-'} {open.body.model ?? ''}
+                {open.body.provider ?? 'Not recorded'} {open.body.model ?? ''}
               </span>
             </div>
             {open.body.error ? <Notice tone="error">{open.body.error}</Notice> : null}

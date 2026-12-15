@@ -122,14 +122,14 @@ function TurnDetail({ title, turn }: { title: string; turn: LiveRunTurn }) {
           <dt className="inline text-admin-fg-muted">Navigation row: </dt>
           <dd className="inline">
             {turn.navSource
-              ? `${turn.navSource} / ${turn.navOutcome ?? '-'}${turn.navReason ? ` (${turn.navReason})` : ''}`
+              ? `${turn.navSource} / ${turn.navOutcome ?? 'none'}${turn.navReason ? ` (${turn.navReason})` : ''}`
               : 'none recorded'}
           </dd>
         </div>
         <div>
           <dt className="inline text-admin-fg-muted">Resolved intent: </dt>
           <dd className="inline">
-            {turn.resolvedIntentId ?? '-'}
+            {turn.resolvedIntentId ?? 'None'}
             {turn.matchMethod ? ` via ${turn.matchMethod}${turn.matchCached ? ' (remembered)' : ''}` : ''}
             {turn.score != null ? ` · score ${turn.score}` : ''}
           </dd>
@@ -137,12 +137,12 @@ function TurnDetail({ title, turn }: { title: string; turn: LiveRunTurn }) {
         <div>
           <dt className="inline text-admin-fg-muted">Resource / route: </dt>
           <dd className="inline">
-            {turn.resourceId ?? '-'} {turn.route ? `· ${turn.route}` : ''}
+            {turn.resourceId ?? 'None'} {turn.route ? `· ${turn.route}` : ''}
           </dd>
         </div>
         <div>
           <dt className="inline text-admin-fg-muted">Joined on: </dt>
-          <dd className="inline">{turn.joinedOn ?? '-'}</dd>
+          <dd className="inline">{turn.joinedOn ?? 'Not recorded'}</dd>
         </div>
         <div>
           <dt className="inline text-admin-fg-muted">Served by: </dt>
@@ -657,7 +657,7 @@ export function SamiLiveRun() {
                         {preview(r.question, 110)}
                       </td>
                       <td className="px-3 py-2">
-                        {r.turn ? <HandledBadge value={r.turn.handledBy} /> : '-'}
+                        {r.turn ? <HandledBadge value={r.turn.handledBy} /> : 'Not run'}
                         {r.turn?.classifierRateLimited && (
                           <div className="mt-1">
                             <Badge variant="warning" intensity="tinted" size="sm">
@@ -670,7 +670,7 @@ export function SamiLiveRun() {
                         <OutcomeBadge value={r.outcome} />
                       </td>
                       <td className="px-3 py-2 tabular-nums">
-                        {r.turn ? `${r.turn.latencyMs.toLocaleString()} ms` : '-'}
+                        {r.turn ? `${r.turn.latencyMs.toLocaleString()} ms` : 'Not run'}
                       </td>
                       <td className="max-w-[26rem] px-3 py-2 text-admin-fg-default" dir="auto">
                         {r.turn ? preview(r.turn.answerText || r.turn.errorMessage || '', 160) : r.note ?? ''}

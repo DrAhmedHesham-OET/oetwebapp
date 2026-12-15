@@ -94,7 +94,7 @@ export default function CalibrationReviewAuditPanel() {
                     </td>
                     <td className="p-3">
                       <p>{row.provider}/{row.modelId}</p>
-                      <p className="text-xs text-admin-fg-muted"><code>{row.graderVersion ?? '-'}</code></p>
+                      <p className="text-xs text-admin-fg-muted"><code>{row.graderVersion ?? 'Not recorded'}</code></p>
                     </td>
                     <td className="p-3">
                       {review ? (

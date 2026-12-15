@@ -551,7 +551,7 @@ export default function SpeakingLiveTest({ versionId, versionStatus, ownerReview
                       ) : null}
                     </td>
                     <td className={tdClass}>{t.body.voice}</td>
-                    <td className={tdClass}>{t.body.durationSeconds ? `${Math.floor(t.body.durationSeconds / 60)}:${String(t.body.durationSeconds % 60).padStart(2, '0')}` : '-'}</td>
+                    <td className={tdClass}>{t.body.durationSeconds ? `${Math.floor(t.body.durationSeconds / 60)}:${String(t.body.durationSeconds % 60).padStart(2, '0')}` : 'Not recorded'}</td>
                     <td className={tdClass}>
                       <StatusBadge status={t.status} />
                       {t.body.blockers.length > 0 ? <span className="block text-xs text-admin-fg-muted">{t.body.blockers.join(' ')}</span> : null}

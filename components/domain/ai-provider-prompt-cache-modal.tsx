@@ -59,8 +59,8 @@ function ProbeResult({ result }: { result: AiPromptCacheProbeResult }) {
                 <td className="py-1 pr-3 whitespace-nowrap">
                   {new Date(call.startedAt).toLocaleTimeString()} ({call.latencyMs} ms)
                 </td>
-                <td className="py-1 pr-3 text-right tabular-nums">{call.accepted ? call.promptTokens.toLocaleString() : '-'}</td>
-                <td className="py-1 pr-3 text-right tabular-nums">{call.accepted ? call.cachedTokens.toLocaleString() : '-'}</td>
+                <td className="py-1 pr-3 text-right tabular-nums">{call.accepted ? call.promptTokens.toLocaleString() : 'No data'}</td>
+                <td className="py-1 pr-3 text-right tabular-nums">{call.accepted ? call.cachedTokens.toLocaleString() : 'No data'}</td>
                 <td className="py-1">
                   {call.accepted ? (
                     <span className="break-words text-admin-fg-muted">

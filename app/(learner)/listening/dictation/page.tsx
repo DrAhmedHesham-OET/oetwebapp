@@ -266,13 +266,13 @@ const STAT_GRID = 'grid grid-cols-[repeat(auto-fit,minmax(min(100%,8.5rem),1fr))
 function StatsStrip({ stats, loading }: { stats: DictationStats | null; loading: boolean }) {
   // Counts, not statuses: one neutral tile style with an icon each (the old
   // per-tile status and violet/blue tints only decorated).
-  const count = (value: number | undefined) => (value == null ? '-' : <CountUp value={value} />);
+  const count = (value: number | undefined) => (value == null ? 'No data' : <CountUp value={value} />);
   const cards = [
     { label: 'Mastered', value: count(stats?.mastered), icon: Trophy },
     { label: 'Struggling', value: count(stats?.struggling), icon: AlertCircle },
     {
       label: 'Accuracy',
-      value: stats ? <CountUp value={Math.round(stats.accuracyPercentage)} suffix="%" /> : '-',
+      value: stats ? <CountUp value={Math.round(stats.accuracyPercentage)} suffix="%" /> : 'No data',
       icon: CheckCircle2,
     },
     { label: 'Total attempts', value: count(stats?.totalAttempted), icon: Sparkles },

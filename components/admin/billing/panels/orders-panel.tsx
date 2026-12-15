@@ -678,7 +678,7 @@ export default function AdminPaymentProofsPage() {
             {row.original.campaign ? <p className="break-words text-xs text-admin-fg-muted">{row.original.campaign}</p> : null}
           </div>
         ) : (
-          <span className="text-xs text-admin-fg-muted">-</span>
+          <span className="text-xs text-admin-fg-muted">Not recorded</span>
         );
       },
     },
@@ -687,9 +687,9 @@ export default function AdminPaymentProofsPage() {
       header: 'Candidate',
       cell: ({ row }) => (
         <div>
-          <p className="font-medium text-admin-fg-strong">{row.original.candidateFullName || '-'}</p>
-          <p className="text-xs text-admin-fg-muted">{row.original.candidateEmail || '-'}</p>
-          <p className="text-xs text-admin-fg-muted">{row.original.candidateWhatsApp || '-'}</p>
+          <p className="font-medium text-admin-fg-strong">{row.original.candidateFullName || 'No name'}</p>
+          <p className="text-xs text-admin-fg-muted">{row.original.candidateEmail || 'No email'}</p>
+          <p className="text-xs text-admin-fg-muted">{row.original.candidateWhatsApp || 'No WhatsApp'}</p>
         </div>
       ),
     },
@@ -707,7 +707,7 @@ export default function AdminPaymentProofsPage() {
               {summary.more > 0 ? <span className="font-normal text-admin-fg-muted"> and {summary.more} more</span> : null}
             </p>
             <p className="text-xs text-admin-fg-muted">
-              {summary.count} {summary.count === 1 ? 'item' : 'items'} · {titleise(row.original.paymentCategory || '-')}
+              {summary.count} {summary.count === 1 ? 'item' : 'items'} · {titleise(row.original.paymentCategory || 'No region')}
             </p>
           </div>
         );
@@ -720,7 +720,7 @@ export default function AdminPaymentProofsPage() {
         row.original.professionId ? (
           <span className="text-sm">{titleise(row.original.professionId)}</span>
         ) : (
-          <span className="text-xs text-admin-fg-muted">-</span>
+          <span className="text-xs text-admin-fg-muted">Not set</span>
         ),
     },
     {
@@ -757,13 +757,13 @@ export default function AdminPaymentProofsPage() {
         row.original.gateway ? (
           <span className="text-sm">{titleise(row.original.gateway)}</span>
         ) : (
-          <span className="text-xs text-admin-fg-muted">-</span>
+          <span className="text-xs text-admin-fg-muted">None</span>
         ),
     },
     {
       id: 'reference',
       header: 'Reference',
-      cell: ({ row }) => row.original.reference || '-',
+      cell: ({ row }) => row.original.reference || 'None',
     },
     {
       id: 'order',
@@ -773,7 +773,7 @@ export default function AdminPaymentProofsPage() {
         return orderId ? (
           <span className="block max-w-[10rem] truncate font-mono text-xs" title={orderId}>{orderId}</span>
         ) : (
-          <span className="text-xs text-admin-fg-muted">-</span>
+          <span className="text-xs text-admin-fg-muted">None</span>
         );
       },
     },
@@ -796,7 +796,7 @@ export default function AdminPaymentProofsPage() {
             </p>
           </div>
         ) : (
-          <span className="text-xs text-admin-fg-muted">-</span>
+          <span className="text-xs text-admin-fg-muted">No</span>
         ),
     },
     {
@@ -846,7 +846,7 @@ export default function AdminPaymentProofsPage() {
         const hl = highlightId && (row.original.subscriptionId === highlightId || row.original.userId === highlightId);
         return (
           <div className={hl ? 'rounded bg-[var(--admin-warning-tint)] px-2 py-1 ring-1 ring-[var(--admin-warning)]' : undefined}>
-            <p className="font-medium text-admin-fg-strong">{row.original.displayName || '-'}</p>
+            <p className="font-medium text-admin-fg-strong">{row.original.displayName || 'No name'}</p>
             <p className="text-xs text-admin-fg-muted">{row.original.email || row.original.userId}</p>
           </div>
         );
@@ -1328,20 +1328,20 @@ export default function AdminPaymentProofsPage() {
             <dl className="grid grid-cols-1 gap-x-6 gap-y-4 text-sm sm:grid-cols-2">
               {[
                 ['Candidate', fulfilmentDetails.displayName || fulfilmentDetails.userId],
-                ['Email', fulfilmentDetails.email || '-'],
+                ['Email', fulfilmentDetails.email || 'No email'],
                 ['Product', fulfilmentDetails.planName],
-                ['Order ID', fulfilmentDetails.orderId || '-'],
+                ['Order ID', fulfilmentDetails.orderId || 'None'],
                 ['Payment status', titleise(fulfilmentDetails.paymentStatus)],
                 ['Fulfilment status', titleise(fulfilmentDetails.fulfilmentStatus)],
                 [
                   'Amount',
                   fulfilmentDetails.amount != null
                     ? `${fulfilmentDetails.currency || ''} ${fulfilmentDetails.amount.toFixed(2)}`.trim()
-                    : '-',
+                    : 'Not recorded',
                 ],
-                ['Provider', fulfilmentDetails.gateway || fulfilmentDetails.paymentMethod || '-'],
-                ['Transaction reference', fulfilmentDetails.transactionId || '-'],
-                ['Paid at', fulfilmentDetails.paidAt ? new Date(fulfilmentDetails.paidAt).toLocaleString() : '-'],
+                ['Provider', fulfilmentDetails.gateway || fulfilmentDetails.paymentMethod || 'Not recorded'],
+                ['Transaction reference', fulfilmentDetails.transactionId || 'None'],
+                ['Paid at', fulfilmentDetails.paidAt ? new Date(fulfilmentDetails.paidAt).toLocaleString() : 'Not recorded'],
                 ['Delivery', DELIVERY_LABELS[fulfilmentDetails.deliveryMethod] ?? titleise(fulfilmentDetails.deliveryMethod)],
                 ['Subscription', fulfilmentDetails.subscriptionId],
               ].map(([label, value]) => (

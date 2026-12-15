@@ -280,7 +280,7 @@ export default function MockExamsPage() {
                     <p className="font-semibold text-navy">{r.reference}</p>
                     <p className="text-xs text-muted">{r.label}</p>
                     <p className="mt-1 text-sm text-navy tabular-nums">
-                      {SKILL_KEYS.map(([key, label]) => `${label} ${r[key].scaled ?? '-'}${r[key].grade ? ` (${r[key].grade})` : ''}`).join(' · ')}
+                      {SKILL_KEYS.map(([key, label]) => `${label} ${r[key].scaled ?? 'Not scored'}${r[key].grade ? ` (${r[key].grade})` : ''}`).join(' · ')}
                     </p>
                   </div>
                   <Button asChild size="sm" variant="outline">
@@ -306,7 +306,7 @@ export default function MockExamsPage() {
                   <li key={key} className="flex items-center justify-between gap-2 text-sm">
                     <span className="font-semibold text-navy">{label}</span>
                     <span className="text-muted tabular-nums">
-                      {score ?? '-'} / {target ?? '-'} · {status}
+                      {score ?? 'Not scored'} / {target ?? 'Not set'} · {status}
                     </span>
                   </li>
                 );
