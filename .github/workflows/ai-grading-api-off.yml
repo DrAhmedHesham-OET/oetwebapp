@@ -1,0 +1,39 @@
+name: ai-grading-api-off
+
+# Owner order (15 Dec 2026): remove the paid Anthropic API from the Writing and Speaking grading order so Claude Max answers first.
+# Manual dispatch only: never add a push, pull_request or schedule trigger. Stored admin login, audited admin save (a new saved
+# version of each grading stage, revertible from AI Pipelines). Preview writes nothing; apply needs confirm_apply yes. It changes no
+# Max hop, no reviewer stage, no key and no credit. The log carries stage keys, provider codes and versions only.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_apply:
+        description: 'yes = save the new order (anthropic hop off in writing.grade and speaking.grade); no = preview only'
+        required: true
+        type: choice
+        default: 'no'
+        options: ['no', 'yes']
+
+permissions:
+  contents: read
+
+# One admin session at a time: a second admin sign-in revokes the first.
+concurrency:
+  group: writing-qa-admin-singleton
+  cancel-in-progress: false
+
+jobs:
+  order:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - name: Remove the paid API from grading
+        env:
+          QA_CONFIRM_APPLY: ${{ github.event.inputs.confirm_apply }}
+          OET_ADMIN_EMAIL: ${{ secrets.OET_ADMIN_EMAIL }}
+          OET_ADMIN_PASSWORD: ${{ secrets.OET_ADMIN_PASSWORD }}
+        run: node scripts/qa/ai-grading-api-off.mjs
