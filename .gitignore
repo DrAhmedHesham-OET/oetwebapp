@@ -103,6 +103,8 @@ vitest_full_run.txt
 audit-*.png
 audit-*.md
 audit-*.snapshot.md
+# anti-slop audit and follow-up reports are tracked (owner order 15 Dec 2026)
+!anti-slop/audit-*.md
 fix_routes.py
 
 # Content / vendor drops that should not be in VCS
