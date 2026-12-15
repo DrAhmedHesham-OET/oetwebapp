@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Rulebook;
 using OetLearner.Api.Services.Writing;
@@ -33,6 +34,10 @@ public static class AiccWrFactSkeletonValidator
         ["SpeechPathology"] = ["speech patholog", "speech and language", "speech language", "speech therap"],
         ["Veterinary"] = ["veterinar", "vet "],
     };
+
+    // Long-interval dosing ("every three months", "monthly") is a real frequency the glossary, built for daily dosing, does not list.
+    private static readonly Regex LongInterval = new(
+        @"\b(?:fortnightly|monthly|quarterly|annually|yearly|(?:every|each)\s+(?:(?:other|\d{1,2}|[a-z]+)\s+)?(?:weeks?|months?|years?))\b", RegexOptions.IgnoreCase);
 
     public static bool TryDate(string? value, out DateOnly date)
         => DateOnly.TryParseExact(value?.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out date);
@@ -166,7 +171,7 @@ public static class AiccWrFactSkeletonValidator
 
             if (string.IsNullOrWhiteSpace(m.Frequency))
                 issues.Add(Issue(AiccSeverities.High, "inconsistency", $"{at}.frequency", m.Name, $"{m.Name} has no frequency."));
-            else if (ClinicalAbbreviationGlossary.FindFrequencies(m.Frequency).Count == 0)
+            else if (ClinicalAbbreviationGlossary.FindFrequencies(m.Frequency).Count == 0 && !LongInterval.IsMatch(m.Frequency))
                 issues.Add(Issue(AiccSeverities.Medium, "inconsistency", $"{at}.frequency", m.Frequency!, $"The frequency '{m.Frequency}' for {m.Name} is not one the clinical glossary recognises."));
 
             DateOnly? start = null;

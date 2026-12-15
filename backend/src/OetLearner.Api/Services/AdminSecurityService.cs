@@ -134,6 +134,10 @@ public sealed class AdminSecurityService(
         }
 
         var updatedCsv = string.Join(',', currentList);
+        if (updatedCsv.Length > 2000)
+        {
+            throw ApiException.Validation("device_exemption_list_full", "The device exemption list is full. Remove an account that no longer needs it, then try again.");
+        }
         row.SecurityDeviceVerificationExemptEmails = updatedCsv.Length > 0 ? updatedCsv : null;
 
         if (db.Entry(row).State == EntityState.Detached)

@@ -45,10 +45,17 @@ public sealed class AiccWrRulebookCheck(WritingRuleEngine engine)
                 IsModelAnswer: true,
                 DateAnchor: WritingScenarioSourceExceptions.DateAnchor(Guid.Empty, content.Task.TodayDate, notes, content.Task.Instruction),
                 PatientAgeContradicted: WritingScenarioSourceExceptions.PatientAgeContradicted(Guid.Empty))));
+            // The same trace the website's publish step requires (model_answer_unmapped_sentence): without it a letter is
+            // approved here and then refused when the learner task is created.
+            var untraced = WritingModelAnswerGroundingValidator.Validate(AiccWrContentReader.LetterText(letter),
+                [.. content.Notes.Where(n => !string.IsNullOrWhiteSpace(n.Text)).Select(n => n.Text), content.Task.Instruction ?? string.Empty]).UnmappedSentences;
             return findings.Select(f => Issue(
                 f.Severity is RuleSeverity.Info ? AiccSeverities.Low : f.Severity is RuleSeverity.Minor ? AiccSeverities.Medium : AiccSeverities.High,
                 f.Quote ?? string.Empty,
-                $"Platform Model Answer rulebook ({f.RuleId}): {f.Message}" + (string.IsNullOrWhiteSpace(f.FixSuggestion) ? string.Empty : $" Suggested fix: {f.FixSuggestion}"))).ToList();
+                $"Platform Model Answer rulebook ({f.RuleId}): {f.Message}" + (string.IsNullOrWhiteSpace(f.FixSuggestion) ? string.Empty : $" Suggested fix: {f.FixSuggestion}")))
+                .Concat(untraced.Select(s => Issue(AiccSeverities.High, s,
+                    "The website will refuse to publish this sentence: it cannot be traced to a case note or the task (model_answer_unmapped_sentence). Reword it using the note's own words.")))
+                .ToList();
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
