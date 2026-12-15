@@ -334,14 +334,17 @@ jobs:
       # web build (owner request 4 Dec 2026, shorter deploys). Later runs that day restore it, and an exact hit skips the export.
       - id: cache-day
         run: echo "day=$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
+      # Stylesheets are part of the key: the Turbopack build cache served a stale app/globals.css after it changed
+      # (15 Dec 2026: release 1da6fa480 shipped the October base layer with fresh utilities), so a stylesheet change
+      # starts from a cold Next cache instead of a restored one.
       - uses: actions/cache@v4
         id: mount-cache
         if: ${{ github.event_name != 'pull_request' && !inputs.benchmark }}
         with:
           path: .build-cache
-          key: web-mounts-${{ runner.os }}-${{ runner.arch }}-node22-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json', '.npmrc', 'Dockerfile', 'next.config.ts') }}-${{ steps.cache-day.outputs.day }}
+          key: web-mounts-${{ runner.os }}-${{ runner.arch }}-node22-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json', '.npmrc', 'Dockerfile', 'next.config.ts', 'app/**/*.css', 'app/**/*.scss', 'components/**/*.css', 'components/**/*.scss') }}-${{ steps.cache-day.outputs.day }}
           restore-keys: |
-            web-mounts-${{ runner.os }}-${{ runner.arch }}-node22-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json', '.npmrc', 'Dockerfile', 'next.config.ts') }}-
+            web-mounts-${{ runner.os }}-${{ runner.arch }}-node22-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json', '.npmrc', 'Dockerfile', 'next.config.ts', 'app/**/*.css', 'app/**/*.scss', 'components/**/*.css', 'components/**/*.scss') }}-
       - uses: reproducible-containers/buildkit-cache-dance@4b2444fec0c0fb9dbf175a96c094720a692ef810
         if: ${{ github.event_name != 'pull_request' && !inputs.benchmark }}
         with:
