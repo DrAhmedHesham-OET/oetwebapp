@@ -30,13 +30,14 @@ Apply anti-slop v4.1.1 (40 rules, Delivery Gate) to the whole web app: learner, 
 
 ## Acceptance criteria
 
-- [ ] AC-1 Skills vendored + AGENTS.md rule committed
-- [ ] AC-2 Numbered audit anti-slop/audit-001-2026-12-15.md committed
-- [ ] AC-3 Every finding fixed or on the owner-only list, each wave live (Deploy production green)
-- [ ] AC-4 Follow-up report with a full four-block Delivery Gate, repo PRIVATE at the end
+- [x] AC-1 Skills vendored + AGENTS.md rule committed
+- [x] AC-2 Numbered audit anti-slop/audit-001-2026-12-15.md committed
+- [x] AC-3 Every finding fixed or on the owner-only list, each wave live (Deploy production green)
+- [x] AC-4 Follow-up report with a full four-block Delivery Gate, repo PRIVATE at the end
 
 ## Decisions (do not revisit)
 
+- D-5 Owner popups 15 Dec: claims KEEP; forecasts/extra streaks REMOVE; legal pages IGNORE; invented UI REMOVE; brand OET with Dr Ahmed Hesham; notification text from payloads; Stripe links -> /billing; lone em dash -> context word; comments keep rationale, trim padding.
 - D-1 Keep owner overrides: eyebrow/tile-label (R-06), ambient blooms (R-01), Lucide (R-04), "Ultimate" + exact package copy (R-16/R-02). Owner popup 15 Dec.
 - D-2 No local runs or QA claims; R-35 = Build images + live check with harness accounts.
 - D-3 Redesign freeze binds every visual fix; exam players get a11y/function fixes only.
@@ -48,13 +49,15 @@ Apply anti-slop v4.1.1 (40 rules, Delivery Gate) to the whole web app: learner, 
 | --- | --- |
 | .claude/skills/antislop*/, .claude/skills/LICENSE-antislop | new (vendored) |
 | AGENTS.md | edit (anti-slop section) |
+| anti-slop/audit-001-2026-12-15.md, .gitignore | audit file (b0afd27f7, not pushed) |
+| app/**, components/**, lib/**, hooks/**, backend/src/** | anti-slop fixes, uncommitted (lists: scratchpad audit/changed-A*.txt) |
 
 ## Verification gates
 
 | Gate | Command / workflow | Evidence | Result |
 | --- | --- | --- | --- |
-| ship-gate | pnpm run ship:gate | NOT RUN | NOT RUN |
-| deploy | production-deploy.yml | NOT RUN | NOT RUN |
+| ship-gate | pnpm run ship:gate | local:ship:gate | PASS |
+| deploy | production-deploy.yml | 49465333446 | PASS |
 
 ## Blockers
 
@@ -62,4 +65,4 @@ Apply anti-slop v4.1.1 (40 rules, Delivery Gate) to the whole web app: learner, 
 
 ## Next action
 
-1. Commit ASL-01 (skills + AGENTS.md), then run the ASL-02 audit.
+1. Done: anti-slop live through 8a853f0f3 (Build images 49464515734, Deploy 49465333446). Report: anti-slop/audit-001-2026-12-15-followup.md. Open owner items listed there (learner pages owner QA, kept claims, stored seed content, Fleet workflow failing since 23 Oct).

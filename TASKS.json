@@ -983,7 +983,7 @@
     {
       "id": "ASL-01",
       "title": "Vendor anti-slop skills into .claude/skills and add the AGENTS.md rule",
-      "status": "in_progress",
+      "status": "done",
       "owner": "antislop",
       "blockedBy": [],
       "verify": "docs-only commit; ship stays private",
@@ -993,7 +993,7 @@
     {
       "id": "ASL-02",
       "title": "Read-only audit: mechanical scans + 8 surface subagents -> anti-slop/audit-001-2026-12-15.md",
-      "status": "pending",
+      "status": "done",
       "owner": "antislop",
       "blockedBy": [
         "ASL-01"
@@ -1005,7 +1005,7 @@
     {
       "id": "ASL-03",
       "title": "Wave 1: primitives and tokens (cursor, focus rings, contrast via -strong tokens, icon names, reduced motion)",
-      "status": "pending",
+      "status": "done",
       "owner": "antislop",
       "blockedBy": [
         "ASL-02"
@@ -1017,7 +1017,7 @@
     {
       "id": "ASL-04",
       "title": "Wave 2: frontend copy (em dashes in UI strings, generic CTAs, buzzwords, copy patterns)",
-      "status": "pending",
+      "status": "done",
       "owner": "antislop",
       "blockedBy": [
         "ASL-02"
@@ -1029,7 +1029,7 @@
     {
       "id": "ASL-05",
       "title": "Wave 3: learner + public page findings (R-24/26/27/03/39/40)",
-      "status": "pending",
+      "status": "done",
       "owner": "antislop",
       "blockedBy": [
         "ASL-02"
@@ -1041,7 +1041,7 @@
     {
       "id": "ASL-06",
       "title": "Wave 4: admin, tutor, sponsor findings",
-      "status": "pending",
+      "status": "done",
       "owner": "antislop",
       "blockedBy": [
         "ASL-02"
@@ -1053,7 +1053,7 @@
     {
       "id": "ASL-07",
       "title": "Wave 5: backend user text (emails, notifications, invoice text, error messages)",
-      "status": "pending",
+      "status": "done",
       "owner": "antislop",
       "blockedBy": [
         "ASL-02"
@@ -1065,7 +1065,7 @@
     {
       "id": "ASL-08",
       "title": "Wave 6: frontend comment hygiene (antislop-code)",
-      "status": "pending",
+      "status": "done",
       "owner": "antislop",
       "blockedBy": [
         "ASL-02"
@@ -1077,7 +1077,7 @@
     {
       "id": "ASL-09",
       "title": "Wave 7: backend comment hygiene (antislop-code)",
-      "status": "pending",
+      "status": "done",
       "owner": "antislop",
       "blockedBy": [
         "ASL-02"
@@ -1089,7 +1089,7 @@
     {
       "id": "ASL-10",
       "title": "Follow-up report with full Delivery Gate + owner-only list",
-      "status": "pending",
+      "status": "done",
       "owner": "antislop",
       "blockedBy": [
         "ASL-03",
