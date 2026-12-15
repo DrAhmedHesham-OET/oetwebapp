@@ -53,6 +53,16 @@ def call(path, data):
         return json.load(reply)
 
 
+def idle_cores():
+    def sample():
+        line = Path("/proc/stat").read_text().splitlines()[0].split()
+        return int(line[4]), int(line[8]), time.monotonic()
+    before = sample()
+    time.sleep(2)
+    after = sample()
+    return (after[0] - before[0] - max(0, after[1] - before[1])) / ((after[2] - before[2]) * os.sysconf("SC_CLK_TCK"))
+
+
 def capacity(settings, running=False):
     try:
         if MARKER.exists() and time.time() - MARKER.stat().st_mtime < 1200:
@@ -70,6 +80,10 @@ def capacity(settings, running=False):
         for resource, limit in (("cpu", settings["pressure"]), ("memory", 5)):
             pressure = Path("/proc/pressure/" + resource).read_text()
             if float(re.search(r"some avg10=([\d.]+)", pressure)[1]) >= limit:
+                # PSI counts throttled neighbours even when several CPUs are idle.
+                # Require sustained headroom for the full QA quota plus one spare CPU.
+                if resource == "cpu" and min(idle_cores(), idle_cores()) >= 2.5:
+                    continue
                 return "Waiting for lower " + resource + " pressure"
         return ""
     except (OSError, ValueError, KeyError, TypeError):
@@ -164,7 +178,14 @@ def run(live, settings, job):
             if interrupted:
                 raise InterruptedError()
             progress[0] = "Starting private app"
-            compose(env, "up", "--no-build", "--pull", "never", "-d", "--wait", "--wait-timeout", "200", timeout=220)
+            try:
+                compose(env, "up", "--no-build", "--pull", "never", "-d", "--wait", "--wait-timeout", "200", timeout=220)
+            except subprocess.CalledProcessError:
+                logs = subprocess.run(BASE + ["logs", "--no-color", "--tail", "120", "api", "db"],
+                                      env=env, capture_output=True, text=True, timeout=10).stdout
+                codes = re.findall(r"(?:[A-Za-z.]+Exception|[0-9A-Z]{5}: )", logs)
+                progress[0] += " " + " ".join(dict.fromkeys(codes))[:160]
+                raise
             progress[0] = "Opening the private app"
             if interrupted:
                 raise InterruptedError()

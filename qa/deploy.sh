@@ -42,6 +42,7 @@ systemctl daemon-reload
 since=$(date +%s)
 systemctl enable --now oet-qa.service
 systemctl is-active oet-qa.service
+python3 -B -c 'from worker import idle_cores; print("Host idle CPUs after steal", round(idle_cores(), 2))'
 systemctl show oetqa.slice -p MemoryMax -p MemorySwapMax -p CPUQuotaPerSecUSec
 awk '/^Mem(Total|Available):/ {print $1, int($2/1024), "MiB"}' /proc/meminfo
 for _ in {1..18}; do
