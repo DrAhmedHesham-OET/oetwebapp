@@ -3,7 +3,7 @@ import { Suspense } from 'react';
 import { DeviceVerifyPageContent } from './page-content';
 
 export const metadata: Metadata = {
-  title: 'Verify this device · OET with Dr Ahmed Hesham',
+  title: { absolute: 'Verify this device | OET with Dr Ahmed Hesham' },
   robots: { index: false, follow: false },
 };
 

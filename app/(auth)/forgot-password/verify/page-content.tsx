@@ -55,9 +55,9 @@ export function ForgotPasswordVerifyPageContent() {
     <AuthScreenShell
       brandHref={AUTH_ROUTES.signIn}
       brandLabel="OET"
-      eyebrow="Verify Reset OTP"
+      eyebrow="Reset your password"
       title={deliveryChannel === 'sms' ? 'Check Your Phone' : 'Check Your Email'}
-      subtitle={`Step 2 of 3. Enter the 6 digit reset code sent by ${deliveryLabel} so we can unlock the new-password screen.`}
+      subtitle={`Step 2 of 3. Enter the 6-digit reset code sent by ${deliveryLabel}. Then you can choose a new password.`}
       footer={
         <p className={styles.resend}>
           Need to use another email?{' '}

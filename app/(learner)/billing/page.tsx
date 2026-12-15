@@ -51,7 +51,7 @@ function getPaymentBanner(payment: string | null, gateway: string | null) {
   const gatewayLabel = gateway ? gateway.charAt(0).toUpperCase() + gateway.slice(1) : 'payment';
   switch (payment) {
     case 'success':
-      return { variant: 'success' as const, message: `Your ${gatewayLabel} checkout completed. We'll refresh your subscription once the webhook arrives.` };
+      return { variant: 'success' as const, message: `Your ${gatewayLabel} checkout completed. Access starts when the payment provider confirms your payment.` };
     case 'cancelled':
       return { variant: 'warning' as const, message: `Your ${gatewayLabel} checkout was cancelled before payment. Nothing changed on your subscription.` };
     case 'failed':
@@ -273,9 +273,9 @@ export default function BillingPage() {
           {paymentBanner ? <InlineAlert variant={paymentBanner.variant}>{paymentBanner.message}</InlineAlert> : null}
           {isPastDue ? (
             <InlineAlert variant="error">
-              Your last payment failed. Please{' '}
-              <a href="/billing/update-card" className="underline font-medium">update your payment method</a>
-              {' '}to restore full access.
+              Your last payment failed. To restore full access, pay again from{' '}
+              <Link href="/subscriptions" className="underline font-medium">Subscriptions &amp; Packages</Link>
+              {' '}or upload a bank transfer proof below.
             </InlineAlert>
           ) : null}
           {freezeLoadFailed ? (
@@ -293,7 +293,7 @@ export default function BillingPage() {
         <Card padding="sm" className="flex flex-col gap-3 text-sm sm:flex-row sm:items-center sm:justify-between">
           <p className="text-muted">
             <span className="font-medium text-navy">Paid by bank transfer or wallet?</span>{' '}
-            Upload your payment proof — access is granted after admin approval (within 12 hours).
+            Upload your payment proof. Access is granted after admin approval (within 12 hours).
           </p>
           <Button asChild size="sm" className="shrink-0">
             <Link href="/billing/manual-payment">Upload payment proof</Link>

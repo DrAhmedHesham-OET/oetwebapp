@@ -3,7 +3,7 @@ import { Suspense } from 'react';
 import { ExternalAuthCallbackPageContent } from './page-content';
 
 export const metadata: Metadata = {
-  title: 'Signing you in · OET with Dr Ahmed Hesham',
+  title: { absolute: 'Signing you in | OET with Dr Ahmed Hesham' },
   robots: { index: false, follow: false },
 };
 

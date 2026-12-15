@@ -10,23 +10,27 @@
   --auth-accent-soft: rgba(123, 121, 255, 0.12);
   --auth-input-border: rgba(117, 131, 178, 0.28);
   --auth-input-bg: rgba(255, 255, 255, 0.85);
+  /* The auth shell is light-only, so the themed DESIGN.md tokens used inside it keep their light values in dark mode. */
+  --color-primary: #7c3aed;
+  --color-primary-dark: #6d28d9;
+  --color-navy: #0f172a;
+  --color-lavender: #ede9fe;
+  --color-background-light: #f7f5ef;
+  --color-surface: #fffefb;
+  --color-muted: #526072;
+  --color-warning-strong: #b45309;
+  --color-success-strong: #047857;
+  --color-danger-strong: #b91c1c;
+  --color-info: #2563eb;
+  --color-border: #d8e0e8;
+  --color-border-hover: #b9c6d1;
+  color-scheme: light;
   position: relative;
   min-height: 100vh;
   min-height: 100dvh;
   overflow-x: hidden;
   overflow-y: auto;
   background: var(--auth-bg);
-}
-
-.page::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background:
-    radial-gradient(circle at 18% 18%, rgba(255, 170, 212, 0.18), transparent 22%),
-    radial-gradient(circle at 82% 14%, rgba(160, 171, 255, 0.16), transparent 16%),
-    radial-gradient(circle at 52% 85%, rgba(199, 179, 255, 0.2), transparent 18%);
-  pointer-events: none;
 }
 
 .shape {

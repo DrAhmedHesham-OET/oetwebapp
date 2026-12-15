@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { CountUp } from '@/components/ui/count-up';
+import { CopyField } from '@/components/checkout/copy-field';
 import { Input } from '@/components/ui/form-controls';
 import { MotionSection } from '@/components/ui/motion-primitives';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -150,7 +151,7 @@ export default function ScoreGuaranteePage() {
           eyebrow="Eligibility"
           icon={Shield}
           title="Guarantee terms and review workflow"
-          description="The pledge is intentionally strict so the program can launch without manual exceptions or abuse-prone loopholes."
+          description="The same rules apply to every pledge, with no exceptions."
         />
         <Card padding="lg">
           <ul className="list-disc space-y-1 ps-5 text-sm text-muted">
@@ -168,7 +169,7 @@ export default function ScoreGuaranteePage() {
             eyebrow="Activate"
             icon={Shield}
             title="Request score-guarantee eligibility"
-            description="Enter your current OET score so the backend can record the pledge terms available to your subscription."
+            description="Enter your current OET score to record a pledge on your subscription."
           />
           <Card padding="lg">
             <div className="flex max-w-md flex-col items-stretch gap-3 sm:flex-row sm:items-end">
@@ -198,7 +199,7 @@ export default function ScoreGuaranteePage() {
               </Button>
             </div>
             <p className="mt-3 text-xs text-muted">
-              Requires an active subscription. Exact pledge terms are confirmed by the backend after activation.
+              Requires an active subscription. Your target score and pledge end date appear here after activation.
             </p>
           </Card>
         </MotionSection>
@@ -251,20 +252,23 @@ export default function ScoreGuaranteePage() {
             eyebrow="Submit a claim"
             icon={Upload}
             title="Claim submission requires official result proof"
-            description="Direct claim submission is disabled until an evidence-upload workflow is available. Contact support with your official OET result from the pledge window."
+            description="Claims are made by email. Send support your official OET result from the pledge window."
           />
           <InlineAlert
             variant="info"
             live="polite"
             className="max-w-2xl"
             action={(
-              <Button variant="outline" size="sm" disabled>
-                Direct claim submission unavailable
+              <Button asChild variant="outline" size="sm">
+                <a href={`mailto:support@oetwithdrhesham.co.uk?subject=${encodeURIComponent(`Score guarantee claim ${pledge.id}`)}`}>
+                  Email support
+                </a>
               </Button>
             )}
           >
             Email support with your pledge ID, official OET result, and the result date. Claims are not approved without verifiable evidence.
           </InlineAlert>
+          <CopyField label="Pledge ID" value={pledge.id} className="max-w-md" />
         </MotionSection>
       ) : null}
 

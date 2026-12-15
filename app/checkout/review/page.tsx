@@ -708,12 +708,9 @@ function CheckoutReviewContent() {
           </Link>
           <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <p className="text-xs font-semibold uppercase text-primary">Secure checkout</p>
+              <p className="text-xs font-semibold uppercase text-primary">Checkout</p>
               <h1 className="mt-1 text-3xl font-semibold tracking-tight">Choose how you&apos;d like to pay</h1>
               <p className="mt-2 text-sm text-muted">Pick a payment route, then review your order summary.</p>
-            </div>
-            <div className="inline-flex items-center gap-2 rounded-lg border border-border bg-background-light px-3 py-2 text-sm">
-              <ShieldCheck className="h-4 w-4 text-success-strong" /> Secure checkout
             </div>
           </div>
         </div>
@@ -743,7 +740,7 @@ function CheckoutReviewContent() {
               <Wallet className="h-5 w-5 text-primary" /> How would you like to pay?
             </h2>
             <p className="mt-1 text-sm text-muted">
-              Every option is secure — access unlocks as soon as your payment is verified and confirmed.
+              Your access starts as soon as your payment is confirmed.
             </p>
 
             <div className="mt-5">
@@ -869,7 +866,7 @@ function CheckoutReviewContent() {
                           disabled={!quote}
                         />
                         <p className="mt-3 text-xs leading-5 text-muted">
-                          Pay securely without leaving this page. Your account unlocks the moment your payment is confirmed.
+                          Pay without leaving this page. Your access starts as soon as your payment is confirmed.
                         </p>
                       </div>
                     ) : selectedGateway === 'whop' && whopCheckout ? (
@@ -909,7 +906,7 @@ function CheckoutReviewContent() {
                           }}
                         />
                         <p className="mt-3 text-xs leading-5 text-muted">
-                          Pay on this page. Access unlocks after the payment provider confirms the charge.
+                          Pay on this page. Your access starts when the payment provider confirms your payment.
                         </p>
                         <Button
                           className="mt-3"
@@ -940,7 +937,7 @@ function CheckoutReviewContent() {
                           >
                             Try again
                           </button>
-                          <span> — or choose another payment route above.</span>
+                          <span>, or choose another payment route above.</span>
                         </InlineAlert>
                       ) : (
                         <InlineAlert variant="info">
@@ -954,8 +951,8 @@ function CheckoutReviewContent() {
                         </Button>
                         <p className="mt-3 text-xs leading-5 text-muted">
                           {usesOnSiteCheckout
-                            ? 'Payment stays on this page. Your account unlocks after webhook confirmation.'
-                            : 'Payment opens in the hosted portal. Your account unlocks after webhook confirmation.'}
+                            ? 'Payment stays on this page. Your access starts when the payment provider confirms your payment.'
+                            : 'Payment opens on the payment provider page. Your access starts when the provider confirms your payment.'}
                         </p>
                       </>
                     )}
@@ -1019,9 +1016,9 @@ function CheckoutReviewContent() {
                 </>
               ) : (
                 <>
-                  <Row label="Subtotal" value={quote ? formatMoney(quote.subtotalAmount, { currency: quote.currency }) : '—'} />
-                  <Row label="Discount" value={quote ? `-${formatMoney(quote.discountAmount, { currency: quote.currency })}` : '—'} />
-                  <Row strong label="Amount due" value={quote ? formatMoney(quote.totalAmount, { currency: quote.currency }) : '—'} />
+                  <Row label="Subtotal" value={quote ? formatMoney(quote.subtotalAmount, { currency: quote.currency }) : 'Not available'} />
+                  <Row label="Discount" value={quote ? `-${formatMoney(quote.discountAmount, { currency: quote.currency })}` : 'Not available'} />
+                  <Row strong label="Amount due" value={quote ? formatMoney(quote.totalAmount, { currency: quote.currency }) : 'Not available'} />
                 </>
               )}
             </div>
@@ -1029,7 +1026,7 @@ function CheckoutReviewContent() {
             {quote && quoteSecondsLeft !== null ? (
               <p className="mt-3 text-xs text-muted">
                 {quoteSecondsLeft > 0
-                  ? `Quoted price valid for ${formatCountdown(quoteSecondsLeft)} — it refreshes automatically.`
+                  ? `Quoted price valid for ${formatCountdown(quoteSecondsLeft)}. It refreshes automatically.`
                   : 'Refreshing your quote with current pricing…'}
               </p>
             ) : null}
@@ -1136,11 +1133,11 @@ function PlanBlockedScreen({
     browseLabel = 'Browse packages';
   } else if (block.code === 'profession_mismatch') {
     title = 'This package is for a different profession';
-    explanation = `${registeredAs} Every package is built around one profession, so the videos and materials you would get here would not match your exam. Pick a package for your profession, or message us on WhatsApp if your profession is recorded incorrectly — we can change it for you.`;
+    explanation = `${registeredAs} Every package is built around one profession, so the videos and materials you would get here would not match your exam. Pick a package for your profession, or message us on WhatsApp if your profession is recorded incorrectly. We can change it for you.`;
     help = 'Ask us to change my profession';
   } else {
     title = 'This package has no content for your profession yet';
-    explanation = `${registeredAs} We have not finished building this package's content for your profession, so we cannot sell it to you yet. Message us on WhatsApp — we will tell you when it is ready, or point you at a package that already fits.`;
+    explanation = `${registeredAs} We have not finished building this package's content for your profession, so we cannot sell it to you yet. Message us on WhatsApp. We will tell you when it is ready, or point you at a package that already fits.`;
     help = 'Ask us about this package';
   }
 
@@ -1231,13 +1228,13 @@ function QuoteProblem({
 function methodBrand(method: PaymentMethodOption): { title: string; subtitle: string } {
   switch (method.name) {
     case 'whop':
-      return { title: 'Whop', subtitle: 'Pay on this page — cards and wallets' };
+      return { title: 'Whop', subtitle: 'Pay on this page with a card or wallet' };
     case 'fawaterak':
       return { title: 'Fawaterak', subtitle: 'Secure card checkout in an on-page window' };
     case 'paypal':
       return { title: 'PayPal', subtitle: 'Pay with your PayPal balance or card' };
     case 'stripe':
-      return { title: 'Stripe', subtitle: 'Credit or debit card — Visa, Mastercard, Amex' };
+      return { title: 'Stripe', subtitle: 'Credit or debit card (Visa, Mastercard, Amex)' };
     case 'checkoutcom':
       return { title: 'Checkout.com', subtitle: 'Credit or debit card' };
     case 'paymob':

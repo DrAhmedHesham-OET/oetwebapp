@@ -218,7 +218,7 @@ export function UnitAudio({
           {phase === 'ready' ? 'Press Play when you are ready' : null}
           {phase === 'starting' ? 'Starting the audio…' : null}
           {phase === 'blocked' ? 'Press Start to hear the audio' : null}
-          {phase === 'playing' ? 'Playing — listen carefully' : null}
+          {phase === 'playing' ? 'Playing, listen carefully' : null}
           {phase === 'ended' ? 'Audio finished' : null}
           {phase === 'stalled' ? 'The audio did not start' : null}
         </span>

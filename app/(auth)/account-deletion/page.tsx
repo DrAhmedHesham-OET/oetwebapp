@@ -6,7 +6,7 @@ import legalStyles from '../../terms/terms.module.scss';
 import { AUTH_ROUTES } from '@/lib/auth/routes';
 
 export const metadata: Metadata = {
-  title: 'Delete your account · OET with Dr Ahmed Hesham',
+  title: { absolute: 'Delete your account | OET with Dr Ahmed Hesham' },
   description:
     'How to request deletion of your OET with Dr Ahmed Hesham account and associated data, in the app or by email. Play Data Deletion URL.',
 };
@@ -45,7 +45,7 @@ export default function AccountDeletionPage() {
               <header className={legalStyles.sectionHeader}>
                 <span className={legalStyles.sectionNumber} aria-hidden="true">1</span>
                 <h2 id="delete-in-app-title" className={legalStyles.sectionTitle}>
-                  Option A — delete inside the app (fastest)
+                  Option A: delete inside the app (fastest)
                 </h2>
               </header>
               <ul className={legalStyles.sectionList}>
@@ -60,7 +60,7 @@ export default function AccountDeletionPage() {
               <header className={legalStyles.sectionHeader}>
                 <span className={legalStyles.sectionNumber} aria-hidden="true">2</span>
                 <h2 id="delete-web-title" className={legalStyles.sectionTitle}>
-                  Option B — request by email (no sign-in needed)
+                  Option B: request by email (no sign-in needed)
                 </h2>
               </header>
               <ul className={legalStyles.sectionList}>

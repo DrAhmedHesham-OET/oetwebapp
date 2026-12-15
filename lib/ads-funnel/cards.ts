@@ -147,7 +147,7 @@ export interface CompareRow {
   values: [string, string];
 }
 
-const DASH = '—';
+const NONE = 'No';
 
 function bundleItem(card: AdsCard, keys: string[], format: string | null): BundleIncludedItem | null {
   const items = card.bundle?.included ?? [];
@@ -174,14 +174,14 @@ function hasFeature(card: AdsCard, pattern: RegExp): boolean {
 }
 
 function pair(a: string | null, b: string | null): string {
-  if (!a && !b) return DASH;
-  return `${a ?? DASH} / ${b ?? DASH}`;
+  if (!a && !b) return NONE;
+  return `${a ?? NONE} / ${b ?? NONE}`;
 }
 
 function rowFor(card: AdsCard, format: string | null): string[] {
   const course = bundleItem(card, ['course'], format)
     ? 'Yes'
-    : hasFeature(card, /\b(full recorded|recorded (oet |writing |speaking )?(crash )?course|course a-z|full (oet |nursing )?course)/i) ? 'Yes' : DASH;
+    : hasFeature(card, /\b(full recorded|recorded (oet |writing |speaking )?(crash )?course|course a-z|full (oet |nursing )?course)/i) ? 'Yes' : NONE;
 
   const personal = pair(
     itemValue(bundleItem(card, ['personal_letters'], format)) ?? featureCount(card, /(\d+|unlimited)\s+personal\s+(writing|letter)/i),
@@ -198,8 +198,8 @@ function rowFor(card: AdsCard, format: string | null): string[] {
     itemValue(bundleItem(card, ['website_speaking'], format)) ?? featureCount(card, /(\d+|unlimited)\s+(?:website\s+|live\s+)?(?:virtual patient\s+)?speaking/i),
   );
 
-  const tutorBook = bundleItem(card, ['tutorbook'], format) || hasFeature(card, /tutor ?book/i) ? 'Yes' : DASH;
-  const sami = bundleItem(card, ['sami'], format) || hasFeature(card, /\bsami\b/i) ? 'Yes' : DASH;
+  const tutorBook = bundleItem(card, ['tutorbook'], format) || hasFeature(card, /tutor ?book/i) ? 'Yes' : NONE;
+  const sami = bundleItem(card, ['sami'], format) || hasFeature(card, /\bsami\b/i) ? 'Yes' : NONE;
 
   return [
     card.access ? `${card.price} · ${card.access}` : card.price,
@@ -225,5 +225,5 @@ const ROW_LABELS = [
 export function compareCards(a: AdsCard, b: AdsCard, format: string | null): CompareRow[] {
   const left = rowFor(a, format);
   const right = rowFor(b, format);
-  return ROW_LABELS.map((label, index) => ({ label, values: [left[index] ?? DASH, right[index] ?? DASH] }));
+  return ROW_LABELS.map((label, index) => ({ label, values: [left[index] ?? NONE, right[index] ?? NONE] }));
 }

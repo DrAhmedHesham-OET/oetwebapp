@@ -3,7 +3,7 @@ import { Suspense } from 'react';
 import { MfaChallengePageContent } from './page-content';
 
 export const metadata: Metadata = {
-  title: 'Two-factor authentication · OET with Dr Ahmed Hesham',
+  title: { absolute: 'Two-factor authentication | OET with Dr Ahmed Hesham' },
   robots: { index: false, follow: false },
 };
 

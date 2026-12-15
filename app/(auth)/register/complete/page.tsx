@@ -117,7 +117,7 @@ export default function RegisterCompletePage() {
     <AuthScreenShell
       brandHref={AUTH_ROUTES.signIn}
       brandLabel="OET"
-      eyebrow="Account authenticated"
+      eyebrow="Your details"
       title="One Last Step"
       subtitle="Complete your contact details to get started."
       terms={

@@ -3,7 +3,7 @@ import { Suspense } from 'react';
 import { CompleteRegistrationForm } from '@/components/ads-funnel/complete-registration-form';
 
 export const metadata: Metadata = {
-  title: 'Complete your registration | OET with Dr Hesham',
+  title: { absolute: 'Complete your registration | OET with Dr Ahmed Hesham' },
   robots: { index: false, follow: false },
 };
 

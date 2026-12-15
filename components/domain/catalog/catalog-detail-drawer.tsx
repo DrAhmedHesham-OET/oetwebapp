@@ -195,14 +195,14 @@ export function CatalogPlanDetailDrawer({
                 <CheckCircle2 className="h-4 w-4" /> This package is active on your account
               </div>
             ) : plan.code === 'tutor-book' ? (
-              <BuyTutorBookButton className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-5 py-3 text-sm font-semibold text-white transition-[background-color,transform] duration-200 hover:bg-primary/90 active:scale-[0.98] motion-reduce:active:scale-100">
+              <BuyTutorBookButton className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-5 py-3 text-sm font-semibold text-white dark:bg-primary-700 transition-[background-color,transform] duration-200 hover:bg-primary/90 active:scale-[0.98] motion-reduce:active:scale-100">
                 <ShoppingCart className="h-4 w-4" /> Buy The Tutor Book
               </BuyTutorBookButton>
             ) : (
               <button
                 type="button"
                 onClick={() => plan && onAddToCart(plan)}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-5 py-3 text-sm font-semibold text-white transition-[background-color,transform] duration-200 hover:bg-primary/90 active:scale-[0.98] motion-reduce:active:scale-100"
+                className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-5 py-3 text-sm font-semibold text-white dark:bg-primary-700 transition-[background-color,transform] duration-200 hover:bg-primary/90 active:scale-[0.98] motion-reduce:active:scale-100"
               >
                 <ShoppingCart className="h-4 w-4" /> Add to cart
               </button>

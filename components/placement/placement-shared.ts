@@ -27,7 +27,7 @@ export function partIndex(key: PartKey): number {
 /** "Part 3 of 5 — Listening": how every part-entry card names its part. */
 export function partEntryHeading(key: PartKey): string {
   const index = partIndex(key);
-  return `Part ${index + 1} of ${PARTS.length} — ${PARTS[index].name}`;
+  return `Part ${index + 1} of ${PARTS.length}: ${PARTS[index].name}`;
 }
 
 /** "10–15 minutes", from the part's time estimate ("10–15 min"). */

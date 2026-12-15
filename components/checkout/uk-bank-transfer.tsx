@@ -122,8 +122,8 @@ export function UkBankTransfer({ uploadHref, defaultOpen = false }: UkBankTransf
   const orderTotal = useManualPaymentOrderTotal(payable ? quoteId : null);
 
   const subtitle = status === 'ready' && availableBanks.length > 0
-    ? `${availableBanks.map((b) => b.tag).join(' · ')} — inside UK & international`
-    : 'UK bank transfer — inside the UK & international';
+    ? `${availableBanks.map((b) => b.tag).join(' · ')}: from inside the UK or abroad`
+    : 'UK bank transfer from inside the UK or abroad';
 
   return (
     <div className="overflow-hidden rounded-2xl border border-border bg-background-light/50">
@@ -203,7 +203,7 @@ export function UkBankTransfer({ uploadHref, defaultOpen = false }: UkBankTransf
                       aria-pressed={active}
                       className={cn(
                         'flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg px-1.5 py-2 text-xs font-bold transition sm:px-2',
-                        active ? 'bg-primary text-white shadow-sm' : 'text-muted hover:text-navy',
+                        active ? 'bg-primary text-white shadow-sm dark:bg-primary-700' : 'text-muted hover:text-navy',
                       )}
                     >
                       <span className={cn('h-2 w-2 shrink-0 rounded-full', active ? 'bg-white/90' : b.swatch)} />
@@ -286,7 +286,7 @@ function ScopeButton({
       aria-pressed={active}
       className={cn(
         'flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-lg px-1.5 py-2 text-xs font-bold transition sm:px-2',
-        active ? 'bg-primary text-white shadow-sm' : 'text-muted hover:text-navy',
+        active ? 'bg-primary text-white shadow-sm dark:bg-primary-700' : 'text-muted hover:text-navy',
       )}
     >
       <span className="shrink-0">{icon}</span>

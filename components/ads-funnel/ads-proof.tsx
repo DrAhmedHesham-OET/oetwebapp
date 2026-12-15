@@ -24,7 +24,7 @@ export function AdsProof() {
     <section id="results" className="scroll-mt-20 border-y border-border bg-background-light">
       <div className="mx-auto grid max-w-6xl gap-8 px-4 py-12 sm:px-6 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:items-center lg:gap-12 lg:py-16">
         <div className={`min-w-0 ${styles.reveal}`}>
-          <p className="text-2xs font-extrabold uppercase tracking-[0.16em] text-primary">Real results, not promises</p>
+          <p className="text-2xs font-extrabold uppercase tracking-[0.16em] text-primary">Student results</p>
           <h2 className="mt-3 font-display text-2xl font-semibold leading-tight text-navy text-balance sm:text-3xl">
             Official OET result screenshots shared by our students.
           </h2>
@@ -52,7 +52,7 @@ export function AdsProof() {
               >
                 <Image
                   src={`/ads/results/result-${n}.webp`}
-                  alt="OET result screenshot shared by a student"
+                  alt={`OET result screenshot ${n} of ${SHOTS.length}, shared by a student`}
                   width={560}
                   height={1000}
                   unoptimized

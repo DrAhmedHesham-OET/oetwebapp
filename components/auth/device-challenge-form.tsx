@@ -310,7 +310,7 @@ export function DeviceChallengeForm({ nextHref }: DeviceChallengeFormProps) {
               <Clock size={16} className="mt-0.5 shrink-0" />
               <div>
                 <p className="font-medium">Too many device changes recently.</p>
-                <p className="text-sm">You can still recover with email OTP. Cooldown until <span className="font-mono text-xs">{pendingDeviceChallenge.cooldownUntil ? new Date(pendingDeviceChallenge.cooldownUntil).toLocaleString() : 'unknown'}</span>{countdown ? ` — ${countdown} remaining` : secondsRemaining != null ? ` — ${secondsRemaining}s remaining` : ''}.</p>
+                <p className="text-sm">You can still recover with email OTP. Cooldown until <span className="font-mono text-xs">{pendingDeviceChallenge.cooldownUntil ? new Date(pendingDeviceChallenge.cooldownUntil).toLocaleString() : 'unknown'}</span>{countdown ? ` (${countdown} remaining)` : secondsRemaining != null ? ` (${secondsRemaining}s remaining)` : ''}.</p>
                 <p className="mt-1 text-xs">Window: {pendingDeviceChallenge.changeWindowDays ?? 7} days · Limit: {pendingDeviceChallenge.changeMaxPerWindow ?? 3} · Not counted: same browser/app after IP/location change or storage recovery via continuity cookie.</p>
                 {countdown ? <p className="mt-1 font-mono text-xs">Live countdown: {countdown}</p> : null}
               </div>
@@ -354,7 +354,7 @@ export function DeviceChallengeForm({ nextHref }: DeviceChallengeFormProps) {
           </fieldset>
         ) : !isReplacementRequired && typeof activeCount === 'number' ? (
           <div className={styles.field}>
-            <p className={styles.fieldHint}>Approved devices: {activeCount}/{maxCount}. No replacement choice needed for this free slot — we’ll send a code.</p>
+            <p className={styles.fieldHint}>Approved devices: {activeCount}/{maxCount}. No replacement choice needed for this free slot. We’ll send a code.</p>
           </div>
         ) : null}
 

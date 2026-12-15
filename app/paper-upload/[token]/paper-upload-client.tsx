@@ -466,7 +466,7 @@ export function PaperUploadClient({ token: rawToken }: { token: string }) {
                   type="button"
                   onClick={() => void onTakePhoto()}
                   disabled={actionsDisabled}
-                  className={`${BUTTON_BASE} bg-primary text-white hover:bg-primary-dark`}
+                  className={`${BUTTON_BASE} bg-primary text-white hover:bg-primary-dark dark:bg-primary-700`}
                 >
                   <Camera className="h-5 w-5" aria-hidden="true" />
                   {t.takePhoto}

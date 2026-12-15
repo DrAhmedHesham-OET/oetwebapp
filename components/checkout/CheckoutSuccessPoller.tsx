@@ -162,7 +162,7 @@ export function CheckoutSuccessPoller({
               </Link>
             </Button>
             <Button asChild variant="outline">
-              <Link href="/account/billing">View billing</Link>
+              <Link href="/billing">View billing</Link>
             </Button>
           </div>
         </div>
@@ -179,7 +179,7 @@ export function CheckoutSuccessPoller({
               <div>
                 <h2 className="text-lg font-semibold text-success-strong">Payment received</h2>
                 <p className="mt-1 text-sm text-navy">
-                  Thanks for your purchase — your payment went through and your order is
+                  Thanks for your purchase. Your payment went through and your order is
                   confirmed. Your billing page has the details of what you bought.
                 </p>
               </div>
@@ -188,7 +188,7 @@ export function CheckoutSuccessPoller({
           <CheckoutSessionSummary session={state.session} />
           <div className="flex flex-wrap gap-3">
             <Button asChild>
-              <Link href="/account/billing">View billing</Link>
+              <Link href="/billing">View billing</Link>
             </Button>
             <Button asChild variant="outline">
               <Link href={postPurchaseHref}>
@@ -207,7 +207,7 @@ export function CheckoutSuccessPoller({
               <Hourglass className="mt-0.5 h-6 w-6 flex-none text-warning-strong" aria-hidden="true" />
               <div>
                 <h2 className="text-lg font-semibold text-warning-strong">
-                  Payment recorded — Pending admin approval
+                  Payment recorded, pending admin approval
                 </h2>
                 <p className="mt-1 text-sm text-navy">
                   Thanks for your purchase. Your payment record has been captured and is pending verification. Our team will review your order details and activate your access as soon as approval is complete.
@@ -218,7 +218,7 @@ export function CheckoutSuccessPoller({
           <CheckoutSessionSummary session={state.session} />
           <div className="flex flex-wrap gap-3">
             <Button asChild variant="outline">
-              <Link href="/account/billing">View billing</Link>
+              <Link href="/billing">View billing</Link>
             </Button>
             <Button asChild variant="outline">
               <Link href="/dashboard">Back to dashboard</Link>
@@ -244,7 +244,7 @@ export function CheckoutSuccessPoller({
           </div>
           <CheckoutSessionSummary session={state.session} />
           <Button asChild variant="outline">
-            <Link href="/account/billing">View billing</Link>
+            <Link href="/billing">View billing</Link>
           </Button>
         </div>
       );
@@ -290,7 +290,7 @@ export function CheckoutSuccessPoller({
           {state.session ? <CheckoutSessionSummary session={state.session} /> : null}
           <div className="flex flex-wrap gap-3">
             <Button asChild variant="outline">
-              <Link href="/account/billing">Go to billing</Link>
+              <Link href="/billing">Go to billing</Link>
             </Button>
             <Button asChild variant="outline">
               <Link href="/dashboard">Back to dashboard</Link>
@@ -309,14 +309,14 @@ export function CheckoutSuccessPoller({
               <div>
                 <h2 className="text-lg font-semibold">Finalising your purchase</h2>
                 <p className="mt-1 text-sm text-muted">
-                  Stripe just confirmed the payment. We are now provisioning your entitlements -
-                  this usually takes a few seconds.
+                  We are checking your payment with the payment provider and adding your access.
+                  This usually takes a few seconds.
                 </p>
               </div>
             </div>
           </div>
           <p className="inline-flex items-center gap-2 text-xs text-muted">
-            <Clock className="h-3.5 w-3.5" aria-hidden="true" /> Checking automatically — you can keep this tab open.
+            <Clock className="h-3.5 w-3.5" aria-hidden="true" /> Checking automatically. You can keep this tab open.
           </p>
         </div>
       );

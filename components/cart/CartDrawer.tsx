@@ -142,6 +142,7 @@ export function CartDrawer({ open, onClose }: CartDrawerProps) {
                     <button
                       type="button"
                       onClick={() => removeItem(item.code)}
+                      aria-label={`Remove ${item.name}`}
                       className="ml-auto inline-flex min-h-11 items-center px-2 text-xs text-danger-strong hover:text-danger-strong/80"
                     >
                       Remove
@@ -166,7 +167,7 @@ export function CartDrawer({ open, onClose }: CartDrawerProps) {
             onClick={onContinueShopping}
             data-testid="cart-continue-shopping"
           >
-            <Plus className="mr-1 h-4 w-4" aria-hidden="true" /> Continue shopping — add more items
+            <Plus className="mr-1 h-4 w-4" aria-hidden="true" /> Continue shopping to add more items
           </Button>
           <Button
             className="mt-2 w-full"

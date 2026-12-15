@@ -6,9 +6,10 @@ import { AccessText, PackageDescription } from '@/components/domain/catalog/acce
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Bot, CheckCircle2, ClipboardCheck, CreditCard, FileText, Headphones, Mic2, PackageCheck, ShoppingCart } from 'lucide-react';
+import { CheckCircle2, ClipboardCheck, ClipboardList, CreditCard, FileText, Headphones, Mic2, PackageCheck, ShoppingCart } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { InlineAlert } from '@/components/ui/alert';
+import { ErrorState } from '@/components/ui/empty-error';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabPanel } from '@/components/ui/tabs';
 import { useAuth } from '@/contexts/auth-context';
@@ -109,7 +110,7 @@ export default function AiPackagesPage() {
   const [credits, setCredits] = useState<AiPackageCreditSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyCode, setBusyCode] = useState<string | null>(null);
-  const [message, setMessage] = useState<{ variant: 'success' | 'error' | 'info'; text: string } | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [presentation, setPresentation] = useState<CatalogPresentation | null>(null);
   const submittingRef = useRef(false);
   // Read at click time so a late presentation reply never changes startCheckout's identity,
@@ -160,11 +161,11 @@ export default function AiPackagesPage() {
       if (requestId !== packagesRequestRef.current) return;
       hasPackagesRef.current = true;
       setPackages(result);
-      setMessage((current) => (current?.variant === 'error' ? null : current));
+      setLoadError(null);
     } catch (error) {
       if (requestId !== packagesRequestRef.current) return;
       if (!hasPackagesRef.current) {
-        setMessage({ variant: 'error', text: error instanceof Error ? error.message : 'Could not load packages.' });
+        setLoadError(error instanceof Error ? error.message : 'Could not load packages.');
       }
     } finally {
       if (requestId === packagesRequestRef.current) setLoading(false);
@@ -253,7 +254,6 @@ export default function AiPackagesPage() {
     if (submittingRef.current) return;
     submittingRef.current = true;
     setBusyCode(pkg.code);
-    setMessage(null);
     addToCart({
       code: pkg.code,
       kind: 'addon',
@@ -362,10 +362,7 @@ export default function AiPackagesPage() {
         <div className="mx-auto flex max-w-7xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-8">
           <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
             <div>
-              <p className="flex items-center gap-2 text-sm font-semibold uppercase text-primary">
-                <Bot className="h-4 w-4" />
-                OET Packages
-              </p>
+              <p className="text-sm font-semibold uppercase text-primary">OET Packages</p>
               <h1 className="mt-2 text-3xl font-semibold tracking-tight text-navy sm:text-4xl">Choose your OET package</h1>
               <p className="mt-3 max-w-3xl text-sm leading-6 text-muted">
                 Assessment and exam prep packages, individual skill packages, and full mock exam packages are sold as one-time GBP purchases.
@@ -381,8 +378,6 @@ export default function AiPackagesPage() {
           </div>
 
           {credits && hasVisibleCreditActivity(credits) ? <CreditBalanceCard snapshot={credits} /> : null}
-
-          {message ? <InlineAlert variant={message.variant}>{message.text}</InlineAlert> : null}
         </div>
       </section>
 
@@ -391,7 +386,7 @@ export default function AiPackagesPage() {
           tabs={[
             { id: 'full', label: sectionTitle('ai', 'Assessment & Exam Prep Packages'), icon: <PackageCheck className="h-4 w-4" /> },
             { id: 'separate', label: SEPARATE_AI_PACKAGES_GROUP.title, icon: <ClipboardCheck className="h-4 w-4" /> },
-            { id: 'mock', label: sectionTitle('mock', 'Full Mock Exam Packages'), icon: <Bot className="h-4 w-4" /> },
+            { id: 'mock', label: sectionTitle('mock', 'Full Mock Exam Packages'), icon: <ClipboardList className="h-4 w-4" /> },
           ]}
           activeTab={activeTab}
           onChange={(tab: string) => setActiveTab(tab as PackageTab)}
@@ -401,6 +396,14 @@ export default function AiPackagesPage() {
           <div className="mt-6 grid gap-4 lg:grid-cols-3">
             {Array.from({ length: 6 }).map((_, index) => <Skeleton key={index} className="h-80 rounded-lg" />)}
           </div>
+        ) : !packages ? (
+          <ErrorState
+            className="mt-6"
+            title="Packages could not be loaded"
+            message={loadError ?? 'Could not load packages.'}
+            onRetry={() => void loadPackages()}
+            retryLabel="Try again"
+          />
         ) : visibleCount === 0 ? (
           <InlineAlert className="mt-6" variant="info">No packages are available yet.</InlineAlert>
         ) : (

@@ -3,7 +3,7 @@ import { Suspense } from 'react';
 import { ResetPasswordSuccessPageContent } from './page-content';
 
 export const metadata: Metadata = {
-  title: 'Password reset · OET with Dr Ahmed Hesham',
+  title: { absolute: 'Password reset | OET with Dr Ahmed Hesham' },
   description: 'Your password has been updated. Sign in to continue practising.',
 };
 

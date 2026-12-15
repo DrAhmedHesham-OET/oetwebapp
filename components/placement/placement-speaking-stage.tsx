@@ -826,7 +826,7 @@ function SpeakingTask({
         goPhase('recorded');
         // A submit the server keeps refusing must never be a dead end: Skip is offered beside the retry.
         setTrouble(true);
-        setError(readErrorMessage(err, 'Could not submit your response — your recording is saved. Please try again.'));
+        setError(readErrorMessage(err, 'Could not submit your response. Your recording is saved. Please try again.'));
       }
     } finally {
       submittingRef.current = false;
@@ -843,7 +843,7 @@ function SpeakingTask({
       writeSavedAttempt(sessionId, task.taskId, null);
       onSubmitted(result.status);
     } catch (err) {
-      setError(readErrorMessage(err, 'Could not continue just now — please check your connection and try again.'));
+      setError(readErrorMessage(err, 'Could not continue just now. Please check your connection and try again.'));
     } finally {
       if (!unmountedRef.current) setSkipping(false);
     }
@@ -998,7 +998,7 @@ function SpeakingTask({
         <AudioUnavailable
           onRetry={onRetryAudio}
           busy={refreshing}
-          detail={loadError ?? (loadAttempt > 0 && !refreshing ? 'Still unavailable — please wait a moment, then try again.' : null)}
+          detail={loadError ?? (loadAttempt > 0 && !refreshing ? 'Still unavailable. Please wait a moment, then try again.' : null)}
         />
       ) : null}
 
@@ -1033,7 +1033,7 @@ function SpeakingTask({
               <p className="text-xs text-muted">
                 {promptFailed
                   ? 'The audio could not be played yet. Press Retry above, or skip Speaking below.'
-                  : 'Play the audio to the end first — this unlocks your response.'}
+                  : 'Play the audio to the end first. This unlocks your response.'}
               </p>
             ) : null}
             <p className="text-xs text-muted">
@@ -1095,7 +1095,7 @@ function SpeakingTask({
           <div className="space-y-3">
             <p className="flex items-center gap-2 text-sm font-semibold text-danger-strong">
               <span className="inline-block h-2.5 w-2.5 animate-pulse rounded-full bg-danger" aria-hidden />
-              Recording — <span className="font-mono tabular-nums">{elapsedSeconds}</span> s recorded ·{' '}
+              Recording: <span className="font-mono tabular-nums">{elapsedSeconds}</span> s recorded ·{' '}
               <span className="font-mono tabular-nums">{remaining ?? responseSeconds}</span> s left
             </p>
             <div className="h-2 w-full overflow-hidden rounded-full bg-border" aria-hidden>

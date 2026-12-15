@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { WebinarDetailPage } from '@/components/webinars/webinar-detail';
 
 export const metadata: Metadata = {
-  title: 'OET Webinar | OET with Dr Hesham',
+  title: { absolute: 'OET Webinar | OET with Dr Ahmed Hesham' },
   description: 'A free live OET webinar with Dr Hesham on Zoom. Register to receive your personal joining link.',
   robots: { index: true, follow: true },
 };

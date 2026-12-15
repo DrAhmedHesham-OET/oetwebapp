@@ -22,7 +22,7 @@ export function AdsFreeTrialBanner() {
   if (!offer?.live) return null;
 
   return (
-    <section aria-labelledby="ads-free-trial-title" className="border-b border-primary/20 bg-gradient-to-r from-lavender via-surface to-lavender">
+    <section aria-labelledby="ads-free-trial-title" className="border-b border-primary/20 bg-lavender">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-5 sm:px-6">
         <div className="flex min-w-0 items-start gap-3">
           <Gift className="mt-0.5 h-7 w-7 shrink-0 text-primary" aria-hidden="true" />

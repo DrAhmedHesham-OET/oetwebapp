@@ -2,7 +2,7 @@
 
 import { useId, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ChevronDown, Crown, Sparkles } from 'lucide-react';
+import { ChevronDown, Crown } from 'lucide-react';
 import { PackageBenefitList } from '@/components/domain/catalog/package-benefits';
 import { PackageDescription } from '@/components/domain/catalog/access-text';
 import { Button } from '@/components/ui/button';
@@ -52,14 +52,14 @@ export function AdsPackageCard({
   return (
     <article
       className={cn(
-        'flex h-full min-w-0 flex-col overflow-hidden rounded-card border bg-surface text-left shadow-sm transition duration-300 hover:-translate-y-1 hover:shadow-[0_26px_50px_-24px_rgba(76,29,149,0.38)]',
+        'flex h-full min-w-0 flex-col overflow-hidden rounded-card border bg-surface text-left shadow-sm transition duration-300 hoverable:-translate-y-0.5 hoverable:shadow-md',
         isUltimate ? 'border-gold ring-2 ring-gold/50' : isRecommended ? 'border-primary ring-2 ring-primary/30' : 'border-border',
       )}
       aria-label={card.name}
     >
       {isRecommended ? (
         <div className="flex items-center justify-center gap-1.5 bg-primary px-3 py-1.5 text-xs font-bold uppercase tracking-[0.14em] text-white dark:bg-primary-700">
-          <Sparkles className="h-3.5 w-3.5" aria-hidden="true" /> Recommended
+          Recommended
         </div>
       ) : null}
       {isUltimate ? (

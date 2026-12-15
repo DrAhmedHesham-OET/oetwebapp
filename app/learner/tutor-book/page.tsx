@@ -6,6 +6,7 @@ import {
   fetchTutorBookAudioScripts,
   fetchTutorBookUpdates,
   fetchTutorBookWhatsApp,
+  isApiError,
   tutorBookDownloadUrl,
   type TutorBookAudioScript,
   type TutorBookUpdate,
@@ -13,6 +14,7 @@ import {
 import { useAuth } from '@/contexts/auth-context';
 import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
 import { buttonClassName } from '@/components/ui/button';
+import { ErrorState } from '@/components/ui/empty-error';
 import { Skeleton } from '@/components/ui/skeleton';
 
 type Tab = 'reader' | 'audio' | 'updates';
@@ -22,32 +24,44 @@ export default function TutorBookPage() {
   const [tab, setTab] = useState<Tab>('reader');
   const [audio, setAudio] = useState<TutorBookAudioScript[]>([]);
   const [updates, setUpdates] = useState<TutorBookUpdate[]>([]);
+  const [updatesFailed, setUpdatesFailed] = useState(false);
   const [whatsAppAccess, setWhatsAppAccess] = useState<{ number: string; url: string } | null>(null);
   const [forbidden, setForbidden] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     if (!user) return;
     void (async () => {
+      setLoading(true);
+      setLoadFailed(false);
       try {
         const [audioRes, updatesRes, whatsAppRes] = await Promise.all([
-          fetchTutorBookAudioScripts().catch(() => []),
-          fetchTutorBookUpdates().catch(() => []),
-          fetchTutorBookWhatsApp().catch(() => null),
+          fetchTutorBookAudioScripts(),
+          // Updates check access through a different plan join, so its failure must not lock the whole book.
+          fetchTutorBookUpdates().then(
+            (list) => ({ list, failed: false }),
+            () => ({ list: [] as TutorBookUpdate[], failed: true }),
+          ),
+          fetchTutorBookWhatsApp(),
         ]);
         setAudio(audioRes);
-        setUpdates(updatesRes);
+        setUpdates(updatesRes.list);
+        setUpdatesFailed(updatesRes.failed);
         setWhatsAppAccess(whatsAppRes);
         setForbidden(false);
       } catch (err) {
-        if (err instanceof Error && err.message.toLowerCase().includes('forbid')) {
+        if (isApiError(err) && err.status === 403) {
           setForbidden(true);
+        } else {
+          setLoadFailed(true);
         }
       } finally {
         setLoading(false);
       }
     })();
-  }, [user]);
+  }, [user, reloadKey]);
 
   if (!user) {
     return (
@@ -55,7 +69,24 @@ export default function TutorBookPage() {
         <div className="mx-auto max-w-2xl rounded-2xl border border-border bg-surface p-5 text-center sm:p-8">
           <h1 className="text-xl font-bold text-navy">Sign in to read The Tutor Book</h1>
           <p className="mt-2 text-sm text-muted">This module is available only to buyers with an active enrolment.</p>
+          <a href="/sign-in" className={buttonClassName({ className: 'mt-6' })}>
+            Sign in
+          </a>
         </div>
+      </div>
+    );
+  }
+
+  if (loadFailed) {
+    return (
+      <div className="page-safe-frame bg-background p-4 sm:p-12">
+        <ErrorState
+          className="mx-auto max-w-2xl"
+          title="The Tutor Book could not be loaded"
+          message="Check your connection and try again."
+          onRetry={() => setReloadKey((key) => key + 1)}
+          retryLabel="Try again"
+        />
       </div>
     );
   }
@@ -82,7 +113,7 @@ export default function TutorBookPage() {
 
   return (
     <div className="page-safe-frame bg-background text-navy">
-      <header className="border-b border-border bg-gradient-to-r from-oet-navy to-oet-teal px-4 py-6 text-white sm:px-6 sm:py-8">
+      <header className="border-b border-border bg-oet-navy px-4 py-6 text-white sm:px-6 sm:py-8">
         <div className="mx-auto flex max-w-6xl flex-wrap items-end justify-between gap-4">
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.3em] text-gold">OET 2026 · Reader</p>
@@ -116,7 +147,7 @@ export default function TutorBookPage() {
         ) : tab === 'audio' ? (
           <AudioTab audio={audio} />
         ) : (
-          <UpdatesTab updates={updates} />
+          <UpdatesTab updates={updates} failed={updatesFailed} />
         )}
       </main>
     </div>
@@ -216,8 +247,15 @@ function AudioTab({ audio }: { audio: TutorBookAudioScript[] }) {
   );
 }
 
-function UpdatesTab({ updates }: { updates: TutorBookUpdate[] }) {
+function UpdatesTab({ updates, failed }: { updates: TutorBookUpdate[]; failed: boolean }) {
   const { formatLocale } = useLearnerTimeZone();
+  if (failed) {
+    return (
+      <div role="alert" className="rounded-2xl border border-border bg-surface p-8 text-center text-sm text-muted">
+        Updates could not be loaded. Reload the page to try again.
+      </div>
+    );
+  }
   if (updates.length === 0) {
     return (
       <div className="rounded-2xl border border-border bg-surface p-8 text-center text-sm text-muted">

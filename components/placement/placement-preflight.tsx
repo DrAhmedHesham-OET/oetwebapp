@@ -36,7 +36,7 @@ export function ProgressHeader({ part, completed, fraction }: { part: number; co
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         {/* data-placement-heading: where the runner moves keyboard focus when a screen has no heading of its own. */}
         <p data-placement-heading className="text-sm font-semibold text-navy">
-          Part {part + 1} of {PARTS.length} — {info.name}
+          Part {part + 1} of {PARTS.length}: {info.name}
         </p>
         <p className="text-xs text-muted">
           {completed} of {PARTS.length} parts complete
@@ -205,7 +205,7 @@ export function OverviewCard({
           <li key={part.key} className="flex flex-col gap-1 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <p className="text-sm font-semibold text-navy">
-                Part {index + 1} of {PARTS.length} — {part.name}
+                Part {index + 1} of {PARTS.length}: {part.name}
               </p>
               <p className="text-xs text-muted">{part.measures}</p>
             </div>

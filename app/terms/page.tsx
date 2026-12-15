@@ -7,7 +7,7 @@ import legalStyles from './terms.module.scss';
 import { AUTH_ROUTES } from '@/lib/auth/routes';
 
 export const metadata: Metadata = {
-  title: 'Terms of Service · OET with Dr Ahmed Hesham',
+  title: { absolute: 'Terms of Service | OET with Dr Ahmed Hesham' },
   description:
     'The terms of service governing use of the OET with Dr Ahmed Hesham preparation platform: eligibility, billing, the Score Guarantee, AI feedback, tutor review, intellectual property, and your rights.',
 };

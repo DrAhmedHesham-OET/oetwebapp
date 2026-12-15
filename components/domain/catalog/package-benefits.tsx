@@ -1,4 +1,4 @@
-import { CheckCircle2, Sparkles } from 'lucide-react';
+import { CheckCircle2 } from 'lucide-react';
 import { benefitLevel, cleanBenefit, splitLead, type PackageHighlight } from '@/lib/catalog-benefits';
 import { cn } from '@/lib/utils';
 import { AccessText } from './access-text';
@@ -53,7 +53,7 @@ export function PackageHighlightBanner({ highlight }: { highlight: PackageHighli
         highlight.tone === 'subtle' ? 'bg-primary/10 text-primary' : 'bg-primary text-white dark:bg-primary-700',
       )}
     >
-      <Sparkles className="h-3.5 w-3.5" aria-hidden="true" /> {highlight.label}
+      {highlight.label}
     </div>
   );
 }

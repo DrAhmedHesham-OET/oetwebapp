@@ -5,7 +5,7 @@ import { ForgotPasswordVerifyPageContent } from './page-content';
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: 'Verify reset code · OET with Dr Ahmed Hesham',
+  title: { absolute: 'Verify reset code | OET with Dr Ahmed Hesham' },
   description: 'Enter the one-time code sent to your email to continue resetting your password.',
 };
 

@@ -219,7 +219,7 @@ function PaymentReturnShell({ phase, status, error, onCheckAgain, cancelledHint,
           {error ? <InlineAlert className="mt-5" variant="error">{error}</InlineAlert> : null}
           {phase === 'expired' ? (
             <InlineAlert className="mt-5" variant="info">
-              If you already paid, do not worry — a successful payment is honoured even after this
+              If you already paid, do not worry. A successful payment is honoured even after this
               checkout window has closed. Check your email or Billing centre, or start a new checkout below.
             </InlineAlert>
           ) : null}
@@ -254,7 +254,7 @@ function PaymentReturnShell({ phase, status, error, onCheckAgain, cancelledHint,
               </p>
               <p className="mt-1 text-xs leading-5 text-muted">
                 {companionResume.restored
-                  ? 'Open the companion and pick up exactly where you left off — nothing needs re-explaining.'
+                  ? 'Open the companion and pick up exactly where you left off. Nothing needs re-explaining.'
                   : companionResume.access.reason === 'manually_disabled' || companionResume.pendingApproval
                     ? 'Your purchase was recorded, but access is not active yet (for example while a manual approval completes). The conversation stays open and will continue once access is granted.'
                     : 'Access is not active for this conversation yet. The conversation stays open.'}
@@ -331,7 +331,7 @@ function StatusIcon({ phase }: { phase: Phase }) {
 function messageFor(phase: Phase, status?: BillingPaymentStatus | null, cancelledHint?: boolean, successHint?: boolean) {
   if (phase === 'completed' && status?.verificationRequired) {
     return status.verificationMessage
-      ?? 'Payment received — your order is Pending Verification. An admin will approve it shortly; you can also send your receipt on WhatsApp.';
+      ?? 'Payment received. Your order is Pending Verification. An admin will approve it shortly; you can also send your receipt on WhatsApp.';
   }
   if (phase === 'completed' && status?.manualDeliveryRequired) {
     return 'Your payment has been received. Any website access in your package (such as Listening Recalls) is active now; the TutorBook itself is prepared and sent to you separately. Message us on WhatsApp if you have not heard from us.';
@@ -343,7 +343,7 @@ function messageFor(phase: Phase, status?: BillingPaymentStatus | null, cancelle
   // payment is on record for this checkout.
   if (phase === 'expired') return 'Your checkout session has expired. Please start a new checkout.';
   if (phase === 'failed') return status?.failureReason ?? 'The payment portal did not complete this order.';
-  if (phase === 'timeout') return 'Your payment may still be processing — your purchase activates automatically once it is confirmed. Use "Check again", or look at Billing or your email in a few minutes. You will not be charged twice for this order.';
+  if (phase === 'timeout') return 'Your payment may still be processing. Your purchase activates automatically once it is confirmed. Use "Check again", or look at Billing or your email in a few minutes. You will not be charged twice for this order.';
   // Polling: the gateway already told us payment went through (redirect/onComplete
   // carried status=success) — say so plainly rather than a generic "confirming" line,
   // and never say "failed" while this verification is still in flight.

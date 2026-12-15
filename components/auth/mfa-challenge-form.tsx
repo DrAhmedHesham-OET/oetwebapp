@@ -107,7 +107,7 @@ export function MfaChallengeForm({ nextHref }: MfaChallengeFormProps) {
 
           <div className={styles.field}>
             <label htmlFor="mfa-code">Authenticator code</label>
-            <OtpCodeInput id="mfa-code" autoFocus value={code} onChange={(next) => {
+            <OtpCodeInput id="Authenticator code" autoFocus value={code} onChange={(next) => {
               setCode(toAsciiDigits(next).slice(0, 6));
               setError(null);
             }} disabled={!pendingMfaChallenge || isSubmittingCode} />

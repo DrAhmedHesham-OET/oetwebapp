@@ -78,7 +78,7 @@ export function ProofShareActions({
         {copied === 'copied' ? 'Message copied to the clipboard.' : copied === 'failed' ? 'Could not copy the message.' : ''}
       </span>
       {copied === 'failed' ? (
-        <span className="text-xs text-danger-strong">Could not copy — select the message and copy it manually.</span>
+        <span className="text-xs text-danger-strong">Could not copy. Select the message and copy it manually.</span>
       ) : null}
     </div>
   );

@@ -349,7 +349,7 @@ export function AdsLandingPage() {
         >
           <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 lg:py-20">
           <p className="text-2xs font-extrabold uppercase tracking-[0.16em] text-primary">Find your OET package</p>
-          <h2 id="ads-find-package" className="mt-3 font-display text-[1.9rem] font-semibold leading-[1.1] tracking-[-0.02em] text-navy text-balance sm:text-[2.6rem]">
+          <h2 id="ads-find-package" className="mt-3 font-display text-3xl font-semibold leading-[1.1] tracking-[-0.02em] text-navy text-balance sm:text-4xl">
             {professionValid && !paperOffered ? 'Two quick choices. Only packages that fit you.' : 'Three quick choices. Only packages that fit you.'}
           </h2>
 
@@ -439,7 +439,7 @@ export function AdsLandingPage() {
               ) : null}
 
               <Step number={professionValid && paperOffered ? 3 : 2} title="What would you like to study?">
-                <div role="tablist" aria-label="Categories" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <div role="group" aria-label="Categories" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                   {visibleSections.map((section) => {
                     const soon = section.id === 'mocks' && (section.comingSoon || !landing.mocks.enabled);
                     const active = activeSection?.id === section.id;
@@ -447,8 +447,7 @@ export function AdsLandingPage() {
                       <button
                         key={section.id}
                         type="button"
-                        role="tab"
-                        aria-selected={active}
+                        aria-pressed={active}
                         onClick={() => update({ category: section.id, sub: null, product: null })}
                         className={cn(
                           'min-h-11 rounded-control border px-3 py-2 text-sm font-semibold transition',
@@ -463,13 +462,12 @@ export function AdsLandingPage() {
                 </div>
 
                 {visibleSubTabs.length > 0 && !mocksSoon ? (
-                  <div role="tablist" aria-label={`${activeSection?.label ?? ''} types`} className="mt-3 inline-flex rounded-control border border-border bg-surface p-1">
+                  <div role="group" aria-label={`${activeSection?.label ?? ''} types`} className="mt-3 inline-flex rounded-control border border-border bg-surface p-1">
                     {visibleSubTabs.map((tab) => (
                       <button
                         key={tab.id}
                         type="button"
-                        role="tab"
-                        aria-selected={activeSub === tab.id}
+                        aria-pressed={activeSub === tab.id}
                         onClick={() => update({ sub: tab.id, product: null })}
                         className={cn(
                           'min-h-9 rounded-[8px] px-3 py-1.5 text-sm font-semibold transition',
@@ -504,7 +502,7 @@ export function AdsLandingPage() {
                   {landing.mocks.url ? (
                     <a
                       href={landing.mocks.url}
-                      className="mt-4 inline-flex items-center gap-2 rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-white"
+                      className="mt-4 inline-flex items-center gap-2 rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-white dark:bg-primary-700"
                     >
                       See Mock Exam packages <ArrowRight className="h-4 w-4" aria-hidden="true" />
                     </a>
@@ -569,7 +567,7 @@ export function AdsLandingPage() {
         </section>
 
         <AdsHowItWorks
-          paymentNote={`Pay securely in ${currency?.code ?? 'your currency'}, finish your account, and your access opens as soon as we verify your order.`}
+          paymentNote={`Pay securely in ${currency?.code ?? 'your currency'}.`}
         />
         <AdsTeacher />
         <AdsFaq items={faq} />

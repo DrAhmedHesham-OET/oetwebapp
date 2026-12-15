@@ -77,6 +77,8 @@ export interface PlatformDownloadBadgeProps {
   /** Short note shown next to the label on the disabled badge
    * (e.g. "Soon" for iOS, "Use Web App" for the disabled mac download). */
   disabledNote?: string;
+  /** When set, the disabled badge's note becomes a link to this address (the Web App sign-in for the disabled Mac download). */
+  disabledHref?: string;
   /** Replaces the platform name as the visible label (the iOS card uses the exact button wording). */
   label?: string;
   /** Where the badge sits, reported with the iOS download click event. */
@@ -89,7 +91,7 @@ const badgeBaseClassName = 'inline-flex w-full items-center justify-center round
 
 const badgeDisabledClassName = 'inline-flex w-full cursor-not-allowed items-center justify-center rounded-2xl border border-dashed border-border bg-surface text-muted shadow-none';
 
-export function PlatformDownloadBadge({ platform, href, disabledNote = 'Soon', label: labelOverride, placement = 'app_download', compact = false, className }: PlatformDownloadBadgeProps) {
+export function PlatformDownloadBadge({ platform, href, disabledNote = 'Soon', disabledHref, label: labelOverride, placement = 'app_download', compact = false, className }: PlatformDownloadBadgeProps) {
   const isIos = platform === 'ios';
   const label = labelOverride ?? PLATFORM_LABELS[platform];
   const ariaLabel = isIos && href
@@ -106,7 +108,7 @@ export function PlatformDownloadBadge({ platform, href, disabledNote = 'Soon', l
     return (
       <span
         aria-disabled="true"
-        aria-label={`${ariaLabel} — ${disabledNote}`}
+        aria-label={`${ariaLabel}, ${disabledNote}`}
         className={cn(badgeDisabledClassName, sizeClassName, className)}
       >
         <PlatformGlyph
@@ -115,9 +117,15 @@ export function PlatformDownloadBadge({ platform, href, disabledNote = 'Soon', l
         />
         <span className={cn(labelClassName, 'text-muted')}>
           {label}
-          <span className="ml-1.5 text-3xs font-medium uppercase tracking-wide opacity-80">
-            {disabledNote}
-          </span>
+          {disabledHref ? (
+            <a href={disabledHref} className="ml-1.5 inline-flex min-h-11 items-center text-3xs font-semibold uppercase tracking-wide text-primary underline underline-offset-2">
+              {disabledNote}
+            </a>
+          ) : (
+            <span className="ml-1.5 text-3xs font-medium uppercase tracking-wide opacity-80">
+              {disabledNote}
+            </span>
+          )}
         </span>
       </span>
     );
@@ -174,7 +182,7 @@ export function AppDownloadGrid({ links, disabledNotes, placement, compact = fal
       {links.ios && (
         <p className="col-span-full text-center text-xs leading-relaxed opacity-80">
           <strong className="font-semibold">{IOS_DOWNLOAD_COPY.status}</strong>
-          {' — '}
+          {': '}
           {IOS_DOWNLOAD_COPY.availability}.
           {IOS_DOWNLOAD_COPY.helper ? ` ${IOS_DOWNLOAD_COPY.helper}` : ''}
         </p>

@@ -3,7 +3,7 @@ import { Suspense } from 'react';
 import { publicPageSocial } from '@/lib/public-page-social';
 import { SignInPageContent } from './page-content';
 
-const TITLE = 'Sign in · OET with Dr Ahmed Hesham';
+const TITLE = 'Sign in | OET with Dr Ahmed Hesham';
 const DESCRIPTION =
   'Sign in to your OET with Dr Ahmed Hesham account to continue listening, reading, writing, and speaking practice.';
 
@@ -21,7 +21,7 @@ export async function generateMetadata({
   const params = await searchParams;
   const isHandOff = params.next !== undefined;
   return {
-    title: TITLE,
+    title: { absolute: TITLE },
     description: DESCRIPTION,
     ...publicPageSocial({ path: '/sign-in', title: TITLE, description: DESCRIPTION }),
     ...(isHandOff ? { robots: { index: false, follow: true } } : {}),

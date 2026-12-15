@@ -123,7 +123,7 @@ function RegionCard({
       <span
         className={cn(
           'flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition',
-          active ? 'bg-primary text-white' : 'bg-background-light text-muted group-hover:text-primary',
+          active ? 'bg-primary text-white dark:bg-primary-700' : 'bg-background-light text-muted group-hover:text-primary',
         )}
       >
         {icon}

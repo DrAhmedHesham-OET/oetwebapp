@@ -52,7 +52,7 @@ export default function UpdateCardPage() {
         icon={CreditCard}
         eyebrow="Billing"
         title="Update your card"
-        description="Use this one-time link to update the card on file for your subscription."
+        description="This one-time link from your billing email takes you back to your subscription."
       />
 
       <MotionSection>
@@ -61,19 +61,20 @@ export default function UpdateCardPage() {
 
           {state === 'invalid' && (
             <InlineAlert variant="error">
-              This link is invalid, expired, or has already been used. Please sign in and request a new card-update link from your billing page.
+              This link is invalid, expired, or has already been used. Sign in and open your billing page to review your subscription.
             </InlineAlert>
           )}
 
           {state === 'success' && details && (
-            <>
-              <p className="text-sm text-navy">
-                Verified for subscription <code>{details.subscriptionId.slice(0, 12)}…</code>. Click below to open the secure card-update form for your gateway.
-              </p>
-              <div className="flex justify-end">
-                <Button onClick={() => router.push('/billing?intent=update-card')}>Open card-update form</Button>
-              </div>
-            </>
+            <p className="text-sm text-navy">
+              Your link is verified. Sign in and open your billing page to review your subscription and payment options.
+            </p>
+          )}
+
+          {state !== 'loading' && (
+            <div className="flex justify-end">
+              <Button onClick={() => router.push('/billing')}>Open billing</Button>
+            </div>
           )}
         </Card>
       </MotionSection>

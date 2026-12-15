@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  CheckCircle2,
   Copy,
   DollarSign,
   Gift,
@@ -102,10 +101,10 @@ export default function ReferralPage() {
 
   const shareCode = useCallback(async () => {
     if (!info?.referralCode) return;
-    const shareText = `Use my referral code ${info.referralCode} for any referral benefit currently published by OET Prep.`;
+    const shareText = `Use my referral code ${info.referralCode} when you join OET with Dr Hesham.`;
     try {
       if (typeof navigator !== 'undefined' && navigator.share) {
-        await navigator.share({ title: 'Join OET Prep', text: shareText });
+        await navigator.share({ title: 'Join OET with Dr Hesham', text: shareText });
         analytics.track('referral_shared_native');
       } else {
         await navigator.clipboard.writeText(shareText);
@@ -143,7 +142,7 @@ export default function ReferralPage() {
         icon={Gift}
         accent="purple"
         title="Referral program"
-        description="Invite colleagues and classmates to OET Prep. Referral benefits are applied only when the backend confirms the current terms and a qualifying paid subscription clears."
+        description="Invite colleagues and classmates to OET with Dr Hesham. Your referral benefit is applied once a friend's first paid subscription clears."
         highlights={heroHighlights}
         aside={<BackToBillingLink />}
       />
@@ -175,15 +174,15 @@ export default function ReferralPage() {
               step: '2',
               title: 'They subscribe',
               desc: info
-                ? `They get the backend-published ${info.referredDiscountPercent}% referral discount on their first paid plan.`
-                : 'Any friend discount is shown only after referral terms load from the backend.',
+                ? `They get a ${info.referredDiscountPercent}% referral discount on their first paid plan.`
+                : 'The friend discount appears here once the referral terms load.',
             },
             {
               step: '3',
               title: 'You earn credits',
               desc: info
-                ? `You receive ${info.referrerCreditAmount} backend-published credits per successful referral.`
-                : 'Credit amounts are shown only after referral terms load from the backend.',
+                ? `You receive ${info.referrerCreditAmount} credits per successful referral.`
+                : 'The credit amount appears here once the referral terms load.',
             },
           ].map((s) => (
             <li key={s.step} className={cn(cardClassName({ padding: 'md' }), 'text-center')}>
@@ -209,26 +208,11 @@ export default function ReferralPage() {
         <Card padding="lg">
           {info?.referralCode ? (
             <div className="space-y-4">
-              <div className="flex items-center gap-3">
-                <div
-                  aria-label="Your referral code"
-                  className="min-w-0 flex-1 select-all break-all rounded-xl border border-border bg-background-light px-4 py-3 text-center font-mono text-lg font-bold tracking-widest text-navy"
-                >
-                  {info.referralCode}
-                </div>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={copyCode}
-                  aria-label={copied ? 'Copied to clipboard' : 'Copy referral code to clipboard'}
-                  className="h-12 w-12 shrink-0"
-                >
-                  {copied ? (
-                    <CheckCircle2 className="h-5 w-5 text-success-strong" aria-hidden="true" />
-                  ) : (
-                    <Copy className="h-5 w-5" aria-hidden="true" />
-                  )}
-                </Button>
+              <div
+                aria-label="Your referral code"
+                className="min-w-0 select-all break-all rounded-xl border border-border bg-background-light px-4 py-3 text-center font-mono text-lg font-bold tracking-widest text-navy"
+              >
+                {info.referralCode}
               </div>
               {copied ? (
                 <p className="text-center text-xs text-success-strong" role="status">
@@ -297,7 +281,7 @@ export default function ReferralPage() {
               Credits are awarded after the referred user completes their first paid subscription.
             </li>
             <li>
-              Any referred-user discount must match the terms returned by the backend for your account.
+              Any discount for the friend you refer follows the referral terms shown on this page.
             </li>
             <li>Self-referrals are not permitted and will be voided.</li>
             <li>Referral abuse, duplicate accounts, payment reversals, or suspicious attribution can pause credits pending support review.</li>

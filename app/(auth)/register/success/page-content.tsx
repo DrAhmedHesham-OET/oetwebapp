@@ -11,8 +11,7 @@ import {
   MessageCircle,
 } from 'lucide-react';
 import Link from 'next/link';
-import { useRouter, useSearchParams } from 'next/navigation';
-import { useEffect } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { AuthScreenShell } from '@/components/auth/auth-screen-shell';
 import styles from '@/components/auth/auth-screen-shell.module.scss';
 import { AUTH_ROUTES } from '@/lib/auth/routes';
@@ -24,7 +23,6 @@ import {
 } from '@/lib/auth/support';
 
 export function RegisterSuccessPageContent() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   // Only what the sign-up screen actually passed is shown or forwarded: a
   // missing value is never replaced by a placeholder ("your email", "OET",
@@ -44,21 +42,13 @@ export function RegisterSuccessPageContent() {
   const signInQuery = signInParams.toString();
   const signInHref = signInQuery ? `${AUTH_ROUTES.signIn}?${signInQuery}` : AUTH_ROUTES.signIn;
 
-  useEffect(() => {
-    const timeout = window.setTimeout(() => {
-      router.replace(signInHref);
-    }, 10000);
-
-    return () => window.clearTimeout(timeout);
-  }, [router, signInHref]);
-
   return (
     <AuthScreenShell
       brandHref={AUTH_ROUTES.signIn}
       brandLabel="OET"
       eyebrow="Registration Complete"
-      title="Account Created Successfully"
-      subtitle="Your registration details have been captured. Review your setup below, then continue to login or reach support if you need help."
+      title="Your account is ready"
+      subtitle="Check your details below, then sign in. Contact support if anything needs correcting."
       stackClassName={styles.successStackWide}
       cardClassName={styles.successCardWide}
       headerClassName={styles.successHeaderWide}
@@ -81,7 +71,7 @@ export function RegisterSuccessPageContent() {
               <strong className={styles.successBadgeName}>{fullName}</strong>
               <p>
                 {hasEnrollmentDetails
-                  ? `Your OET workspace setup has been saved for ${email}.`
+                  ? `Your account and exam details are saved for ${email}.`
                   : emailParam
                     ? `Your account has been created for ${emailParam}.`
                     : 'Your account has been created.'}
@@ -89,10 +79,6 @@ export function RegisterSuccessPageContent() {
               <div className={styles.successBadgeTime}>
                 <CalendarDays size={14} />
                 <span>Registered on {registrationStamp}</span>
-              </div>
-              <div className={styles.successBadgeMeta}>
-                <span>Workspace Ready</span>
-                <span>Support Active</span>
               </div>
             </div>
           </div>
@@ -167,7 +153,7 @@ export function RegisterSuccessPageContent() {
             <h2>Priority Actions</h2>
             <ul className={styles.successChecklistList}>
               <li>
-                Your registration record is now active in the OET workspace.
+                Your account is now active.
               </li>
               <li>
                 Use Login to enter your dashboard and continue onboarding.

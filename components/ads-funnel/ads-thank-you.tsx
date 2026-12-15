@@ -170,7 +170,7 @@ function StateBody({ phase, registrationDone }: { phase: Phase; registrationDone
     return (
       <div role="status" aria-live="polite">
         <Loader2 className="mx-auto h-10 w-10 animate-spin text-primary" aria-hidden="true" />
-        <h1 className="mt-4 text-2xl font-bold">Thank you!</h1>
+        <h1 className="mt-4 text-2xl font-bold">Checking your order</h1>
         <p className="mt-2 text-sm text-muted">We are confirming your order. This usually takes a few seconds.</p>
       </div>
     );

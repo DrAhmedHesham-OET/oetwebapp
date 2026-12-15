@@ -102,7 +102,7 @@ function WelcomeForm() {
       brandHref="/"
       brandLabel="OET"
       eyebrow=""
-      title="Welcome to OET with Dr Hesham!"
+      title="Welcome to OET with Dr Hesham"
       subtitle="Let's personalise your OET experience."
     >
       <form onSubmit={handleSubmit} method="post" className={styles.signInForm}>

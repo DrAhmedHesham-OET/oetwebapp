@@ -387,7 +387,7 @@ export function WritingTaskEditor({
         }
         // A failed automatic submit waits for the candidate's Retry; it never loops.
         if (auto) setTimeoutSubmitFailed(true);
-        setError(readErrorMessage(err, 'Could not submit your response — your text is still here. Please try again.'));
+        setError(readErrorMessage(err, 'Could not submit your response. Your text is still here. Please try again.'));
       } finally {
         setIsSubmitting(false);
       }
@@ -453,7 +453,7 @@ export function WritingTaskEditor({
           <span role="status">
             {saveState === 'saving' ? 'Saving draft…' : null}
             {saveState === 'saved' && savedAt ? `Draft saved ${savedAt}` : null}
-            {saveState === 'offline' ? 'Not saved to the server yet — kept on this device, retrying as you type' : null}
+            {saveState === 'offline' ? 'Not saved to the server yet. Kept on this device, retrying as you type.' : null}
           </span>
         </div>
         {error ? (

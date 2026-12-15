@@ -26,7 +26,7 @@ function SectionHead({ eyebrow, title }: { eyebrow: string; title: string }) {
   return (
     <div className={styles.reveal}>
       <p className="text-2xs font-extrabold uppercase tracking-[0.16em] text-primary">{eyebrow}</p>
-      <h2 className="mt-3 max-w-3xl font-display text-[1.9rem] font-semibold leading-[1.1] tracking-[-0.02em] text-navy text-balance sm:text-[2.6rem]">
+      <h2 className="mt-3 max-w-3xl font-display text-3xl font-semibold leading-[1.1] tracking-[-0.02em] text-navy text-balance sm:text-4xl">
         {title}
       </h2>
     </div>
@@ -37,14 +37,14 @@ export function AdsWhy() {
   return (
     <section className="mx-auto max-w-6xl px-4 py-14 sm:px-6 lg:py-20">
       <SectionHead eyebrow="Why candidates choose us" title="Everything OET tests, taught by a doctor who knows the clinic." />
-      <ul className="mt-8 grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+      <ul className="mt-8 grid gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-3">
         {REASONS.map(({ icon: Icon, title, body }) => (
-          <li key={title} className={`rounded-2xl border border-border bg-surface p-5 ${styles.lift} ${styles.reveal}`}>
-            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-lavender text-primary">
-              <Icon className="h-5 w-5" aria-hidden="true" />
-            </span>
-            <h3 className="mt-3 text-base font-extrabold text-navy">{title}</h3>
-            <p className="mt-1 text-sm leading-relaxed text-muted">{body}</p>
+          <li key={title} className={`flex gap-3 ${styles.reveal}`}>
+            <Icon className="mt-0.5 h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
+            <div className="min-w-0">
+              <h3 className="text-base font-extrabold text-navy">{title}</h3>
+              <p className="mt-1 text-sm leading-relaxed text-muted">{body}</p>
+            </div>
           </li>
         ))}
       </ul>
@@ -66,12 +66,13 @@ export function AdsHowItWorks({ paymentNote }: { paymentNote: string }) {
   const steps = [
     { title: 'Choose your package', body: 'Pick your profession and, where it applies, your exam format. Only the packages that fit you are shown.' },
     { title: 'Confirm your email', body: 'Enter your name and email. We send a 6-digit code; no password is needed to pay.' },
-    { title: 'Pay and start', body: paymentNote },
+    { title: 'Pay', body: paymentNote },
+    { title: 'Finish your account', body: 'Set up your account. Your access opens as soon as we verify your order.' },
   ];
   return (
     <section className="mx-auto max-w-6xl px-4 py-14 sm:px-6 lg:py-20">
       <SectionHead eyebrow="How it works" title="From this page to your first lesson in minutes." />
-      <ol className="mt-8 grid gap-3.5 md:grid-cols-3">
+      <ol className="mt-8 grid gap-3.5 md:grid-cols-2 lg:grid-cols-4">
         {steps.map((step, index) => (
           <li key={step.title} className={`rounded-2xl border border-border bg-surface p-6 ${styles.reveal}`}>
             <span className="font-display text-4xl font-semibold leading-none text-primary">{index + 1}</span>
@@ -100,7 +101,7 @@ export function AdsTeacher() {
       </div>
       <div className={styles.reveal}>
         <p className="text-2xs font-extrabold uppercase tracking-[0.16em] text-primary">Meet your teacher</p>
-        <h2 className="mt-3 font-display text-[2.2rem] font-semibold leading-tight text-navy sm:text-[2.8rem]">Dr Ahmed Hesham</h2>
+        <h2 className="mt-3 font-display text-4xl font-semibold leading-tight text-navy sm:text-5xl">Dr Ahmed Hesham</h2>
         <p className="mt-4 font-display text-xl italic leading-snug text-navy sm:text-2xl">
           A medical doctor and OET educator who has coached doctors and nurses to OET success since 2018.
         </p>
@@ -139,18 +140,14 @@ export function AdsFinalCta({ onViewPackages }: { onViewPackages: () => void }) 
   return (
     <section className="mx-auto max-w-6xl px-4 pb-16 sm:px-6">
       <div className={`relative grid items-center gap-6 overflow-hidden rounded-[30px] bg-primary p-8 text-white sm:p-12 md:grid-cols-[minmax(0,1fr)_auto] dark:bg-primary-700 ${styles.reveal}`}>
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute -right-32 -top-52 h-[30rem] w-[30rem] rounded-full bg-[radial-gradient(closest-side,rgba(255,255,255,0.22),transparent)]"
-        />
         <div className="relative">
-          <h2 className="font-display text-3xl font-semibold leading-tight sm:text-4xl">Your OET journey starts here.</h2>
-          <p className="mt-2 text-white/85">Choose your package now. Enrolment takes just a few minutes.</p>
+          <h2 className="font-display text-3xl font-semibold leading-tight sm:text-4xl">Choose your OET package.</h2>
+          <p className="mt-2 text-white/85">Enrolment takes just a few minutes.</p>
         </div>
         <button
           type="button"
           onClick={onViewPackages}
-          className={`relative inline-flex min-h-[52px] items-center justify-center gap-2 rounded-2xl bg-white px-6 font-extrabold text-primary-800 transition hover:bg-lavender active:scale-[0.97] ${styles.shine}`}
+          className="relative inline-flex min-h-[52px] items-center justify-center gap-2 rounded-2xl bg-white px-6 font-extrabold text-primary-800 transition hover:bg-lavender active:scale-[0.97]"
         >
           View Packages &amp; Prices <ArrowRight className="h-5 w-5" aria-hidden="true" />
         </button>

@@ -279,7 +279,7 @@ export function SpeakingPromptAudio({
         <span role="status">
           {phase === 'loading' ? 'Loading audio…' : null}
           {phase === 'ready' ? (plays === 0 ? 'Press play to hear the task' : 'Audio finished') : null}
-          {phase === 'playing' ? 'Playing — listen carefully' : null}
+          {phase === 'playing' ? 'Playing, listen carefully' : null}
         </span>
       </div>
 

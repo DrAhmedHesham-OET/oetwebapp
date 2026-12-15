@@ -3,7 +3,7 @@ import { Suspense } from 'react';
 import { MfaRecoveryPageContent } from './page-content';
 
 export const metadata: Metadata = {
-  title: 'Recovery code · OET with Dr Ahmed Hesham',
+  title: { absolute: 'Recovery code | OET with Dr Ahmed Hesham' },
   robots: { index: false, follow: false },
 };
 

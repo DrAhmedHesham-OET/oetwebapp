@@ -272,7 +272,7 @@ export function RegisterForm() {
     <AuthScreenShell
       brandHref={AUTH_ROUTES.signIn}
       brandLabel="OET"
-      eyebrow="Create Workspace"
+      eyebrow="New account"
       title="Register Your Account"
       footer={
         <>

@@ -3,13 +3,13 @@
 import Link from 'next/link';
 import { ArrowLeft, CreditCard, ShieldCheck } from 'lucide-react';
 
-import { BillingPortalLauncher } from '@/components/billing/BillingPortalLauncher';
+import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 
 /**
- * Payment-methods landing. We never store card details on our side -
- * Stripe Customer Portal handles the full add/remove/set-default flow.
- * This page just explains that and launches the portal.
+ * Payment-methods landing. We never store card details on our side: each
+ * payment is made at checkout with the provider the learner chooses, so this
+ * page explains that and links to the billing page.
  */
 export default function AccountPaymentMethodsPage() {
   return (
@@ -23,8 +23,7 @@ export default function AccountPaymentMethodsPage() {
         </Link>
         <h1 className="mt-2 text-3xl font-bold text-navy">Payment methods</h1>
         <p className="mt-1 text-sm text-muted">
-          Cards, wallets, and bank debits are stored directly with Stripe. Open the secure portal
-          to add a new payment method, set a default, or remove old cards.
+          You choose how to pay at checkout each time, so there is no saved card to manage here.
         </p>
       </header>
 
@@ -34,12 +33,14 @@ export default function AccountPaymentMethodsPage() {
             <CreditCard className="h-5 w-5" aria-hidden="true" />
           </span>
           <div>
-            <h2 className="text-lg font-semibold text-navy">Manage payment methods on Stripe</h2>
+            <h2 className="text-lg font-semibold text-navy">Manage your payments</h2>
             <p className="mt-1 text-sm text-muted">
-              Clicking below opens the Stripe Customer Portal in this window. You can return at
-              any time via the navigation menu.
+              Your billing page shows your subscription and invoices, and is where you upload a bank
+              transfer proof.
             </p>
-            <BillingPortalLauncher className="mt-4">Open Stripe portal</BillingPortalLauncher>
+            <Button asChild className="mt-4">
+              <Link href="/billing">Open billing</Link>
+            </Button>
           </div>
         </div>
       </Card>
@@ -48,8 +49,7 @@ export default function AccountPaymentMethodsPage() {
         <div className="flex items-start gap-2">
           <ShieldCheck className="mt-0.5 h-4 w-4 flex-none text-success-strong" aria-hidden="true" />
           <p>
-            All payments are encrypted in transit and tokenised by Stripe. We never see your full
-            card number or CVV. For receipts and past charges, see your{' '}
+            We never see your full card number or CVV. For receipts and past charges, see your{' '}
             <Link href="/account/billing/invoices" className="text-primary hover:underline">
               invoice history
             </Link>

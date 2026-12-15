@@ -58,7 +58,7 @@ export default function CancelSubscriptionPage() {
     setWorking(true);
     try {
       await apiClient.post(`/v1/billing/subscription/cancel-intent/${intent.id}/retain`, {});
-      setToast({ variant: 'success', message: 'Coupon applied. Welcome back!' });
+      setToast({ variant: 'success', message: 'Coupon applied. Your subscription continues.' });
       setTimeout(() => router.push('/billing'), 1500);
     } catch (err: any) {
       setError(err?.userMessage ?? err?.message ?? 'Could not apply coupon.');

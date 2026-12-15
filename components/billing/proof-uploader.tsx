@@ -21,7 +21,7 @@ type UploadState =
 
 const UPLOAD_ERRORS: Record<string, string> = {
   manual_payment_proof_required: 'That file is empty. Please choose your transfer screenshot or receipt.',
-  manual_payment_proof_too_large: 'That file is too large. The limit is 10 MB — please choose a smaller screenshot.',
+  manual_payment_proof_too_large: 'That file is too large. The limit is 10 MB. Please choose a smaller screenshot.',
   manual_payment_proof_invalid_type: 'Please upload an image (JPG, PNG, GIF, WEBP) or a PDF.',
 };
 

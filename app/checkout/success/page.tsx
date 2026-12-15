@@ -90,7 +90,7 @@ function ConfirmingPurchase({ course }: { course: string }) {
             {course ? <p className="mt-1 text-sm font-medium text-navy">{course}</p> : null}
             <p className="mt-2 text-sm leading-6 text-navy">
               We could not match this page to a checkout on your account. Your purchase is confirmed
-              once the payment processor reports it — check Billing for the latest status.
+              once the payment processor reports it. Check Billing for the latest status.
             </p>
           </div>
         </div>

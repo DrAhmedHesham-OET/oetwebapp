@@ -6,7 +6,7 @@ import type { ReactNode } from 'react';
  * proxy.ts also sends `X-Robots-Tag: noindex, nofollow` for the go.oetwithdrhesham.co.uk host.
  */
 export const metadata: Metadata = {
-  title: 'Find your OET package | OET with Dr Hesham',
+  title: { absolute: 'Find your OET package | OET with Dr Ahmed Hesham' },
   description: 'Choose your OET course or practice package and enrol in minutes.',
   robots: { index: false, follow: false, nocache: true, googleBot: { index: false, follow: false } },
 };

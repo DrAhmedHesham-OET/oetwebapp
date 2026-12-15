@@ -3,7 +3,7 @@ import { WebinarPublicJoin } from '@/components/webinars/webinar-public-join';
 
 // A join page, not content: it must never be indexed or cached.
 export const metadata: Metadata = {
-  title: 'Joining the webinar | OET with Dr Hesham',
+  title: { absolute: 'Joining the webinar | OET with Dr Ahmed Hesham' },
   robots: { index: false, follow: false },
 };
 

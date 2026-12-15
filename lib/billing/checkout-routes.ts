@@ -29,7 +29,7 @@ export interface CheckoutRoute {
 
 /** Every category, in display order. Never filtered by product, region, priority or gateway health. */
 export const CHECKOUT_ROUTES: readonly CheckoutRoute[] = [
-  { id: 'global', title: 'Pay globally', fallbackSubtitle: 'Card or wallet — Whop, Fawaterak', gatewayRegion: 'global' },
+  { id: 'global', title: 'Pay globally', fallbackSubtitle: 'Card or wallet (Whop, Fawaterak)', gatewayRegion: 'global' },
   { id: 'egypt', title: 'Pay inside Egypt', fallbackSubtitle: 'InstaPay · Vodafone Cash · bank', gatewayRegion: 'egypt' },
   { id: 'uk', title: 'UK bank transfer', fallbackSubtitle: 'HSBC · Lloyds · Barclays', gatewayRegion: null },
 ];

@@ -4,7 +4,7 @@ import { PackageBenefitList } from './package-benefits';
 import { PackageDescription } from './access-text';
 import { COMPARISON_PRICE_PACKAGE_CODES, StruckPrice } from './struck-price';
 import Link from 'next/link';
-import { ArrowRight, Search, Sparkles, CheckCircle2 } from 'lucide-react';
+import { ArrowRight, Search, ShoppingCart, CheckCircle2 } from 'lucide-react';
 import { Card } from '@/components/ui';
 import { LearnerPageHero, LearnerSurfaceSectionHeader } from '@/components/domain/learner-surface';
 import type { MyEntitlementSnapshot } from '@/lib/api';
@@ -21,7 +21,7 @@ import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
 
 export function CatalogHero({ config }: { config: CatalogStorefrontConfig }) {
   const accent = normalizeAccent(config.hero.accent, config.accent);
-  const HeroIcon = resolveCatalogIcon(config.hero.highlights[0]?.iconKey) ?? Sparkles;
+  const HeroIcon = resolveCatalogIcon(config.hero.highlights[0]?.iconKey) ?? ShoppingCart;
   const highlights = config.hero.highlights.map((item) => ({
     label: item.label,
     value: item.value,
@@ -49,7 +49,7 @@ export function CatalogCta({ config }: { config: CatalogStorefrontConfig }) {
       <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
         <Link
           href={cta.primaryHref}
-          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-[background-color,transform] duration-200 hover:bg-primary/90 active:scale-[0.98] motion-reduce:active:scale-100"
+          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-white dark:bg-primary-700 shadow-sm transition-[background-color,transform] duration-200 hover:bg-primary/90 active:scale-[0.98] motion-reduce:active:scale-100"
         >
           {cta.primaryLabel} <ArrowRight className="h-4 w-4" />
         </Link>

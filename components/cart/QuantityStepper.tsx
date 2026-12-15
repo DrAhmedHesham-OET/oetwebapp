@@ -12,7 +12,7 @@ export function QuantityStepper({ item }: { item: CartItem }) {
   const setQuantity = useCartStore((state) => state.setQuantity);
   if (item.kind !== 'addon') return null;
   const quantity = cartItemQuantity(item);
-  const button = 'inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-surface text-navy hover:bg-background-light disabled:opacity-40';
+  const button = 'inline-flex h-11 w-11 items-center justify-center rounded-lg border border-border bg-surface text-navy hover:bg-background-light disabled:opacity-40';
   return (
     <div className="mt-2 inline-flex items-center gap-2" role="group" aria-label={`Quantity of ${item.name}`}>
       <button

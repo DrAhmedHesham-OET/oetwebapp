@@ -8,7 +8,7 @@ import { AUTH_ROUTES } from '@/lib/auth/routes';
 
 import { CookieSettingsButton } from '@/components/analytics/cookie-settings-button';
 export const metadata: Metadata = {
-  title: 'Privacy Notice · OET with Dr Ahmed Hesham',
+  title: { absolute: 'Privacy Notice | OET with Dr Ahmed Hesham' },
   description:
     'How OET with Dr Ahmed Hesham collects, uses, retains, and protects your personal data, written under UK GDPR.',
 };

@@ -32,14 +32,10 @@ export function AdsHero({ onViewPackages, onViewResults }: { onViewPackages: () 
   const words = ['Prepare', 'for', 'OET', 'with', 'the', 'doctor', 'who', 'has', 'taught', 'it'];
   return (
     <section className="relative overflow-hidden bg-surface">
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -right-40 -top-40 h-[42rem] w-[42rem] rounded-full bg-[radial-gradient(closest-side,rgba(124,58,237,0.16),transparent_72%)]"
-      />
       <div className="relative mx-auto grid max-w-6xl items-center gap-10 px-4 pb-12 pt-8 sm:px-6 lg:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)] lg:gap-14 lg:pb-20 lg:pt-14">
         <div className="min-w-0">
-          <p className={`text-2xs font-extrabold uppercase tracking-[0.16em] text-primary ${styles.rise}`}>Your OET journey starts here</p>
-          <h1 className="mt-3 font-display text-[2.35rem] font-semibold leading-[1.03] tracking-[-0.028em] text-navy text-balance sm:text-5xl lg:text-[3.6rem]">
+          <p className={`text-2xs font-extrabold uppercase tracking-[0.16em] text-primary ${styles.rise}`}>OET courses and practice</p>
+          <h1 className="mt-3 font-display text-4xl font-semibold leading-[1.03] tracking-[-0.028em] text-navy text-balance sm:text-5xl lg:text-6xl">
             {words.map((word, index) => (
               <span key={index} className={`inline-block ${styles.rise}`} style={{ ['--d' as string]: `${80 + index * 60}ms` }}>
                 {word}&nbsp;
@@ -72,7 +68,7 @@ export function AdsHero({ onViewPackages, onViewResults }: { onViewPackages: () 
             <button
               type="button"
               onClick={onViewPackages}
-              className={`inline-flex min-h-[52px] items-center justify-center gap-2 rounded-2xl bg-primary px-6 text-base font-extrabold text-white shadow-[0_12px_26px_-12px_rgba(109,40,217,0.8)] transition hover:bg-primary-dark active:scale-[0.97] dark:bg-primary-700 ${styles.shine}`}
+              className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-2xl bg-primary px-6 text-base font-extrabold text-white transition hover:bg-primary-dark active:scale-[0.97] dark:bg-primary-700"
             >
               View Packages &amp; Prices <ArrowRight className="h-5 w-5" aria-hidden="true" />
             </button>
@@ -100,19 +96,19 @@ export function AdsHero({ onViewPackages, onViewResults }: { onViewPackages: () 
             />
           </div>
           <div
-            className={`absolute right-0 top-[14%] flex items-center gap-2 rounded-2xl border border-border bg-surface px-3 py-2 text-xs font-bold text-navy shadow-lg ${styles.float}`}
+            className={`absolute right-0 top-[14%] flex items-center gap-2 rounded-2xl border border-border bg-surface px-3 py-2 text-xs font-bold text-navy shadow-lg ${styles.rise}`}
             style={{ ['--d' as string]: '1000ms' }}
           >
-            <span className={`h-2 w-2 rounded-full bg-success ${styles.live}`} /> SAMI · online now
+            <span className="h-2 w-2 rounded-full bg-success" aria-hidden="true" /> SAMI · online now
           </div>
           <div
-            className={`absolute -right-1 top-[44%] hidden items-center gap-2 rounded-2xl border border-border bg-surface px-3 py-2 text-xs font-bold text-navy shadow-lg sm:flex ${styles.float}`}
+            className={`absolute -right-1 top-[44%] hidden items-center gap-2 rounded-2xl border border-border bg-surface px-3 py-2 text-xs font-bold text-navy shadow-lg sm:flex ${styles.rise}`}
             style={{ ['--d' as string]: '1200ms' }}
           >
             <FileText className="h-4 w-4 text-skill-writing" aria-hidden="true" /> Writing feedback in 15 min
           </div>
           <div
-            className={`absolute bottom-[7%] left-0 w-[72%] max-w-[16rem] rounded-2xl border border-border bg-surface p-4 shadow-xl ${styles.float}`}
+            className={`absolute bottom-[7%] left-0 w-[72%] max-w-[16rem] rounded-2xl border border-border bg-surface p-4 shadow-xl ${styles.rise}`}
             style={{ ['--d' as string]: '750ms' }}
             aria-label="Illustration of an OET Grade B target"
           >
@@ -127,7 +123,7 @@ export function AdsHero({ onViewPackages, onViewResults }: { onViewPackages: () 
                 style={{ left: 'calc(70px + (100% - 112px) * 0.7)' }}
               />
               {SUB_TESTS.map((row, index) => (
-                <div key={row.label} className="grid grid-cols-[62px_1fr_34px] items-center gap-2 text-[0.72rem] font-bold text-navy">
+                <div key={row.label} className="grid grid-cols-[62px_1fr_34px] items-center gap-2 text-2xs font-bold text-navy">
                   <span>{row.label}</span>
                   <span className="relative h-2 overflow-hidden rounded-full bg-background-light">
                     <i
@@ -139,8 +135,8 @@ export function AdsHero({ onViewPackages, onViewResults }: { onViewPackages: () 
                 </div>
               ))}
             </div>
-            <p className="mt-3 text-[0.66rem] font-extrabold text-primary">Grade B · 350</p>
-            <p className="mt-0.5 text-[0.66rem] leading-snug text-muted">Illustration of a Grade B target. Check your regulator&apos;s exact grades.</p>
+            <p className="mt-3 text-2xs font-extrabold text-primary">Grade B · 350</p>
+            <p className="mt-0.5 text-2xs leading-snug text-muted">Illustration of a Grade B target. Check your regulator&apos;s exact grades.</p>
           </div>
         </div>
       </div>

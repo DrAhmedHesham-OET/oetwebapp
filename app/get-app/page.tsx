@@ -39,8 +39,8 @@ const OS_CTA: Partial<Record<DesktopOsKind, { platform: PlatformKey; href: strin
 };
 
 const FEATURES = [
-  { icon: Video, title: 'Video Library', text: 'Expert-led OET video lessons stream exclusively inside the apps — with resume, chapters, captions, and handouts.' },
-  { icon: PlayCircle, title: 'Full practice suite', text: 'Listening, Reading, Writing, Speaking and full mock exams — the complete platform, everywhere.' },
+  { icon: Video, title: 'Video Library', text: 'Expert-led OET video lessons stream only inside the apps, with resume, chapters, captions and handouts.' },
+  { icon: PlayCircle, title: 'Full practice suite', text: 'Listening, Reading, Writing, Speaking and full mock exams, the same as on the web.' },
   { icon: ShieldCheck, title: 'Secure & up to date', text: 'The desktop app updates itself automatically; the app tells you in-app when an Android or iOS update is ready.' },
   { icon: BellRing, title: 'Notifications', text: 'Get notified the moment new videos, recalls, and mock results land.' },
 ];
@@ -90,21 +90,22 @@ export default function GetAppPage() {
           href="/"
           className="inline-flex items-center gap-2 text-sm font-semibold text-muted hover:text-primary"
         >
-          <ArrowLeft className="h-4 w-4" />
-          Back to OET Prep
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          Back to OET with Dr Hesham
         </Link>
 
         <section className="mt-8 rounded-3xl bg-oet-navy px-5 py-12 text-center text-white shadow-clinical sm:px-8">
           <h1 className="text-3xl font-bold">Get the Candidates App</h1>
           <p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-white/75">
-            The Video Library and the smoothest OET practice experience live in our desktop and
-            mobile apps. One account, everything in sync.
+            The Video Library is only in our desktop and mobile apps, and every practice tool
+            works there too. One account, everything in sync.
           </p>
           {heroCta && (
             <PlatformDownloadBadge
               platform={heroCta.platform}
               href={heroCta.href}
               disabledNote={heroCta.platform === 'mac' && macDisabled ? 'Use Web App' : undefined}
+              disabledHref={heroCta.platform === 'mac' && macDisabled ? '/sign-in' : undefined}
               label={heroCta.platform === 'ios' ? IOS_DOWNLOAD_COPY.button : undefined}
               placement="get_app_hero"
               className="mx-auto mt-6 max-w-[240px]"
@@ -117,7 +118,7 @@ export default function GetAppPage() {
             <PlatformGlyph platform="windows" className="h-8 w-8 text-primary shrink-0 transition-transform duration-200 group-hover:scale-105" />
             <div className="my-3 flex flex-1 flex-col items-center justify-start w-full min-h-[64px] sm:min-h-[76px]">
               <h2 className="text-sm sm:text-base font-bold text-navy">Windows</h2>
-              <p className="mt-1 text-xs text-muted leading-relaxed">Installer (.exe) — auto-updates</p>
+              <p className="mt-1 text-xs text-muted leading-relaxed">Installer (.exe). Updates itself automatically.</p>
             </div>
             <PlatformDownloadBadge platform="windows" href={WINDOWS_DOWNLOAD_URL} className="w-full max-w-[220px] mt-auto justify-center" />
           </div>
@@ -128,14 +129,15 @@ export default function GetAppPage() {
               <h2 className="text-sm sm:text-base font-bold text-navy">macOS</h2>
               <p className="mt-1 text-xs text-muted leading-relaxed">
                 {macDisabled
-                  ? 'Temporarily unavailable — please use the Web App in the meantime'
-                  : 'Universal .dmg — Intel & Apple Silicon (M1/M2/M3/M4) — auto-updates'}
+                  ? 'Temporarily unavailable. Please use the Web App in the meantime.'
+                  : 'Universal .dmg for Intel and Apple Silicon (M1/M2/M3/M4). Updates itself automatically.'}
               </p>
             </div>
             <PlatformDownloadBadge
               platform="mac"
               href={macHref}
               disabledNote={macDisabled ? 'Use Web App' : undefined}
+              disabledHref={macDisabled ? '/sign-in' : undefined}
               className="w-full max-w-[220px] mt-auto justify-center"
             />
           </div>
@@ -177,20 +179,17 @@ export default function GetAppPage() {
               Included across all devices & platforms
             </h2>
           </div>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 sm:gap-5">
+          <ul className="grid grid-cols-1 gap-x-8 gap-y-5 rounded-2xl border border-border bg-surface p-5 sm:grid-cols-2 sm:p-6">
             {FEATURES.map((feature) => (
-              <div
-                key={feature.title}
-                className="group flex h-full flex-col rounded-2xl border border-border bg-surface p-5 sm:p-6 shadow-sm transition-[border-color,box-shadow,transform] duration-200 hover:border-primary hover:shadow-md hoverable:-translate-y-0.5"
-              >
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary transition-colors group-hover:bg-primary group-hover:text-white">
-                  <feature.icon className="h-5 w-5" aria-hidden="true" />
+              <li key={feature.title} className="flex gap-3">
+                <feature.icon className="mt-0.5 h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
+                <div className="min-w-0">
+                  <h3 className="text-sm font-bold text-navy sm:text-base">{feature.title}</h3>
+                  <p className="mt-1 text-xs leading-relaxed text-muted sm:text-sm">{feature.text}</p>
                 </div>
-                <h3 className="mt-3.5 text-sm font-bold text-navy sm:text-base">{feature.title}</h3>
-                <p className="mt-1.5 flex-1 text-xs leading-relaxed text-muted">{feature.text}</p>
-              </div>
+              </li>
             ))}
-          </div>
+          </ul>
         </section>
 
         <section className="mt-8 sm:mt-10 rounded-2xl border border-border bg-surface p-6 sm:p-8 shadow-sm">
@@ -199,11 +198,7 @@ export default function GetAppPage() {
               <div className="shrink-0 rounded-xl bg-white p-2.5 shadow-xs border border-border">
                 <Image src={qrDataUrl} alt="QR code linking to this download page" width={130} height={130} unoptimized className="rounded-lg" />
               </div>
-            ) : (
-              <div className="flex h-[130px] w-[130px] shrink-0 items-center justify-center rounded-xl border border-border bg-background-light text-xs text-muted">
-                QR code
-              </div>
-            )}
+            ) : null}
             <div className="max-w-xl flex-1">
               <div className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary">
                 <Smartphone className="h-3.5 w-3.5" aria-hidden="true" />
@@ -213,7 +208,9 @@ export default function GetAppPage() {
                 Practise on your smartphone or tablet
               </h3>
               <p className="mt-1 text-xs sm:text-sm text-muted leading-relaxed">
-                On your desktop or laptop? Scan this QR code with your mobile camera to open this page and get the app directly on your phone or tablet.
+                {qrDataUrl
+                  ? 'On your desktop or laptop? Scan this QR code with your mobile camera to open this page and get the app directly on your phone or tablet.'
+                  : `On your desktop or laptop? Open ${GET_APP_URL} on your phone or tablet to get the app there.`}
               </p>
             </div>
           </div>

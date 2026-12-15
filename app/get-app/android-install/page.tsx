@@ -84,8 +84,8 @@ export default function AndroidInstallPage() {
           href="/"
           className="inline-flex items-center gap-2 text-sm font-semibold text-muted hover:text-primary"
         >
-          <ArrowLeft className="h-4 w-4" />
-          Back to OET Prep
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          Back to OET with Dr Hesham
         </Link>
 
         <section className="mt-8 rounded-3xl bg-oet-navy px-5 py-10 text-center text-white shadow-clinical sm:px-8">
@@ -94,7 +94,7 @@ export default function AndroidInstallPage() {
             <>
               <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-white/75">
                 {release ? `Latest version: v${release.version}. ` : ''}
-                Your copy was installed through Google Play, so update it there — a manually
+                Your copy was installed through Google Play, so update it there. A manually
                 downloaded file cannot install over a Play copy (Android rejects it with
                 &ldquo;App not installed&rdquo;).
               </p>
@@ -113,7 +113,7 @@ export default function AndroidInstallPage() {
               <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-white/75">
                 {release ? `Latest version: v${release.version}. ` : ''}
                 This app is installed directly (not through Google Play), so the update has to be
-                installed manually — it only takes a minute.
+                installed manually. It only takes a minute.
               </p>
               <Button asChild size="lg" className="mt-6 text-sm font-bold">
                 <a href={ANDROID_DOWNLOAD_URL}>
@@ -129,8 +129,8 @@ export default function AndroidInstallPage() {
                   className="font-semibold text-white underline underline-offset-2"
                 >
                   Update it there
-                </button>{' '}
-                — a manual file cannot install over a Play copy.
+                </button>.{' '}
+                A manual file cannot install over a Play copy.
               </p>
             </>
           )}
@@ -154,7 +154,7 @@ export default function AndroidInstallPage() {
           <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-muted" aria-hidden="true" />
           <p className="text-xs leading-5 text-muted">
             {/* eslint-disable-next-line react/no-unescaped-entities -- legacy instructional quote */}
-            The download alone will not update the app — Android always requires the manual "tap
+            The download alone will not update the app. Android always requires the manual "tap
             the file, then Install&quot; step above. If your download appears to finish but nothing
             happens next, that step is what&apos;s missing; it never happens automatically.
           </p>

@@ -102,9 +102,9 @@ function VerifyEmailFallback() {
     <AuthScreenShell
       brandHref={AUTH_ROUTES.signIn}
       brandLabel="OET"
-      eyebrow="Step Verification"
-      title="Verify OTP"
-      subtitle="Enter the 6 digit verification code sent to your account to continue."
+      eyebrow="Verify your email"
+      title="Check your email"
+      subtitle="Enter the 6-digit code we sent to your email."
     >
       <p className={styles.fieldHint}>Preparing verification...</p>
     </AuthScreenShell>
@@ -333,9 +333,9 @@ function VerifyEmailContent() {
     <AuthScreenShell
       brandHref={AUTH_ROUTES.signIn}
       brandLabel="OET"
-      eyebrow="Step Verification"
-      title="Verify OTP"
-      subtitle={`Enter the 6 digit verification code sent to ${email} to continue into your account.`}
+      eyebrow="Verify your email"
+      title="Check your email"
+      subtitle={`Enter the 6-digit code we sent to ${email}.`}
       footer={
         <p className={styles.resend}>
           Did not receive a code?{' '}

@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LearnerSurfaceSectionHeader } from '@/components/domain/learner-surface';
+import { ErrorState } from '@/components/ui/empty-error';
+import { Skeleton } from '@/components/ui/skeleton';
 import { useAuth } from '@/contexts/auth-context';
 import { fetchPublicCatalog } from '@/lib/api';
 import { useEntitlementSnapshot } from '@/lib/query/hooks';
@@ -152,7 +154,7 @@ export function CatalogStorefront({ variant }: CatalogStorefrontProps) {
   return (
     <div className="space-y-8">
       {loading ? (
-        <div className="h-40 animate-pulse rounded-2xl border border-border bg-surface" />
+        <Skeleton className="h-40 rounded-2xl" />
       ) : (
         <CatalogHero config={config} />
       )}
@@ -166,11 +168,11 @@ export function CatalogStorefront({ variant }: CatalogStorefrontProps) {
       {loading ? (
         <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
           {[0, 1, 2, 3, 4, 5].map((index) => (
-            <div key={index} className="h-72 animate-pulse rounded-2xl border border-border bg-surface" />
+            <Skeleton key={index} className="h-72 rounded-2xl" />
           ))}
         </div>
       ) : error ? (
-        <div className="rounded-2xl border border-border bg-surface p-5 text-center text-muted sm:p-8">{error}</div>
+        <ErrorState message={error} onRetry={() => void loadCatalog()} retryLabel="Try again" />
       ) : (
         <>
           <LearnerSurfaceSectionHeader

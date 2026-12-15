@@ -40,7 +40,7 @@ export function IosPurchaseGate({ children }: { children: ReactNode }) {
         <h1 className="text-lg font-bold text-navy">Enrol on our website</h1>
         <p className="text-sm leading-relaxed text-muted">
           Course enrolments and purchases happen securely on our website, not inside
-          this app. If you already have a package, simply sign in — your courses are
+          this app. If you already have a package, sign in. Your courses are
           waiting here.
         </p>
         <a

@@ -356,7 +356,7 @@ export function ObjectiveStage({
         setError(
           placementErrorCode(err) === 'placement_audio_not_started'
             ? 'Your answers are safe on this page. We could not confirm the start of the audio with our server yet. Check your connection, then press the button again - nothing is lost and no play is used.'
-            : readErrorMessage(err, 'Could not save your answers — check your connection and try again.'),
+            : readErrorMessage(err, 'Could not save your answers. Check your connection and try again.'),
         );
       } finally {
         setSubmitting(false);
@@ -383,7 +383,7 @@ export function ObjectiveStage({
       settledKeyRef.current = key;
       setDeadlineAt(null);
       setError(null);
-      setNotice('Technical audio problem — loading a replacement item. This item will not be scored.');
+      setNotice('Technical audio problem. Loading a replacement item. This item will not be scored.');
       try {
         const result = await reportPlacementUnitTechnical(sessionId, module, reason);
         if (!result.next || result.next.module_complete) {

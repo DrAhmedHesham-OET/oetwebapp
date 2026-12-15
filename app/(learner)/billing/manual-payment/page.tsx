@@ -78,7 +78,7 @@ const SUBMIT_ERRORS: Record<string, string> = {
   manual_payment_proof_required: 'Please upload your transfer screenshot or receipt before submitting.',
   manual_payment_proof_not_found: 'We could not find your uploaded receipt. Please upload it again.',
   manual_payment_proof_invalid_type: 'Please upload an image (JPG, PNG, GIF, WEBP) or a PDF.',
-  manual_payment_proof_too_large: 'That file is too large. The limit is 10 MB — please choose a smaller screenshot.',
+  manual_payment_proof_too_large: 'That file is too large. The limit is 10 MB. Please choose a smaller screenshot.',
   manual_payment_amount_mismatch: 'The amount no longer matches your order. Go back to checkout and start the bank transfer again so the amount is filled in for you.',
   manual_payment_order_not_found: 'We could not find that order on your account. Open the package from checkout again.',
   manual_payment_order_closed: 'This order has already been paid or closed. Check Billing for its latest status.',
@@ -829,7 +829,7 @@ function SubmissionRow({
 
       {open ? (
         <p className="mt-2 text-xs text-muted">
-          Pending verification — we are checking that your transfer arrived. Nothing is activated until then.
+          Pending verification. We are checking that your transfer arrived. Nothing is activated until then.
         </p>
       ) : null}
 

@@ -464,7 +464,7 @@ export function PlacementTestRunner() {
       // A stand-alone test has its own short introduction; the complete test starts with Part 1.
       go(entryMode === 'complete' ? { kind: 'part-intro' } : { kind: 'scoped-intro' });
     } catch (error) {
-      setErrorMessage(readErrorMessage(error, 'Could not start the test — please try again.'));
+      setErrorMessage(readErrorMessage(error, 'Could not start the test. Please try again.'));
     } finally {
       startingRef.current = false;
       setBusy(false);
@@ -486,7 +486,7 @@ export function PlacementTestRunner() {
       await refreshOverview();
       return true;
     } catch (error) {
-      setErrorMessage(readErrorMessage(error, 'Your result is still being prepared — please try again in a moment.'));
+      setErrorMessage(readErrorMessage(error, 'Your result is still being prepared. Please try again in a moment.'));
       return false;
     }
   }, [go, refreshHistory, refreshOverview, sessionId]);

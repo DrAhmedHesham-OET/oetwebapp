@@ -5,7 +5,7 @@ import { ResetPasswordPageContent } from './page-content';
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: 'Reset password · OET with Dr Ahmed Hesham',
+  title: { absolute: 'Reset password | OET with Dr Ahmed Hesham' },
   description: 'Choose a new password for your OET with Dr Ahmed Hesham account.',
 };
 

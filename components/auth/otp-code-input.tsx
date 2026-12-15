@@ -9,7 +9,7 @@ interface OtpCodeInputProps {
   onChange: (value: string) => void;
   length?: number;
   disabled?: boolean;
-  /** Accessible name for the group; digits get `${id}-digit-N` aria-labels. */
+  /** Accessible name for the group of boxes (default "Verification code"); each box is "Digit N of 6". */
   id?: string;
   autoFocus?: boolean;
 }
@@ -49,7 +49,7 @@ export function OtpCodeInput({ value, onChange, length = 6, disabled = false, id
   };
 
   return (
-    <div className={styles.otpGrid}>
+    <div className={styles.otpGrid} role="group" aria-label={id ?? 'Verification code'}>
       {Array.from({ length }, (_, index) => (
         <input
           key={index}
@@ -70,7 +70,7 @@ export function OtpCodeInput({ value, onChange, length = 6, disabled = false, id
           maxLength={length}
           value={value[index] ?? ''}
           disabled={disabled}
-          aria-label={id ? `${id}-digit-${index + 1}` : `OTP digit ${index + 1}`}
+          aria-label={`Digit ${index + 1} of ${length}`}
           autoFocus={autoFocus && index === 0}
           onFocus={(event) => event.target.select()}
           onChange={(event) => {

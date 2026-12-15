@@ -108,9 +108,10 @@ export function CartPageView({ emptyStateHref }: CartPageViewProps) {
                     <button
                       type="button"
                       onClick={() => removeItem(item.code)}
+                      aria-label={`Remove ${item.name}`}
                       className="inline-flex min-h-11 items-center gap-1 px-2 text-xs text-danger-strong hover:text-danger-strong/80"
                     >
-                      <Trash2 className="h-3.5 w-3.5" /> Remove
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" /> Remove
                     </button>
                   </div>
                 </li>
@@ -132,7 +133,7 @@ export function CartPageView({ emptyStateHref }: CartPageViewProps) {
 
               <Button asChild variant="outline" className="mt-5 w-full" data-testid="cart-continue-shopping">
                 <Link href={shoppingHref}>
-                  <Plus className="mr-1 h-4 w-4" aria-hidden="true" /> Continue shopping — add more items
+                  <Plus className="mr-1 h-4 w-4" aria-hidden="true" /> Continue shopping to add more items
                 </Link>
               </Button>
               <Button
@@ -142,10 +143,10 @@ export function CartPageView({ emptyStateHref }: CartPageViewProps) {
                 onClick={() => void onCheckout()}
                 data-testid="cart-checkout-cta"
               >
-                Proceed to checkout <ArrowRight className="ml-1 h-4 w-4" />
+                Proceed to checkout <ArrowRight className="ml-1 h-4 w-4" aria-hidden="true" />
               </Button>
               <p className="mt-3 text-center text-2xs text-muted">
-                Secure checkout - Stripe handles your card details.
+                Secure checkout. Card details are handled by the payment provider, never stored by us.
               </p>
             </Card>
 

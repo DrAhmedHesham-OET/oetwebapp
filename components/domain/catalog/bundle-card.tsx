@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { ArrowUpCircle, CheckCircle2, ShoppingCart, Sparkles } from 'lucide-react';
+import { ArrowUpCircle, CheckCircle2, ShoppingCart } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cardClassName } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
@@ -154,7 +154,7 @@ export function BundleCard({
     >
       {hero && badgeLabel ? (
         <div className="flex items-center justify-center gap-1.5 bg-primary px-3 py-1.5 eyebrow text-white dark:bg-primary-700">
-          <Sparkles className="h-3.5 w-3.5" aria-hidden="true" /> {badgeLabel}
+          {badgeLabel}
         </div>
       ) : null}
 

@@ -41,7 +41,7 @@ export function ProofDropzone({ value, onChange, error }: ProofDropzoneProps) {
       return;
     }
     if (file.size > MAX_BYTES) {
-      setLocalError('File is too large — maximum size is 10 MB.');
+      setLocalError('File is too large. The maximum size is 10 MB.');
       return;
     }
     setLocalError(null);

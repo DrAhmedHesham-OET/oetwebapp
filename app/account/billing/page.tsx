@@ -16,7 +16,6 @@ import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatMoney } from '@/lib/money';
 import { useLearnerTimeZone } from '@/hooks/use-learner-time-zone';
-import { BillingPortalLauncher } from '@/components/billing/BillingPortalLauncher';
 
 /**
  * Account-billing overview surface. Mirrors what the legacy
@@ -63,7 +62,7 @@ export default function AccountBillingPage() {
         <div>
           <h1 className="text-3xl font-bold text-navy">Billing overview</h1>
           <p className="mt-1 text-sm text-muted">
-            Manage your subscription, view recent invoices, and update your payment methods.
+            Manage your subscription and view recent invoices.
           </p>
         </div>
         <Button asChild variant="outline">
@@ -132,10 +131,10 @@ export default function AccountBillingPage() {
           <div className="flex items-center gap-2 text-xs uppercase tracking-wider text-muted">
             <CreditCard className="h-4 w-4" aria-hidden="true" /> Payment method
           </div>
-          <p className="mt-2 text-sm text-muted">Stripe stores your card details securely.</p>
-          <BillingPortalLauncher variant="outline" className="mt-3">
-            Update card
-          </BillingPortalLauncher>
+          <p className="mt-2 text-sm text-muted">You pay at checkout. We never store your card details.</p>
+          <Button asChild variant="outline" className="mt-3" size="sm">
+            <Link href="/billing">Open billing</Link>
+          </Button>
         </Card>
       </section>
 
@@ -181,11 +180,11 @@ export default function AccountBillingPage() {
           <p className="mt-1 text-sm text-muted">Download PDFs or revisit receipts.</p>
         </Link>
         <Link
-          href="/account/billing/payment-methods"
+          href="/billing"
           className="rounded-2xl border border-border bg-surface p-5 shadow-sm transition-[border-color,box-shadow] hover:border-border-hover hover:shadow-clinical focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
         >
           <h3 className="font-semibold text-navy">Payment methods</h3>
-          <p className="mt-1 text-sm text-muted">Manage cards via Stripe Customer Portal.</p>
+          <p className="mt-1 text-sm text-muted">Payment options and bank transfer proofs are on your billing page.</p>
         </Link>
       </section>
     </div>

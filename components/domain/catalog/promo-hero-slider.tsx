@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type TouchEvent } from 'react';
 import { useReducedMotionConfig } from 'motion/react';
 import { useLowBandwidthMode } from '@/hooks/use-media-preferences';
-import { ArrowRight, ChevronLeft, ChevronRight, Pause, Play, Zap } from 'lucide-react';
+import { ArrowRight, ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { cardClassName } from '@/components/ui/card';
 import { prefersReducedMotion } from '@/lib/motion';
@@ -137,13 +137,24 @@ const POSTER_SLIDES: PromoSlide[] = [
   },
 ];
 
+// The kept legacy banners are images of text, so each alt states the offer printed on it.
+const LEGACY_ALT: Readonly<Record<number, string>> = {
+  4: 'The Tutor Book, First Edition 2026, Pharmacy Edition by Dr Ahmed Hesham, for OET Pharmacy candidates.',
+  11: 'Basic English Course, preparation for OET by Dr Ahmed Hesham: a fully recorded preparatory English course with essential grammar, medical vocabulary, sentence formation, conversation and listening foundations, a course booklet and a full study plan.',
+  15: 'Recorded Speaking Crash Course by Dr Ahmed Hesham: the Speaking subtest and role-play structure, all major card types, a recall-based focus on the most repeated cards, and handling difficult patients.',
+  16: 'Private Speaking Assessment Session by Dr Ahmed Hesham: a live one-to-one Speaking session covering several cards, with detailed performance feedback.',
+  17: 'Mega Special Package with Dr Ahmed Hesham: full recorded Writing sessions, the full recorded Speaking course, 1 private Speaking session and 5 Writing letter assessments.',
+  18: 'Writing Crash Course by Dr Ahmed Hesham, with an assessment add-on: the full recorded Writing explanation, every main letter type, grammar and conciseness, and the latest OET Writing assessment criteria.',
+  19: 'Double Special Package by Dr Ahmed Hesham: recorded Writing and Speaking courses covering every main letter type, the latest Writing criteria, all major Speaking card types and recall-based card practice.',
+};
+
 const SLIDES: PromoSlide[] = [
   ...POSTER_SLIDES.filter((slide) => slide.key !== 'poster-06' || SHOW_DIGITAL_PRACTICE_POSTER),
   ...Array.from({ length: LEGACY_SLIDE_COUNT }, (_, i) => i + 1)
     .filter((slideNo) => !RETIRED_ARTWORK.has(slideNo))
     .map((slideNo) => {
       const n = String(slideNo).padStart(2, '0');
-      return { key: `promo-${n}`, src: `${BANNER_DIR}/promo-${n}.webp`, alt: `OET promotional offer ${slideNo}` };
+      return { key: `promo-${n}`, src: `${BANNER_DIR}/promo-${n}.webp`, alt: LEGACY_ALT[slideNo] ?? `OET promotional offer ${slideNo}` };
     }),
 ];
 
@@ -257,7 +268,7 @@ export function PromoHeroSlider({
     >
       <div className="mb-2.5 flex items-center justify-between gap-3 px-1">
         <Badge className="gap-1.5 px-3 py-1">
-          <Zap className="h-3.5 w-3.5" aria-hidden="true" /> Latest OET offers
+          Latest OET offers
         </Badge>
         <div className="flex items-center gap-2">
           <span className="hidden text-xs font-semibold text-muted sm:inline">
@@ -268,7 +279,7 @@ export function PromoHeroSlider({
             onClick={() => setUserPaused((paused) => !paused)}
             aria-pressed={userPaused}
             aria-label={userPaused ? 'Play automatic scrolling' : 'Pause automatic scrolling'}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-border bg-surface text-navy transition-colors hover:bg-background-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-border bg-surface text-navy transition-colors hover:bg-background-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           >
             {userPaused ? <Play className="h-4 w-4" aria-hidden="true" /> : <Pause className="h-4 w-4" aria-hidden="true" />}
           </button>
@@ -303,7 +314,7 @@ export function PromoHeroSlider({
           const cta = slide.target ? (
             <span
               aria-hidden="true"
-              className="pointer-events-none absolute bottom-3 end-3 inline-flex items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-sm font-semibold text-white shadow-sm"
+              className="pointer-events-none absolute bottom-3 end-3 inline-flex items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-sm font-semibold text-white shadow-sm dark:bg-primary-700"
             >
               {slide.ctaText ?? 'View this course'} <ArrowRight className="h-4 w-4 rtl:rotate-180" />
             </span>

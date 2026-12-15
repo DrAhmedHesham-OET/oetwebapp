@@ -41,7 +41,7 @@ const METHODS: EgyptMethod[] = [
     methodKey: 'instapay_qr_link',
     tab: 'InstaPay',
     icon: <QrCode className="h-4 w-4" />,
-    title: 'InstaPay — QR or link',
+    title: 'InstaPay (QR or link)',
     fields: [{ label: 'InstaPay address', value: 'drahmedhesham_work@instapay' }],
     instructions:
       'Open InstaPay or your banking app, scan the QR or use the link, pay the exact amount, then upload your receipt.',
@@ -157,7 +157,7 @@ export function EgyptPaymentMethods({ egyptHref, disabled }: { egyptHref: string
               aria-pressed={isActive}
               className={cn(
                 'flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs font-bold transition',
-                isActive ? 'bg-primary text-white shadow-sm' : 'text-muted hover:text-navy',
+                isActive ? 'bg-primary text-white shadow-sm dark:bg-primary-700' : 'text-muted hover:text-navy',
               )}
             >
               {m.icon}

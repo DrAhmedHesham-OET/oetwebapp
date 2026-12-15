@@ -6,7 +6,8 @@ import { AccessText, PackageDescription } from './access-text';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { CheckCircle2, ShoppingCart, Sparkles } from 'lucide-react';
+import { useReducedMotionConfig } from 'motion/react';
+import { CheckCircle2, ShoppingCart } from 'lucide-react';
 import { BuyTutorBookButton } from '@/components/billing/buy-tutor-book-button';
 import { LearnerPageHero, LearnerSurfaceSectionHeader } from '@/components/domain/learner-surface';
 import { Button, buttonClassName } from '@/components/ui/button';
@@ -44,6 +45,7 @@ import {
   type WebsiteSectionKey,
 } from '@/lib/catalog-website-packages';
 import { cn } from '@/lib/utils';
+import { prefersReducedMotion } from '@/lib/motion';
 import { PREVIOUS_OFFER_BADGE, isFullCrashBundleCode, isLegacyCrashCode } from '@/lib/api/catalog-bundles';
 import { isPlanBlockedForCategory, planProfessionMatchesCategory, type CourseCategoryId } from '@/lib/billing/course-category';
 import { useAddToCart } from '@/lib/cart/use-add-to-cart';
@@ -312,6 +314,7 @@ export function SubscriptionsCatalog() {
   const entitlement = useEntitlementSnapshot(userId, { enabled: Boolean(userId) }).data ?? null;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const reducedMotion = prefersReducedMotion(useReducedMotionConfig());
   // ONE profession + exam-format selection for the whole page (final v4 brief): the Full / Crash cards, the hero posters and the
   // older Classic packages below all follow it, so there is no second "All disciplines" filter to contradict it.
   const selection = useBundleSelection();
@@ -341,7 +344,7 @@ export function SubscriptionsCatalog() {
         hasDataRef.current = true;
         setError(null);
       } else if (!hasDataRef.current) {
-        setError('Could not load the packages right now. Please refresh to try again.');
+        setError('Could not load the packages right now.');
       }
     } finally {
       if (requestId === requestIdRef.current) setLoading(false);
@@ -462,7 +465,7 @@ export function SubscriptionsCatalog() {
   const handleShortcutClick = (sectionId: string) => {
     const el = document.getElementById(sectionId);
     if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      el.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' });
     }
   };
 
@@ -471,8 +474,8 @@ export function SubscriptionsCatalog() {
       <LearnerPageHero
         eyebrow="OET with Dr Ahmed Hesham · 2026 portfolio"
         title="Subscriptions & Packages"
-        description="Every 2026 package from the website pricing page — full recorded courses, focused Writing & Speaking bundles, assessment and exam prep packages, individual skill packages, mock exams and TutorBook — with current pricing."
-        icon={Sparkles}
+        description="Every 2026 package from the website pricing page, with current pricing: full recorded courses, focused Writing & Speaking bundles, assessment and exam prep packages, individual skill packages, mock exams and TutorBook."
+        icon={ShoppingCart}
         accent="primary"
       />
 
@@ -489,7 +492,7 @@ export function SubscriptionsCatalog() {
         aria-label="Catalogue quick jump navigation"
         className={cn(cardClassName({ padding: 'none' }), 'relative w-full p-1.5 sm:p-2')}
       >
-        <div className="flex w-full items-center gap-2 overflow-x-auto overscroll-x-contain px-1 py-1 [-webkit-overflow-scrolling:touch] touch-pan-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div className="flex w-full items-center gap-2 overflow-x-auto overscroll-x-contain px-1 py-1 [-webkit-overflow-scrolling:touch] touch-pan-x [scrollbar-width:thin]">
           <span className="shrink-0 select-none ps-1.5 eyebrow text-muted">
             Quick jump:
           </span>
@@ -509,7 +512,7 @@ export function SubscriptionsCatalog() {
       </nav>
 
       {error ? (
-        <ErrorState message={error} />
+        <ErrorState message={error} onRetry={() => void loadPackages()} retryLabel="Try again" />
       ) : loading ? (
         <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
           {[0, 1, 2, 3, 4, 5].map((i) => (

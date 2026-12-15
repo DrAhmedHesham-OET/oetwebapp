@@ -177,7 +177,7 @@ export function MfaSetupCard({ nextHref }: MfaSetupCardProps) {
         <form className={styles.passwordFlowForm} onSubmit={handleConfirm}>
           <div className={styles.field}>
             <label>Authenticator code</label>
-            <OtpCodeInput value={code} onChange={(next) => {
+            <OtpCodeInput id="Authenticator code" value={code} onChange={(next) => {
               setCode(toAsciiDigits(next).slice(0, 6));
               setError(null);
             }} disabled={!setup || isConfirming} />

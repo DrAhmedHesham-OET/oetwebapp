@@ -49,7 +49,7 @@ export function AdsFooter() {
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label={`${item.label} (opens in a new tab)`}
-                className={`flex h-9 w-9 items-center justify-center rounded-lg transition hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${item.className}`}
+                className={`flex h-11 w-11 items-center justify-center rounded-lg transition hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${item.className}`}
               >
                 <svg viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor" aria-hidden="true" focusable="false">
                   <path d={item.path} />
