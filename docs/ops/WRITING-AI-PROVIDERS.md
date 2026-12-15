@@ -5,7 +5,8 @@
 **Owner decision 15 Dec 2026 (current default):** every one of the four Codex seats defaults to
 **GPT-6.3 Astra** (`gpt-6.3-astra`) at **Medium** reasoning (`model_reasoning_effort=medium`).
 The backend sends the model and row effort on each call; the sidecar honours the request effort
-and falls back to Medium. Older `gpt-6.1-sol`/`gpt-6-sol` references below are historical unless
+and falls back to Medium. The Codex sidecar image therefore pins **Codex CLI 0.177.3** (the old
+0.160.0 base answered `model_not_found` for `gpt-6.3-astra` on a ChatGPT account). Older `gpt-6.1-sol`/`gpt-6-sol` references below are historical unless
 the current AI Pipelines reviewer hops or the provider rows say otherwise.
 
 **Account pool (owner directive 2026-10-10; Claude pool trimmed to two on 2026-10-09):** every

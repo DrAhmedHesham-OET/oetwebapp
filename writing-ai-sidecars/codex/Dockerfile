@@ -13,7 +13,11 @@ USER 0
 WORKDIR /srv/writing-ai
 COPY shared/ /srv/writing-ai/shared/
 COPY codex/server.mjs /srv/writing-ai/codex/server.mjs
-RUN chown -R 10002:10002 /srv/writing-ai
+# Owner 15 Dec 2026: GPT-6.3 Astra requires Codex CLI 0.177.1+; the old base image shipped 0.160.0 and
+# answered model_not_found for gpt-6.3-astra on ChatGPT accounts. Pin the CLI in the sidecar image.
+RUN npm install -g --no-fund --no-audit @openai/codex@0.177.3 \
+    && codex --version \
+    && chown -R 10002:10002 /srv/writing-ai
 
 USER 10002
 

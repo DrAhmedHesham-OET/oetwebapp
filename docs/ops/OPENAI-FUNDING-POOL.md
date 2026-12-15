@@ -32,7 +32,9 @@ Shipped in `4499e8dcd` (Build images `49477526851`, Deploy production `494784900
   production `writing-ai.env`, provider rows and their self-heal, pipeline defaults, tunables
   `writing.codex_model` / `writing.review_codex_model`, and every enabled Codex hop in the Writing and Speaking
   reviewer plans. The Codex sidecar honours the backend's per-call `reasoning_effort` (falling back to Medium);
-  credential probes stay at low reasoning.
+  credential probes stay at low reasoning. The sidecar image pins **Codex CLI 0.177.3** because the old
+  0.160.0 base answered `model_not_found` for `gpt-6.3-astra` with a ChatGPT account (OpenAI supports the model
+  from 0.177.1 onward). Existing access tokens are unaffected; the stored OAuth login in seat 4 stays in its volume.
 - **Seat 4 setup fixes (needed for the OAuth-login route):** the new named volume was root-owned, so the host ran
   `chown -R 10002:10002 /var/lib/docker/volumes/oet_writing_codex_home_4/_data`; the host's
   `/opt/oetwebapp/.env.production` `OET_INTERNAL_AI_HOSTS` was extended with `oet-writing-codex-4` (backup
