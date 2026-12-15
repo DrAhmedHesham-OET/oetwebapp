@@ -22,6 +22,18 @@ import {
 
 type LanguageChoice = VideoLanguage | 'unset';
 
+/** The eight Modified Allied Health libraries: [scope, profession id, label]. Mirrors VideoVisibilityScopes.AlliedLibraryScopes. */
+const ALLIED_LIBRARIES: Array<[string, string, string]> = [
+  ['FULL_DENTISTRY', 'dentistry', 'Dentistry'],
+  ['FULL_DIETETICS', 'dietetics', 'Dietetics'],
+  ['FULL_OCCUPATIONAL_THERAPY', 'occupational-therapy', 'Occupational Therapy'],
+  ['FULL_OPTOMETRY', 'optometry', 'Optometry'],
+  ['FULL_PODIATRY', 'podiatry', 'Podiatry'],
+  ['FULL_RADIOGRAPHY', 'radiography', 'Radiography'],
+  ['FULL_SPEECH_PATHOLOGY', 'speech-pathology', 'Speech Pathology'],
+  ['FULL_VETERINARY', 'veterinary', 'Veterinary Science'],
+];
+
 /** Writing/Speaking videos must target exactly one isolated scope (spec §6b). SHARED is not offered. */
 const WS_SCOPE_OPTIONS = [
   { value: 'FULL_MEDICINE', label: 'Medicine: Full Course', description: 'Writing/Speaking visible to Medicine Full Course only.' },
@@ -29,6 +41,11 @@ const WS_SCOPE_OPTIONS = [
   { value: 'FULL_NURSING_G9', label: 'Nursing: G9 batch', description: 'Visible to the New Nursing Course - G9 only. File it in a Nursing G9 folder.' },
   { value: 'FULL_PHARMACY', label: 'Pharmacy: Full Course', description: 'Visible to Pharmacy Full Course only.' },
   { value: 'FULL_PHYSIOTHERAPY', label: 'Physiotherapy: own library', description: 'Visible to Physiotherapy learners only. Medicine videos reach Physiotherapy through Admin → Video library → Libraries, not through this choice.' },
+  ...ALLIED_LIBRARIES.map(([value, , label]) => ({
+    value,
+    label: `${label}: own library`,
+    description: `Visible to ${label} learners only. Medicine videos reach ${label} through Admin → Video library → Libraries, not through this choice.`,
+  })),
   { value: 'CRASH', label: 'Crash / Fast-Track', description: 'Visible to Crash / Fast-Track packages only.' },
 ];
 
@@ -95,13 +112,16 @@ export function StepAccess() {
       throw new Error('invalid');
     }
     if (isWritingSpeaking && !WS_SCOPE_OPTIONS.some((o) => o.value === visibilityScope)) {
-      setError('Choose a visibility target (Medicine, Nursing, Nursing G9, Pharmacy, Physiotherapy, or Crash) for this Writing/Speaking video.');
+      setError('Choose a visibility target (Medicine, Nursing, Nursing G9, Pharmacy, Physiotherapy, an allied-health library, or Crash) for this Writing/Speaking video.');
       throw new Error('invalid');
     }
-    // A G9 Writing/Speaking video is a Nursing video, and a Physiotherapy-library one a Physiotherapy video, even when it is
+    // A G9 Writing/Speaking video is a Nursing video, and a Physiotherapy or allied-health library one a video of that profession, even when it is
     // not an Arabic, profession-picked one.
-    const targetProfessionIds = isWritingSpeaking && visibilityScope === 'FULL_PHYSIOTHERAPY'
-      ? ['physiotherapy']
+    const libraryProfession = visibilityScope === 'FULL_PHYSIOTHERAPY'
+      ? 'physiotherapy'
+      : ALLIED_LIBRARIES.find(([scope]) => scope === visibilityScope)?.[1];
+    const targetProfessionIds = isWritingSpeaking && libraryProfession
+      ? [libraryProfession]
       : isArabicProfessionSpecific
         ? arabicTargets
         : isWritingSpeaking && visibilityScope === 'FULL_NURSING_G9' ? ['nursing'] : [];

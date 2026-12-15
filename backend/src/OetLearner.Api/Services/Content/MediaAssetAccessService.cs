@@ -394,13 +394,14 @@ public sealed class MediaAssetAccessService(
         if (relatedVideos.Count == 0) return false;
 
         // Physiotherapy library (9 Dec 2026): a video added to a library this learner holds skips the profession tag, and a
-        // video native to the physiotherapy library is never reachable (not even its thumbnail) without that library.
+        // video native to an independent library (Physiotherapy or a Modified Allied Health profession) is never reachable (not even
+        // its thumbnail) without that library.
         var videoContext = await videoEntitlements.ResolveContextAsync(userId, isAdmin: false, ct);
         bool IsLibraryMember(LibraryVideo video)
             => videoContext.LibraryVideoIds is { Count: > 0 } && videoContext.LibraryVideoIds.Contains(video.Id);
         bool HoldsNativeLibrary(LibraryVideo video)
-            => !VideoVisibilityScopes.IsPhysiotherapy(video.VisibilityScope)
-                || videoContext.PackageScopes?.Contains(VideoVisibilityScopes.FullPhysiotherapy) == true;
+            => !VideoVisibilityScopes.IsLibraryScope(video.VisibilityScope)
+                || videoContext.PackageScopes?.Contains(video.VisibilityScope!.Trim()) == true;
 
         if (relatedVideos.Any(candidate =>
             candidate.IsThumbnail

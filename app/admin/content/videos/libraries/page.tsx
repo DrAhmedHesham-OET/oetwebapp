@@ -1,7 +1,9 @@
 'use client';
 
 /**
- * Independent video libraries (owner brief 9 Dec 2026: Physiotherapy as its own library).
+ * Independent video libraries (owner brief 9 Dec 2026: Physiotherapy as its own library; 15 Dec 2026: the eight Modified
+ * Allied Health professions too, with a "Several professions" tab that shares, removes or replaces one item across chosen
+ * libraries or all of them).
  *
  * A library holds its own items (videos tagged with its scope, materials folders for its profession) plus items
  * copied or added from another library BY ID, so a video's id never changes. This page copies in bulk (preview
@@ -34,25 +36,32 @@ import { AdminPermission, hasPermission } from '@/lib/admin-permissions';
 import { useCurrentUser } from '@/lib/hooks/use-current-user';
 import {
   adminAddLibraryItem,
+  adminAddLibraryItemToMany,
   adminBrowseLibraryMaterials,
+  adminCopyToLibraries,
   adminCopyToLibrary,
   adminListLibraries,
   adminListLibraryCollections,
   adminListLibraryVideos,
   adminRemoveLibraryItem,
+  adminRemoveLibraryItemFromMany,
+  adminReplaceLibraryItemInMany,
   type LibraryCollection,
   type LibraryCopyRequest,
   type LibraryCopyResult,
   type LibraryItemKind,
+  type LibraryItemResult,
   type LibraryMaterials,
+  type LibraryMultiResult,
   type LibrarySummary,
   type LibraryVideoPage,
 } from '@/lib/api/video-library';
 
-type Tab = 'copy' | 'collections' | 'videos' | 'materials';
+type Tab = 'copy' | 'several' | 'collections' | 'videos' | 'materials';
 
 const TABS: Array<{ id: Tab; label: string }> = [
   { id: 'copy', label: 'Copy from another library' },
+  { id: 'several', label: 'Several professions' },
   { id: 'collections', label: 'Collections' },
   { id: 'videos', label: 'Videos' },
   { id: 'materials', label: 'Materials' },
@@ -168,11 +177,11 @@ export default function AdminVideoLibrariesPage() {
                   </dl>
                 </div>
                 <p className="text-xs text-admin-fg-muted">
-                  Native videos are tagged <code>{summary.scope}</code> in the video&apos;s Access step; publish the three extra
-                  Physiotherapy videos and the extra-materials folder from{' '}
+                  Native videos are tagged <code>{summary.scope}</code> in the video&apos;s Access step; publish a library&apos;s own
+                  videos and materials from{' '}
                   <Link href="/admin/content/videos" className="font-semibold underline">Videos</Link> and{' '}
                   <Link href="/admin/content/materials" className="font-semibold underline">Materials</Link>. Added items keep their
-                  own ids and stay editable in their home library.
+                  own ids and stay editable in their home library. Medicine, Nursing and Pharmacy keep their own course libraries.
                 </p>
               </CardContent>
             </Card>
@@ -193,6 +202,8 @@ export default function AdminVideoLibrariesPage() {
 
             {tab === 'copy' ? (
               <CopyPanel scope={scope} canWrite={canWrite} onDone={loadLibraries} setToast={setToast} />
+            ) : tab === 'several' ? (
+              <SeveralPanel libraries={libraries} canWrite={canWrite} onDone={loadLibraries} setToast={setToast} />
             ) : tab === 'collections' ? (
               <CollectionsPanel scope={scope} canWrite={canWrite} onChanged={loadLibraries} setToast={setToast} />
             ) : tab === 'videos' ? (
@@ -436,6 +447,319 @@ function CopyResultView({ result }: { result: LibraryCopyResult }) {
         </ul>
       ) : null}
     </div>
+  );
+}
+
+// Several professions at once
+
+type SeveralAction = 'add' | 'remove' | 'replace' | 'copy';
+
+const SEVERAL_ACTIONS: Array<{ value: SeveralAction; label: string }> = [
+  { value: 'add', label: 'Share an item' },
+  { value: 'remove', label: 'Remove an item' },
+  { value: 'replace', label: 'Replace one item with another' },
+  { value: 'copy', label: 'Copy published videos from a library' },
+];
+
+function SeveralPanel({
+  libraries,
+  canWrite,
+  onDone,
+  setToast,
+}: {
+  libraries: LibrarySummary[];
+  canWrite: boolean;
+  onDone: () => Promise<void>;
+  setToast: SetToast;
+}) {
+  const [allProfessions, setAllProfessions] = useState(false);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [action, setAction] = useState<SeveralAction>('add');
+  const [kind, setKind] = useState<'collection' | 'video'>('collection');
+  const [known, setKnown] = useState<Record<string, string>>({});
+  const [videoQuery, setVideoQuery] = useState('');
+  const [itemId, setItemId] = useState('');
+  const [removeId, setRemoveId] = useState('');
+  const [sourceScope, setSourceScope] = useState('FULL_MEDICINE');
+  const [subtest, setSubtest] = useState('writing');
+  const [busy, setBusy] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [itemResults, setItemResults] = useState<LibraryMultiResult<LibraryItemResult> | null>(null);
+  const [copyPreview, setCopyPreview] = useState<LibraryMultiResult<LibraryCopyResult> | null>(null);
+
+  const anyScope = libraries[0]?.scope ?? '';
+  const targets = allProfessions ? libraries.map((l) => l.scope) : picked;
+  const target = allProfessions ? { allProfessions: true } : { scopes: picked };
+
+  // Collections are all listed once; videos are searched by title and accumulate so two can be picked for a replace.
+  useEffect(() => {
+    if (kind !== 'collection' || !anyScope) return;
+    let cancelled = false;
+    adminListLibraryCollections(anyScope)
+      .then((list) => {
+        if (!cancelled) setKnown(Object.fromEntries(list.map((c) => [c.id, c.title])));
+      })
+      .catch((err) => setToast({ variant: 'error', message: errorMessage(err, 'Failed to load collections.') }));
+    return () => {
+      cancelled = true;
+    };
+  }, [kind, anyScope, setToast]);
+
+  function changeKind(next: 'collection' | 'video') {
+    setKind(next);
+    setKnown({});
+    setItemId('');
+    setRemoveId('');
+  }
+
+  async function searchVideos() {
+    try {
+      const page = await adminListLibraryVideos(anyScope, { q: videoQuery.trim(), pageSize: 30 });
+      setKnown((prev) => ({ ...prev, ...Object.fromEntries(page.items.map((v) => [v.id, v.title])) }));
+    } catch (err) {
+      setToast({ variant: 'error', message: errorMessage(err, 'Video search failed.') });
+    }
+  }
+
+  function clearResults() {
+    setItemResults(null);
+    setCopyPreview(null);
+  }
+
+  const itemOptions = Object.entries(known).map(([value, label]) => ({ value, label }));
+  const needsItem = action !== 'copy';
+  const ready =
+    targets.length > 0
+    && (!needsItem || itemId !== '')
+    && (action !== 'replace' || (removeId !== '' && removeId !== itemId));
+
+  async function run(dryRun: boolean) {
+    setBusy(true);
+    try {
+      if (action === 'copy') {
+        const result = await adminCopyToLibraries({ ...target, sourceScope, subtest: subtest || undefined, dryRun });
+        setCopyPreview(result);
+        if (!dryRun) {
+          setToast({ variant: 'success', message: `Copy applied to ${result.libraries.length} librar${result.libraries.length === 1 ? 'y' : 'ies'}.` });
+          await onDone();
+        }
+        return;
+      }
+      const result =
+        action === 'add'
+          ? await adminAddLibraryItemToMany({ ...target, kind, itemId })
+          : action === 'remove'
+            ? await adminRemoveLibraryItemFromMany({ ...target, kind, itemId })
+            : await adminReplaceLibraryItemInMany({ ...target, kind, removeItemId: removeId, addItemId: itemId });
+      setItemResults(result);
+      setToast({
+        variant: 'success',
+        message: `Done for ${result.libraries.length} librar${result.libraries.length === 1 ? 'y' : 'ies'}; ${result.libraries.filter((l) => l.result.changed).length} changed.`,
+      });
+      await onDone();
+    } catch (err) {
+      setToast({ variant: 'error', message: errorMessage(err, 'The change failed. It is safe to run it again.') });
+    } finally {
+      setBusy(false);
+      setConfirmOpen(false);
+    }
+  }
+
+  const copyPreviewReady = action === 'copy' && copyPreview !== null && copyPreview.libraries.every((l) => l.result.dryRun);
+
+  return (
+    <Card>
+      <CardContent className="space-y-4 p-4">
+        <p className="text-sm text-admin-fg-muted">
+          Share, remove or replace one collection or video in several profession libraries in one step, or in every library
+          with &ldquo;All professions&rdquo;. Items are added by id, so nothing is uploaded twice. Each library is changed and
+          recorded separately, and every step can be repeated safely.
+        </p>
+
+        <fieldset className="space-y-2">
+          <legend className="text-sm font-bold text-admin-fg-strong">Libraries</legend>
+          <label className="flex items-center gap-2 text-sm font-semibold text-admin-fg-strong">
+            <input
+              type="checkbox"
+              checked={allProfessions}
+              onChange={(e) => {
+                setAllProfessions(e.target.checked);
+                clearResults();
+              }}
+            />
+            All professions ({libraries.length} libraries)
+          </label>
+          <div className="grid gap-1 sm:grid-cols-2 lg:grid-cols-3">
+            {libraries.map((l) => (
+              <label key={l.scope} className="flex items-center gap-2 text-sm text-admin-fg">
+                <input
+                  type="checkbox"
+                  disabled={allProfessions}
+                  checked={allProfessions || picked.includes(l.scope)}
+                  onChange={(e) => {
+                    setPicked((prev) => (e.target.checked ? [...prev, l.scope] : prev.filter((x) => x !== l.scope)));
+                    clearResults();
+                  }}
+                />
+                {l.label}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <NativeSelect
+            label="What to do"
+            value={action}
+            onChange={(e) => {
+              setAction(e.target.value as SeveralAction);
+              clearResults();
+            }}
+            options={SEVERAL_ACTIONS}
+          />
+          {action === 'copy' ? (
+            <>
+              <NativeSelect
+                label="Copy from"
+                value={sourceScope}
+                onChange={(e) => {
+                  setSourceScope(e.target.value);
+                  clearResults();
+                }}
+                options={SOURCE_OPTIONS}
+              />
+              <NativeSelect
+                label="Subtest"
+                value={subtest}
+                onChange={(e) => {
+                  setSubtest(e.target.value);
+                  clearResults();
+                }}
+                placeholder="All subtests"
+                options={SUBTEST_OPTIONS}
+              />
+            </>
+          ) : (
+            <NativeSelect
+              label="Item type"
+              value={kind}
+              onChange={(e) => changeKind(e.target.value as 'collection' | 'video')}
+              options={[
+                { value: 'collection', label: 'Collection (brings its videos)' },
+                { value: 'video', label: 'Single video' },
+              ]}
+            />
+          )}
+        </div>
+
+        {needsItem ? (
+          <div className="space-y-3">
+            {kind === 'video' ? (
+              <div className="flex flex-wrap items-end gap-2">
+                <Input
+                  label="Find videos by title"
+                  value={videoQuery}
+                  onChange={(e) => setVideoQuery(e.target.value)}
+                  wrapperClassName="max-w-sm"
+                />
+                <Button variant="outline" onClick={() => void searchVideos()}>Search</Button>
+              </div>
+            ) : null}
+            {action === 'replace' ? (
+              <NativeSelect
+                label="Item to take out"
+                value={removeId}
+                onChange={(e) => {
+                  setRemoveId(e.target.value);
+                  clearResults();
+                }}
+                placeholder={itemOptions.length === 0 ? 'Search first' : 'Choose an item'}
+                options={itemOptions}
+              />
+            ) : null}
+            <NativeSelect
+              label={action === 'replace' ? 'Item to put in' : action === 'add' ? 'Item to share' : 'Item to remove'}
+              value={itemId}
+              onChange={(e) => {
+                setItemId(e.target.value);
+                clearResults();
+              }}
+              placeholder={itemOptions.length === 0 ? 'Search first' : 'Choose an item'}
+              options={itemOptions}
+            />
+          </div>
+        ) : null}
+
+        <div className="flex flex-wrap items-center gap-2">
+          {action === 'copy' ? (
+            <Button variant="outline" disabled={busy || !ready} onClick={() => void run(true)}>
+              {busy ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : null} Preview copy
+            </Button>
+          ) : null}
+          {canWrite ? (
+            <Button
+              variant="primary"
+              disabled={busy || !ready || (action === 'copy' && !copyPreviewReady)}
+              onClick={() => setConfirmOpen(true)}
+            >
+              {action === 'copy' ? 'Apply copy' : 'Apply'}
+            </Button>
+          ) : null}
+          {targets.length === 0 ? <span className="text-xs text-admin-fg-muted">Choose at least one library.</span> : null}
+        </div>
+
+        {copyPreview ? (
+          <ul className="divide-y divide-admin-border rounded-admin border border-admin-border bg-admin-bg-subtle text-sm">
+            {copyPreview.libraries.map((l) => (
+              <li key={l.scope} className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5">
+                <span className="font-semibold text-admin-fg-strong">{l.label}</span>
+                <span className="text-xs text-admin-fg-muted">
+                  {l.result.dryRun ? 'Preview' : 'Applied'}: {l.result.videosAdded} video{l.result.videosAdded === 1 ? '' : 's'} and{' '}
+                  {l.result.collectionsAdded} collection{l.result.collectionsAdded === 1 ? '' : 's'} to add,{' '}
+                  {l.result.videosAlreadyIn} already in
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        {itemResults ? (
+          <ul className="divide-y divide-admin-border rounded-admin border border-admin-border bg-admin-bg-subtle text-sm">
+            {itemResults.libraries.map((l) => (
+              <li key={l.scope} className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5">
+                <span className="font-semibold text-admin-fg-strong">{l.label}</span>
+                <span className="text-xs text-admin-fg-muted">
+                  {l.result.changed ? `Changed (${l.result.videosAffected} video${l.result.videosAffected === 1 ? '' : 's'})` : 'No change needed'}
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </CardContent>
+
+      <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Apply to {targets.length} librar{targets.length === 1 ? 'y' : 'ies'}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Learners of {allProfessions ? 'every profession library' : 'the chosen professions'} see the change straight away.
+              Nothing is changed in the item&apos;s home library, and it can be undone from this tab.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={busy}
+              onClick={(e) => {
+                e.preventDefault();
+                void run(false);
+              }}
+            >
+              Apply
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </Card>
   );
 }
 

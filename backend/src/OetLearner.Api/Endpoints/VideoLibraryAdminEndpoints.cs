@@ -209,7 +209,7 @@ public static class VideoLibraryAdminEndpoints
                     count = basicEnglishItems.Count,
                     items = basicEnglishItems,
                 },
-                professions = CourseContentMatrix.Professions.Select(profession => new
+                professions = CourseContentMatrix.VideoTargetProfessions.Select(profession => new
                 {
                     profession.Id,
                     profession.Label,

@@ -44,7 +44,7 @@ public static class PackageScopePolicy
         if (MedicinePackageVideoPolicy.UsesFullCourseLibrary(learnerProfession)
             && MedicinePackageVideoPolicy.Classify(category, code) != MedicinePackageFamily.None)
         {
-            return ResolveFullProfessionScope(learnerProfession);
+            return ResolveFullProfessionScope(learnerProfession, learnerProfession);
         }
 
         // 1) CRASH first — across BOTH the category set and the plan code.
@@ -60,22 +60,33 @@ public static class PackageScopePolicy
         if (FullCourseCategories.Contains(category)
             || code.StartsWith("full-", StringComparison.Ordinal))
         {
-            return ResolveFullProfessionScope(profession);
+            return ResolveFullProfessionScope(profession, learnerProfession);
         }
 
         // 3) Everything else → SHARED.
         return VideoVisibilityScopes.Shared;
     }
 
-    private static string ResolveFullProfessionScope(string? profession)
+    private static string ResolveFullProfessionScope(string? profession, string? learnerProfession)
     {
         var p = (profession ?? string.Empty).Trim().ToLowerInvariant();
+        // Modified Allied Health (15 Dec 2026): the one commercial umbrella plan opens the library of the learner's OWN
+        // profession, so a Dentistry learner and a Veterinary learner on the same plan never share a scope. An allied plan
+        // or a crash/special package that names the profession itself resolves the same way.
+        var umbrella = AlliedUmbrellaPolicy.IsUmbrellaPlanProfession(p);
+        if (AlliedUmbrellaPolicy.Find(umbrella ? learnerProfession : p) is { } allied
+            && VideoVisibilityScopes.AlliedLibraryScopes.TryGetValue(allied.Id, out var alliedScope))
+        {
+            return alliedScope;
+        }
+        // An umbrella plan held by a learner who is not one of the eight (admin grant) keeps the Medicine library it always had.
+        if (umbrella) return VideoVisibilityScopes.FullMedicine;
         return p switch
         {
             "nursing" => VideoVisibilityScopes.FullNursing,
             "pharmacy" => VideoVisibilityScopes.FullPharmacy,
             "physiotherapy" => VideoVisibilityScopes.FullPhysiotherapy, // own library since 9 Dec 2026
-            _ => VideoVisibilityScopes.FullMedicine, // medicine/allied/all/empty/unknown (OQ-3)
+            _ => VideoVisibilityScopes.FullMedicine, // medicine/other/blank/unlisted id (OQ-3); never one of the 12 professions
         };
     }
 

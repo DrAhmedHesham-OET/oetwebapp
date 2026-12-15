@@ -5,7 +5,8 @@ using OetLearner.Api.Services.VideoLibrary;
 namespace OetLearner.Api.Endpoints;
 
 /// <summary>
-/// Admin control of the independent libraries (owner brief 9 Dec 2026, Physiotherapy as an independent video library):
+/// Admin control of the independent libraries (owner brief 9 Dec 2026, Physiotherapy as an independent video library; 15 Dec 2026
+/// the eight Modified Allied Health professions too, with multi-library and All-professions operations):
 /// what is in the library, the idempotent bulk copy from another library, and adding or removing single videos,
 /// collections, materials folders and files. docs/PHYSIOTHERAPY-VIDEO-LIBRARY-2026-12-09.md.
 /// </summary>
@@ -69,6 +70,28 @@ public static class LibraryAdminEndpoints
             CancellationToken ct)
             => Results.Ok(await service.RemoveItemAsync(
                 http.AdminId(), http.AdminName(), scope, new LibraryItemRequest(kind, itemId, includeContents), ct)))
+            .WithAdminWrite("AdminContentWrite");
+
+        // Several profession libraries at once, or every independent library ("allProfessions": true). Literal "multi" routes win over
+        // the "{scope}" routes above. Per-library results come back in order; every step is idempotent and audited per library.
+        admin.MapPost("/multi/copy", async (
+            HttpContext http, LibraryMultiCopyRequest request, LibraryAdminService service, CancellationToken ct)
+            => Results.Ok(await service.CopyManyAsync(http.AdminId(), http.AdminName(), request, ct)))
+            .WithAdminWrite("AdminContentWrite");
+
+        admin.MapPost("/multi/items", async (
+            HttpContext http, LibraryMultiItemRequest request, LibraryAdminService service, CancellationToken ct)
+            => Results.Ok(await service.AddItemManyAsync(http.AdminId(), http.AdminName(), request, ct)))
+            .WithAdminWrite("AdminContentWrite");
+
+        admin.MapPost("/multi/items/remove", async (
+            HttpContext http, LibraryMultiItemRequest request, LibraryAdminService service, CancellationToken ct)
+            => Results.Ok(await service.RemoveItemManyAsync(http.AdminId(), http.AdminName(), request, ct)))
+            .WithAdminWrite("AdminContentWrite");
+
+        admin.MapPost("/multi/items/replace", async (
+            HttpContext http, LibraryMultiReplaceRequest request, LibraryAdminService service, CancellationToken ct)
+            => Results.Ok(await service.ReplaceItemManyAsync(http.AdminId(), http.AdminName(), request, ct)))
             .WithAdminWrite("AdminContentWrite");
 
         return app;

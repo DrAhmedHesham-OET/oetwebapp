@@ -216,7 +216,7 @@ public sealed class VideoLibraryAdminService(
                 else if (!VideoVisibilityScopes.WritingSpeakingTargets.Contains(requested))
                 {
                     throw ApiException.Validation("invalid_visibility_scope",
-                        "Writing/Speaking videos must target Medicine, Nursing, Nursing G9, Pharmacy, Physiotherapy, or Crash (Shared is not allowed).");
+                        "Writing/Speaking videos must target Medicine, Nursing, Nursing G9, Pharmacy, Physiotherapy, an allied-health library, or Crash (Shared is not allowed).");
                 }
                 else
                 {
@@ -394,7 +394,7 @@ public sealed class VideoLibraryAdminService(
         if (subtest is "writing" or "speaking")
         {
             if (string.IsNullOrEmpty(scope) || !VideoVisibilityScopes.WritingSpeakingTargets.Contains(scope))
-                errors.Add("Choose a visibility target (Medicine, Nursing, Nursing G9, Pharmacy, Physiotherapy, or Crash) for this Writing/Speaking video before publishing.");
+                errors.Add("Choose a visibility target (Medicine, Nursing, Nursing G9, Pharmacy, Physiotherapy, an allied-health library, or Crash) for this Writing/Speaking video before publishing.");
         }
         else if (!string.IsNullOrEmpty(scope) && !string.Equals(scope, VideoVisibilityScopes.Shared, StringComparison.Ordinal)
             && !(VideoVisibilityScopes.IsSharedByDefaultSubtest(subtest) && VideoVisibilityScopes.IsNursingG9(scope)))
@@ -402,11 +402,12 @@ public sealed class VideoLibraryAdminService(
             errors.Add("Listening/Reading videos must be Shared or Nursing G9; Basic English videos must be Shared.");
         }
 
-        // A video native to the physiotherapy library is read by physiotherapy learners, whose profession gate needs the tag.
-        if (VideoVisibilityScopes.IsPhysiotherapy(scope)
-            && !ParseProfessionIds(video.ProfessionIdsJson).Contains("physiotherapy", StringComparer.OrdinalIgnoreCase))
+        // A video native to an independent library (Physiotherapy or a Modified Allied Health profession) is read by that
+        // profession's learners, whose profession gate needs the tag.
+        if (VideoVisibilityScopes.LibraryProfessionId(scope) is { } libraryProfession
+            && !ParseProfessionIds(video.ProfessionIdsJson).Contains(libraryProfession, StringComparer.OrdinalIgnoreCase))
         {
-            errors.Add("A Physiotherapy-library video must be tagged for the Physiotherapy profession.");
+            errors.Add($"A {libraryProfession.Replace('-', ' ')} library video must be tagged for the {libraryProfession.Replace('-', ' ')} profession.");
         }
 
         // A G9 folder holds only G9 videos, so a new batch upload can never leak to (or miss) the wrong students.
@@ -763,6 +764,6 @@ public sealed class AdminVideoPatchRequest
 
     /// <summary>Visibility scope. Omitted = unchanged. Basic English is always SHARED; Listening/Reading is SHARED
     /// unless FULL_NURSING_G9; Writing/Speaking must be one of FULL_MEDICINE|FULL_NURSING|FULL_NURSING_G9|
-    /// FULL_PHARMACY|FULL_PHYSIOTHERAPY|CRASH (SHARED is rejected, "" = clear).</summary>
+    /// FULL_PHARMACY|FULL_PHYSIOTHERAPY|an allied FULL_* library scope|CRASH (SHARED is rejected, "" = clear).</summary>
     public string? VisibilityScope { get; set; }
 }

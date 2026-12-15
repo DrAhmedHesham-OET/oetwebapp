@@ -5,6 +5,13 @@ export const COURSE_PROFESSIONS = [
   { id: 'physiotherapy', label: 'Physiotherapy' },
   { id: 'dentistry', label: 'Dentistry' },
   { id: 'radiography', label: 'Radiography' },
+  // The other Modified Allied Health disciplines (15 Dec 2026): a video may be tagged for any of the twelve professions.
+  { id: 'dietetics', label: 'Dietetics' },
+  { id: 'occupational-therapy', label: 'Occupational Therapy' },
+  { id: 'optometry', label: 'Optometry' },
+  { id: 'podiatry', label: 'Podiatry' },
+  { id: 'speech-pathology', label: 'Speech Pathology' },
+  { id: 'veterinary', label: 'Veterinary Science' },
 ] as const;
 
 export const COURSE_SUBTESTS = ['listening', 'reading', 'writing', 'speaking'] as const;

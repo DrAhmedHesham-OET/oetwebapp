@@ -363,12 +363,13 @@ public sealed class VideoEntitlementService(
             return new VideoEntitlementResult(false, "visibility_scope_mismatch", context.CurrentTier);
         }
 
-        // Likewise a video native to the physiotherapy library belongs to physiotherapy learners alone, even when it is also
-        // tagged for another profession and even on a package family that skips the scope column below (Medicine crash).
+        // Likewise a video native to an independent library (Physiotherapy, or one of the eight Modified Allied Health libraries,
+        // 15 Dec 2026) belongs to that library's learners alone, even when it is also tagged for another profession and even on a
+        // package family that skips the scope column below (Medicine crash).
         if (!explicitlyIncluded
-            && VideoVisibilityScopes.IsPhysiotherapy(video.VisibilityScope)
+            && VideoVisibilityScopes.IsLibraryScope(video.VisibilityScope)
             && context.PackageScopes is not null
-            && !context.PackageScopes.Contains(VideoVisibilityScopes.FullPhysiotherapy))
+            && !context.PackageScopes.Contains(video.VisibilityScope!.Trim()))
         {
             return new VideoEntitlementResult(false, "visibility_scope_mismatch", context.CurrentTier);
         }

@@ -23,9 +23,9 @@ public static class CourseContentMatrix
     /// <summary>
     /// Course Materials profession scopes: all twelve OET professions (owner handoff 11 Dec 2026). The six course professions plus Veterinary
     /// Science and the other allied-health disciplines, which are sold under the other-allied-health umbrella but keep their own
-    /// profession-scoped Writing and Speaking folders. This list is for MATERIALS folders only. The video library
-    /// matrix above (<see cref="Professions"/>, <see cref="IsProfession"/>, video target validation and visibility) is deliberately
-    /// unchanged, so no learner's video access moves. The id is the account / role-play-card vocabulary
+    /// profession-scoped Writing and Speaking folders. This list is for MATERIALS folders only. The learner-side
+    /// video course filter (<see cref="Professions"/>, <see cref="IsProfession"/>, <see cref="VideoAppearsFor"/>) is deliberately
+    /// unchanged, so no learner's video access moves; video TAGS accept all twelve through <see cref="VideoTargetProfessions"/>. The id is the account / role-play-card vocabulary
     /// (<c>ApplicationUser.ActiveProfessionId</c> = "veterinary"), which the learner gate matches on.
     /// </summary>
     public static readonly IReadOnlyList<Profession> MaterialProfessions =
@@ -38,6 +38,21 @@ public static class CourseContentMatrix
         new("podiatry", "Podiatry"),
         new("speech-pathology", "Speech Pathology"),
     ];
+
+    /// <summary>
+    /// Professions a video may be TAGGED for: the six course professions plus the other six disciplines (15 Dec 2026, profession-level
+    /// video access), so a native Dietetics, Veterinary ... library video can carry its own tag. <see cref="Professions"/> stays the
+    /// six that the learner-side course filter (<see cref="IsProfession"/>, <see cref="VideoAppearsFor"/>) has always used, so no
+    /// learner's existing video access moves. A library video's access is decided by its scope and by library membership.
+    /// </summary>
+    public static readonly IReadOnlyList<Profession> VideoTargetProfessions =
+    [
+        .. Professions,
+        .. MaterialProfessions.Where(m => !Professions.Any(p => string.Equals(p.Id, m.Id, StringComparison.OrdinalIgnoreCase))),
+    ];
+
+    public static bool IsVideoTargetProfession(string? value) =>
+        VideoTargetProfessions.Any(p => string.Equals(p.Id, value?.Trim(), StringComparison.OrdinalIgnoreCase));
 
     public static bool IsMaterialProfession(string? value) =>
         MaterialProfessions.Any(p => string.Equals(p.Id, value?.Trim(), StringComparison.OrdinalIgnoreCase));
@@ -87,7 +102,7 @@ public static class CourseContentMatrix
         if (subtest is not ("writing" or "speaking"))
             throw new ArgumentException("Unsupported course-video language or subtest.");
 
-        if (!IsProfession(sourceProfession))
+        if (!IsVideoTargetProfession(sourceProfession))
             throw new ArgumentException("Unsupported profession for Writing/Speaking.");
         return [sourceProfession];
     }
@@ -97,7 +112,7 @@ public static class CourseContentMatrix
         var lang = language?.Trim().ToLowerInvariant();
         var section = subtest?.Trim().ToLowerInvariant();
         var supplied = targets.Select(x => x.Trim().ToLowerInvariant()).Where(x => x.Length > 0).Distinct().ToArray();
-        var normalized = supplied.Where(IsProfession).Order().ToArray();
+        var normalized = supplied.Where(IsVideoTargetProfession).Order().ToArray();
 
         if (normalized.Length != supplied.Length)
         {
@@ -152,7 +167,7 @@ public static class CourseContentMatrix
         var isEnglish = string.Equals(language, "en", StringComparison.OrdinalIgnoreCase);
         var langName = isEnglish ? "English" : "Arabic";
         if (subtest?.Trim().ToLowerInvariant() is "listening" or "reading") return $"Shared {langName}";
-        var labels = Professions
+        var labels = VideoTargetProfessions
             .Where(p => targets.Contains(p.Id, StringComparer.OrdinalIgnoreCase))
             .Select(p => p.Label)
             .ToArray();

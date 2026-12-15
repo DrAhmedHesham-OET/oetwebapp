@@ -105,7 +105,7 @@ export interface AdminVideoDetail {
   accessTier: VideoAccessTier;
   targetProfessionIds: string[];
   language: VideoLanguage | null;
-  /** Visibility scope: SHARED | FULL_MEDICINE | FULL_NURSING | FULL_NURSING_G9 | FULL_PHARMACY | FULL_PHYSIOTHERAPY | CRASH; null/undefined = legacy pre-backfill row. */
+  /** Visibility scope: SHARED | FULL_MEDICINE | FULL_NURSING | FULL_NURSING_G9 | FULL_PHARMACY | FULL_PHYSIOTHERAPY | FULL_<allied profession> | CRASH; null/undefined = legacy pre-backfill row. */
   visibilityScope?: string | null;
   bunnyVideoId: string | null;
   bunnyCollectionId: string | null;
@@ -152,7 +152,7 @@ export interface AdminVideoPatch {
   bunnyCollectionId?: string | null;
   /** Writing/Speaking operational folder. */
   courseFolder?: 'sessions' | 'workshops' | '' | null;
-  /** Visibility scope. Omitted = unchanged; for W/S must be FULL_MEDICINE|FULL_NURSING|FULL_NURSING_G9|FULL_PHARMACY|FULL_PHYSIOTHERAPY|CRASH ('' = clear); L/R SHARED|FULL_NURSING_G9. */
+  /** Visibility scope. Omitted = unchanged; for W/S must be FULL_MEDICINE|FULL_NURSING|FULL_NURSING_G9|FULL_PHARMACY|FULL_PHYSIOTHERAPY|FULL_<allied profession>|CRASH ('' = clear); L/R SHARED|FULL_NURSING_G9. */
   visibilityScope?: string;
 }
 
@@ -857,4 +857,46 @@ export function adminRemoveLibraryItem(
   const query = new URLSearchParams({ kind: input.kind, itemId: input.itemId });
   if (input.includeContents !== undefined) query.set('includeContents', String(input.includeContents));
   return apiClient.delete<LibraryItemResult>(`${LIBRARIES}/${encodeURIComponent(scope)}/items?${query.toString()}`);
+}
+
+// Several profession libraries at once (15 Dec 2026, profession-level video access). Name the libraries in `scopes`, or set
+// `allProfessions` for every independent library (Physiotherapy plus the eight Modified Allied Health professions). Each library is
+// processed and audited on its own; every step is idempotent, so a failed run can simply be repeated.
+
+export interface LibraryMultiTarget {
+  scopes?: string[];
+  allProfessions?: boolean;
+}
+
+export interface LibraryMultiResult<T> {
+  libraries: Array<{ scope: string; label: string; result: T }>;
+}
+
+export function adminCopyToLibraries(
+  request: LibraryMultiTarget & LibraryCopyRequest,
+): Promise<LibraryMultiResult<LibraryCopyResult>> {
+  return apiClient.post<LibraryMultiResult<LibraryCopyResult>>(`${LIBRARIES}/multi/copy`, request);
+}
+
+export function adminAddLibraryItemToMany(
+  input: LibraryMultiTarget & { kind: LibraryItemKind; itemId: string },
+): Promise<LibraryMultiResult<LibraryItemResult>> {
+  return apiClient.post<LibraryMultiResult<LibraryItemResult>>(`${LIBRARIES}/multi/items`, input);
+}
+
+export function adminRemoveLibraryItemFromMany(
+  input: LibraryMultiTarget & { kind: LibraryItemKind; itemId: string; includeContents?: boolean },
+): Promise<LibraryMultiResult<LibraryItemResult>> {
+  return apiClient.post<LibraryMultiResult<LibraryItemResult>>(`${LIBRARIES}/multi/items/remove`, input);
+}
+
+export function adminReplaceLibraryItemInMany(
+  input: LibraryMultiTarget & {
+    kind: LibraryItemKind;
+    removeItemId: string;
+    addItemId: string;
+    includeContents?: boolean;
+  },
+): Promise<LibraryMultiResult<LibraryItemResult>> {
+  return apiClient.post<LibraryMultiResult<LibraryItemResult>>(`${LIBRARIES}/multi/items/replace`, input);
 }

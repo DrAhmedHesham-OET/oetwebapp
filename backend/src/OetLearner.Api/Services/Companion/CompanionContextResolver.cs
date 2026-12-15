@@ -177,13 +177,14 @@ public sealed class CompanionContextResolver(
     }
 
     /// <summary>
-    /// Sami's knowledge sources are tagged FULL_MEDICINE for the medicine-family courses, and a physiotherapy learner read them
-    /// while the physiotherapy plans resolved to FULL_MEDICINE. The Video/Materials libraries now have their own
-    /// FULL_PHYSIOTHERAPY scope (9 Dec 2026); Sami keeps what it served before, so the scope is widened here only.
+    /// Sami's knowledge sources are tagged FULL_MEDICINE for the medicine-family courses, and a physiotherapy or allied-health
+    /// learner read them while their plans resolved to FULL_MEDICINE. The Video/Materials libraries now have their own scopes
+    /// (FULL_PHYSIOTHERAPY 9 Dec 2026; the eight Modified Allied Health libraries 15 Dec 2026); Sami keeps what it served
+    /// before, so the scope is widened here only.
     /// </summary>
     private static IReadOnlySet<string> WithSamiScopes(IReadOnlySet<string> scopes)
     {
-        if (!scopes.Contains(VideoVisibilityScopes.FullPhysiotherapy)
+        if (!scopes.Any(VideoVisibilityScopes.IsLibraryScope)
             || scopes.Contains(VideoVisibilityScopes.FullMedicine))
         {
             return scopes;
