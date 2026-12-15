@@ -50,7 +50,7 @@ public static class AiProviderDefaultEligibility
     public static string? IneligibilityReason(AiProvider row)
     {
         if (WritingSubscriptionProviderDefaults.IsMarkerKey(row.EncryptedApiKey))
-            return "Keyless subscription sidecar row (marker key) — reachable only through an explicit pipeline hop.";
+            return "Keyless subscription sidecar row (marker key): reachable only through an explicit pipeline hop.";
         if (VoyageProviderDefaults.IsEmbeddingsOnlyProvider(row.Code, row.BaseUrl))
             return "Embeddings-only provider (Voyage AI) - it has no chat endpoint and serves embeddings.generate only.";
         if (!row.IsActive)
@@ -58,7 +58,7 @@ public static class AiProviderDefaultEligibility
         if (string.IsNullOrWhiteSpace(row.EncryptedApiKey))
             return "No API key on the row.";
         if (!row.ParticipatesInAutoSelection)
-            return "Participates in automatic selection is off — reachable only where a route points at it.";
+            return "Participates in automatic selection is off: reachable only where a route points at it.";
         return null;
     }
 }

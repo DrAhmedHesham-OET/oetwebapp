@@ -381,7 +381,7 @@ function ReadingSecondaryDashboard({
                       ? ' · admin review pending'
                       : result.scaledScore == null
                         ? ' practice'
-                        : ` · ${result.scaledScore}/500 · ${result.gradeLetter}`}
+                        : ` · ${result.scaledScore}/500${result.gradeLetter && result.gradeLetter !== '—' ? ` · ${result.gradeLetter}` : ''}`}
                   </p>
                   <div className="mt-3 flex items-center gap-2">
                     <Button asChild size="sm" variant="outline" className="flex-1">

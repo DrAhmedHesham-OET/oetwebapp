@@ -60,7 +60,7 @@ export function ReadingCohortTable({ students, className }: ReadingCohortTablePr
                 {student.scaledScore ?? 'Not scored'}
               </td>
               <td className="px-4 py-2.5 text-center text-navy">
-                {student.gradeLetter || 'Not graded'}
+                {student.gradeLetter && student.gradeLetter !== '—' ? student.gradeLetter : 'Not graded'}
               </td>
               <td className="px-4 py-2.5 text-right tabular-nums text-navy">
                 {student.assignmentsCompleted}/{student.assignmentsAssigned}

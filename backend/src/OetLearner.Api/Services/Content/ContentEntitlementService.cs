@@ -106,7 +106,7 @@ public sealed class ContentEntitlementService(
 
     /// <summary>Attempt-start feedback for a free-sample start. The frontend
     /// matches this exact string to suppress the stale "credit used" toast.</summary>
-    public const string FreeSampleFeedback = "Free sample — no credits used.";
+    public const string FreeSampleFeedback = "Free sample: no credits used.";
 
     public static bool IsFreeSample(string? tagsCsv) => HasTag(tagsCsv, FreeSampleTag);
 

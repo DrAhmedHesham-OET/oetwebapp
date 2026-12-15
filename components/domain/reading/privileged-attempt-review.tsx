@@ -62,7 +62,8 @@ function formatScore(raw: number | null, scaled: number | null, gradeLetter: str
   if (raw === null && scaled === null) return 'Not scored';
   const rawText = raw === null ? 'raw not recorded' : `${raw} raw`;
   const scaledText = scaled === null ? 'scaled not recorded' : `${scaled} scaled`;
-  const grade = gradeLetter ? ` · Grade ${gradeLetter}` : '';
+  // The API sends a bare dash as the grade when no approved conversion exists.
+  const grade = gradeLetter && gradeLetter !== '—' ? ` · Grade ${gradeLetter}` : '';
   return `${rawText} · ${scaledText}${grade}`;
 }
 

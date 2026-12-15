@@ -255,7 +255,7 @@ public sealed class AiProviderConnectionTester(
             if (emptyFinish is not null)
             {
                 steps.Add(new AiModelTestStep("completion", "chat completion returned a 2xx response", true));
-                var emptyMessage = $"The provider returned an empty completion for '{targetModel}' (finish_reason={emptyFinish}). The browser job finished but produced no text — retry the test.";
+                var emptyMessage = $"The provider returned an empty completion for '{targetModel}' (finish_reason={emptyFinish}). The browser job finished but produced no text. Retry the test.";
                 steps.Add(new AiModelTestStep("model", emptyMessage, false));
                 return await CompleteAsync(new AiProviderModelTestResult(
                     AiProviderTestStatuses.RateLimited,

@@ -8,7 +8,7 @@ export const FREE_SAMPLE_TAG = 'free-sample';
 // Exact copy of ContentEntitlementService.FreeSampleFeedback. Attempt-start
 // responses carry it in `feedbackMessage` so the caller can skip the
 // "1 credit used" toast (which would otherwise read a stale ledger row).
-export const FREE_SAMPLE_FEEDBACK = 'Free sample — no credits used.';
+export const FREE_SAMPLE_FEEDBACK = 'Free sample: no credits used.';
 
 export function hasFreeSampleTag(tagsCsv?: string | null): boolean {
   return (tagsCsv ?? '').split(',').some((tag) => tag.trim().toLowerCase() === FREE_SAMPLE_TAG);

@@ -184,7 +184,7 @@ public static class AiFeatureCapabilityRequirements
         [AiFeatureCodes.AiAssistantExpert] = new(AiFeatureModality.Chat, ChatTools | Required.Streaming,
             "Staff chatbot: read-only toolset, and expects incremental token delivery."),
         [AiFeatureCodes.AiAssistantLearner] = new(AiFeatureModality.Chat, ChatTools | Required.Streaming,
-            "Learner chatbot: read-only toolset, and MUST stream — the UI renders incremental tokens."),
+            "Learner chatbot: read-only toolset, and MUST stream, because the UI renders incremental tokens."),
 
         // Live Class Recording pipeline
         [AiFeatureCodes.ClassRecordingTranscribe] = new(AiFeatureModality.Stt, Required.None,
@@ -367,7 +367,7 @@ public static class AiFeatureCapabilityRequirements
         {
             return new Verdict(false,
                 $"'{featureCode}' needs {Describe(needed)}, and '{provider.Code}' has no probe result for "
-                + $"'{effectiveModel}'. Run Probe capabilities on /admin/ai-providers first — an unprobed model is treated as incapable, not as capable.");
+                + $"'{effectiveModel}'. Run Probe capabilities on /admin/ai-providers first: an unprobed model is treated as incapable, not as capable.");
         }
 
         var missing = new List<string>();
