@@ -3725,7 +3725,7 @@ async function finalChecks() {
       const audio = (p.assets ?? []).filter((a) => a.media?.durationSeconds).map((a) => `${a.part || 'all'}=${a.media.durationSeconds}s`);
       const extracts = (await adminTry(`/v1/admin/papers/${p.id}/listening/extracts`))?.extracts ?? [];
       const partB = extracts.filter((e) => /^B/.test(e.partCode));
-      out.listeningPapers.push({ id: p.id, title: clip(p.title, 40), audio, clocks: extracts.filter((e) => /^(A|C)[12]$/.test(e.partCode)).map((e) => `${e.partCode}=${e.timeLimitSeconds ?? '-'}`), partB: partB.length, partBCues: partB.filter((e) => e.audioStartMs != null).length, ...partBWindows(partB, p) });
+      out.listeningPapers.push({ id: p.id, title: clip(p.title, 40), audio, clocks: extracts.filter((e) => /^((A|C)[12]|B1?)$/.test(e.partCode)).map((e) => `${e.partCode}=${e.timeLimitSeconds ?? '-'}`), partB: partB.length, partBCues: partB.filter((e) => e.audioStartMs != null).length, ...partBWindows(partB, p) });
     }
     const cued = out.listeningPapers.filter((r) => r.partB === 6 && r.partBCues === 6).length;
     check('F8', `${out.listeningPapers.length} published Listening paper(s); ${cued} with a start time for each of the six Part B extracts`, 'INFO');
