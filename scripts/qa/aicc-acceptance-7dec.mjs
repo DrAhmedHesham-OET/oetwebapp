@@ -3673,12 +3673,14 @@ async function finalChecks() {
     for (const feature of features) {
       const rows = (await adminTry(`/v1/admin/ai/usage?featureCode=${feature}&pageSize=200`))?.rows ?? [];
       const by = {};
+      let lastApiFailure = null;
       for (const x of rows.filter((u) => String(u.createdAt) >= since)) {
         const k = `${x.providerId ?? '-'} ${x.model ?? '-'} ${x.outcome}${x.errorCode ? '/' + x.errorCode : ''}`;
         by[k] = (by[k] ?? 0) + 1;
+        if (x.providerId === 'anthropic' && x.errorCode && String(x.createdAt) > String(lastApiFailure ?? '')) lastApiFailure = x.createdAt;
       }
-      out.usage[feature] = { since, by, newest: rows[0] ? { at: rows[0].createdAt, providerId: rows[0].providerId, outcome: rows[0].outcome } : null };
-      say(`    ${feature}: ${JSON.stringify(by)}`);
+      out.usage[feature] = { since, by, lastApiFailure, newest: rows[0] ? { at: rows[0].createdAt, providerId: rows[0].providerId, outcome: rows[0].outcome } : null };
+      say(`    ${feature}: ${JSON.stringify(by)}${lastApiFailure ? ` | newest anthropic failure ${lastApiFailure}` : ''}`);
     }
     const gemini = (await adminTry('/v1/admin/ai/usage?providerId=gemini-text&pageSize=30'))?.rows ?? [];
     out.gemini = gemini.map((x) => ({ at: x.createdAt, feature: x.featureCode, outcome: x.outcome, errorCode: x.errorCode, latencyMs: x.latencyMs, usd: x.costEstimateUsd }));
@@ -3688,6 +3690,21 @@ async function finalChecks() {
   await section('F3', async () => {
     out.paper = await admin.get('/v1/admin/writing/paper/overview?window=30d');
     check('F3', `Paper-Based overview, 30 days: ${JSON.stringify(Object.fromEntries(Object.entries(out.paper ?? {}).filter(([, v]) => typeof v !== 'object')))}`, 'INFO');
+  });
+  // F7 (final QA 16 Dec 2026, item 03): a graded letter must not stay "Assessing"; only the Writing sweep, which obeys the crons switch, moves it.
+  await section('F7', async () => {
+    const settings = await adminTry('/v1/admin/runtime-settings');
+    const list = await admin.get('/v1/admin/writing/paper/attempts?status=assessing&pageSize=50');
+    const rows = [];
+    for (const row of list.items ?? []) {
+      const d = await admin.get(`/v1/admin/writing/paper/attempts/${row.id}`);
+      rows.push({ id: String(row.id).slice(0, 8), submission: d.submission?.status ?? null, failure: d.submission?.failureCode ?? null });
+    }
+    const finished = rows.filter((r) => r.submission === 'graded' || r.submission === 'failed');
+    const crons = settings?.writing?.cronsEnabled;
+    out.paperStuck = { cronsEnabled: crons ?? null, total: list.total, finished: finished.length, rows };
+    check('F7', `Writing background jobs ${crons === true ? 'on' : crons === false ? 'OFF' : 'unknown'}; ${list.total} attempt(s) "assessing", ${finished.length} of them with a finished letter`, finished.length === 0);
+    for (const r of finished.slice(0, 10)) say(`    ${r.id}: letter ${r.submission}${r.failure ? '/' + r.failure : ''}`);
   });
   // F5 (16 Dec 2026 handover item 02): named Paper attempts (version_id = attempt ids, comma separated) are read back.
   await section('F5', async () => {
