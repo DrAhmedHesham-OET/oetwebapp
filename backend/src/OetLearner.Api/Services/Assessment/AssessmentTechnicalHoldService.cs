@@ -79,8 +79,8 @@ public sealed class AssessmentTechnicalHoldService(
             var active = ActiveHold(events);
             var committed = CommittedPausedSeconds(events);
             if (active is not null)
-                return new TechnicalHoldState(Listening, attemptId, active.HoldId, true, active.StartedAt,
-                    active.StartedAt.AddSeconds(active.PlannedExtensionSeconds), attempt.DeadlineAt,
+                return new TechnicalHoldState(Listening, attemptId, active.HoldId, true, active.OccurredAt,
+                    active.OccurredAt.AddSeconds(active.PlannedExtensionSeconds), attempt.DeadlineAt,
                     active.PlannedExtensionSeconds, committed, committed, maxTotal);
 
             var planned = Math.Min(maxPerHold, maxTotal - committed);
@@ -115,8 +115,8 @@ public sealed class AssessmentTechnicalHoldService(
             var active = ActiveHold(events);
             var committed = CommittedPausedSeconds(events);
             if (active is not null)
-                return new TechnicalHoldState(Reading, attemptId, active.HoldId, true, active.StartedAt,
-                    active.StartedAt.AddSeconds(active.PlannedExtensionSeconds), attempt.DeadlineAt,
+                return new TechnicalHoldState(Reading, attemptId, active.HoldId, true, active.OccurredAt,
+                    active.OccurredAt.AddSeconds(active.PlannedExtensionSeconds), attempt.DeadlineAt,
                     active.PlannedExtensionSeconds, committed, committed, maxTotal);
 
             var planned = Math.Min(maxPerHold, maxTotal - committed);
@@ -160,11 +160,11 @@ public sealed class AssessmentTechnicalHoldService(
             if (active is null || (!string.IsNullOrWhiteSpace(holdId) && !string.Equals(holdId, active.HoldId, StringComparison.Ordinal)))
             {
                 await db.SaveChangesAsync(ct);
-                return new TechnicalHoldState(Listening, attemptId, active?.HoldId, active is not null, active?.StartedAt, active?.EndsAt,
+                return new TechnicalHoldState(Listening, attemptId, active?.HoldId, active is not null, active?.OccurredAt, active is null ? null : active.OccurredAt.AddSeconds(active.PlannedExtensionSeconds),
                     attempt.DeadlineAt, active?.PlannedExtensionSeconds ?? 0, committed, committed, maxTotal);
             }
 
-            var elapsed = Math.Clamp((int)Math.Floor((now - active.StartedAt).TotalSeconds), 0, active.PlannedExtensionSeconds);
+            var elapsed = Math.Clamp((int)Math.Floor((now - active.OccurredAt).TotalSeconds), 0, active.PlannedExtensionSeconds);
             var unused = active.PlannedExtensionSeconds - elapsed;
             if (unused > 0)
             {
@@ -180,7 +180,7 @@ public sealed class AssessmentTechnicalHoldService(
             {
                 throw ApiException.Conflict("technical_hold_attempt_changed", "The attempt changed while the technical hold was ending. Please retry.");
             }
-            return new TechnicalHoldState(Listening, attemptId, active.HoldId, false, active.StartedAt, now,
+            return new TechnicalHoldState(Listening, attemptId, active.HoldId, false, active.OccurredAt, now,
                 attempt.DeadlineAt, active.PlannedExtensionSeconds, committed + elapsed, committed + elapsed, maxTotal);
         }
         else
@@ -194,11 +194,11 @@ public sealed class AssessmentTechnicalHoldService(
             if (active is null || (!string.IsNullOrWhiteSpace(holdId) && !string.Equals(holdId, active.HoldId, StringComparison.Ordinal)))
             {
                 await db.SaveChangesAsync(ct);
-                return new TechnicalHoldState(Reading, attemptId, active?.HoldId, active is not null, active?.StartedAt, active?.EndsAt,
+                return new TechnicalHoldState(Reading, attemptId, active?.HoldId, active is not null, active?.OccurredAt, active is null ? null : active.OccurredAt.AddSeconds(active.PlannedExtensionSeconds),
                     attempt.DeadlineAt, active?.PlannedExtensionSeconds ?? 0, committed, committed, maxTotal);
             }
 
-            var elapsed = Math.Clamp((int)Math.Floor((now - active.StartedAt).TotalSeconds), 0, active.PlannedExtensionSeconds);
+            var elapsed = Math.Clamp((int)Math.Floor((now - active.OccurredAt).TotalSeconds), 0, active.PlannedExtensionSeconds);
             var unused = active.PlannedExtensionSeconds - elapsed;
             if (unused > 0)
             {
@@ -216,7 +216,7 @@ public sealed class AssessmentTechnicalHoldService(
             {
                 throw ApiException.Conflict("technical_hold_attempt_changed", "The attempt changed while the technical hold was ending. Please retry.");
             }
-            return new TechnicalHoldState(Reading, attemptId, active.HoldId, false, active.StartedAt, now,
+            return new TechnicalHoldState(Reading, attemptId, active.HoldId, false, active.OccurredAt, now,
                 attempt.DeadlineAt, active.PlannedExtensionSeconds, committed + elapsed, committed + elapsed, maxTotal);
         }
     }
@@ -280,7 +280,7 @@ public sealed class AssessmentTechnicalHoldService(
     {
         var active = ActiveHold(events);
         if (active is null) return;
-        if (now < active.StartedAt.AddSeconds(active.PlannedExtensionSeconds)) return;
+        if (now < active.OccurredAt.AddSeconds(active.PlannedExtensionSeconds)) return;
         // The client never came back to end this hold. Keep the full bounded
         // allowance (the clock was already shifted by it) and close the hold so
         // the budget accounting stays exact.

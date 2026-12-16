@@ -36,7 +36,7 @@ public static class AssessmentReliabilityEndpoints
             AssessmentTechnicalHoldService holds,
             CancellationToken ct) =>
         {
-            var state = await holds.StartAsync(kind, attemptId, http.UserId(), request?.Reason, request?.Evidence, ct);
+            var state = await holds.StartAsync(kind, attemptId, LearnerId(http), request?.Reason, request?.Evidence, ct);
             return Results.Ok(state);
         })
         .WithName("StartAssessmentTechnicalHold")
@@ -50,7 +50,7 @@ public static class AssessmentReliabilityEndpoints
             AssessmentTechnicalHoldService holds,
             CancellationToken ct) =>
         {
-            var state = await holds.EndAsync(kind, attemptId, http.UserId(), request?.HoldId, ct);
+            var state = await holds.EndAsync(kind, attemptId, LearnerId(http), request?.HoldId, ct);
             return state is null ? Results.NotFound() : Results.Ok(state);
         })
         .WithName("EndAssessmentTechnicalHold")
@@ -174,4 +174,8 @@ public static class AssessmentReliabilityEndpoints
 
         return app;
     }
+
+    private static string LearnerId(HttpContext http)
+        => http.User.FindFirstValue(ClaimTypes.NameIdentifier)
+           ?? throw new InvalidOperationException("Authenticated learner id is required.");
 }
