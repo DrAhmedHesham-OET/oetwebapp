@@ -1227,10 +1227,13 @@ function PlayerContent() {
       .sort((a, b) => a.displayOrder - b.displayOrder)
     : [];
   // Part B slicing is exam-only. Practice (individual Part B) shows all 6 at once.
-  // Monolithic papers (1 extract, 6 questions) also show all at once — slicing
-  // would require 6 cue windows that legacy data lacks and would trap on Q1.
+  // One recording for all six questions also shows all at once: slicing would trap on Q1.
+  // Identical cue windows on every extract are a placeholder, not per-question boundaries.
   const isMonolithicPartB = currentSection === 'B'
-    && currentExtracts.length === 1
+    && (currentExtracts.length === 1 || (currentExtracts[0]?.audioEndMs != null && currentExtracts.every((extract) => (
+      extract.audioStartMs === currentExtracts[0].audioStartMs
+      && extract.audioEndMs === currentExtracts[0].audioEndMs
+    ))))
     && (sectionGroups?.B?.length ?? 0) > 1;
   const shouldSlicePartB = currentSection === 'B'
     && (sectionGroups?.B?.length ?? 0) > 1
