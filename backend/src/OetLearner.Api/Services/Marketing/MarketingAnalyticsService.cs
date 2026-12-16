@@ -734,6 +734,10 @@ public sealed class MarketingAnalyticsService(LearnerDbContext db, TimeProvider 
                 var pendingOld = d.CheckoutOutcomes.Count(c => c.Outcome == "abandoned");
                 var failedHooks = d.Hooks.Count(h => h.Processing == "failed");
                 var unverified = d.Hooks.Count(h => h.Verification != "verified");
+                var sending = d.Outbox.Count > 0 || Tunables.MarketingMetaServerEnabled.Value || Tunables.MarketingGa4ServerEnabled.Value || Tunables.MarketingTikTokServerEnabled.Value;
+                var purchases = d.Outbox.Where(o => o.Id.Contains("-p-", StringComparison.Ordinal)).ToList();
+                var deadPurchases = purchases.Count(o => o.Status == MarketingIds.Dead);
+                var waiting = d.Outbox.Count(o => o.Status == MarketingIds.Pending);
                 var rows = new List<object?[]>
                 {
                     (object?[])["Registrations with no campaign tags", noTags, Health(noTags, regs.Count > 0 && noTags * 100 / regs.Count > 50), "Sign-ups with no UTM and no tagged landing. They sit in the (unknown) bucket."],
@@ -747,8 +751,11 @@ public sealed class MarketingAnalyticsService(LearnerDbContext db, TimeProvider 
                     (object?[])["Test-account payments left out", d.TestTx, "info", "Payments by internal testers."],
                     (object?[])["Sandbox payments left out", d.SandboxTx, "info", "Provider sandbox references."],
                     (object?[])["Free or zero-amount orders left out of revenue", d.FreeTx, "info", "Grants, free access, credits and 100% coupons: never a sale."],
-                    (object?[])["Purchase events sent to Meta / Google", NotConnected, "info", "Event sending is not connected yet."],
-                    (object?[])["Delayed event delivery", NotConnected, "info", "Reported once events are sent."],
+                    (object?[])["Purchase events sent to Meta / Google / TikTok",
+                        sending ? $"{purchases.Count(o => o.Status == MarketingIds.Sent)} sent, {purchases.Count(o => o.Status == MarketingIds.Skipped)} skipped, {deadPurchases} failed" : NotConnected,
+                        sending ? Health(deadPurchases, true) : "info",
+                        "Server events in this range, one per destination. Skipped means no consent or no browser id. Sending is not the same as the platform receiving it once."],
+                    (object?[])["Delayed event delivery", sending ? (object)waiting : NotConnected, sending ? Health(waiting, false) : "info", "Purchase and refund events still waiting to be sent or retried."],
                     (object?[])["Data freshness: sale ledger", "live at generation time", "info", "Sign-ups, orders and refunds are read from the application database when the report is built."],
                     (object?[])["Paid time", "last update time of the payment", "info", "The payment record has no separate paid-at column yet; the last update of a completed payment is used."],
                 };
