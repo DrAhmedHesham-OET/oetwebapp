@@ -34,6 +34,12 @@ public static class AiccWrEvidenceMap
         public Dictionary<int, IReadOnlyList<ClinicalAbbreviationGlossary.FrequencyMention>> Frequencies { get; } = [];
         public List<AiccWrDateRef> AllowedDates { get; } = [];
         public HashSet<string> Ages { get; } = new(StringComparer.Ordinal);
+        /// <summary>First word of every medicine the fact skeleton lists.</summary>
+        public List<string> Medicines { get; } = [];
+        /// <summary>Dates of the heading each fact line sits under.</summary>
+        public Dictionary<int, IReadOnlyList<AiccWrDateRef>> HeadingDates { get; set; } = [];
+        /// <summary>The day the letter is written.</summary>
+        public List<AiccWrDateRef> Today { get; } = [];
     }
 
     private static string Clip(string value, int max) => value.Length <= max ? value : value[..max];
@@ -49,6 +55,7 @@ public static class AiccWrEvidenceMap
         // A section heading is layout, not a patient fact: it is never a source a sentence can rest on and is not counted as included, excluded or missing.
         // A date-only encounter header still dates the lines under it, so its date is one a sentence may state.
         var headings = new HashSet<int>();
+        ctx.HeadingDates = DatedHeadings(content.Notes);
         foreach (var note in content.Notes)
         {
             if (!note.IsHeading)
@@ -61,6 +68,11 @@ public static class AiccWrEvidenceMap
             ctx.AllowedDates.AddRange(AiccWrQuantities.Dates(note.Text));
         }
 
+        ctx.Medicines.AddRange((content.Skeleton?.Medications ?? [])
+            .Select(m => (m.Name ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "")
+            .Where(w => w.Length > 2)
+            .Distinct(StringComparer.OrdinalIgnoreCase));
+
         foreach (var (n, note) in ctx.Notes)
         {
             ctx.Dates[n] = AiccWrQuantities.Dates(note.Text);
@@ -69,9 +81,10 @@ public static class AiccWrEvidenceMap
             ctx.Frequencies[n] = ClinicalAbbreviationGlossary.FindFrequencies(note.Text);
         }
 
-        foreach (var d in AiccWrQuantities.Dates(content.Task.TodayDate)) ctx.AllowedDates.Add(d);
+        ctx.Today.AddRange(AiccWrQuantities.Dates(content.Task.TodayDate));
         if (AiccWrFactSkeletonValidator.TryDate(content.Skeleton?.LetterDate, out var ld))
-            ctx.AllowedDates.Add(new AiccWrDateRef(ld.Day, ld.Month, ld.Year, ld.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)));
+            ctx.Today.Add(new AiccWrDateRef(ld.Day, ld.Month, ld.Year, ld.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)));
+        ctx.AllowedDates.AddRange(ctx.Today);
         CollectAges(content, ctx);
 
         if (letter is null || letter.Sentences.Count == 0)
@@ -130,6 +143,7 @@ public static class AiccWrEvidenceMap
             if (valid.Count > 0)
             {
                 CheckDates(s, anchor, quote, valid, ctx, issues, flags);
+                CheckMedicationDates(s, anchor, ctx, issues, flags);
                 var doseValues = CheckMeasures(s, anchor, quote, valid, ctx, issues, flags);
                 CheckFrequency(s, anchor, quote, valid, ctx, doseValues.Count > 0, issues, flags);
                 CheckNumbers(s, anchor, quote, valid, ctx, doseValues, issues, flags);
@@ -244,6 +258,63 @@ public static class AiccWrEvidenceMap
                 flags.Add("date_unsupported");
                 issues.Add(Issue(AiccSeverities.High, "unsupported_clinical_fact", anchor, date.Raw, AiccWrConstants.ClassOfficial,
                     $"The date '{date.Raw}' in sentence {s.Id} is not in the cited notes or in any case-note line."));
+            }
+        }
+    }
+
+    private static readonly Regex MedicationDateCue = new(
+        @"\b(?:(?:re)?start(?:ed)?|commenc\w*|initiat\w*|began|begun|since|stop(?:ped)?|ceased|discontinu\w*|withheld|withdrawn|increased|reduced|changed|switched)\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+
+    private static readonly string[] Clauses = [";", " and ", " but "];
+
+    private static readonly Regex SectionHeading = new(
+        @"\b(?:history|medications?|medicines?|drugs?|social|family|background|allerg\w*|patient)\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+
+    /// <summary>Which dated heading each fact line sits under. An undated sub-heading ("Plan:") stays inside its encounter; a new section
+    /// ("Medications:", "Social history:") does not.</summary>
+    internal static Dictionary<int, IReadOnlyList<AiccWrDateRef>> DatedHeadings(IReadOnlyList<AiccWrNote> notes)
+    {
+        var result = new Dictionary<int, IReadOnlyList<AiccWrDateRef>>();
+        IReadOnlyList<AiccWrDateRef> current = [];
+        foreach (var note in notes)
+        {
+            if (!note.IsHeading)
+            {
+                result.TryAdd(note.N, current);
+                continue;
+            }
+
+            var dates = AiccWrQuantities.Dates(note.Text);
+            if (dates.Count > 0 || Matches(SectionHeading, note.Text)) current = dates;
+        }
+
+        return result;
+    }
+
+    /// <summary>OW-012: a medicine's start or stop date must be recorded for THAT medicine (its own note line or the heading above it),
+    /// not merely appear somewhere in the notes. Judged clause by clause, so another event's date in the sentence is left alone.</summary>
+    private static void CheckMedicationDates(AiccWrSentence s, string anchor, Ctx ctx, List<AiccValidationIssue> issues, List<string> flags)
+    {
+        foreach (var clause in s.Text.Split(Clauses, StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (!Matches(MedicationDateCue, clause)) continue;
+            var named = ctx.Medicines.Where(m => clause.Contains(m, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (named.Count == 0) continue;
+            var recorded = ctx.Notes.Values
+                .Where(n => named.Any(m => n.Text.Contains(m, StringComparison.OrdinalIgnoreCase)))
+                .SelectMany(n => ctx.Dates[n.N].Concat(ctx.HeadingDates[n.N]))
+                .Concat(ctx.Today)
+                .ToList();
+            // No note line names the medicine (a brand or class name): nothing to compare with.
+            if (!ctx.Notes.Values.Any(n => named.Any(m => n.Text.Contains(m, StringComparison.OrdinalIgnoreCase)))) continue;
+            foreach (var date in AiccWrQuantities.Dates(clause))
+            {
+                if (recorded.Any(x => AiccWrQuantities.SameDate(date, x))) continue;
+                flags.Add("medication_date_unrecorded");
+                issues.Add(Issue(AiccSeverities.High, "unsupported_clinical_fact", anchor, date.Raw, AiccWrConstants.ClassOfficial,
+                    $"The date '{date.Raw}' in sentence {s.Id} is not recorded for {string.Join(", ", named)} in the case notes: state only a date that the medicine's own note line, or the date heading above it, records."));
             }
         }
     }

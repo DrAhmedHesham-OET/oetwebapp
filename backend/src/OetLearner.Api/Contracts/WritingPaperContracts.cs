@@ -342,7 +342,7 @@ public sealed record WritingPaperBookletAuditRow(
 
 public sealed record WritingPaperBookletAuditResponse(int Scanned, int Affected, IReadOnlyList<WritingPaperBookletAuditRow> Rows);
 
-/// <summary>Where the graded letter stands downstream of the paper intake (the attempt row itself stays "assessing").</summary>
+/// <summary>Where the graded letter stands downstream of the paper intake (the attempt row itself is "assessing" until graded, then "completed").</summary>
 public sealed record WritingPaperAdminSubmissionSummary(
     Guid Id,
     string Status,

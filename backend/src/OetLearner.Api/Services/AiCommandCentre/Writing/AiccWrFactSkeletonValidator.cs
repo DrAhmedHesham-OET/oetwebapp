@@ -205,8 +205,6 @@ public static class AiccWrFactSkeletonValidator
                 issues.Add(Issue(AiccSeverities.High, "inconsistency", $"{at}.stopDate", m.StopDate!, $"{m.Name} is stopped before it was started."));
             if (start is { } s1 && letterDate is { } l1 && s1 > l1 && m.Status != "planned")
                 issues.Add(Issue(AiccSeverities.High, "inconsistency", $"{at}.startDate", m.StartDate!, $"{m.Name} starts after the letter date but is not marked as planned."));
-            if (m.Status == "stopped" && stop is null)
-                issues.Add(Issue(AiccSeverities.Low, "inconsistency", $"{at}.stopDate", m.Name, $"{m.Name} is marked stopped but has no stop date."));
             if (m.Status is "current" or "new" && stop is { } e1 && letterDate is { } l2 && e1 < l2)
                 issues.Add(Issue(AiccSeverities.Medium, "inconsistency", $"{at}.status", m.Name, $"{m.Name} is marked {m.Status} but was stopped before the letter date."));
         }

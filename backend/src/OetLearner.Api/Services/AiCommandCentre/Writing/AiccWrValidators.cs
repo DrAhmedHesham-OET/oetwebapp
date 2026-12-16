@@ -189,6 +189,7 @@ public static class AiccWrAnalyser
     private static void CheckCoverage(AiccWrContent c, List<AiccValidationIssue> issues)
     {
         if (c.Skeleton is null || c.Notes.Count == 0) return;
+        var headingDates = AiccWrEvidenceMap.DatedHeadings(c.Notes);
         for (var i = 0; i < c.Skeleton.Medications.Count; i++)
         {
             var med = c.Skeleton.Medications[i];
@@ -206,6 +207,17 @@ public static class AiccWrAnalyser
                 && !carrying.Any(n => AiccWrQuantities.Numbers(n.Text, includeWords: true, includeOne: true).Contains(AiccWrQuantities.NormaliseNumber(med.Dose))))
                 issues.Add(Issue(AiccSeverities.Medium, "inconsistency", $"factSkeleton.medications[{i}].dose", med.Dose!, AiccWrConstants.ClassIntegrity,
                     $"The dose {med.Dose} of {med.Name} is not in the case-note line(s) that mention it."));
+
+            // OW-012: a full medicine date must be recorded for THAT medicine (its own line or the date heading above it), not just somewhere.
+            foreach (var (field, value) in new[] { ("startDate", med.StartDate), ("stopDate", med.StopDate) })
+            {
+                if (value is not { Length: 10 } || value == c.Skeleton.LetterDate || !AiccWrFactSkeletonValidator.TryDate(value, out var md)) continue;
+                var reading = new AiccWrDateRef(md.Day, md.Month, md.Year, value);
+                var recorded = carrying.SelectMany(n => AiccWrQuantities.Dates(n.Text).Concat(headingDates.GetValueOrDefault(n.N) ?? []));
+                if (recorded.Any(x => AiccWrQuantities.SameDate(reading, x))) continue;
+                issues.Add(Issue(AiccSeverities.High, "unsupported_clinical_fact", $"factSkeleton.medications[{i}].{field}", value, AiccWrConstants.ClassIntegrity,
+                    $"The case notes do not record {value} for {med.Name}: keep only the date precision the notes hold for this medicine, or null."));
+            }
         }
 
         var noteDates = c.Notes.SelectMany(n => AiccWrQuantities.Dates(n.Text)).ToList();

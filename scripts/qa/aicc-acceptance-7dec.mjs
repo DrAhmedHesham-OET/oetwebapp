@@ -3689,6 +3689,32 @@ async function finalChecks() {
     out.paper = await admin.get('/v1/admin/writing/paper/overview?window=30d');
     check('F3', `Paper-Based overview, 30 days: ${JSON.stringify(Object.fromEntries(Object.entries(out.paper ?? {}).filter(([, v]) => typeof v !== 'object')))}`, 'INFO');
   });
+  // F5 (16 Dec 2026 handover item 02): named Paper attempts (version_id = attempt ids, comma separated) are read back.
+  await section('F5', async () => {
+    out.paperAttempts = [];
+    for (const id of VERSION_ID.split(',').map((x) => x.trim()).filter(Boolean)) {
+      const d = await admin.get(`/v1/admin/writing/paper/attempts/${id}`);
+      const holds = (d.creditHolds ?? []).map((h) => `${h.kind}:${h.state}:${h.units}`);
+      const row = { id, status: d.attempt?.status, lastErrorCode: d.attempt?.lastErrorCode ?? null, submission: d.submission?.status ?? null, gradingCalls: (d.gradingCalls ?? []).length, holds };
+      out.paperAttempts.push(row);
+      check(`F5-${id.slice(0, 8)}`, `paper attempt ${JSON.stringify(row)}`,
+        row.status === 'completed' && row.submission === 'graded' && holds.filter((h) => h.includes(':Committed:')).length <= 1);
+    }
+  });
+  // F6 (item 04): the budget meter must equal this UTC month's usage without the subscription accounts.
+  await section('F6', async () => {
+    const policy = await admin.get('/v1/admin/ai/global-policy');
+    const rows = (await admin.get('/v1/admin/ai/usage/summary?groupBy=provider')).rows ?? [];
+    const isSubscription = (key) => /^writing-(claude|codex)-sub/.test(String(key));
+    const total = (keep) => rows.filter(keep).reduce((sum, r) => sum + Number(r.costEstimateUsd ?? 0), 0);
+    out.budget = {
+      meterUsd: policy.currentSpendUsd, monthlyBudgetUsd: policy.monthlyBudgetUsd, enforceSpendCaps: policy.enforceSpendCaps,
+      apiUsd: total((r) => !isSubscription(r.key)), subscriptionEquivalentUsd: total((r) => isSubscription(r.key)),
+      providers: rows.map((r) => ({ key: r.key, calls: r.calls, failures: r.failures, usd: r.costEstimateUsd })),
+    };
+    check('F6', `budget meter ${usd(policy.currentSpendUsd)}; this month from usage rows: API ${usd(out.budget.apiUsd)}, subscription-equivalent ${usd(out.budget.subscriptionEquivalentUsd)}; caps ${policy.enforceSpendCaps ? 'on' : 'off'}, budget ${usd(policy.monthlyBudgetUsd)}`,
+      Math.abs(Number(policy.currentSpendUsd) - out.budget.apiUsd) < 1);
+  });
   await section('F4', async () => {
     const list = (await admin.get(`${AICC}/assets?skill=writing&assetType=writing_task&take=200`)).items ?? [];
     const published = list.find((a) => a.currentStatus === 'published');
