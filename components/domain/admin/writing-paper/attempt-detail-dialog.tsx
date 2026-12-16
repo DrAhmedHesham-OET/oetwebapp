@@ -84,7 +84,7 @@ export function canRunAction(action: AttemptActionKey, row: WritingPaperAdminAtt
       return ['held', 'unable', 'delayed', 'needs_confirmation'].includes(status);
     case 'regrade':
     case 'reread':
-      return status === 'assessing' && row.submissionId !== null;
+      return ['assessing', 'completed'].includes(status) && row.submissionId !== null;
     case 'reupload':
     case 'requeue':
       return ['held', 'unable', 'delayed', 'checking', 'reading_handwriting', 'needs_confirmation'].includes(status);

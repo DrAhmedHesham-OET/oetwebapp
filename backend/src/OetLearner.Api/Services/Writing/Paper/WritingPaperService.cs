@@ -652,7 +652,7 @@ public sealed class WritingPaperService(
 
         // Idempotent: a double tap or a retried request after the first one landed returns the current state.
         if (attempt.Status is WritingPaperStatuses.Checking or WritingPaperStatuses.ReadingHandwriting
-            or WritingPaperStatuses.Held or WritingPaperStatuses.Assessing or WritingPaperStatuses.Delayed
+            or WritingPaperStatuses.Held or WritingPaperStatuses.Assessing or WritingPaperStatuses.Completed or WritingPaperStatuses.Delayed
             or WritingPaperStatuses.NeedsConfirmation or WritingPaperStatuses.AwaitingWordReview)
         {
             return await BuildResponseAsync(attempt, settings, now, ct);
@@ -1153,7 +1153,9 @@ public sealed class WritingPaperService(
                 return ("needs_reupload",
                     attempt.StatusReason ?? "We could not read part of your page clearly. Please retake this photo before submitting.",
                     "Replace the affected page and submit again. You will not be charged again.");
+            // A completed letter keeps the learner state the apps already know: with a submission they open its result page.
             case WritingPaperStatuses.Assessing:
+            case WritingPaperStatuses.Completed:
                 return ("assessing",
                     "Your handwritten letter has been submitted successfully. You can check its assessment status here.",
                     "You may leave this screen. Check My Writing Submissions for the result.");

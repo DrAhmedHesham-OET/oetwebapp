@@ -35,6 +35,11 @@ public static class WritingPaperStatuses
     /// <summary>Verified text was handed to the existing Writing grading pipeline (a WritingSubmission exists).</summary>
     public const string Assessing = "assessing";
     /// <summary>
+    /// The linked submission is graded. Set and cleared by <c>WritingPaperAssessmentSync</c> (16 Dec 2026: graded letters stayed
+    /// "Assessing" for ever). A regrade moves the attempt back to <see cref="Assessing"/>.
+    /// </summary>
+    public const string Completed = "completed";
+    /// <summary>
     /// The linked submission failed (15 Dec 2026 incident: <c>credits_insufficient</c> left the attempt "Assessing" for ever). Set and cleared by
     /// <c>WritingPaperAssessmentSync</c> from the submission's own status; the letter, pages and credit hold are kept so a Retry or an admin
     /// recovery continues the SAME submission with no new charge and no re-upload. Not an open status: the learner may start another attempt.

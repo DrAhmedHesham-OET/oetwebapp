@@ -220,9 +220,9 @@ public sealed class WritingPaperProcessingCron(
     }
 
     /// <summary>
-    /// Keeps every attempt's status true to its letter (15 Dec 2026 incident): a failed linked submission moves its attempt out of
-    /// "Assessing", one that runs again moves it back, and the credit reserved by an attempt that ended with no letter is handed back.
-    /// Both are idempotent and bounded; neither ever touches a graded letter.
+    /// Keeps every attempt's status true to its letter: a graded or failed linked submission moves its attempt out of "Assessing",
+    /// one that runs again moves it back, and the credit reserved by an attempt that ended with no letter is handed back.
+    /// Both are idempotent and bounded; neither ever touches a submission or a grade.
     /// </summary>
     private async Task SyncFailedAssessmentsAsync(CancellationToken ct)
     {

@@ -29,6 +29,7 @@ const STATUS_OPTIONS = [
   { value: 'checking', label: 'Checking' },
   { value: 'reading_handwriting', label: 'Reading handwriting' },
   { value: 'assessing', label: 'Assessing' },
+  { value: 'completed', label: 'Completed' },
   { value: 'assessment_failed', label: 'Assessment failed' },
   { value: 'delayed', label: 'Delayed' },
   { value: 'unable', label: 'Unable' },

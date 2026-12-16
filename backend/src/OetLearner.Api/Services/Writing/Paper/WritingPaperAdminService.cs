@@ -856,8 +856,8 @@ public sealed class WritingPaperAdminService(
     /// <summary>
     /// Asks the sweep to read a finished letter's pages again with the current second read and then replace its result. Nobody
     /// checks the transcript, so unlike <see cref="CorrectAndRegradeAsync"/> the grader is told what the two reads really did.
-    /// The status stays Assessing and the current result stays until the new one replaces it; a due
-    /// <see cref="WritingPaperAttempt.NextProcessAt"/> on an Assessing attempt is the request (nothing else sets one).
+    /// The current result stays until the new one replaces it; a due <see cref="WritingPaperAttempt.NextProcessAt"/> on a
+    /// Completed (or still Assessing) attempt is the request (nothing else sets one).
     /// </summary>
     public async Task<WritingPaperAdminAttemptDetail> RequestRereadAsync(Guid attemptId, string adminId, string reason, CancellationToken ct)
     {
@@ -866,7 +866,7 @@ public sealed class WritingPaperAdminService(
             throw ApiException.Validation("writing_paper_reason_required", "A reason is required to read a letter again.");
         }
         var attempt = await LoadAsync(attemptId, ct);
-        EnsureStatus(attempt, "read again", WritingPaperStatuses.Assessing);
+        EnsureStatus(attempt, "read again", WritingPaperStatuses.Assessing, WritingPaperStatuses.Completed);
         await LoadFinishedSubmissionAsync(attempt, ct);
         var settings = await settingsService.GetAsync(ct);
         if (!settings.SecondReadEnabled || !await vision.IsConfiguredAsync(ct))
@@ -889,7 +889,7 @@ public sealed class WritingPaperAdminService(
         var now = clock.GetUtcNow();
         var leaseCutoff = now - TimeSpan.FromMinutes(Tunables.WritingPaperClaimLeaseMinutes.Value);
         return await db.WritingPaperAttempts.AsNoTracking()
-            .Where(a => a.Status == WritingPaperStatuses.Assessing
+            .Where(a => (a.Status == WritingPaperStatuses.Assessing || a.Status == WritingPaperStatuses.Completed)
                 && !a.AdminHold
                 && a.NextProcessAt != null && a.NextProcessAt <= now
                 && (a.ProcessingClaimedAt == null || a.ProcessingClaimedAt < leaseCutoff))
@@ -905,7 +905,7 @@ public sealed class WritingPaperAdminService(
         var leaseCutoff = claimedAt - TimeSpan.FromMinutes(Tunables.WritingPaperClaimLeaseMinutes.Value);
         var claimed = await db.WritingPaperAttempts
             .Where(a => a.Id == attemptId
-                && a.Status == WritingPaperStatuses.Assessing
+                && (a.Status == WritingPaperStatuses.Assessing || a.Status == WritingPaperStatuses.Completed)
                 && !a.AdminHold
                 && a.NextProcessAt != null && a.NextProcessAt <= claimedAt
                 && (a.ProcessingClaimedAt == null || a.ProcessingClaimedAt < leaseCutoff))
@@ -1108,6 +1108,7 @@ public sealed class WritingPaperAdminService(
         var flags = WritingPaperService.ReadFlags(attempt.OcrFlagsJson);
         flags.NotifyLearnerOnGrade = true;
         attempt.OcrFlagsJson = JsonSerializer.Serialize(flags);
+        attempt.Status = WritingPaperStatuses.Assessing;
         attempt.TranscriptText = transcript;
         attempt.VerificationState = verification;
         attempt.AdminHold = false;
@@ -1192,8 +1193,8 @@ public sealed class WritingPaperAdminService(
     {
         var attempt = await LoadAsync(attemptId, ct);
         attempt.AdminHold = false;
-        // A due NextProcessAt on an Assessing attempt is a read-again request, so releasing one must not set it.
-        if (attempt.Status != WritingPaperStatuses.Assessing) attempt.NextProcessAt = clock.GetUtcNow();
+        // A due NextProcessAt on an Assessing or Completed attempt is a read-again request, so releasing one must not set it.
+        if (attempt.Status is not (WritingPaperStatuses.Assessing or WritingPaperStatuses.Completed)) attempt.NextProcessAt = clock.GetUtcNow();
         attempt.UpdatedAt = clock.GetUtcNow();
         Audit(adminId, "writing.paper.admin_release", attempt, new { reason });
         await db.SaveChangesAsync(ct);

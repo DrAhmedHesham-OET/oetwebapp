@@ -5,11 +5,11 @@ using OetLearner.Api.Domain;
 namespace OetLearner.Api.Services.Writing.Paper;
 
 /// <summary>
-/// Keeps a Paper-Based attempt's status true to the letter it created (15 Dec 2026 incident: the linked submission failed with
-/// <c>credits_insufficient</c> while the attempt stayed "Assessing" for ever, so the learner saw a spinner and support saw nothing).
-/// Two-way and idempotent: a Failed submission moves the attempt to <see cref="WritingPaperStatuses.AssessmentFailed"/>; a submission
-/// that is running again (the learner's Retry, an admin recovery) moves it back to <see cref="WritingPaperStatuses.Assessing"/>.
-/// A graded letter is never touched, and the submission is only read.
+/// Keeps a Paper-Based attempt's status true to the letter it created. Two incidents: a submission that failed with
+/// <c>credits_insufficient</c> (15 Dec 2026) and graded letters (16 Dec 2026) both left the attempt "Assessing" for ever.
+/// Two-way and idempotent: graded moves the attempt to <see cref="WritingPaperStatuses.Completed"/>, failed to
+/// <see cref="WritingPaperStatuses.AssessmentFailed"/>, and anything running (a Retry, a regrade) back to
+/// <see cref="WritingPaperStatuses.Assessing"/>. The submission is only read: no grade, result or credit is touched.
 /// </summary>
 public static class WritingPaperAssessmentSync
 {
@@ -17,7 +17,7 @@ public static class WritingPaperAssessmentSync
     public static async Task<bool> SyncAsync(LearnerDbContext db, WritingPaperAttempt attempt, DateTimeOffset now, CancellationToken ct)
     {
         if (attempt.SubmissionId is not { } submissionId) return false;
-        if (attempt.Status is not (WritingPaperStatuses.Assessing or WritingPaperStatuses.AssessmentFailed)) return false;
+        if (attempt.Status is not (WritingPaperStatuses.Assessing or WritingPaperStatuses.AssessmentFailed or WritingPaperStatuses.Completed)) return false;
 
         var submission = await db.WritingSubmissions.AsNoTracking()
             .Where(s => s.Id == submissionId)
@@ -25,58 +25,49 @@ public static class WritingPaperAssessmentSync
             .FirstOrDefaultAsync(ct);
         if (submission is null) return false;
 
-        if (attempt.Status == WritingPaperStatuses.Assessing && submission.Status == WritingSubmissionStatuses.Failed)
+        var target = submission.Status switch
         {
-            attempt.Status = WritingPaperStatuses.AssessmentFailed;
+            WritingSubmissionStatuses.Graded => WritingPaperStatuses.Completed,
+            WritingSubmissionStatuses.Failed => WritingPaperStatuses.AssessmentFailed,
+            _ => WritingPaperStatuses.Assessing,
+        };
+        if (attempt.Status == target) return false;
+
+        if (target == WritingPaperStatuses.AssessmentFailed)
+        {
             attempt.LastErrorCode = Truncate(submission.FailureCode ?? "assessment_failed", 64);
             attempt.StatusReason = Truncate($"The letter's assessment stopped ({attempt.LastErrorCode}). Pages and transcript are kept.", 500);
-            attempt.UpdatedAt = now;
-            await db.SaveChangesAsync(ct);
-            return true;
         }
-
-        if (attempt.Status == WritingPaperStatuses.AssessmentFailed && submission.Status != WritingSubmissionStatuses.Failed)
+        else if (attempt.Status == WritingPaperStatuses.AssessmentFailed)
         {
-            attempt.Status = WritingPaperStatuses.Assessing;
             attempt.LastErrorCode = null;
             attempt.StatusReason = null;
-            attempt.UpdatedAt = now;
-            await db.SaveChangesAsync(ct);
-            return true;
         }
 
-        return false;
+        attempt.Status = target;
+        attempt.UpdatedAt = now;
+        await db.SaveChangesAsync(ct);
+        return true;
     }
 
-    /// <summary>Sweep: every attempt whose status disagrees with its failed (or running again) submission. Bounded; returns how many changed.</summary>
+    /// <summary>Sweep: every attempt whose status disagrees with its submission. Bounded; returns how many changed.</summary>
     public static async Task<int> SyncBatchAsync(LearnerDbContext db, DateTimeOffset now, int batch, CancellationToken ct)
     {
         var take = Math.Clamp(batch, 1, 500);
-        var since = now.AddDays(-30);
+
+        // No age limit: a mismatch is wrong however old it is, and each row leaves this set as soon as it is fixed.
+        var mismatched = await (
+            from a in db.WritingPaperAttempts
+            join s in db.WritingSubmissions on a.SubmissionId equals s.Id
+            where (a.Status == WritingPaperStatuses.Assessing
+                    && (s.Status == WritingSubmissionStatuses.Graded || s.Status == WritingSubmissionStatuses.Failed))
+                || (a.Status == WritingPaperStatuses.AssessmentFailed && s.Status != WritingSubmissionStatuses.Failed)
+                || (a.Status == WritingPaperStatuses.Completed && s.Status != WritingSubmissionStatuses.Graded)
+            orderby a.UpdatedAt
+            select a).Take(take).ToListAsync(ct);
+
         var changed = 0;
-
-        var failed = await (
-            from a in db.WritingPaperAttempts
-            join s in db.WritingSubmissions on a.SubmissionId equals s.Id
-            where a.Status == WritingPaperStatuses.Assessing
-                && s.Status == WritingSubmissionStatuses.Failed
-                && a.UpdatedAt > since
-            orderby a.UpdatedAt
-            select a).Take(take).ToListAsync(ct);
-        foreach (var attempt in failed)
-        {
-            if (await SyncAsync(db, attempt, now, ct)) changed++;
-        }
-
-        var recovered = await (
-            from a in db.WritingPaperAttempts
-            join s in db.WritingSubmissions on a.SubmissionId equals s.Id
-            where a.Status == WritingPaperStatuses.AssessmentFailed
-                && s.Status != WritingSubmissionStatuses.Failed
-                && a.UpdatedAt > since
-            orderby a.UpdatedAt
-            select a).Take(take).ToListAsync(ct);
-        foreach (var attempt in recovered)
+        foreach (var attempt in mismatched)
         {
             if (await SyncAsync(db, attempt, now, ct)) changed++;
         }
