@@ -3674,13 +3674,15 @@ async function finalChecks() {
       const rows = (await adminTry(`/v1/admin/ai/usage?featureCode=${feature}&pageSize=200`))?.rows ?? [];
       const by = {};
       let lastApiFailure = null;
+      let lastRefusal = null;
       for (const x of rows.filter((u) => String(u.createdAt) >= since)) {
         const k = `${x.providerId ?? '-'} ${x.model ?? '-'} ${x.outcome}${x.errorCode ? '/' + x.errorCode : ''}`;
         by[k] = (by[k] ?? 0) + 1;
         if (x.providerId === 'anthropic' && x.errorCode && String(x.createdAt) > String(lastApiFailure ?? '')) lastApiFailure = x.createdAt;
+        if (x.errorCode === 'feature_not_in_plan' && String(x.createdAt) > String(lastRefusal ?? '')) lastRefusal = x.createdAt;
       }
-      out.usage[feature] = { since, by, lastApiFailure, newest: rows[0] ? { at: rows[0].createdAt, providerId: rows[0].providerId, outcome: rows[0].outcome } : null };
-      say(`    ${feature}: ${JSON.stringify(by)}${lastApiFailure ? ` | newest anthropic failure ${lastApiFailure}` : ''}`);
+      out.usage[feature] = { since, by, lastApiFailure, lastRefusal, newest: rows[0] ? { at: rows[0].createdAt, providerId: rows[0].providerId, outcome: rows[0].outcome } : null };
+      say(`    ${feature}: ${JSON.stringify(by)}${lastApiFailure ? ` | newest anthropic failure ${lastApiFailure}` : ''}${lastRefusal ? ` | newest plan refusal ${lastRefusal}` : ''}`);
     }
     const gemini = (await adminTry('/v1/admin/ai/usage?providerId=gemini-text&pageSize=30'))?.rows ?? [];
     out.gemini = gemini.map((x) => ({ at: x.createdAt, feature: x.featureCode, outcome: x.outcome, errorCode: x.errorCode, latencyMs: x.latencyMs, usd: x.costEstimateUsd }));
@@ -3706,6 +3708,15 @@ async function finalChecks() {
     check('F7', `Writing background jobs ${crons === true ? 'on' : crons === false ? 'OFF' : 'unknown'}; ${list.total} attempt(s) "assessing", ${finished.length} of them with a finished letter`, finished.length === 0);
     for (const r of finished.slice(0, 10)) say(`    ${r.id}: letter ${r.submission}${r.failure ? '/' + r.failure : ''}`);
   });
+  const partBWindows = (partB, paper) => {
+    const rows = [...partB].sort((a, b) => a.partCode.localeCompare(b.partCode));
+    const length = (paper.assets ?? []).find((a) => a.part === 'B')?.media?.durationSeconds ?? null;
+    const windowsUsable = rows.length === 6 && rows.every((e, i) => e.audioStartMs != null && e.audioEndMs != null
+      && e.audioEndMs - e.audioStartMs >= 20000 && (i === 0 || e.audioStartMs >= rows[i - 1].audioEndMs)
+      && (length == null || e.audioEndMs <= (length + 1) * 1000));
+    const s = (ms) => (ms == null ? '-' : Math.round(ms / 1000));
+    return { windowsUsable, partBAudio: length, windows: rows.map((e) => `${e.partCode} ${s(e.audioStartMs)}-${s(e.audioEndMs)}`).join(', ') };
+  };
   // F8 (final QA 16 Dec 2026, item 01): published Listening papers with their audio lengths, section clocks and Part B cue times.
   await section('F8', async () => {
     const papers = (await admin.get('/v1/admin/papers?subtest=listening&status=Published&pageSize=100')).filter((p) => p.status === 'Published');
@@ -3714,11 +3725,15 @@ async function finalChecks() {
       const audio = (p.assets ?? []).filter((a) => a.media?.durationSeconds).map((a) => `${a.part || 'all'}=${a.media.durationSeconds}s`);
       const extracts = (await adminTry(`/v1/admin/papers/${p.id}/listening/extracts`))?.extracts ?? [];
       const partB = extracts.filter((e) => /^B/.test(e.partCode));
-      out.listeningPapers.push({ id: p.id, title: clip(p.title, 40), audio, clocks: extracts.filter((e) => /^(A|C)[12]$/.test(e.partCode)).map((e) => `${e.partCode}=${e.timeLimitSeconds ?? '-'}`), partB: partB.length, partBCues: partB.filter((e) => e.audioStartMs != null).length });
+      out.listeningPapers.push({ id: p.id, title: clip(p.title, 40), audio, clocks: extracts.filter((e) => /^(A|C)[12]$/.test(e.partCode)).map((e) => `${e.partCode}=${e.timeLimitSeconds ?? '-'}`), partB: partB.length, partBCues: partB.filter((e) => e.audioStartMs != null).length, ...partBWindows(partB, p) });
     }
     const cued = out.listeningPapers.filter((r) => r.partB === 6 && r.partBCues === 6).length;
     check('F8', `${out.listeningPapers.length} published Listening paper(s); ${cued} with a start time for each of the six Part B extracts`, 'INFO');
-    for (const r of out.listeningPapers) say(`    paper ${r.id} "${r.title}" audio [${r.audio.join(' ')}] clocks [${r.clocks.join(' ')}] B cues ${r.partBCues}/${r.partB}`);
+    // Forward-only windows are safe only where the six extracts follow each other inside the one Part B file.
+    const usable = out.listeningPapers.filter((r) => r.windowsUsable);
+    say(`    Part B windows in order, not overlapping, each 20 s or more and inside the audio: ${usable.length}/${out.listeningPapers.length}`);
+    for (const r of out.listeningPapers.filter((x) => !x.windowsUsable).slice(0, 12)) say(`    unusable ${r.id}: ${r.windows} (audio ${r.partBAudio}s)`);
+    for (const r of usable.slice(0, 4)) say(`    sample ${r.id}: ${r.windows} (audio ${r.partBAudio}s)`);
   });
   // F5 (16 Dec 2026 handover item 02): named Paper attempts (version_id = attempt ids, comma separated) are read back.
   await section('F5', async () => {
