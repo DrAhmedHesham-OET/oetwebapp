@@ -64,6 +64,7 @@ public interface ICompanionRetriever
         IEmbeddingService embeddings,
         ICompanionExtractionBudget extractionBudget,
         ILogger<CompanionRetriever> logger,
+        OetLearner.Api.Services.Content.MaterialAccessService materials,
         OetLearner.Api.Services.Ai.TypeSafe.IJevCompanionReranker? reranker = null) : ICompanionRetriever
 {
     // Admin tunables (area Sami, keys sami.retriever_*_weight; defaults 0.7 and 0.3).
@@ -361,10 +362,23 @@ public interface ICompanionRetriever
         // membership test against the resolved snapshot, not a column predicate.
         var scopes = new HashSet<string>(context.EntitlementScopes, StringComparer.OrdinalIgnoreCase);
 
-        return sources
+        var allowed = sources
             .Where(s => s.RequiredEntitlementScope is null || scopes.Contains(s.RequiredEntitlementScope))
             .Where(s => IsInPackageScope(s, context))
-            .ToDictionary(s => s.Id);
+            .ToList();
+
+        // A material's scope here is one plan or the Materials module, which cannot say what a folder says (several
+        // plans, cohorts, sponsors, inherited or hidden folders, profession folders). The Materials page's own rules can.
+        // ponytail: loads the learner's whole materials tree per turn, as that page does; cache it if Sami latency shows it.
+        const string material = "material:";
+        if (allowed.Any(s => s.SourceKey.StartsWith(material, StringComparison.Ordinal)))
+        {
+            var visible = await materials.GetVisibleFileIdsAsync(context.UserId, ct);
+            allowed.RemoveAll(s => s.SourceKey.StartsWith(material, StringComparison.Ordinal)
+                && !visible.Contains(s.SourceKey[material.Length..]));
+        }
+
+        return allowed.ToDictionary(s => s.Id);
     }
 
     /// <summary>

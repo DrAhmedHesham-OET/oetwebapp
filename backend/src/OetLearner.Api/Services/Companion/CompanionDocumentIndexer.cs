@@ -39,7 +39,9 @@ public interface ICompanionDocumentIndexer
 /// uses, so materials and videos cannot disagree about what a package includes.
 /// Everything else requires the Materials module. A folder restricted to several
 /// plans cannot be expressed as one scope, so it falls back to the module and
-/// says so in the warnings rather than guessing which plan wins.</para>
+/// says so in the warnings rather than guessing which plan wins. No scope here is
+/// the access rule: <see cref="CompanionRetriever"/> quotes a file only to a
+/// learner whose Materials page shows it.</para>
 ///
 /// <para><b>Audio is skipped, and so is video.</b> Audio materials would need
 /// ASR, which the owner has put out of scope along with the video library. They

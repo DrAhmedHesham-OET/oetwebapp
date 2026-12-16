@@ -165,6 +165,16 @@ public sealed class MaterialAccessService(
             file.MediaAsset?.Sha256,
             file.MediaAsset?.SizeBytes ?? 0);
 
+    /// <summary>Ids of the files this learner's Materials page shows, so anything that quotes a file asks the same question
+    /// the page does. No role claim is added: the answer is always the learner view.</summary>
+    public async Task<HashSet<string>> GetVisibleFileIdsAsync(string userId, CancellationToken ct)
+    {
+        var principal = new ClaimsPrincipal(new ClaimsIdentity(new[] { new Claim(ClaimTypes.NameIdentifier, userId) }));
+        var visible = await LoadVisibleAsync(principal, ct);
+        return visible?.VisibleFiles.Select(f => f.Id).ToHashSet(StringComparer.Ordinal)
+            ?? new HashSet<string>(StringComparer.Ordinal);
+    }
+
     /// <summary>The file when it is in the candidate's visible tree (same gates as the tree), else null.</summary>
     public async Task<VisibleMaterialFile?> GetVisibleFileAsync(ClaimsPrincipal principal, string fileId, CancellationToken ct)
     {
