@@ -177,9 +177,15 @@ async function preview(admin, rows, selected) {
     rows: posted, package_version: PACKAGE, paper_ids: [...new Set(posted.map((p) => p.paper_id))], preview: true,
   }));
   const s = prev.json?.dry_run;
-  check('P3', 'guarded apply PREVIEW on the real papers: nothing applied, every row would change',
-    prev.ok && prev.json?.mode === 'preview' && prev.json?.applied === false && prev.json?.questions_planned === posted.length,
-    prev.ok ? `planned=${prev.json?.questions_planned} papers=${prev.json?.papers_planned} blocked=${s?.blocked} byReason=${JSON.stringify(s?.blocked_by_reason ?? {})} wouldChange=${s?.would_change} openAttemptPapers=${s?.papers_with_open_attempts}` : prev.err);
+  const blocked = s?.blocked ?? 0;
+  const byReason = s?.blocked_by_reason ?? {};
+  check('P3', 'guarded apply PREVIEW on the real papers: nothing applied, every row either planned or blocked with a stated reason',
+    prev.ok && prev.json?.mode === 'preview' && prev.json?.applied === false && (prev.json?.questions_planned ?? 0) + blocked === posted.length,
+    prev.ok ? `rows=${posted.length} planned=${prev.json?.questions_planned} papers=${prev.json?.papers_planned} blocked=${blocked} byReason=${JSON.stringify(byReason)} wouldChange=${s?.would_change} openAttemptPapers=${s?.papers_with_open_attempts}` : prev.err);
+  if (blocked > 0) {
+    skip('P3a', `${blocked} package row(s) cannot be applied to the real papers yet`,
+      `reasons=${JSON.stringify(byReason)}; a paper without a current guarded revision must have its revision bound first (a production action that needs the owner approval)`);
+  }
   report.info.planHash = prev.json?.plan_hash ?? null;
   report.info.preview = { planned: prev.json?.questions_planned, papers: prev.json?.papers_planned, blocked: s?.blocked, blockedByReason: s?.blocked_by_reason };
 

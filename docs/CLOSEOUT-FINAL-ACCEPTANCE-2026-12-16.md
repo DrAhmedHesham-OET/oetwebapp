@@ -1,30 +1,38 @@
 # Remaining platform closeout: final acceptance (16 Dec 2026)
 
-Replies to the owner's decisions of 16 Dec 2026. Nothing here was built or tested locally or in CI (repo rule): "not tested - owner QA" applies to every behaviour below. The PDF with the same content went to the owner.
+Replies to the owner's decisions of 16 Dec 2026. Live web app: `5999685fa`. Apart from the Reading rehearsal below, nothing was tested (repo rule): "not tested - owner QA" applies to every behaviour. The PDF with the same content went to the owner.
 
 | # | Workstream | Status |
 |---|---|---|
-| 01 | Reading | HOLD. Live state captured and all 275 package rows bound; nothing applied |
-| 02 | Analytics | PARTIAL. Code live, website script on `oetwebsite` main, server pull and GA4/TikTok checks open |
-| 03 | Listening Option B | DONE in code, not tested |
-| 04 | Videos: All professions = 12, plus nine independent libraries | DONE in code, not tested |
+| 01 | Reading | HOLD. Tested on copies (33 of 34 papers); nothing applied to real papers |
+| 02 | Analytics | PARTIAL. Web app code live (TikTok dedup fix included); website script not live; GA4/TikTok checks open |
+| 03 | Listening Option B | Live, not tested |
+| 04 | Videos: All professions = 12, plus nine independent libraries | Live, not tested |
 
-## 01 Reading (read-only capture, GitHub run 49651703378)
+## 01 Reading (isolated test run, 16 Dec 2026; nothing applied to any real paper)
 
-- 275 / 275 package question IDs found in the live export; 275 / 275 paper IDs match (the 52 blank ones are now bound); live stem and key equal the package baseline on all 275, option lists on all that captured them. No drift.
-- 0 in-progress attempts, 0 held attempts; automatic re-marking OFF.
-- Rows that change a learner's marking: 18 answer-key changes among the 70 verified-content rows (need the owner's written word before production).
-- 35 of the 93 implement/bind rows sit on papers with no current revision snapshot (18 verified content, 9 revision-blocked, 8 variant-only).
-- Excluded from any write: 86 no-change, 6 archive-only, 81 tutor drafts, 8 holds, 1 missing source.
-- Gap: `ReadingCorrectionApplyService` carries stem, type, key, variants and points only. 22 of the 84 rows also change options; all carry explanations and a rebuilt PDF page. Extend it (or use the unpublish, upsert, publish path of `scripts/reading/apply-question-text-repairs.mjs`) before staging.
-- Still needed: isolated test run (live API image on an empty database in a side-branch run, per the 14 Dec method; the owner approved it on 16 Dec), academic sign-off of the 81 drafts and 8 holds, then one owner approval of the exact staged release.
+Code `5999685fa` (live) lets the guarded apply carry answer options and explanations as well as stem, type, key, variants and points. Workflow `reading-v2-package` ran the package's 92 implementable rows (34 papers) through it.
+
+| Check | Result |
+|---|---|
+| Preview on the real papers (run 49670109926, repeated as 49868002097) | 92 rows found, paper/part/number agree. 83 rows on 33 papers can be applied; 9 rows are blocked (`no_guarded_revision`). No real question changed |
+| Rehearsal on hidden test copies (runs 49670254926, 49672583747, 49674952501) | 33 of 34 papers: copy equals the real paper, preview plans every row, apply writes a new revision with a backup, every proposed field reads back, nothing else moves, rollback restores identical row digests |
+| Checks | 372 PASS, 1 FAIL, 15 NOT VERIFIED (of 388) |
+| Real papers after the rehearsal | the repeated preview still shows all 92 rows differing from the package, with the same field counts, so none was changed |
+| Fields the package changes | explanation 92, stem 59, variants 25, options 22, answer key 18, type 9 |
+
+- **FAIL (1):** paper `451a205c…` is published and visible with 34 questions (Part C has 8, total 34 of 42). A copy of it cannot pass the publication gate, so its 9 rows (no key changes) were not rehearsed and cannot get a revision the normal way. It needs a content decision.
+- **NOT VERIFIED (15):** marking by a learner attempt (new key marked right, old key wrong). A fresh test learner meets the device-verification step and the run did not exempt it (owner: "run it without the exemption").
+- Not covered by the apply: PDF page text, and one `ordered_components` row (`2e9f0209…`).
+- The test-run workflow reports "failed" on two of the three rehearsal runs only because GitHub's artifact storage quota was full; their checks show 0 failures. The evidence is in the run logs.
+- Before production: academic sign-off of the 81 tutor drafts and 8 holds (1 more lacks a source), the owner's written word on the 18 key changes, then one owner approval of the exact staged release (current vs proposed list: `Reports/Reading-Final-Closeout-2026-12-16/staged_vs_current_2026-12-16.csv`, kept outside the repository because it holds answer keys).
 
 ## 02 Analytics
 
 - Meta and TikTok purchase sends use the consent stamped on the order (`consent_marketing`) when the learner has no stored context; a missing or refused flag still sends nothing, and a later withdrawal still wins (`MarketingEventSender.EffectiveMarketingContext`).
 - `_fbp`, `_fbc`, `_ttp` are stamped on the order only with marketing consent (`lib/marketing/order-attribution.ts`, `AdsAttribution.Keys`) and used in the Meta and TikTok purchase. The order detail hides click ids and browser ids; the restricted attribution endpoint shows them.
 - Dedup: Meta and GA4 already shared one id per order. Fixed: the browser TikTok Purchase had no `event_id`; it now sends the same `purchase_<order>` id as the server copy.
-- Website `oet-analytics.js`: carries `utm_id`, `fbclid`, `gclid`, `gbraid`, `wbraid`, `ttclid`, `msclkid`; decorates `go.` and `app.` links. Merged to `oetwebsite` main (`c9c2fe17`). It reaches visitors after the server runs `git fetch && git reset --hard origin/main` in `/opt/docker/oetwebsite` (not done from here).
+- Website `oet-analytics.js`: carries `utm_id`, `fbclid`, `gclid`, `gbraid`, `wbraid`, `ttclid`, `msclkid`; decorates `go.` and `app.` links. Merged to `oetwebsite` main (`c9c2fe17`). **Not live yet** (checked 16 Dec 18:10 UTC). It reaches visitors after the server runs `git fetch && git reset --hard origin/main` in `/opt/docker/oetwebsite` (not done from here).
 - Meta Pixel 1870691390955366, last 7 days: Purchase events 13 from the server, 5 from the browser (proves receipt, not dedup). GA4 and TikTok were not readable from this environment.
 
 ## 03 Listening Option B
