@@ -19,13 +19,13 @@ Code `5999685fa` (live) lets the guarded apply carry answer options and explanat
 | Rehearsal on hidden test copies (runs 49670254926, 49672583747, 49674952501) | 33 of 34 papers: copy equals the real paper, preview plans every row, apply writes a new revision with a backup, every proposed field reads back, nothing else moves, rollback restores identical row digests |
 | Checks | 372 PASS, 1 FAIL, 15 NOT VERIFIED (of 388) |
 | Real papers after the rehearsal | the repeated preview still shows all 92 rows differing from the package, with the same field counts, so none was changed |
-| Fields the package changes | explanation 92, stem 59, variants 25, options 22, answer key 18, type 9 |
+| Fields the 92 package rows change | explanation 92, stem 59, variants 25, options 22, answer key 18, type 9 |
 
-- **FAIL (1):** paper `451a205c…` is published and visible with 34 questions (Part C has 8, total 34 of 42). A copy of it cannot pass the publication gate, so its 9 rows (no key changes) were not rehearsed and cannot get a revision the normal way. It needs a content decision.
+- **FAIL (1):** paper `451a205c…` is published and visible with 34 questions (Part C has 8, total 34 of 42). A copy of it cannot pass the publication gate, so its 9 rows (no key changes) were not rehearsed and cannot get a revision the normal way. **Owner decision (16 Dec): drop these 9 rows from this release.** The release is now 83 rows on 33 papers, all of them rehearsed: explanation 83, stem 56, variants 22, options 22, answer key 18, type 0. The paper itself is unchanged and still has 34 questions.
 - **NOT VERIFIED (15):** marking by a learner attempt (new key marked right, old key wrong). A fresh test learner meets the device-verification step and the run did not exempt it (owner: "run it without the exemption").
 - Not covered by the apply: PDF page text, and one `ordered_components` row (`2e9f0209…`).
 - The test-run workflow reports "failed" on two of the three rehearsal runs only because GitHub's artifact storage quota was full; their checks show 0 failures. The evidence is in the run logs.
-- Before production: academic sign-off of the 81 tutor drafts and 8 holds (1 more lacks a source), the owner's written word on the 18 key changes, then one owner approval of the exact staged release (current vs proposed list: `Reports/Reading-Final-Closeout-2026-12-16/staged_vs_current_2026-12-16.csv`, kept outside the repository because it holds answer keys).
+- Before production: academic sign-off of the 81 tutor drafts and 8 holds (1 more lacks a source), the owner's written word on the 18 key changes, then one owner approval of the exact staged release (current vs proposed list: `Reports/Reading-Final-Closeout-2026-12-16/staged_vs_current_2026-12-16.csv`, kept outside the repository because it holds answer keys; the 9 dropped rows are in `dropped_rows_451a205c.csv` beside it).
 
 ## 02 Analytics
 
