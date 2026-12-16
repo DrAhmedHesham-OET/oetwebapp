@@ -11,9 +11,11 @@ export function useTimer(
 ) {
   const key = storageKey ? `${STORAGE_KEY_PREFIX}${storageKey}` : null;
 
+  // localStorage, not sessionStorage: closing and reopening the tab must not hand back a full section clock.
+  // ponytail: per device; another browser restarts the count and only the whole-paper server deadline bounds it.
   const [elapsed, setElapsed] = useState<number>(() => {
-    if (key && typeof sessionStorage !== 'undefined') {
-      const stored = sessionStorage.getItem(key);
+    if (key && typeof localStorage !== 'undefined') {
+      const stored = localStorage.getItem(key);
       if (stored) {
         const n = parseInt(stored, 10);
         if (!isNaN(n)) return n;
@@ -62,8 +64,8 @@ export function useTimer(
       setElapsed((prev) => {
         const startedAt = timerStartedAtRef.current ?? (nowMs() - prev * 1000);
         const next = Math.max(prev, Math.floor((nowMs() - startedAt) / 1000));
-        if (key && typeof sessionStorage !== 'undefined') {
-          sessionStorage.setItem(key, String(next));
+        if (key && typeof localStorage !== 'undefined') {
+          localStorage.setItem(key, String(next));
         }
         if (direction === 'down' && next >= initialSeconds) {
           clearTimer();
@@ -94,8 +96,8 @@ export function useTimer(
   const reset = useCallback(() => {
     clearTimer();
     setElapsed(0);
-    if (key && typeof sessionStorage !== 'undefined') {
-      sessionStorage.removeItem(key);
+    if (key && typeof localStorage !== 'undefined') {
+      localStorage.removeItem(key);
     }
     setIsPaused(false);
   }, [clearTimer, key]);

@@ -12,6 +12,7 @@ using OetLearner.Api.Services.FreePractice;
 using OetLearner.Api.Services.MockExams;
 using OetLearner.Api.Services.Recalls;
 using OetLearner.Api.Services.Assessment;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Listening;
 
@@ -538,6 +539,11 @@ public sealed class ListeningLearnerService(
             }
         }
         var isFreeSample = await IsFreeSamplePaperAsync(source.Id, ct);
+        if (effectiveMode is "exam" or "home" && Tunables.ListeningReviewFromSectionClock.Value)
+        {
+            var (timingPolicy, timingOverride) = await ResolveListeningPolicyAsync(userId, ct);
+            source = source with { Extracts = WithSectionClocks(source.Extracts, ResolveExtraTimeEntitlementPct(timingPolicy, timingOverride)) };
+        }
         return new
         {
             serverNow = DateTimeOffset.UtcNow,
@@ -2261,10 +2267,7 @@ public sealed class ListeningLearnerService(
         // H10 fix: In strict/exam mode, reject answer saves for locked sections.
         if (attempt.Mode is ListeningAttemptMode.Exam or ListeningAttemptMode.Home)
         {
-            var navState = ParseNavigation(attempt.NavigationStateJson);
-            var currentCursor = navState is not null
-                ? ListeningSectionCursorForPartCode(ListeningFsmTransitions.PartFor(navState.State))
-                : ReadSectionCursor(attempt.NavigationStateJson);
+            var currentCursor = ReadAttemptSectionCursor(attempt.NavigationStateJson);
             if (currentCursor >= 0)
             {
                 var questionPartString = question.PartCode.ToString();
@@ -2484,9 +2487,12 @@ public sealed class ListeningLearnerService(
         }
 
         var answers = DeserializeAnswers(attempt.AnswersJson);
+        var locked = attempt.Mode is "exam" or "home"
+            ? LockedQuestionIds(source, ReadGenericSectionCursor(answers))
+            : [];
         foreach (var (questionId, answer) in finalAnswers)
         {
-            answers[questionId] = answer;
+            if (!locked.Contains(questionId)) answers[questionId] = answer;
         }
         attempt.AnswersJson = JsonSupport.Serialize(answers);
         attempt.LastClientSyncAt = DateTimeOffset.UtcNow;
@@ -2565,8 +2571,14 @@ public sealed class ListeningLearnerService(
         var rows = await db.ListeningAnswers
             .Where(answer => answer.ListeningAttemptId == attempt.Id)
             .ToDictionaryAsync(answer => answer.ListeningQuestionId, StringComparer.Ordinal, ct);
+        var locked = attempt.Mode is ListeningAttemptMode.Exam or ListeningAttemptMode.Home
+            ? LockedQuestionIds(source, ReadAttemptSectionCursor(attempt.NavigationStateJson))
+            : [];
         foreach (var (questionId, answer) in finalAnswers)
         {
+            // A submit must not rewrite a section the candidate has already left; what was saved while it was open stands.
+            if (locked.Contains(questionId)) continue;
+
             var questionVersion = await db.ListeningQuestions.AsNoTracking()
                 .Where(q => q.Id == questionId && q.PaperId == attempt.PaperId)
                 .Select(q => q.Version)
@@ -2658,6 +2670,30 @@ public sealed class ListeningLearnerService(
         ListeningPolicy policy,
         ListeningUserPolicyOverride? userOverride)
         => Math.Clamp(userOverride?.ExtraTimeEntitlementPct ?? policy.DefaultExtraTimePct, 0, 100);
+
+    /// <summary>
+    /// Option B (owner, 16 Dec 2026) for the strict paper player, which counts each section down itself: a timed section gets its
+    /// official clock (extra time applied), so whatever the audio leaves is the checking time. Never shorter than the recording or
+    /// the authored limit. Part B has no checking time and stays as authored.
+    /// </summary>
+    private static IReadOnlyList<ListeningExtractMetaDto> WithSectionClocks(
+        IReadOnlyList<ListeningExtractMetaDto> extracts, int extraTimePct)
+        => extracts.Select(extract =>
+        {
+            int? clock = NormalizePartCode(extract.PartCode) switch
+            {
+                "A1" => Tunables.ListeningSectionClockSecondsA1.Value,
+                "A2" => Tunables.ListeningSectionClockSecondsA2.Value,
+                "C1" => Tunables.ListeningSectionClockSecondsC1.Value,
+                "C2" => Tunables.ListeningSectionClockSecondsC2.Value,
+                _ => null,
+            };
+            if (clock is not { } seconds) return extract;
+
+            var recording = extract is { AudioStartMs: { } start, AudioEndMs: { } end } && end > start ? (end - start + 999) / 1000 : 0;
+            var withExtraTime = (int)Math.Ceiling(seconds * (100 + extraTimePct) / 100.0);
+            return extract with { TimeLimitSeconds = Math.Max(withExtraTime, Math.Max(recording, extract.TimeLimitSeconds ?? 0)) };
+        }).ToList();
 
     private async Task EnsureAttemptEligibilityAsync(
         string userId,
@@ -3457,6 +3493,22 @@ public sealed class ListeningLearnerService(
             _ => -1,
         };
     }
+
+    private static int ReadAttemptSectionCursor(string? navigationJson)
+        => ParseNavigation(navigationJson) is { } navigation
+            ? ListeningSectionCursorForPartCode(ListeningFsmTransitions.PartFor(navigation.State))
+            : ReadSectionCursor(navigationJson);
+
+    /// <summary>Questions of the one-way sections already left behind.</summary>
+    private static HashSet<string> LockedQuestionIds(ListeningSource source, int currentCursor)
+        => source.Questions
+            .Where(question =>
+            {
+                var cursor = ListeningSectionCursorForPartCode(question.PartCode);
+                return cursor >= 0 && cursor < currentCursor && !IsPartCQuestionScope(currentCursor, cursor);
+            })
+            .Select(question => question.Id)
+            .ToHashSet(StringComparer.Ordinal);
 
     private static bool IsPartCQuestionScope(int currentCursor, int questionCursor)
     {

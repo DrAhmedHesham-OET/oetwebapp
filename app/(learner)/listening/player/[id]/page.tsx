@@ -33,7 +33,7 @@ import {
   workspaceFloorIndex,
   type ListeningSectionCode,
 } from '@/lib/listening-sections';
-import { clearPartCLock, readPartCLock, writePartCLock } from '@/lib/listening/part-c-lock';
+import { clearPartBPosition, clearPartCLock, readPartBPosition, readPartCLock, writePartBPosition, writePartCLock } from '@/lib/listening/part-c-lock';
 import {
   listeningPositionForState,
   listeningStateForPosition,
@@ -570,7 +570,7 @@ function PlayerContent() {
       pending.eventLogged = true;
       logAttemptEvent('answer_changed', { questionId });
     }
-    void listeningV2Api.saveAnswer(pending.attemptId, questionId, pending.value, { keepalive })
+    return listeningV2Api.saveAnswer(pending.attemptId, questionId, pending.value, { keepalive })
       .then(() => {
         const current = pendingAnswersRef.current[questionId];
         const matchesLatest =
@@ -617,12 +617,12 @@ function PlayerContent() {
       });
   }, [logAttemptEvent]);
 
-  const flushPendingAnswers = useCallback((keepalive = false) => {
-    Object.entries(pendingAnswersRef.current).forEach(([questionId, pending]) => {
+  const flushPendingAnswers = useCallback((keepalive = false) => Promise.all(
+    Object.entries(pendingAnswersRef.current).map(([questionId, pending]) => {
       clearTimeout(saveTimers.current[questionId]);
-      savePendingAnswer(questionId, pending, keepalive);
-    });
-  }, [savePendingAnswer]);
+      return savePendingAnswer(questionId, pending, keepalive);
+    }),
+  ), [savePendingAnswer]);
 
   // A tab hide/pagehide can happen before the 500ms debounce expires. Flush
   // the latest values through the browser's keepalive path so refresh,
@@ -1056,11 +1056,12 @@ function PlayerContent() {
             logAttemptEvent('answer_changed', { questionId });
           }
         });
-        await Promise.all(Object.entries(answers).map(([questionId, answer]) => listeningV2Api.saveAnswer(activeAttempt.attemptId, questionId, answer)));
       }
+      // Submit carries every answer. Saving them one by one first is refused for locked sections, which stopped the submit.
       const result = await listeningV2Api.submit(activeAttempt.attemptId, answers);
       pendingAnswersRef.current = {};
       clearPartCLock(activeAttempt.attemptId);
+      clearPartBPosition(activeAttempt.attemptId);
       analytics.track('task_submitted', { subtest: 'listening', taskId: session.paper.id, attemptId: activeAttempt.attemptId });
       if (mockAttemptId && mockSectionId) {
         try {
@@ -1183,6 +1184,15 @@ function PlayerContent() {
         : {}),
     }));
   }, [currentQuestionWorkspace, currentSection]);
+  // Part B moves one way, so a refresh resumes at the question reached instead of replaying from the first.
+  // Declared after the reset above so it wins; the attempt id stays out of the reset's dependencies.
+  useEffect(() => {
+    if (currentSection !== 'B') return;
+    const reached = readPartBPosition(activeAttemptId);
+    if (reached === 0) return;
+    setCurrentPartBQuestionIndex(reached);
+    setActiveQuestionIndexBySection((previous) => ({ ...previous, B: reached }));
+  }, [activeAttemptId, currentQuestionWorkspace, currentSection]);
   const currentExtracts = currentSection
     ? extracts
       .filter((extract) => {
@@ -1466,6 +1476,8 @@ function PlayerContent() {
     setIsAdvancingPhase(true);
     setAudioError(null);
     try {
+      // Land what is still debouncing first: the server refuses an answer once its section is locked.
+      await flushPendingAnswers();
       const state = await advanceStrictTransition(activeAttemptId, toState);
       const fromState = strictServerStateRef.current?.state;
       const fromPosition = fromState ? listeningPositionForState(fromState) : null;
@@ -1488,12 +1500,16 @@ function PlayerContent() {
       strictAdvanceTargetRef.current = null;
       setIsAdvancingPhase(false);
     }
-  }, [applyStrictServerState, attempt?.attemptId, attemptIdFromRoute, logAttemptEvent, strictReadinessRequired]);
+  }, [applyStrictServerState, attempt?.attemptId, attemptIdFromRoute, flushPendingAnswers, logAttemptEvent, strictReadinessRequired]);
 
-  // 1-second countdown during review windows.
+  // 1-second countdown during review windows. It takes off the real elapsed time: browsers slow timers in a hidden tab.
   useEffect(() => {
     if (phase !== 'review' || reviewSecondsRemaining <= 0) return;
-    const timer = window.setTimeout(() => setReviewSecondsRemaining((value) => value - 1), 1000);
+    const startedAt = Date.now();
+    const timer = window.setTimeout(
+      () => setReviewSecondsRemaining((value) => Math.max(0, value - Math.max(1, Math.round((Date.now() - startedAt) / 1000)))),
+      1000,
+    );
     return () => window.clearTimeout(timer);
   }, [phase, reviewSecondsRemaining]);
 
@@ -1502,9 +1518,23 @@ function PlayerContent() {
   // so candidates can mark answers in advance (CBLA behaviour).
   useEffect(() => {
     if (phase !== 'preview' || previewSecondsRemaining <= 0) return;
-    const timer = window.setTimeout(() => setPreviewSecondsRemaining((value) => value - 1), 1000);
+    const startedAt = Date.now();
+    const timer = window.setTimeout(
+      () => setPreviewSecondsRemaining((value) => Math.max(0, value - Math.max(1, Math.round((Date.now() - startedAt) / 1000)))),
+      1000,
+    );
     return () => window.clearTimeout(timer);
   }, [phase, previewSecondsRemaining]);
+
+  // Per-recording latches, cleared on every section. Strict exams leave the effect below early, so clearing them there
+  // left the first recording's "reached the end" latch set and every later recording was paused as it started.
+  useEffect(() => {
+    hasReachedEndRef.current = false;
+    wasPausedRef.current = false;
+    autoAdvanceInFlightRef.current = false;
+    audioStartedLoggedRef.current = false;
+    audioBufferingActiveRef.current = false;
+  }, [currentSection]);
 
   // When entering a new section after the player has started, drop straight
   // into the audio phase. The Listening module has NO pre-audio reading-window
@@ -1515,11 +1545,6 @@ function PlayerContent() {
     if (!hasStarted || !currentSection) return;
     if (strictReadinessRequired && strictServerState) return;
     if (phase === 'review') return;
-    // Reset per-section forward-only end-of-extract latch + audio-run latch.
-    hasReachedEndRef.current = false;
-    autoAdvanceInFlightRef.current = false;
-    audioStartedLoggedRef.current = false;
-    audioBufferingActiveRef.current = false;
     previewArmedRef.current = false;
     setPhase('audio');
     tryAutoPlay();
@@ -1782,6 +1807,7 @@ function PlayerContent() {
     setIsPlaying(false);
     setCurrentPartBQuestionIndex(nextIndex);
     setActiveQuestionIndexBySection((previous) => ({ ...previous, B: nextIndex }));
+    writePartBPosition(activeAttemptId, nextIndex);
   };
 
   // Part B uses one shared audio asset with authored cue windows. After the
@@ -2142,7 +2168,8 @@ function PlayerContent() {
               canPause: session?.modePolicy.canPause !== false,
               phase,
               hasStarted,
-              hasReachedEnd: hasReachedEndRef.current,
+              // The browser fires `pause` just before `ended`; play() on an ended element restarts it.
+              hasReachedEnd: hasReachedEndRef.current || Boolean(audio?.ended),
               allowedProgrammaticPause,
             })) {
               logIntegrityEvent('audio_pause_blocked');
@@ -2152,8 +2179,8 @@ function PlayerContent() {
               audio?.play().catch(handlePlaybackFailure);
               return;
             }
-            // C8g — flag the next play() as a resume.
-            if (!audioResumeInFlightRef.current) wasPausedRef.current = true;
+            // C8g — flag the next play() as a resume. A finished recording was not paused by anyone.
+            if (!audio?.ended && !audioResumeInFlightRef.current) wasPausedRef.current = true;
             setIsPlaying(false);
           }}
           onEnded={() => {
@@ -2645,7 +2672,7 @@ function PlayerContent() {
                     : phase === 'review'
                     ? `This will permanently lock ${currentSection ? LISTENING_SECTION_LABEL[currentSection] : 'this section'}. You will not be able to return to it at any point.`
                     : currentSectionReviewSeconds > 0
-                      ? `Starts the ${currentSectionReviewSeconds}-second review window for ${currentSection ? LISTENING_SECTION_LABEL[currentSection] : 'this section'}. Answer boxes stay editable for this section only during the window.`
+                      ? `Starts the review window for ${currentSection ? LISTENING_SECTION_LABEL[currentSection] : 'this section'}. Answer boxes stay editable for this section only during the window.`
                       : `${currentSection ? LISTENING_SECTION_LABEL[currentSection] : 'This section'} has no review window. Continuing will lock it permanently and open the next section.`}
                 </p>
                 {currentSectionUnansweredNumbers.length > 0 ? (

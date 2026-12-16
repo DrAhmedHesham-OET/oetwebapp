@@ -1134,6 +1134,10 @@ function ActiveSubSectionPanel({
   // locks the sub-section and opens the next one with no learner action. Only a
   // learner-initiated tap still confirms (`requestAdvance`).
   //
+  // Owner decision 16 Dec 2026 (Option B): in Parts A and C the time left after
+  // the audio is checking time, so only the countdown moves on there. Part B has
+  // no checking time and still moves when its audio ends.
+  //
   // Timer expiry also wins over an already-open manual confirm: closing it here
   // means a popup can never buy extra working time. One-shot via `expiredRef`,
   // so audio-end followed by timer-end cannot advance twice; the parent's
@@ -1209,9 +1213,10 @@ function ActiveSubSectionPanel({
         subSection={subSection}
         resumeState={resumeAudioState}
         resumeAtMs={resumeAudioAtMs}
-        // The audio reaching its end is a system-initiated move, same as the
-        // countdown hitting 00:00 — advance, never prompt.
-        onExtractComplete={finishSubSectionAutomatically}
+        // Part B only: its audio ending is a system-initiated move, same as the
+        // countdown hitting 00:00 — advance, never prompt. Parts A and C keep
+        // the countdown running so the remainder is checking time.
+        onExtractComplete={subSection.partCode === 'B' ? finishSubSectionAutomatically : undefined}
         onIntegrityEvent={onIntegrityEvent}
         onBufferingChange={setAudioBuffering}
         onAudioFailure={handleAudioFailure}
@@ -1835,8 +1840,10 @@ function SubSectionAudio({
             onIntegrityEvent('audio_buffering_start', { section: subSection.partCode, questionIndex });
           }}
           onStalled={() => {
-            setBuffering(true);
             onIntegrityEvent('audio_stalled', { section: subSection.partCode, questionIndex });
+            // A stalled download with enough audio buffered keeps playing, and no later event would
+            // clear the flag: the section timer would stay paused.
+            if ((audioRef.current?.readyState ?? 0) < HTMLMediaElement.HAVE_FUTURE_DATA) setBuffering(true);
           }}
           onCanPlay={handleCanPlay}
           onRateChange={() => {
@@ -1893,7 +1900,8 @@ function SubSectionAudio({
               canPause: !onePlayOnly,
               phase: 'audio',
               hasStarted: hasStartedRef.current,
-              hasReachedEnd: hasPlayedToEnd,
+              // The browser fires `pause` just before `ended`; play() on an ended element restarts it.
+              hasReachedEnd: hasPlayedToEnd || el.ended,
               allowedProgrammaticPause: allowedProgrammaticPauseRef.current,
             })) return;
             allowedProgrammaticPauseRef.current = false;

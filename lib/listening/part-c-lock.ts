@@ -34,3 +34,33 @@ export function clearPartCLock(attemptId: string | null | undefined): void {
     // Nothing to clear.
   }
 }
+
+// The Part B question reached, kept for the same reason and with the same device-local limit.
+const partBKeyFor = (attemptId: string) => `oet.listening.part-b-position.${attemptId}`;
+
+export function readPartBPosition(attemptId: string | null | undefined): number {
+  if (!attemptId) return 0;
+  try {
+    return Math.max(0, Math.trunc(Number(window.localStorage.getItem(partBKeyFor(attemptId)))) || 0);
+  } catch {
+    return 0;
+  }
+}
+
+export function writePartBPosition(attemptId: string | null | undefined, index: number): void {
+  if (!attemptId) return;
+  try {
+    window.localStorage.setItem(partBKeyFor(attemptId), String(index));
+  } catch {
+    // Private mode or blocked storage: a refresh starts Part B again.
+  }
+}
+
+export function clearPartBPosition(attemptId: string | null | undefined): void {
+  if (!attemptId) return;
+  try {
+    window.localStorage.removeItem(partBKeyFor(attemptId));
+  } catch {
+    // Nothing to clear.
+  }
+}

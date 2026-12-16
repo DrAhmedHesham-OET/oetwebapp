@@ -56,8 +56,9 @@ internal static class ListeningPolicyDefaults
     // for it), so this column is unused at runtime and left as it was.
     public const int ReviewMsC2FinalPaper = 120_000;
 
-    // R06 — Inter-section transition window (cool-down + intro audio cue).
-    public const int BetweenSectionTransitionMs = 40_000;
+    // R06 — Inter-section transition window before Part B. The player shows it as reading time, and the official timing
+    // measured on 13 Dec 2026 has no pre-audio reading in any section, so it is 0 like the previews above. Admin-editable.
+    public const int BetweenSectionTransitionMs = 0;
 
     // R04.6 — Part B per-question prompt window (10–15 s pause cue).
     public const int PartBQuestionWindowMs = 15_000;
