@@ -60,7 +60,8 @@ public sealed record ReadingCorrectionPaperPlan(
     string? Title,
     string? RevisionBefore,
     IReadOnlyList<string> QuestionIds,
-    int QuestionsToChange);
+    int QuestionsToChange,
+    string? Refusal = null);
 
 public sealed record ReadingCorrectionPaperOutcome(
     string PaperId,
@@ -184,11 +185,22 @@ public sealed class ReadingCorrectionApplyService(
                 .ToDictionary(p => p.Id, p => (p.Title, p.Slug), StringComparer.Ordinal);
         plan = plan.Select(p => p with { Title = identities.TryGetValue(p.PaperId, out var identity) ? identity.Title : null }).ToList();
 
+        // Try every paper and roll it back, so a preview shows each refusal and an apply never stops half way.
+        for (var i = 0; i < plan.Count; i++)
+        {
+            var items = toChange.Where(x => string.Equals(x.PaperId, plan[i].PaperId, StringComparison.Ordinal)).ToList();
+            var trial = await ApplyPaperAsync(plan[i].PaperId, items, check.PackageVersion, planHash, string.Empty, actorId, commit: false, ct);
+            plan[i] = plan[i] with { Refusal = trial.Reason };
+        }
+
+        var refused = plan.Where(p => p.Refusal is not null).ToList();
+
         if (preview)
         {
             return new ReadingCorrectionApplyResult(
                 "preview", false, check.PackageVersion, planHash, plan.Count, toChange.Count, 0, 0, plan, [], check.Summary,
                 BuildNote(stoppers.Count, hiddenBad.Count)
+                + (refused.Count == 0 ? string.Empty : $" {refused.Count} paper(s) cannot be applied as they stand (see plan[].refusal): an apply that includes one changes nothing.")
                 + " Preview only: nothing was changed. Quote plan_hash to apply, once the owner's separate written G4 approval is recorded.");
         }
 
@@ -197,6 +209,8 @@ public sealed class ReadingCorrectionApplyService(
             throw new InvalidOperationException($"reading_apply_blocked: {stoppers.Count} row(s) of the selected papers are blocked (mismatch-stop). Fix them or select other papers; nothing was changed.");
         if (hiddenBad.Count > 0)
             throw new InvalidOperationException("reading_apply_sample1_not_hidden: Sample 1 must stay hidden and unpublished; nothing was changed.");
+        if (refused.Count > 0)
+            throw new InvalidOperationException($"reading_apply_paper_not_ready: {refused.Count} paper(s) cannot be applied ({refused[0].PaperId}: {refused[0].Refusal}). Fix them or select other papers; nothing was changed.");
         if (toChange.Count == 0)
             throw new InvalidOperationException("reading_apply_nothing_to_change: no selected row would change; nothing was changed.");
         if (!string.Equals(request.ExpectedPlanHash?.Trim(), planHash, StringComparison.Ordinal))
@@ -226,7 +240,7 @@ public sealed class ReadingCorrectionApplyService(
         foreach (var paperPlan in plan)
         {
             var items = toChange.Where(i => string.Equals(i.PaperId, paperPlan.PaperId, StringComparison.Ordinal)).ToList();
-            outcomes.Add(await ApplyPaperAsync(paperPlan.PaperId, items, check.PackageVersion, planHash, approvalRef, actorId, ct));
+            outcomes.Add(await ApplyPaperAsync(paperPlan.PaperId, items, check.PackageVersion, planHash, approvalRef, actorId, commit: true, ct));
             // Stop at the first refused paper: the rest stay untouched and can be re-previewed.
             if (outcomes[^1].Status != "applied") break;
         }
@@ -245,6 +259,7 @@ public sealed class ReadingCorrectionApplyService(
         string planHash,
         string approvalRef,
         string actorId,
+        bool commit,
         CancellationToken ct)
     {
         ReadingCorrectionPaperOutcome Refused(string reason, string? before = null)
@@ -366,6 +381,14 @@ public sealed class ReadingCorrectionApplyService(
                     q.Stem, q.QuestionType.ToString(), q.CorrectAnswerJson ?? "\"\"", q.AcceptedSynonymsJson,
                     optionsChanged, optionsChanged ? oldOptions : null, optionsChanged ? q.OptionsJson : null,
                     explanationChanged, explanationChanged ? oldExplanation : null, explanationChanged ? q.ExplanationMarkdown : null));
+            }
+
+            if (!commit)
+            {
+                // Save so the database's own limits refuse here too; leaving without a commit rolls it all back.
+                await db.SaveChangesAsync(ct);
+                db.ChangeTracker.Clear();
+                return new(paperId, "ready", null, before, null, null, 0);
             }
 
             // 3. The immutable backup: written once, never updated by this code.

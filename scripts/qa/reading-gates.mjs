@@ -126,6 +126,12 @@ async function applyG4() {
       if (!pv.ok) { check('G4', `preview round ${round}`, 'FAIL', `HTTP ${pv.status} ${pv.json?.code ?? ''}`); break; }
       const todo = (pv.json.plan ?? []).map((p) => p.paper_id ?? p.paperId);
       if (!todo.length) break;
+      // The preview names the papers it could not apply; leave them out and preview the rest again.
+      const notReady = (pv.json.plan ?? []).filter((p) => p.refusal);
+      if (notReady.length) {
+        for (const p of notReady) { const id = p.paper_id ?? p.paperId; refused.add(id); console.log(`  ${id} refused ${p.refusal} (left untouched)`); }
+        continue;
+      }
       if ((pv.json.dry_run?.blocked ?? 0) > 0 && pv.json.dry_run.blocked_by_reason) console.log(`  round ${round} blocked ${JSON.stringify(pv.json.dry_run.blocked_by_reason)}`);
       const ap = await call('POST', '/v1/admin/reading/correction-apply', { ...base, preview: false, paper_ids: ids, expected_plan_hash: pv.json.plan_hash, approval_ref: G4_REF, confirm: 'APPLY READING CORRECTIONS' });
       if (!ap.ok) { check('G4', `apply round ${round}`, 'FAIL', `HTTP ${ap.status} ${ap.json?.code ?? ''} ${String(ap.json?.message ?? ap.json?.detail ?? '').slice(0, 300)}`); break; }

@@ -5,7 +5,7 @@ Replies to the owner's decisions of 16 Dec 2026. Live web app: `5999685fa`. Apar
 | # | Workstream | Status |
 |---|---|---|
 | 01 | Reading | HOLD. Tested on copies (33 of 34 papers); nothing applied to real papers |
-| 02 | Analytics | PARTIAL. Web app code live (TikTok dedup fix included); website script not live; GA4/TikTok checks open |
+| 02 | Analytics | PARTIAL. Web app code live (TikTok dedup fix included); website script live; TikTok not tracking; GA4 receipt and dedup not verified |
 | 03 | Listening Option B | Live, not tested |
 | 04 | Videos: All professions = 12, plus nine independent libraries | Live, not tested |
 
@@ -32,7 +32,9 @@ Code `5999685fa` (live) lets the guarded apply carry answer options and explanat
 - Meta and TikTok purchase sends use the consent stamped on the order (`consent_marketing`) when the learner has no stored context; a missing or refused flag still sends nothing, and a later withdrawal still wins (`MarketingEventSender.EffectiveMarketingContext`).
 - `_fbp`, `_fbc`, `_ttp` are stamped on the order only with marketing consent (`lib/marketing/order-attribution.ts`, `AdsAttribution.Keys`) and used in the Meta and TikTok purchase. The order detail hides click ids and browser ids; the restricted attribution endpoint shows them.
 - Dedup: Meta and GA4 already shared one id per order. Fixed: the browser TikTok Purchase had no `event_id`; it now sends the same `purchase_<order>` id as the server copy.
-- Website `oet-analytics.js`: carries `utm_id`, `fbclid`, `gclid`, `gbraid`, `wbraid`, `ttclid`, `msclkid`; decorates `go.` and `app.` links. Merged to `oetwebsite` main (`c9c2fe17`). **Not live yet** (checked 16 Dec 18:10 UTC). It reaches visitors after the server runs `git fetch && git reset --hard origin/main` in `/opt/docker/oetwebsite` (not done from here).
+- Website `oet-analytics.js`: carries `utm_id`, `fbclid`, `gclid`, `gbraid`, `wbraid`, `ttclid`, `msclkid`; decorates `go.` and `app.` links. **Live** (`c9c2fe17`, rollback `f2d7f40`); the public file was rechecked at 18:39 UTC.
+- TikTok does not track at all, browser or server: the TikTok pixel ID and Events API token are empty in Admin > Marketing analytics (needs the owner's TikTok sign-in). GA4 arrival could not be read: the testing account lacks access to property G-PM9X3G8S3S. Purchase deduplication on a real or sandbox purchase: not verified.
+- Open defect, not fixed: the Data health report says purchase sending is "not connected" while it is on (hard-coded rows in `MarketingAnalyticsService.cs`). Detail: `Reports/Closeout-Evidence-Tracking-QA-2026-12-16.md`.
 - Meta Pixel 1870691390955366, last 7 days: Purchase events 13 from the server, 5 from the browser (proves receipt, not dedup). GA4 and TikTok were not readable from this environment.
 
 ## 03 Listening Option B
