@@ -80,16 +80,24 @@ public static class AiccSpLive
     public static string RouteSignature(LiveVoiceOptions o) => string.Join(">", o.ProviderOrder().Select(p =>
         p == LiveVoiceProviders.OpenAi ? $"{p}:{o.OpenAiModel}" : p == LiveVoiceProviders.Gemini ? $"{p}:{o.GeminiModel}" : p));
 
-    /// <summary>The cards of one profession that have passed a real-audio check on <paramref name="route"/>, one record per card (its latest pass). Pure.
-    /// A failed or unfinished check, a check of another profession, a check with no recorded route (made before routes were recorded) and a check made on
-    /// another route are never counted; the same card passing twice is one card (owner rule, 10 Dec 2026).</summary>
+    /// <summary>The cards of one profession whose LATEST finished real-audio check on <paramref name="route"/> passed, one record per card. Pure; pass the
+    /// failed checks in too, so a later failure takes its card out. A check of another profession, with no recorded route (made before routes were recorded)
+    /// or on another route is never counted; the same card passing twice is one card (owner rule, 10 Dec 2026).</summary>
     public static IReadOnlyList<AiccSpLiveTestBody> PassingCards(IEnumerable<AiccSpLiveTestBody?> bodies, string? profession, string route)
         => bodies
-            .Where(b => b is { Passed: true } && !string.IsNullOrWhiteSpace(b.AssetId) && string.Equals(b.RouteSignature, route, StringComparison.Ordinal)
+            .Where(b => b is not null && !string.IsNullOrWhiteSpace(b.AssetId) && string.Equals(b.RouteSignature, route, StringComparison.Ordinal)
                         && string.Equals(b.Profession ?? "", profession ?? "", StringComparison.OrdinalIgnoreCase))
             .Select(b => b!)
             .GroupBy(b => b.AssetId, StringComparer.Ordinal)
             .Select(g => g.OrderByDescending(b => b.FinishedAt ?? DateTimeOffset.MinValue).First())
+            .Where(b => b.Passed)
+            .ToList();
+
+    /// <summary>The versions whose LATEST finished check (passed or failed; an abandoned one decides nothing) failed. Pure.</summary>
+    public static IReadOnlyList<string> LatestFailed(IEnumerable<(string VersionId, string? Status, DateTimeOffset At)> finished)
+        => finished.GroupBy(c => c.VersionId, StringComparer.Ordinal)
+            .Where(g => g.OrderByDescending(c => c.At).First().Status == AiccSp.StatusFailed)
+            .Select(g => g.Key)
             .ToList();
 
     /// <summary>The publish-gate verdict of the two-card rule (owner, 10 Dec 2026): null when <paramref name="needed"/> different cards of the profession have
@@ -400,15 +408,18 @@ public sealed class AiccSpLiveTestService(
     {
         var route = AiccSpLive.RouteSignature(options.Value);
         var needed = Tunables.AiccSpLiveCardsPerProfession.Value;
-        var docs = await db.AiccDocuments.AsNoTracking().Where(d => d.Kind == AiccSpLive.DocKind && d.Status == AiccSp.StatusPassed)
+        var docs = await db.AiccDocuments.AsNoTracking()
+            .Where(d => d.Kind == AiccSpLive.DocKind && (d.Status == AiccSp.StatusPassed || d.Status == AiccSp.StatusFailed))
             .OrderByDescending(d => d.CreatedAt).Take(2000).ToListAsync(ct);
         var passes = new List<(string TestId, AiccSpLiveTestBody Body)>();
+        var failures = new List<AiccSpLiveTestBody>();
         foreach (var doc in docs)
         {
             try
             {
                 var body = JsonSerializer.Deserialize<AiccSpLiveTestBody>(doc.BodyJson, JsonSupport.Options);
                 if (body is { Passed: true }) passes.Add((doc.Id, body));
+                else if (body is not null) failures.Add(body);
             }
             catch (JsonException)
             {
@@ -428,7 +439,7 @@ public sealed class AiccSpLiveTestService(
         foreach (var name in names)
         {
             var mine = passes.Where(p => string.Equals(p.Body.Profession ?? "", name, StringComparison.OrdinalIgnoreCase)).ToList();
-            var counted = AiccSpLive.PassingCards(mine.Select(p => (AiccSpLiveTestBody?)p.Body), name, route).Select(b => b.ProviderSessionId + "|" + b.AssetId).ToHashSet(StringComparer.Ordinal);
+            var counted = AiccSpLive.PassingCards(mine.Select(p => (AiccSpLiveTestBody?)p.Body).Concat(failures), name, route).Select(b => b.ProviderSessionId + "|" + b.AssetId).ToHashSet(StringComparer.Ordinal);
             var samples = mine.OrderByDescending(p => p.Body.FinishedAt ?? DateTimeOffset.MinValue).Select(p =>
             {
                 var b = p.Body;

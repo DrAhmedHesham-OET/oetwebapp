@@ -120,6 +120,20 @@ public static class AiccSpFinalFixesSelfCheck
             var block = AiccSpLive.CoverageBlock([Mic("a", RouteNow, passed: false), Mic("b", RouteNow, "Medicine"), Mic("c", null)], "Nursing", RouteNow, 2);
             return (block is not null && block.Contains("0 so far", StringComparison.Ordinal), Show(block));
         });
+        Row("A card that failed a later check stops counting; a pass after the failure counts again", "a block for fail-after-pass, no block for pass-after-fail", () =>
+        {
+            var later = DateTimeOffset.UtcNow.AddMinutes(1);
+            var lost = AiccSpLive.CoverageBlock([Mic("a", RouteNow), Mic("b", RouteNow), Mic("a", RouteNow, passed: false) with { FinishedAt = later }], "Nursing", RouteNow, 2);
+            var back = AiccSpLive.CoverageBlock([Mic("a", RouteNow, passed: false), Mic("b", RouteNow), Mic("a", RouteNow) with { FinishedAt = later }], "Nursing", RouteNow, 2);
+            return (lost is not null && back is null, $"fail after pass: {Show(lost)}; pass after fail: {Show(back)}");
+        });
+        Row("Only a card whose latest finished check failed is refused publication", "v1 only", () =>
+        {
+            var now = DateTimeOffset.UtcNow;
+            var failed = AiccSpLive.LatestFailed([("v1", AiccSp.StatusPassed, now), ("v1", AiccSp.StatusFailed, now.AddMinutes(1)),
+                ("v2", AiccSp.StatusFailed, now), ("v2", AiccSp.StatusPassed, now.AddMinutes(1))]);
+            return (failed.Count == 1 && failed[0] == "v1", string.Join(", ", failed));
+        });
         Row("Two different cards of the profession on the current route satisfy it: a third card needs no audio result of its own", "no block", () =>
         {
             var block = AiccSpLive.CoverageBlock([Mic("a", RouteNow), Mic("b", RouteNow, profile: AiccSpLive.ProfileLong)], "nursing", RouteNow, 2);

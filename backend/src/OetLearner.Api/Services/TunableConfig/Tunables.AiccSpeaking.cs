@@ -171,7 +171,7 @@ public static partial class Tunables
 
     public static readonly Tunable<bool> AiccSpLiveTestRequired = Bool(
         "aicc.speaking.live_test_required", AreaAiccSpeaking, "Require real-audio evidence per profession before a card is published",
-        "On (the shipped default) = a Speaking scenario version needs a passing text card test of that exact content AND its profession must have the required number of different cards with a passing real-audio check on the current live voice route ('Different cards per profession that need a passing real-audio check', 2 by owner rule of 10 Dec 2026). A real-audio test of the individual card is never required. Off = the passing text card test is the publish gate and real-audio tests are recorded as extra evidence.",
+        "On (the shipped default) = a Speaking scenario version needs a passing text card test of that exact content AND its profession must have the required number of different cards with a passing real-audio check on the current live voice route ('Different cards per profession that need a passing real-audio check', 2 by owner rule of 10 Dec 2026). A real-audio test of the individual card is never required, but a card whose latest one failed cannot be published (here or from the Speaking content page) until it passes a new one. Off = the passing text card test is the publish gate and real-audio tests are recorded as extra evidence.",
         true);
 
     public static readonly Tunable<bool> AiccSpExposureCheckRequired = Bool(

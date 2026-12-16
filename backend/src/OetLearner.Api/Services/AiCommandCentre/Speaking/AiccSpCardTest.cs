@@ -207,10 +207,34 @@ public sealed class AiccSpCardTestService(
 }
 
 /// <summary>Refuses to publish a Speaking scenario version without a PASSING card test of that exact content hash, the profession's real-audio evidence (two
-/// different cards with a passing check on the current live route, while aicc.speaking.live_test_required is on; never a check of the card itself), a passing candidate exposure check (while aicc.speaking.exposure_check_required is on) and, when its voice
+/// different cards with a passing check on the current live route, while aicc.speaking.live_test_required is on; a check of the card itself is never required,
+/// but one whose latest result is a failure blocks it), a passing candidate exposure check (while aicc.speaking.exposure_check_required is on) and, when its voice
 /// preset names an ElevenLabs voice, an approved and current licence (and consent where the voice is cloned or recorded). Provider-native live voices need no licence.</summary>
 public sealed class AiccSpPublishGate(LearnerDbContext db, IOptions<LiveVoiceOptions> liveVoice) : IAiccPublishGate
 {
+    public const string FailedCheckRefusal =
+        "This card failed its latest real-audio check, so it cannot be published (the setting 'Require real-audio evidence per profession' is on). "
+        + "Run 'Test this card live' on it again and pass, or publish a corrected version.";
+
+    private static async Task<List<string>> FailedCheckVersionIdsAsync(LearnerDbContext db, CancellationToken ct)
+    {
+        if (!Tunables.AiccSpLiveTestRequired.Value) return [];
+        var finished = await db.AiccDocuments.AsNoTracking()
+            .Where(d => d.Kind == AiccSpLive.DocKind && (d.Status == AiccSp.StatusPassed || d.Status == AiccSp.StatusFailed))
+            .Select(d => new { d.RefId, d.Status, d.CreatedAt }).ToListAsync(ct);
+        return AiccSpLive.LatestFailed(finished.Select(d => (d.RefId ?? "", d.Status, d.CreatedAt))).ToList();
+    }
+
+    /// <summary>The platform cards made from a version that failed its latest real-audio check, for the content-page publish, which does not run this gate.</summary>
+    public static async Task<HashSet<string>> FailedCheckCardIdsAsync(LearnerDbContext db, CancellationToken ct)
+    {
+        var failed = await FailedCheckVersionIdsAsync(db, ct);
+        if (failed.Count == 0) return [];
+        var links = await db.AiccDocuments.AsNoTracking()
+            .Where(d => d.Kind == AiccSp.DocCardLink && d.RefId != null && failed.Contains(d.RefId)).ToListAsync(ct);
+        return links.Select(l => AiccSpLinks.Read(l).CardId).ToHashSet(StringComparer.Ordinal);
+    }
+
     public async Task<string?> CheckAsync(AiccAsset asset, AiccAssetVersion version, CancellationToken ct)
     {
         if (asset.Skill != AiccSkills.Speaking || asset.AssetType != AiccSp.AssetType) return null;
@@ -239,6 +263,8 @@ public sealed class AiccSpPublishGate(LearnerDbContext db, IOptions<LiveVoiceOpt
         if (!passing)
             return "A Speaking scenario cannot be published without a passing card test of this exact version. Run 'Test this card', finish it as passed and publish again.";
 
+        if ((await FailedCheckVersionIdsAsync(db, ct)).Contains(version.Id)) return FailedCheckRefusal;
+
         // Owner rule, 10 Dec 2026 (two-card rule): a real-audio check of THIS card is never required. While aicc.speaking.live_test_required is on, the card's
         // profession must have aicc.speaking.live_cards_per_profession DIFFERENT cards with a passing check on the live voice route learners get NOW; once it has,
         // every other card of the profession is released without an audio result of its own. A route change stops counting the old passes (they stay on record).
@@ -246,7 +272,7 @@ public sealed class AiccSpPublishGate(LearnerDbContext db, IOptions<LiveVoiceOpt
         {
             var route = AiccSpLive.RouteSignature(liveVoice.Value);
             var live = await db.AiccDocuments.AsNoTracking()
-                .Where(d => d.Kind == AiccSpLive.DocKind && d.Status == AiccSp.StatusPassed)
+                .Where(d => d.Kind == AiccSpLive.DocKind && (d.Status == AiccSp.StatusPassed || d.Status == AiccSp.StatusFailed))
                 .OrderByDescending(d => d.CreatedAt).Take(2000).ToListAsync(ct);
             var bodies = new List<AiccSpLiveTestBody?>();
             foreach (var test in live)

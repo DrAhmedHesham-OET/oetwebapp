@@ -3,6 +3,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Contracts;
 using OetLearner.Api.Domain;
+using OetLearner.Api.Services.AiCommandCentre.Speaking;
 using OetLearner.Api.Services.Rulebook;
 using OetLearner.Api.Services.Speaking;
 
@@ -481,6 +482,10 @@ public partial class AdminService
         {
             throw ApiException.Validation(blocker.Value.Code, blocker.Value.Message);
         }
+        if ((await AiccSpPublishGate.FailedCheckCardIdsAsync(db, ct)).Contains(card.Id))
+        {
+            throw ApiException.Validation("role_play_card_failed_audio_check", AiccSpPublishGate.FailedCheckRefusal);
+        }
 
         var now = DateTimeOffset.UtcNow;
         card.Status = ContentStatus.Published;
@@ -771,6 +776,7 @@ public partial class AdminService
             .Where(ci => contentItemIds.Contains(ci.Id))
             .ToListAsync(ct);
         var contentById = contentItems.ToDictionary(ci => ci.Id, StringComparer.Ordinal);
+        var failedAudio = normalisedAction == "publish" ? await AiccSpPublishGate.FailedCheckCardIdsAsync(db, ct) : [];
 
         foreach (var id in distinctIds)
         {
@@ -795,6 +801,11 @@ public partial class AdminService
                 if (blocker is not null)
                 {
                     RecordError($"{card.ScenarioTitle}: {blocker.Value.Message}");
+                    continue;
+                }
+                if (failedAudio.Contains(card.Id))
+                {
+                    RecordError($"{card.ScenarioTitle}: {AiccSpPublishGate.FailedCheckRefusal}");
                     continue;
                 }
 
