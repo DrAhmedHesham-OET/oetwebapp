@@ -556,6 +556,7 @@ public static class AiUsageAdminEndpoints
             LearnerDbContext db,
             IMemoryCache cache,
             HttpContext http,
+            IAiQuotaService quota,
             CancellationToken ct) =>
         {
             var row = await db.AiGlobalPolicies.FirstOrDefaultAsync(p => p.Id == "global", ct);
@@ -587,7 +588,8 @@ public static class AiUsageAdminEndpoints
             await SaveWithAuditAsync(db, http, "AiGlobalPolicyUpdated", "global",
                 $"kill_switch={(row.KillSwitchEnabled ? "on" : "off")} enforce_spend_caps={(row.EnforceSpendCaps ? "on" : "off")}", ct);
             cache.Remove(AiQuotaService.GlobalPolicyCacheKey);
-            return Results.Ok(row);
+            // Same shape as the GET, so the screen keeps this month's spend after a save.
+            return Results.Ok(await quota.GetGlobalPolicyAsync(ct));
         }).RequireRateLimiting("PerUserWrite");
 
         group.MapPost("/kill-switch", async (
@@ -595,6 +597,7 @@ public static class AiUsageAdminEndpoints
             LearnerDbContext db,
             IMemoryCache cache,
             HttpContext http,
+            IAiQuotaService quota,
             CancellationToken ct) =>
         {
             var row = await db.AiGlobalPolicies.FirstOrDefaultAsync(p => p.Id == "global", ct);
@@ -612,7 +615,8 @@ public static class AiUsageAdminEndpoints
             await SaveWithAuditAsync(db, http, "AiKillSwitchToggled", "global",
                 $"enabled={dto.Enabled} scope={dto.Scope}", ct);
             cache.Remove(AiQuotaService.GlobalPolicyCacheKey);
-            return Results.Ok(row);
+            // Same shape as the GET, so the screen keeps this month's spend after a save.
+            return Results.Ok(await quota.GetGlobalPolicyAsync(ct));
         }).RequireRateLimiting("PerUserWrite");
 
         // Per-user quota overrides

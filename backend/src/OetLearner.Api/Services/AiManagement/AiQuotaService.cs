@@ -4,6 +4,7 @@ using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Ai;
 using OetLearner.Api.Services.Entitlements;
+using OetLearner.Api.Services.Seeding;
 
 namespace OetLearner.Api.Services.AiManagement;
 
@@ -483,7 +484,20 @@ public sealed class AiQuotaService(
         }
 
         var row = await db.AiGlobalPolicies.AsNoTracking().FirstOrDefaultAsync(x => x.Id == "global", ct);
-        if (row is null)
+        if (row is not null)
+        {
+            // The stored column is a running total nothing ever resets (16 Dec 2026: it read $1,804 against $605 of 30-day usage).
+            // The meter and the hard cap both mean this UTC month, so it is read from the usage records. Subscription accounts
+            // are left out: their stored cost is an API-equivalent estimate, never a charge.
+            var now = DateTimeOffset.UtcNow;
+            var monthStart = new DateTimeOffset(now.Year, now.Month, 1, 0, 0, 0, TimeSpan.Zero);
+            row.CurrentSpendUsd = await db.AiUsageRecords.AsNoTracking()
+                .Where(r => r.CreatedAt >= monthStart && (r.ProviderId == null
+                    || (!r.ProviderId.StartsWith(WritingSubscriptionProviderDefaults.ClaudeCode)
+                        && !r.ProviderId.StartsWith(WritingSubscriptionProviderDefaults.CodexCode))))
+                .SumAsync(r => r.CalculatedCostUsd ?? r.CostEstimateUsd, ct);
+        }
+        else
         {
             // Bootstrap a fresh default row. Kill switch stays off (BYOK/manual
             // admin control remains the primary lever) and EnforceSpendCaps

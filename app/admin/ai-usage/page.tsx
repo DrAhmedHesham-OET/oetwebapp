@@ -361,9 +361,9 @@ function BudgetPanel({ onToast }: { onToast: (t: ToastState) => void }) {
                 onChange={(e) => setPolicy({ ...policy, hardKillPct: Number(e.target.value) })} />
             </div>
             <p className="text-sm text-admin-fg-muted mt-2">
-              Current platform spend: {fmtUsd(policy.currentSpendUsd)} ({policy.monthlyBudgetUsd > 0
+              Spent this month (UTC): {fmtUsd(policy.currentSpendUsd)} ({policy.monthlyBudgetUsd > 0
                 ? Math.round((policy.currentSpendUsd / policy.monthlyBudgetUsd) * 100)
-                : 0}%).
+                : 0}% of the budget). Priced API usage, including usage paid by promotional credit. Subscription accounts and live voice are not included. It is not a provider invoice.
             </p>
           </Panel>
 
