@@ -144,11 +144,34 @@ function ReadingPaperPlayerContent({ params }: { params: Promise<{ paperId: stri
    * also resets the timer so backgrounded tabs do not inflate timings.
    */
   const questionFocusStartedAt = useRef<Record<string, number>>({});
+  // Technical-failure hold: while the server hold is active the local reading
+  // clock is frozen; once loading recovers the held duration is excluded from
+  // "now" exactly as the server excludes it from the deadlines. The displayed
+  // remaining time therefore neither runs down during a loading failure nor
+  // jumps forward when the document comes back.
+  const technicalHoldStartedAtRef = useRef<number | null>(null);
+  const technicalHoldAccumulatedMsRef = useRef(0);
+  const effectiveReadingNow = useCallback((baseNow: number) => {
+    const heldSoFar = technicalHoldStartedAtRef.current === null
+      ? 0
+      : Math.max(0, baseNow - technicalHoldStartedAtRef.current);
+    return baseNow - technicalHoldAccumulatedMsRef.current - heldSoFar;
+  }, []);
+  const handleTechnicalHoldChange = useCallback((active: boolean) => {
+    const baseNow = correctedNowMs(serverClockOffsetMs.current);
+    if (active) {
+      if (technicalHoldStartedAtRef.current === null) technicalHoldStartedAtRef.current = baseNow;
+    } else if (technicalHoldStartedAtRef.current !== null) {
+      technicalHoldAccumulatedMsRef.current += Math.max(0, baseNow - technicalHoldStartedAtRef.current);
+      technicalHoldStartedAtRef.current = null;
+    }
+    setNowMs(effectiveReadingNow(baseNow));
+  }, [effectiveReadingNow]);
 
   const syncServerClock = useCallback((serverNow: string | null | undefined) => {
     serverClockOffsetMs.current = readServerClockOffsetMs(serverNow);
-    setNowMs(correctedNowMs(serverClockOffsetMs.current));
-  }, []);
+    setNowMs(effectiveReadingNow(correctedNowMs(serverClockOffsetMs.current)));
+  }, [effectiveReadingNow]);
 
   const flushPendingReadingAnswers = useCallback((keepalive = false) => {
     const now = Date.now();
@@ -289,9 +312,11 @@ function ReadingPaperPlayerContent({ params }: { params: Promise<{ paperId: stri
   }, []);
 
   useEffect(() => {
-    const interval = setInterval(() => setNowMs(correctedNowMs(serverClockOffsetMs.current)), 1000);
+    const interval = setInterval(() => {
+      setNowMs(effectiveReadingNow(correctedNowMs(serverClockOffsetMs.current)));
+    }, 1000);
     return () => clearInterval(interval);
-  }, []);
+  }, [effectiveReadingNow]);
 
   useEffect(() => () => {
     Object.values(saveTimers.current).forEach(clearTimeout);
@@ -1251,6 +1276,8 @@ function ReadingPaperPlayerContent({ params }: { params: Promise<{ paperId: stri
                   onToggleFlag={(questionId) => setFlagged((prev) => toggleSetValue(prev, questionId))}
                   onToggleEliminated={toggleEliminated}
                   onAnswerChange={setAnswer}
+                  technicalHoldAttemptId={attempt.attemptId}
+                  onTechnicalHoldChange={handleTechnicalHoldChange}
                 />
               </div>
             ) : null}

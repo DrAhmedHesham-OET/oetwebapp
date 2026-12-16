@@ -29,7 +29,7 @@ import { Modal } from '@/components/ui/modal';
 import { cn } from '@/lib/utils';
 import { ApiError } from '@/lib/api';
 import { useTimer } from '@/hooks/useTimer';
-import { fetchAuthorizedObjectUrl } from '@/lib/api';
+import { fetchAuthorizedObjectUrl, fetchAuthorizedObjectUrlResumable } from '@/lib/api';
 import { readErrorMessage } from '@/lib/read-error-message';
 import { ContentLockedNotice, isContentLockedError, readContentLockedMessage } from '@/components/domain/ContentLockedNotice';
 import { PartANotesDocument } from '@/components/domain/listening/PartANotesDocument';
@@ -40,6 +40,7 @@ import { QuestionPaperPdfViewer, type ReadingPdfAsset } from '@/components/domai
 import { completeMockSection } from '@/lib/api';
 import { buildTechReadinessProbe } from '@/lib/listening/tech-readiness-probe';
 import { getCachedAudioUrl } from '@/lib/listening/audio-prebuffer';
+import { endTechnicalHold, startTechnicalHold } from '@/lib/assessment-reliability';
 import { listeningV2Api } from '@/lib/listening/v2-api';
 import { submitAudioCheck } from '@/lib/listening-pathway-api';
 import {
@@ -192,6 +193,14 @@ function ListeningPaperPlayerContent({ params }: { params: Promise<{ paperId: st
   const dirtyQuestionIds = useRef<Set<string>>(new Set());
   const serverAnswers = useRef<Record<string, string | null>>({});
   const answerBaseValues = useRef<Record<string, string | null>>({});
+  // One serialized save chain per (attempt, question): while a request is in
+  // flight, newer keystrokes collapse into the single latest pending value.
+  // A slow Wi-Fi link therefore never has two saves for the same answer racing.
+  const saveQueuesRef = useRef<Map<string, {
+    running: boolean;
+    pending?: { value: string; baseValue: string | null };
+    promise?: Promise<AnswerSaveResult>;
+  }>>(new Map());
   const serverClockOffsetMs = useRef(0);
   // Guards the advance pipeline so a Next-click racing the timer's onExpire
   // cannot fire two advances (and two backend section-cursor writes).
@@ -423,41 +432,72 @@ function ListeningPaperPlayerContent({ params }: { params: Promise<{ paperId: st
     }
   }, [isFreeSample, mockAttemptId, mockSectionId, mode, paperId, resumeAttemptId, router, search, syncServerClock, techReadiness]);
 
-  const persistAnswer = useCallback(async (
+  const persistAnswer = useCallback((
     questionId: string,
     value: string,
     baseValue = answerBaseValues.current[questionId] ?? serverAnswers.current[questionId] ?? null,
   ): Promise<AnswerSaveResult> => {
-    if (!attempt) return 'server';
-    setSaveState('saving');
-    try {
-      await saveListeningAnswer(attempt.attemptId, questionId, value);
-      dirtyQuestionIds.current.delete(questionId);
-      serverAnswers.current[questionId] = value;
-      delete answerBaseValues.current[questionId];
-      setSaveState('saved');
-      return 'server';
-    } catch (err) {
-      if (isNetworkInterruption(err)) {
-        try {
-          const payload: OfflineAnswerPayload = { questionId, value, baseValue };
-          await queueOfflineAttempt(
-            'listening-answer',
-            attempt.attemptId,
-            payload,
-            { id: `listening-answer:${encodeURIComponent(attempt.attemptId)}:${encodeURIComponent(questionId)}` },
-          );
-          setSaveState('offline-saved');
-          return 'offline';
-        } catch {
-          // Encryption is mandatory for offline answer recovery. If it is not
-          // available, keep the answer dirty and surface the normal failure.
-        }
-      }
-      setSaveState('error');
-      setError(readErrorMessage(err, 'Autosave failed.'));
-      return 'server';
+    if (!attempt) return Promise.resolve('server');
+    const queueKey = `${attempt.attemptId}:${questionId}`;
+    const queues = saveQueuesRef.current;
+    let entry = queues.get(queueKey);
+    if (!entry) {
+      entry = { running: false };
+      queues.set(queueKey, entry);
     }
+    entry.pending = { value, baseValue };
+
+    const saveOne = async (targetValue: string, targetBase: string | null): Promise<AnswerSaveResult> => {
+      setSaveState('saving');
+      try {
+        await saveListeningAnswer(attempt.attemptId, questionId, targetValue);
+        dirtyQuestionIds.current.delete(questionId);
+        serverAnswers.current[questionId] = targetValue;
+        delete answerBaseValues.current[questionId];
+        setSaveState('saved');
+        return 'server';
+      } catch (err) {
+        if (isNetworkInterruption(err)) {
+          try {
+            const payload: OfflineAnswerPayload = { questionId, value: targetValue, baseValue: targetBase };
+            await queueOfflineAttempt(
+              'listening-answer',
+              attempt.attemptId,
+              payload,
+              { id: `listening-answer:${encodeURIComponent(attempt.attemptId)}:${encodeURIComponent(questionId)}` },
+            );
+            setSaveState('offline-saved');
+            return 'offline';
+          } catch {
+            // Encryption is mandatory for offline answer recovery. If it is not
+            // available, keep the answer dirty and surface the normal failure.
+          }
+        }
+        setSaveState('error');
+        setError(readErrorMessage(err, 'Autosave failed.'));
+        return 'server';
+      }
+    };
+
+    const current = entry;
+    if (!current.running) {
+      current.running = true;
+      current.promise = (async () => {
+        let last: AnswerSaveResult = 'server';
+        try {
+          while (current.pending) {
+            const next = current.pending;
+            current.pending = undefined;
+            last = await saveOne(next.value, next.baseValue);
+          }
+          return last;
+        } finally {
+          current.running = false;
+          if (!current.pending) queues.delete(queueKey);
+        }
+      })();
+    }
+    return current.promise ?? Promise.resolve('server');
   }, [attempt]);
 
   // Debounced autosave, mirroring the Reading player's 400ms settle.
@@ -1513,6 +1553,8 @@ function SubSectionAudio({
   const programmaticSeekTargetRef = useRef<number | null>(null);
   const hasStartedRef = useRef(false);
   const autoPlayTriedRef = useRef(false);
+  const audioHoldIdRef = useRef<string | null>(null);
+  const audioHoldActiveRef = useRef(false);
 
   const playAbortPendingRef = useRef(false);
   const playAbortCountRef = useRef(0);
@@ -1540,6 +1582,13 @@ function SubSectionAudio({
     }
     let cancelled = false;
     let objectUrl: string | null = null;
+    const releaseAudioHold = () => {
+      if (!audioHoldIdRef.current) return;
+      const holdId = audioHoldIdRef.current;
+      audioHoldIdRef.current = null;
+      audioHoldActiveRef.current = false;
+      void endTechnicalHold('listening', attemptId, holdId).catch(() => undefined);
+    };
     setResolvedSrc(null);
     setAudioError(null);
     setNeedsUserPlay(false);
@@ -1557,33 +1606,60 @@ function SubSectionAudio({
           }
           return;
         }
-        const url = await fetchAuthorizedObjectUrl(subSection.audioUrl as string);
+        // Range + ETag resume with an idle timeout. A transient Wi-Fi stall is
+        // recovered internally; the learner only sees a failure if every retry
+        // was exhausted, and even then the section clock stays paused.
+        const url = await fetchAuthorizedObjectUrlResumable(subSection.audioUrl as string);
         objectUrl = url;
         if (cancelled) {
           URL.revokeObjectURL(url);
           return;
         }
         setResolvedSrc(url);
+        releaseAudioHold();
       } catch (err) {
-        if (!cancelled) {
-          // Network/auth failure — show retry, don't leave in infinite buffering.
-          setBuffering(false);
-          onIntegrityEvent('audio_error', {
-            section: subSection.partCode,
-            questionIndex,
-            playbackValidity: 'admin_review_required',
-            loadFailure: true,
-          });
-          onAudioFailureRef.current();
-          setAudioError(err instanceof Error ? err.message : 'Audio could not be loaded. Check your connection and retry.');
+        if (cancelled) return;
+        const message = err instanceof Error ? err.message : 'Audio could not be loaded. Check your connection and retry.';
+        // Keep buffering=true so the section timer stays paused, and do NOT
+        // mark this as a scored audio_error/admin-review hold: a load failure
+        // that later succeeds is a platform interruption, not playback cheating.
+        setBuffering(true);
+        setAudioError(message);
+        onIntegrityEvent('audio_stalled', {
+          section: subSection.partCode,
+          questionIndex,
+          loadFailure: true,
+          recovered: false,
+        });
+        if (!audioHoldActiveRef.current) {
+          audioHoldActiveRef.current = true;
+          void startTechnicalHold('listening', attemptId, 'audio_transfer_failed', message)
+            .then((state) => {
+              if (cancelled) {
+                audioHoldActiveRef.current = false;
+                if (state.active && state.holdId) {
+                  void endTechnicalHold('listening', attemptId, state.holdId).catch(() => undefined);
+                }
+                return;
+              }
+              if (state.active && state.holdId) {
+                audioHoldIdRef.current = state.holdId;
+              } else {
+                audioHoldActiveRef.current = false;
+              }
+            })
+            .catch(() => {
+              audioHoldActiveRef.current = false;
+            });
         }
       }
     })();
     return () => {
       cancelled = true;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
+      releaseAudioHold();
     };
-  }, [audioRetryKey, onIntegrityEvent, questionIndex, setBuffering, subSection.audioRequiresAuth, subSection.audioUrl, subSection.partCode]);
+  }, [attemptId, audioRetryKey, onIntegrityEvent, questionIndex, setBuffering, subSection.audioRequiresAuth, subSection.audioUrl, subSection.partCode]);
 
   const tryPlay = useCallback(() => {
     const el = audioRef.current;

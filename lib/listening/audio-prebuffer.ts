@@ -6,7 +6,7 @@
  * buffering stutter or network dropouts during one-play playback.
  */
 
-import { fetchAuthorizedObjectUrl } from '@/lib/api';
+import { fetchAuthorizedObjectUrlResumable } from '@/lib/api';
 
 export interface AudioPrebufferProgress {
   total: number;
@@ -113,7 +113,9 @@ export async function prebufferAudioChunks(
 
           let objectUrl: string;
           if (!/^https?:\/\//i.test(url) || /\/v1\//i.test(url)) {
-            objectUrl = await fetchAuthorizedObjectUrl(url);
+            // Resumable byte-range fetch + idle timeout: a temporary Wi-Fi stall
+            // no longer fails the pre-buffer and blocks the timed exam at 00:00.
+            objectUrl = await fetchAuthorizedObjectUrlResumable(url);
           } else {
             const response = await fetch(url, { mode: 'cors' });
             if (!response.ok) throw new Error(`HTTP ${response.status}`);

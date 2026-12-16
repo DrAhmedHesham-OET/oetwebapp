@@ -408,9 +408,11 @@ public static class ListeningV2Endpoints
             HttpContext http,
             ListeningLearnerService learner,
             ListeningPathwayProgressService pathway,
+            OetLearner.Api.Services.Assessment.AssessmentTechnicalHoldService holds,
             CancellationToken ct) =>
         {
             var userId = http.UserId();
+            await holds.EndAsync("listening", attemptId, userId, null, ct);
             var review = await learner.SubmitAsync(userId, attemptId, req?.Answers, ct);
             await pathway.RecomputeAsync(userId, ct);
             return Results.Ok(review);

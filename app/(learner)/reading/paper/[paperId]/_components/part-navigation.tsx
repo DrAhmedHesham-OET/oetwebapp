@@ -149,6 +149,8 @@ export function PartBody({
   onToggleFlag,
   onToggleEliminated,
   onAnswerChange,
+  technicalHoldAttemptId,
+  onTechnicalHoldChange,
 }: {
   paperId: string;
   part: ReadingLearnerStructureDto['parts'][number];
@@ -169,6 +171,8 @@ export function PartBody({
   onToggleFlag: (questionId: string) => void;
   onToggleEliminated: (questionId: string, optionValue: string) => void;
   onAnswerChange: (question: ReadingQuestionLearnerDto, value: unknown) => void;
+  technicalHoldAttemptId?: string | null;
+  onTechnicalHoldChange?: (active: boolean) => void;
 }) {
   if (part.questions.length === 0) {
     return (
@@ -202,6 +206,8 @@ export function PartBody({
         onDeleteAnnotation={onDeletePdfAnnotation}
         onClearAsset={onClearPdfAsset}
         onClearPaper={onClearPdfPaper}
+        technicalHold={technicalHoldAttemptId ? { kind: 'reading', attemptId: technicalHoldAttemptId } : null}
+        onTechnicalHoldChange={onTechnicalHoldChange}
         // Fits under the sticky timer card, so the card never has to cover the top of the text.
         // Divided by the in-app zoom, which scales the pane afterwards.
         className="xl:flex xl:max-h-[max(18rem,calc((var(--app-viewport-height,100dvh)_-_15rem)_/_var(--reading-player-scale,1)))] xl:flex-col"

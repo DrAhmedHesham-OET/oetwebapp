@@ -52,7 +52,8 @@ import { ListeningIntroCard } from '@/components/domain/listening/player/Listeni
 import { ListeningAudioTransport } from '@/components/domain/listening/player/ListeningAudioTransport';
 import { ListeningSectionStepper } from '@/components/domain/listening/player/ListeningSectionStepper';
 import { ListeningPreviewBanner, ListeningReviewBanner } from '@/components/domain/listening/player/ListeningPhaseBanner';
-import { ApiError, completeMockSection, fetchAuthorizedObjectUrl } from '@/lib/api';
+import { ApiError, completeMockSection, fetchAuthorizedObjectUrlResumable } from '@/lib/api';
+import { endTechnicalHold, startTechnicalHold } from '@/lib/assessment-reliability';
 import {
   enableAutoSync,
   markAttemptConflict,
@@ -245,6 +246,9 @@ function PlayerContent() {
   // The server remains the durable source of truth; this is only an in-flight
   // queue, not a second answer store.
   const pendingAnswersRef = useRef<Record<string, PendingListeningAnswer>>({});
+  // Per-question save chain: an older in-flight request can never land after a
+  // newer answer for the same question, even when a Wi-Fi retry delays it.
+  const answerSaveChainsRef = useRef<Map<string, Promise<void>>>(new Map());
   const serverAnswersRef = useRef<Record<string, string | null>>({});
   const answerBaseValuesRef = useRef<Record<string, string | null>>({});
   const serverClockOffsetMs = useRef(0);
@@ -314,6 +318,7 @@ function PlayerContent() {
   const [contentLockedMessage, setContentLockedMessage] = useState<string | null>(null);
   const [insufficientCreditsMessage, setInsufficientCreditsMessage] = useState<string | null>(null);
   const [audioError, setAudioError] = useState<string | null>(null);
+  const audioHoldIdRef = useRef<string | null>(null);
   const [audioValidityHeld, setAudioValidityHeld] = useState(false);
   const [integrityWarning, setIntegrityWarning] = useState<string | null>(null);
   const [audioResumeWarning, setAudioResumeWarning] = useState<string | null>(null);
@@ -564,7 +569,7 @@ function PlayerContent() {
     flagAudioFailure('Audio could not start. This attempt has been halted and flagged for administrator review; do not replay the scored audio.');
   }, [flagAudioFailure]);
 
-  const savePendingAnswer = useCallback((questionId: string, pending: PendingListeningAnswer, keepalive = false) => {
+  const sendPendingAnswer = useCallback((questionId: string, pending: PendingListeningAnswer, keepalive = false) => {
     setSaveState('saving');
     if (!pending.eventLogged) {
       pending.eventLogged = true;
@@ -616,6 +621,26 @@ function PlayerContent() {
         setSaveState('error');
       });
   }, [logAttemptEvent]);
+
+  const savePendingAnswer = useCallback((questionId: string, pending: PendingListeningAnswer, keepalive = false): Promise<void> => {
+    const key = `${pending.attemptId}:${questionId}`;
+    const previous = answerSaveChainsRef.current.get(key) ?? Promise.resolve();
+    let run: Promise<void>;
+    run = previous
+      .catch(() => undefined)
+      .then(() => {
+        const latest = pendingAnswersRef.current[questionId];
+        if (!latest || latest.attemptId !== pending.attemptId) return;
+        // Always send the newest pending value once the previous request has
+        // settled, so delayed retries can never overwrite a newer keystroke.
+        return sendPendingAnswer(questionId, latest, keepalive);
+      })
+      .finally(() => {
+        if (answerSaveChainsRef.current.get(key) === run) answerSaveChainsRef.current.delete(key);
+      });
+    answerSaveChainsRef.current.set(key, run);
+    return run;
+  }, [sendPendingAnswer]);
 
   const flushPendingAnswers = useCallback((keepalive = false) => Promise.all(
     Object.entries(pendingAnswersRef.current).map(([questionId, pending]) => {
@@ -1680,6 +1705,9 @@ function PlayerContent() {
   useEffect(() => {
     if (attemptSecondsRemaining !== 0) return;
     if (!hasStarted || !session) return;
+    // A retryable audio loading failure is a platform interruption, not a
+    // finished attempt: never auto-submit while the audio is still unreachable.
+    if (audioError && !audioValidityHeld) return;
     if (autoSubmittedRef.current) return;
     if (session.modePolicy.canScrub) return; // practice mode → no auto-submit
     autoSubmittedRef.current = true;
@@ -1687,7 +1715,7 @@ function PlayerContent() {
     logAttemptEvent('auto_submit', { reason: 'attempt_timer_expired' });
     void handleSubmit({ skipFinalSave: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [attemptSecondsRemaining, hasStarted, session]);
+  }, [attemptSecondsRemaining, hasStarted, session, audioError, audioValidityHeld]);
 
   // C1 — auto-seek the audio element to the active extract's audioStartMs
   // whenever the section changes or the audio phase begins. Only runs when
@@ -1726,9 +1754,25 @@ function PlayerContent() {
     }
     let cancelled = false;
     let objectUrl: string | null = null;
+    const attemptId = attempt?.attemptId;
+    const releaseAudioHold = () => {
+      if (!attemptId || !audioHoldIdRef.current) return;
+      const holdId = audioHoldIdRef.current;
+      audioHoldIdRef.current = null;
+      void endTechnicalHold('listening', attemptId, holdId)
+        .then((state) => {
+          if (state.deadlineAt) {
+            setAttempt((prev) => (prev ? { ...prev, expiresAt: state.deadlineAt } : prev));
+          }
+        })
+        .catch(() => undefined);
+    };
     setResolvedAudioSrc(null);
+    setAudioError(null);
     autoPlayAttemptedKeyRef.current = null;
-    fetchAuthorizedObjectUrl(url)
+    // Resumable byte-range download with idle timeout: a temporary Wi-Fi stall
+    // retries internally instead of halting the attempt at 00:00.
+    fetchAuthorizedObjectUrlResumable(url)
       .then((blobUrl) => {
         if (cancelled) {
           URL.revokeObjectURL(blobUrl);
@@ -1736,22 +1780,47 @@ function PlayerContent() {
         }
         objectUrl = blobUrl;
         setResolvedAudioSrc(blobUrl);
+        releaseAudioHold();
       })
-      .catch(() => {
+      .catch((error) => {
         if (cancelled) return;
-        flagAudioFailure('Audio failed to load. This attempt has been halted and flagged for administrator review; do not replay the scored audio.');
+        const message = error instanceof Error && error.message
+          ? error.message
+          : 'Audio could not be loaded. Check your connection and retry.';
+        setAudioError(message);
+        logAttemptEvent('audio_stalled', { loadFailure: true });
+        if (attemptId && !audioHoldIdRef.current) {
+          void startTechnicalHold('listening', attemptId, 'audio_transfer_failed', message)
+            .then((state) => {
+              if (cancelled) {
+                if (state.active && state.holdId) {
+                  void endTechnicalHold('listening', attemptId, state.holdId).catch(() => undefined);
+                }
+                return;
+              }
+              if (state.active && state.holdId) {
+                audioHoldIdRef.current = state.holdId;
+                if (state.deadlineAt) {
+                  setAttempt((prev) => (prev ? { ...prev, expiresAt: state.deadlineAt } : prev));
+                }
+              }
+            })
+            .catch(() => undefined);
+        }
       });
     return () => {
       cancelled = true;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
+      releaseAudioHold();
     };
   }, [
+    attempt?.attemptId,
     currentSectionAudioUrl,
     session?.paper.audioAvailable,
     strictReadinessRequired,
     hasStarted,
     audioRetryKey,
-    flagAudioFailure,
+    logAttemptEvent,
   ]);
 
   const confirmNextFromAudio = async () => {

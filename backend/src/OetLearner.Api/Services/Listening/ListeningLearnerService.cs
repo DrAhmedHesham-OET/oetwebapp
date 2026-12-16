@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using OetLearner.Api.Contracts;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
@@ -2289,38 +2290,65 @@ public sealed class ListeningLearnerService(
         }
 
         var now = DateTimeOffset.UtcNow;
-        var row = await db.ListeningAnswers
-            .FirstOrDefaultAsync(answer => answer.ListeningAttemptId == attempt.Id && answer.ListeningQuestionId == question.Id, ct);
-        if (row is null)
+        // Autosave retries on a slow link arrive close together. The old
+        // SELECT-then-INSERT lost that race on UX_ListeningAnswer_Attempt_Question
+        // and returned HTTP 500. On a unique conflict the winner's row is now
+        // re-read and updated in place, so repeated saves of one answer are
+        // idempotent and never surface a 500.
+        for (var round = 0; round < 3; round++)
         {
-            row = new ListeningAnswer
+            var row = await db.ListeningAnswers
+                .FirstOrDefaultAsync(answer => answer.ListeningAttemptId == attempt.Id && answer.ListeningQuestionId == question.Id, ct);
+            if (row is null)
             {
-                Id = $"laa-{Guid.NewGuid():N}",
-                ListeningAttemptId = attempt.Id,
-                ListeningQuestionId = question.Id,
-                UserAnswerJson = JsonSerializer.Serialize(userAnswer ?? string.Empty),
-                QuestionVersionSnapshot = question.Version,
-                AnsweredAt = now,
-            };
-            db.ListeningAnswers.Add(row);
-        }
-        else
-        {
-            row.UserAnswerJson = JsonSerializer.Serialize(userAnswer ?? string.Empty);
-            row.AnsweredAt = now;
-            row.IsCorrect = null;
-            row.PointsEarned = 0;
-            row.SelectedDistractorCategory = null;
+                row = new ListeningAnswer
+                {
+                    Id = $"laa-{Guid.NewGuid():N}",
+                    ListeningAttemptId = attempt.Id,
+                    ListeningQuestionId = question.Id,
+                    UserAnswerJson = JsonSerializer.Serialize(userAnswer ?? string.Empty),
+                    QuestionVersionSnapshot = question.Version,
+                    AnsweredAt = now,
+                };
+                db.ListeningAnswers.Add(row);
+            }
+            else
+            {
+                row.UserAnswerJson = JsonSerializer.Serialize(userAnswer ?? string.Empty);
+                row.AnsweredAt = now;
+                row.IsCorrect = null;
+                row.PointsEarned = 0;
+                row.SelectedDistractorCategory = null;
+            }
+
+            attempt.LastActivityAt = now;
+            try
+            {
+                await db.SaveChangesAsync(ct);
+                return;
+            }
+            catch (DbUpdateException ex) when (IsListeningAnswerUniqueConflict(ex) && round < 2)
+            {
+                // A concurrent save inserted the same (attempt, question) first.
+                // Detach only the failed insert and update the committed row on
+                // the next pass. The unique violation is never shown as a 500.
+                db.Entry(row).State = EntityState.Detached;
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                throw ApiException.Conflict("listening_attempt_concurrent_update",
+                    "This attempt was modified by another process. Please retry.");
+            }
         }
 
-        attempt.LastActivityAt = now;
-        try { await db.SaveChangesAsync(ct); }
-        catch (DbUpdateConcurrencyException)
-        {
-            throw ApiException.Conflict("listening_attempt_concurrent_update",
-                "This attempt was modified by another process. Please retry.");
-        }
+        throw ApiException.Conflict("listening_answer_save_conflict",
+            "The answer could not be saved because another save completed at the same time. Please retry.");
     }
+
+    private static bool IsListeningAnswerUniqueConflict(DbUpdateException ex)
+        => ex.InnerException is PostgresException { SqlState: "23505" } pg
+           && (string.IsNullOrEmpty(pg.ConstraintName)
+               || string.Equals(pg.ConstraintName, "UX_ListeningAnswer_Attempt_Question", StringComparison.Ordinal));
 
     private async Task<object> SubmitRelationalAttemptAsync(
         string userId,

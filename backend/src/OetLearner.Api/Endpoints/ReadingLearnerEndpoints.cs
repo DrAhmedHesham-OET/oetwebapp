@@ -551,12 +551,14 @@ public static class ReadingLearnerEndpoints
         group.MapPost("/attempts/{attemptId}/submit", async (
             string attemptId,
             IReadingAttemptService svc, LearnerDbContext db,
+            OetLearner.Api.Services.Assessment.AssessmentTechnicalHoldService holds,
             HttpContext http, CancellationToken ct) =>
         {
             var userId = http.User.FindFirstValue(ClaimTypes.NameIdentifier)
                 ?? throw new InvalidOperationException("auth required");
             try
             {
+                await holds.EndAsync("reading", attemptId, userId, null, ct);
                 var idempotencyKey = http.Request.Headers.TryGetValue("Idempotency-Key", out var hdr)
                     ? hdr.ToString()
                     : null;

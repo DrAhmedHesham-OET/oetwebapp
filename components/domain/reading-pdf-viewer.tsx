@@ -7,7 +7,8 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import type { ReadingPaperAnnotationDto, ReadingPaperAnnotationKind } from '@/lib/reading-authoring-api';
-import { fetchAuthorizedObjectUrl } from '@/lib/api';
+import { fetchAuthorizedObjectUrlResumable } from '@/lib/api';
+import { endTechnicalHold, startTechnicalHold, type TechnicalHoldKind } from '@/lib/assessment-reliability';
 import { usePanScroll, PAN_SURFACE_CLASS } from '@/lib/use-pan-scroll';
 
 // Hand moves the page; the single Highlighter drags a yellow mark. Rectangle and Freehand marks saved before
@@ -49,6 +50,10 @@ export interface ReadingPdfViewerProps {
    * shared viewer reads correctly in both contexts.
    */
   documentNoun?: string;
+  /** Timed attempt that owns this document, so a confirmed load failure can pause its clock. */
+  technicalHold?: { kind: TechnicalHoldKind; attemptId: string } | null;
+  /** True while a server technical hold is active, false once loading recovered and the hold ended. */
+  onTechnicalHoldChange?: (active: boolean) => void;
 }
 
 /**
@@ -92,6 +97,8 @@ export function ReadingPdfViewer({
   className,
   fitZoom = 1,
   documentNoun = 'Reading paper',
+  technicalHold = null,
+  onTechnicalHoldChange,
 }: ReadingPdfViewerProps) {
   const asset = useMemo(() => {
     const parentCode = partCode.length > 1 ? partCode.slice(0, 1) : partCode;
@@ -113,6 +120,15 @@ export function ReadingPdfViewer({
   const [viewportWidth, setViewportWidth] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [retryKey, setRetryKey] = useState(0);
+  const [loadProgress, setLoadProgress] = useState<number | null>(null);
+  const holdIdRef = useRef<string | null>(null);
+  const holdActiveRef = useRef(false);
+  const [holdActive, setHoldActive] = useState(false);
+  const onTechnicalHoldChangeRef = useRef(onTechnicalHoldChange);
+  useEffect(() => {
+    onTechnicalHoldChangeRef.current = onTechnicalHoldChange;
+  }, [onTechnicalHoldChange]);
   const [pending, setPending] = useState(false);
   const [undoStack, setUndoStack] = useState<HighlightEdit[]>([]);
   const [redoStack, setRedoStack] = useState<HighlightEdit[]>([]);
@@ -145,30 +161,92 @@ export function ReadingPdfViewer({
   useEffect(() => {
     if (!asset) {
       setPdfSrc(null);
+      setError(null);
+      setLoading(false);
+      setLoadProgress(null);
       return;
     }
     let cancelled = false;
     let objectUrl: string | null = null;
+    const hold = technicalHold;
+    const releaseHold = () => {
+      if (!hold || !holdIdRef.current) return;
+      const holdId = holdIdRef.current;
+      holdIdRef.current = null;
+      holdActiveRef.current = false;
+      setHoldActive(false);
+      void endTechnicalHold(hold.kind, hold.attemptId, holdId)
+        .then(() => onTechnicalHoldChangeRef.current?.(false))
+        .catch(() => {
+          // The next start/end/submit auto-closes a stale hold after its bounded allowance.
+          onTechnicalHoldChangeRef.current?.(false);
+        });
+    };
     setError(null);
     setPdfSrc(null);
+    setLoadProgress(0);
     (async () => {
       try {
-        const url = await fetchAuthorizedObjectUrl(asset.downloadPath);
+        const url = await fetchAuthorizedObjectUrlResumable(asset.downloadPath, {
+          // Range + ETag resume and an idle timeout: a Wi-Fi stall continues
+          // from the confirmed byte instead of hanging on "Loading document...".
+          onProgress: (progress) => {
+            if (cancelled) return;
+            setLoadProgress(progress.totalBytes
+              ? Math.min(99, Math.round((progress.receivedBytes / progress.totalBytes) * 100))
+              : null);
+          },
+        });
         objectUrl = url;
         if (cancelled) {
           URL.revokeObjectURL(url);
           return;
         }
+        setLoadProgress(100);
         setPdfSrc(url);
+        releaseHold();
       } catch (err) {
-        if (!cancelled) setError(err instanceof Error ? err.message : 'PDF could not be loaded.');
+        if (cancelled) return;
+        setLoadProgress(null);
+        const message = err instanceof Error ? err.message : 'Document could not be loaded.';
+        setError(message);
+        if (hold && !holdActiveRef.current) {
+          holdActiveRef.current = true;
+          void startTechnicalHold(hold.kind, hold.attemptId, 'document_transfer_failed', message)
+            .then((state) => {
+              if (cancelled) {
+                holdActiveRef.current = false;
+                setHoldActive(false);
+                if (state.active && state.holdId) {
+                  void endTechnicalHold(hold.kind, hold.attemptId, state.holdId).catch(() => undefined);
+                }
+                return;
+              }
+              if (state.active && state.holdId) {
+                holdIdRef.current = state.holdId;
+                setHoldActive(true);
+                onTechnicalHoldChangeRef.current?.(true);
+              } else {
+                holdActiveRef.current = false;
+                setHoldActive(false);
+              }
+            })
+            .catch(() => {
+              holdActiveRef.current = false;
+              setHoldActive(false);
+            });
+        }
       }
     })();
     return () => {
       cancelled = true;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
+      releaseHold();
     };
-  }, [asset]);
+    // The hold object is intentionally read through its primitive fields so an
+    // inline prop object from a parent does not restart the download each render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [asset, retryKey, technicalHold?.kind, technicalHold?.attemptId]);
 
   useEffect(() => {
     if (!asset) {
@@ -363,8 +441,29 @@ export function ReadingPdfViewer({
           <ToolbarButton label="Zoom in" onClick={() => setZoom((z) => Math.min(200, z + 10))} icon={Plus} />
         </div>
       </div>
-      {error ? <p className="p-4 text-sm text-danger-strong">{error}</p> : null}
-      {loading ? <p className="p-4 text-sm text-muted">Loading document…</p> : null}
+      {error ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 p-4" role="alert">
+          <p className="text-sm text-danger-strong">
+            {error}
+            {technicalHold && holdActive ? ' Your timer is paused while we recover the document.' : ''}
+          </p>
+          <Button
+            variant="ghost"
+            className="h-8 px-3 text-xs"
+            onClick={() => {
+              setError(null);
+              setRetryKey((key) => key + 1);
+            }}
+          >
+            <RotateCcw className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" /> Retry loading
+          </Button>
+        </div>
+      ) : null}
+      {loading || (asset && !pdfSrc && !error) ? (
+        <p className="p-4 text-sm text-muted" role="status">
+          Loading document{loadProgress !== null ? ` (${loadProgress}%)` : ''}…
+        </p>
+      ) : null}
       {/* Shorter below xl, so a landscape phone or tablet can still scroll the page past the document. */}
       <div ref={viewportRef} className="max-h-[60dvh] min-h-0 flex-auto space-y-4 overflow-auto bg-background-light p-4 xl:max-h-[72vh]">
         {pages.map((page) => {

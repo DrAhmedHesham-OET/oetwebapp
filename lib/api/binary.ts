@@ -4,6 +4,50 @@
  */
 import { getHeaders, resolveApiUrl, resolveApiUploadUrl, resolveBrowserApiResourceUrl } from './client';
 import { fetchWithTimeout } from '../network/fetch-with-timeout';
+import {
+  fetchResumableBlob,
+  type ResumableDownloadProgress,
+} from '../network/resumable-download';
+
+export interface AuthorizedResumableOptions {
+  signal?: AbortSignal;
+  idleTimeoutMs?: number;
+  headerTimeoutMs?: number;
+  maxAttempts?: number;
+  onProgress?: (progress: ResumableDownloadProgress) => void;
+}
+
+async function authorizedResumableBlob(
+  pathOrUrl: string,
+  options: AuthorizedResumableOptions = {},
+): Promise<Blob> {
+  const url = resolveBrowserApiResourceUrl(pathOrUrl) ?? resolveApiUrl(pathOrUrl);
+  return fetchResumableBlob(url, {
+    ...options,
+    getHeaders: () => getHeaders(pathOrUrl, undefined, { json: false }),
+  });
+}
+
+/**
+ * Resumable variant for scored Listening audio and Reading question papers.
+ * It keeps the same bearer-auth contract as fetchAuthorizedBlob, but survives
+ * mid-body stalls by continuing with HTTP Range, and never leaves the caller
+ * waiting indefinitely on a silent connection.
+ */
+export async function fetchAuthorizedObjectUrlResumable(
+  pathOrUrl: string,
+  options: AuthorizedResumableOptions = {},
+): Promise<string> {
+  const blob = await authorizedResumableBlob(pathOrUrl, options);
+  return URL.createObjectURL(blob);
+}
+
+export async function fetchAuthorizedBlobResumable(
+  pathOrUrl: string,
+  options: AuthorizedResumableOptions = {},
+): Promise<Blob> {
+  return authorizedResumableBlob(pathOrUrl, options);
+}
 
 export async function fetchAuthorizedObjectUrl(pathOrUrl: string): Promise<string> {
   const response = await fetchWithTimeout(resolveBrowserApiResourceUrl(pathOrUrl) ?? resolveApiUrl(pathOrUrl), {

@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Net.Http.Headers;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services;
@@ -300,10 +301,11 @@ public static class MediaEndpoints
             }
         }
 
-        // Scored Listening audio is a server-controlled playback asset. Do not
-        // expose the generic media download disposition or byte-range seeking
-        // for it; the learner transport fetches the protected bytes into an
-        // in-memory blob and the strict player enforces one-way playback.
+        // Scored Listening audio stays a server-controlled playback asset: the
+        // learner transport fetches the protected bytes into an in-memory blob and
+        // the strict player enforces one-way playback. Resumable byte ranges are
+        // transport-level recovery for an interrupted download, not a seek grant;
+        // the client never points an <audio> element at this authenticated URL.
         var isPublishedListeningAudio = await db.ContentPaperAssets
             .AsNoTracking()
             .Where(asset => asset.MediaAssetId == id
@@ -325,16 +327,33 @@ public static class MediaEndpoints
         http.Response.Headers.CacheControl = "private, no-store";
         http.Response.Headers.Vary = "Authorization";
         http.Response.Headers["X-Content-Type-Options"] = "nosniff";
-        http.Response.ContentLength = read.Length;
+
+        // A seekable stream is served with real HTTP Range support (206 +
+        // Content-Range + ETag), so an interrupted Listening audio or Reading
+        // paper download resumes instead of restarting from byte zero. Remote
+        // stores that cannot seek say so honestly and are fetched whole, then
+        // retried from the start by the client.
+        var etag = new EntityTagHeaderValue(
+            $"\"{(string.IsNullOrWhiteSpace(media.Sha256) ? media.Id : media.Sha256)}-{read.Length}\"");
+        var canRange = read.Stream.CanSeek;
+        if (!canRange)
+        {
+            http.Response.Headers["Accept-Ranges"] = "none";
+            http.Response.ContentLength = read.Length;
+        }
 
         if (isPublishedListeningAudio)
         {
             http.Response.Headers.ContentDisposition = "inline";
-            http.Response.Headers["Accept-Ranges"] = "none";
-            return Results.Stream(read.Stream, media.MimeType);
+            return Results.Stream(read.Stream, media.MimeType, enableRangeProcessing: canRange, entityTag: etag);
         }
 
-        return Results.Stream(read.Stream, media.MimeType, media.OriginalFilename);
+        return Results.Stream(
+            read.Stream,
+            media.MimeType,
+            media.OriginalFilename,
+            enableRangeProcessing: canRange,
+            entityTag: etag);
     }
 
 }

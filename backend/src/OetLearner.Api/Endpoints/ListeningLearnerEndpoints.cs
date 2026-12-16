@@ -410,8 +410,12 @@ public static class ListeningLearnerEndpoints
             ListeningSubmitRequest? request,
             HttpContext http,
             ListeningLearnerService service,
+            OetLearner.Api.Services.Assessment.AssessmentTechnicalHoldService holds,
             CancellationToken ct) =>
         {
+            // Close any open technical-failure hold first so unused pause time is
+            // trimmed back before the attempt is graded.
+            await holds.EndAsync("listening", attemptId, http.UserId(), null, ct);
             var idempotencyKey = http.Request.Headers.TryGetValue("Idempotency-Key", out var header)
                 ? header.ToString()
                 : null;

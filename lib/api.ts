@@ -228,7 +228,13 @@ export const apiClient = {
 
 
 // EXTRACTED MODULES — re-export facade
-export { fetchAuthorizedObjectUrl, fetchAuthorizedBlob } from './api/binary';
+export {
+  fetchAuthorizedObjectUrl,
+  fetchAuthorizedBlob,
+  fetchAuthorizedObjectUrlResumable,
+  fetchAuthorizedBlobResumable,
+  type AuthorizedResumableOptions,
+} from './api/binary';
 // Rulebook / grounded AI
 export {
   fetchWritingRulebook, fetchSpeakingRulebook, fetchRulebookRule, fetchRulebookAssessment,

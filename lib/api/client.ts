@@ -259,12 +259,26 @@ export async function maybe<T>(promise: Promise<T>, fallback: T | null = null): 
 export async function apiRequest<T = any>(path: string, init?: RequestInit, options?: { json?: boolean; acceptedStatuses?: number[]; timeoutMs?: number; maxRetries?: number }): Promise<T> {
   const maxRetries = options?.maxRetries ?? MAX_RETRIES;
   let lastError: Error | null = null;
+  // One idempotency key covers every automatic retry of this logical write, so
+  // a slow request that succeeded server-side is not applied or charged twice
+  // when the client retries after a timeout/5xx.
+  const writeRetryKey = isWriteMethod(init?.method)
+    ? (typeof globalThis.crypto?.randomUUID === 'function'
+      ? globalThis.crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2)}`)
+    : null;
 
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     try {
+      let requestHeaders = await getHeaders(path, init?.headers, options);
+      if (writeRetryKey) {
+        const headers = new Headers(requestHeaders);
+        if (!headers.has('Idempotency-Key')) headers.set('Idempotency-Key', writeRetryKey);
+        requestHeaders = headers;
+      }
       const response = await fetchWithTimeout(resolveApiUrl(path), {
         ...init,
-        headers: await getHeaders(path, init?.headers, options),
+        headers: requestHeaders,
       }, options?.timeoutMs);
 
       const acceptedStatuses = options?.acceptedStatuses ?? [];
