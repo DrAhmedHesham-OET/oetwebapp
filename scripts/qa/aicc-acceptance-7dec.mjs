@@ -3771,6 +3771,19 @@ async function finalChecks() {
     check('F9', `analytics 16 Nov to 16 Dec ${usd(a.totalCostUsd)} = API-priced estimate ${usd(out.finance.apiUsd)} + subscription-equivalent ${usd(out.finance.subscriptionUsd)}; 30-day gross API ${usd(money?.grossApiUsd)}, promo used ${usd(money?.promoConsumedUsd)}, out of pocket ${usd(money?.outOfPocketUsd)}`, 'INFO');
     for (const r of a.byProvider ?? []) say(`    ${r.provider}: ${r.calls} calls, ${usd(r.costUsd)}`);
   });
+  // F10 (items 01 and 08): a saved Listening pause would override the built-in 0; Data health must report sent events.
+  await section('F10', async () => {
+    const pause = (await admin.get('/v1/admin/listening-policy'))?.betweenSectionTransitionMs ?? null;
+    check('F10-pause', `saved Listening pause before Part B: ${pause == null ? 'none, built-in 0 applies' : `${pause} ms`}`, !pause);
+    const rows = [];
+    const walk = (x) => {
+      if (Array.isArray(x) && /^(Purchase events sent|Delayed event delivery)/.test(String(x[0]))) rows.push(x.slice(0, 2).join(': '));
+      else if (x && typeof x === 'object') Object.values(x).forEach(walk);
+    };
+    walk(await admin.get('/v1/admin/marketing-analytics/reports/health'));
+    out.dataHealth = rows;
+    check('F10-health', `data health: ${rows.join(' | ') || 'rows not found'}`, rows.length === 2 && !/not connected/i.test(rows.join(' ')));
+  });
   await section('F4', async () => {
     const list = (await admin.get(`${AICC}/assets?skill=writing&assetType=writing_task&take=200`)).items ?? [];
     const published = list.find((a) => a.currentStatus === 'published');
