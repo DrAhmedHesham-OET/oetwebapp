@@ -286,10 +286,11 @@ function tokenDiff(expected, actual) {
 
 // ───────────────────────── tasks and synthetic pages ─────────────────────────
 /** A published routine-referral task whose candidate-visible Model Answer the letter test can assess, confirmed in the letter test's own task list. */
-async function pickTask(professions, { paper = false } = {}) {
+async function pickTask(professions, { paper = false, count = 1 } = {}) {
   const estimates = await admin.get(`${AICC}/writing/assess/estimates`);
   const minWords = Number(estimates?.minWords ?? 1);
   const seen = new Set();
+  const picked = [];
   for (const profession of professions) {
     const list = await admin.get(`/v1/admin/writing/tasks?profession=${profession}&status=published&pageSize=200`);
     for (const task of list?.items ?? []) {
@@ -303,10 +304,11 @@ async function pickTask(professions, { paper = false } = {}) {
       const found = await adminTry(`${AICC}/writing/assess/tasks?query=${encodeURIComponent(task.id)}`);
       const listed = (found?.items ?? []).find((t) => sameId(t.id, task.id));
       if (!listed) continue;
-      return {
+      picked.push({
         id: task.id, code: listed.code ?? task.internalCode ?? null, title: task.title, profession: task.profession, professionId: profession, letterType: task.letterType,
         simulationModes: task.simulationModes ?? null, text, words: n, estimates,
-      };
+      });
+      if (picked.length === count) return count === 1 ? picked[0] : picked;
     }
   }
   throw new Error(`no published ${professions.join(' or ')} routine-referral task has a candidate-visible Model Answer of ${minWords}-400 words that the letter test lists (letter types seen: ${[...seen].join(', ') || 'none'})`);
@@ -883,6 +885,13 @@ async function paperLearner() {
     return;
   }
   const wanted = new Set((process.env.QA_PAPER_SETS || '1-page,2-page').split(',').map((x) => x.trim()).filter(Boolean));
+  if (wanted.has('five')) {
+    // The 15-minute target under load (owner "Yes, re-test", 16 Dec 2026): five letters on five tasks, submitted together.
+    const tasks = await pickTask(['medicine'], { paper: true, count: 5 });
+    if (!persistent) await api.setWritingCredits(admin, learner.userId, 20, iso(Date.now() + 2 * 86_400_000));
+    await Promise.all(tasks.map((t, i) => section(`paper five-${i + 1}`, () => paperAttempt(learner, t, `five-${i + 1}`, [t.text], font, dir))));
+    return;
+  }
   for (const [name, pages] of [['1-page', [task.text]], ['2-page', splitInTwo(task.text)]].filter(([name]) => wanted.has(name))) {
     const released = await paperAttempt(learner, task, name, pages, font, dir);
     if (!released) {

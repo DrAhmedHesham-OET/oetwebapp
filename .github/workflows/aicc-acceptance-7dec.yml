@@ -100,7 +100,7 @@ on:
         default: 'no'
         options: ['no', 'yes']
       paper_sets:
-        description: 'paper-learner: which synthetic sets to run (1-page, 2-page or both)'
+        description: 'paper-learner: which synthetic sets to run (1-page, 2-page, both, or five letters at once)'
         required: false
         default: '1-page,2-page'
       repeats:
