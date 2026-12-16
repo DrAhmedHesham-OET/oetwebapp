@@ -72,7 +72,6 @@ const CORE_SCOPES = ['FULL_MEDICINE', 'FULL_NURSING', 'FULL_PHARMACY'];
 const SOURCE_OPTIONS = [
   { value: 'FULL_MEDICINE', label: 'Medicine: Full Course' },
   { value: 'FULL_NURSING', label: 'Nursing: Full Course' },
-  { value: 'FULL_NURSING_G9', label: 'Nursing: G9 batch' },
   { value: 'FULL_PHARMACY', label: 'Pharmacy: Full Course' },
   { value: 'CRASH', label: 'Crash / Fast-Track' },
 ];
@@ -92,6 +91,15 @@ const VIDEO_FILTER_OPTIONS = [
 ];
 
 type CollectionChoice = '' | 'only' | 'exclude';
+
+function collectionChoiceRequest(choices: Record<string, CollectionChoice>) {
+  const only = Object.entries(choices).filter(([, v]) => v === 'only').map(([id]) => id);
+  const exclude = Object.entries(choices).filter(([, v]) => v === 'exclude').map(([id]) => id);
+  return {
+    collectionIds: only.length > 0 ? only : undefined,
+    excludeCollectionIds: exclude.length > 0 ? exclude : undefined,
+  };
+}
 
 function errorMessage(err: unknown, fallback: string): string {
   return err instanceof Error && err.message ? err.message : fallback;
@@ -278,16 +286,10 @@ function CopyPanel({
     };
   }, [scope, setToast]);
 
-  const request = useMemo<LibraryCopyRequest>(() => {
-    const only = Object.entries(choices).filter(([, v]) => v === 'only').map(([id]) => id);
-    const exclude = Object.entries(choices).filter(([, v]) => v === 'exclude').map(([id]) => id);
-    return {
-      sourceScope,
-      subtest: subtest || undefined,
-      collectionIds: only.length > 0 ? only : undefined,
-      excludeCollectionIds: exclude.length > 0 ? exclude : undefined,
-    };
-  }, [sourceScope, subtest, choices]);
+  const request = useMemo<LibraryCopyRequest>(
+    () => ({ sourceScope, subtest: subtest || undefined, ...collectionChoiceRequest(choices) }),
+    [sourceScope, subtest, choices],
+  );
 
   // Any change to the options makes the previous preview stale: it must be re-run before applying.
   const requestKey = JSON.stringify(request);
@@ -319,7 +321,8 @@ function CopyPanel({
         <p className="text-sm text-admin-fg-muted">
           Copies the <strong>published</strong> videos and their collections from another library into this one, by id. Run
           the preview first: nothing is written until you apply. Running it again adds only what is missing. A collection you
-          mark &ldquo;Leave out&rdquo; is never copied, even if another collection lists the same video.
+          mark &ldquo;Leave out&rdquo; is never copied, even if another collection lists the same video. A video that is in no
+          published collection is not copied; add it from the Videos tab.
         </p>
 
         <div className="grid gap-3 sm:grid-cols-2">
@@ -351,30 +354,12 @@ function CopyPanel({
           ) : collections.length === 0 ? (
             <p className="text-sm text-admin-fg-muted">No collections.</p>
           ) : (
-            <ul className="max-h-80 divide-y divide-admin-border overflow-y-auto rounded-admin border border-admin-border">
-              {collections.map((c) => (
-                <li key={c.id} className="flex flex-wrap items-center gap-3 px-3 py-2">
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold text-admin-fg-strong">{c.title}</p>
-                    <p className="text-xs text-admin-fg-muted">
-                      {c.status} · {c.videos} video{c.videos === 1 ? '' : 's'} ({c.publishedVideos} published)
-                      {c.inLibrary ? ' · already in this library' : ''}
-                    </p>
-                  </div>
-                  <NativeSelect
-                    aria-label={`Copy choice for ${c.title}`}
-                    value={choices[c.id] ?? ''}
-                    onChange={(e) => setChoices((prev) => ({ ...prev, [c.id]: e.target.value as CollectionChoice }))}
-                    options={[
-                      { value: '', label: 'Default' },
-                      { value: 'only', label: 'Only copy this' },
-                      { value: 'exclude', label: 'Leave out' },
-                    ]}
-                    wrapperClassName="w-44"
-                  />
-                </li>
-              ))}
-            </ul>
+            <CollectionChoiceList
+              collections={collections}
+              choices={choices}
+              onChoose={(id, choice) => setChoices((prev) => ({ ...prev, [id]: choice }))}
+              showInLibrary
+            />
           )}
         </div>
 
@@ -418,6 +403,45 @@ function CopyPanel({
         </AlertDialogContent>
       </AlertDialog>
     </Card>
+  );
+}
+
+function CollectionChoiceList({
+  collections,
+  choices,
+  onChoose,
+  showInLibrary = false,
+}: {
+  collections: LibraryCollection[];
+  choices: Record<string, CollectionChoice>;
+  onChoose: (id: string, choice: CollectionChoice) => void;
+  showInLibrary?: boolean;
+}) {
+  return (
+    <ul className="max-h-80 divide-y divide-admin-border overflow-y-auto rounded-admin border border-admin-border">
+      {collections.map((c) => (
+        <li key={c.id} className="flex flex-wrap items-center gap-3 px-3 py-2">
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-semibold text-admin-fg-strong">{c.title}</p>
+            <p className="text-xs text-admin-fg-muted">
+              {c.status} · {c.videos} video{c.videos === 1 ? '' : 's'} ({c.publishedVideos} published)
+              {showInLibrary && c.inLibrary ? ' · already in this library' : ''}
+            </p>
+          </div>
+          <NativeSelect
+            aria-label={`Copy choice for ${c.title}`}
+            value={choices[c.id] ?? ''}
+            onChange={(e) => onChoose(c.id, e.target.value as CollectionChoice)}
+            options={[
+              { value: '', label: 'Default' },
+              { value: 'only', label: 'Only copy this' },
+              { value: 'exclude', label: 'Leave out' },
+            ]}
+            wrapperClassName="w-44"
+          />
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -485,6 +509,8 @@ function SeveralPanel({
   const [removeId, setRemoveId] = useState('');
   const [sourceScope, setSourceScope] = useState('FULL_MEDICINE');
   const [subtest, setSubtest] = useState('writing');
+  const [copyCollections, setCopyCollections] = useState<LibraryCollection[]>([]);
+  const [copyChoices, setCopyChoices] = useState<Record<string, CollectionChoice>>({});
   const [busy, setBusy] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [itemResults, setItemResults] = useState<LibraryMultiResult<LibraryItemResult> | null>(null);
@@ -514,6 +540,19 @@ function SeveralPanel({
       cancelled = true;
     };
   }, [kind, anyScope, setToast]);
+
+  useEffect(() => {
+    if (action !== 'copy' || !anyScope) return;
+    let cancelled = false;
+    adminListLibraryCollections(anyScope)
+      .then((list) => {
+        if (!cancelled) setCopyCollections(list);
+      })
+      .catch((err) => setToast({ variant: 'error', message: errorMessage(err, 'Failed to load collections.') }));
+    return () => {
+      cancelled = true;
+    };
+  }, [action, anyScope, setToast]);
 
   function changeKind(next: 'collection' | 'video') {
     setKind(next);
@@ -547,7 +586,13 @@ function SeveralPanel({
     setBusy(true);
     try {
       if (action === 'copy') {
-        const result = await adminCopyToLibraries({ ...target, sourceScope, subtest: subtest || undefined, dryRun });
+        const result = await adminCopyToLibraries({
+          ...target,
+          sourceScope,
+          subtest: subtest || undefined,
+          ...collectionChoiceRequest(copyChoices),
+          dryRun,
+        });
         setCopyPreview(result);
         if (!dryRun) {
           setToast({ variant: 'success', message: `Copy applied to ${result.libraries.length} librar${result.libraries.length === 1 ? 'y' : 'ies'}.` });
@@ -585,7 +630,8 @@ function SeveralPanel({
           covers all 12 OET professions; &ldquo;All independent libraries&rdquo; covers the nine independent libraries only
           (Physiotherapy and the eight Modified Allied Health professions). Items are added by id, so nothing is uploaded twice.
           Each library is changed and recorded separately, and every step can be repeated safely. A library that already holds a
-          video itself is left as it is.
+          video itself is left as it is. Replace changes only the libraries that hold the item being taken out. Nursing G9 and
+          independent library videos stay with their own course and are not shared.
         </p>
 
         <fieldset className="space-y-2">
@@ -676,6 +722,24 @@ function SeveralPanel({
             />
           )}
         </div>
+
+        {action === 'copy' && copyCollections.length > 0 ? (
+          <div className="space-y-2">
+            <h3 className="text-sm font-bold text-admin-fg-strong">Collections</h3>
+            <p className="text-xs text-admin-fg-muted">
+              Default copies every collection that holds matching videos. Choose &ldquo;Only&rdquo; on one or more to copy just
+              those, or &ldquo;Leave out&rdquo; to skip a collection.
+            </p>
+            <CollectionChoiceList
+              collections={copyCollections}
+              choices={copyChoices}
+              onChoose={(id, choice) => {
+                setCopyChoices((prev) => ({ ...prev, [id]: choice }));
+                clearResults();
+              }}
+            />
+          </div>
+        ) : null}
 
         {needsItem ? (
           <div className="space-y-3">

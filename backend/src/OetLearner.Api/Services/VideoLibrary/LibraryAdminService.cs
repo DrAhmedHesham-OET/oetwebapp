@@ -410,10 +410,11 @@ public sealed class LibraryAdminService(LearnerDbContext db)
         var source = (request.SourceScope ?? VideoVisibilityScopes.FullMedicine).Trim().ToUpperInvariant();
         if (!VideoVisibilityScopes.All.Contains(source)
             || string.Equals(source, library, StringComparison.Ordinal)
-            || string.Equals(source, VideoVisibilityScopes.Shared, StringComparison.Ordinal))
+            || string.Equals(source, VideoVisibilityScopes.Shared, StringComparison.Ordinal)
+            || IsLockedToOwnCourse(source))
         {
             throw ApiException.Validation("invalid_source_scope",
-                "The source must be another course scope such as FULL_MEDICINE.");
+                "The source must be another course scope such as FULL_MEDICINE. Nursing G9 and independent library videos stay with their own course.");
         }
 
         var subtest = string.IsNullOrWhiteSpace(request.Subtest) ? null : request.Subtest.Trim().ToLowerInvariant();
@@ -521,6 +522,12 @@ public sealed class LibraryAdminService(LearnerDbContext db)
         var kind = NormaliseKind(request.Kind);
         var itemId = RequireItemId(request.ItemId);
         var videoIds = await RequireItemAsync(library, kind, itemId, ct);
+        if (kind == LibraryMembership.KindVideo && (await ShareableVideoIdsAsync(new List<string> { itemId }, ct)).Count == 0)
+        {
+            throw ApiException.Validation("library_item_locked",
+                "This video stays with its own course (Nursing G9 or an independent library), so learners of another library would not see it.");
+        }
+        if (videoIds.Count > 0) videoIds = await ShareableVideoIdsAsync(videoIds, ct);
 
         var added = await AddRowsAsync(library, kind, [itemId], LibraryMembership.SourceManual, adminId, ct);
         if (kind == LibraryMembership.KindCollection)
@@ -623,8 +630,9 @@ public sealed class LibraryAdminService(LearnerDbContext db)
         return new(lines);
     }
 
-    /// <summary>Replace one shared item by another in each chosen library: the old one is taken out (a collection takes its videos
-    /// with it unless another member collection lists them) and the new one is put in, with no re-upload and no new video id.</summary>
+    /// <summary>Replace one shared item by another in each chosen library that holds it: the new one is put in and the old one is
+    /// taken out (a collection takes its videos with it unless another member collection lists them), with no re-upload and no new
+    /// video id.</summary>
     public async Task<LibraryMultiResult<LibraryItemResult>> ReplaceItemManyAsync(
         string adminId, string adminName, LibraryMultiReplaceRequest request, CancellationToken ct)
     {
@@ -649,9 +657,17 @@ public sealed class LibraryAdminService(LearnerDbContext db)
             // Validates both items for this library before anything changes in it.
             await RequireItemAsync(scope, kind, removeId, ct);
             await RequireItemAsync(scope, kind, addId, ct);
+            // Only a library that holds the old item gets the new one: replacing must not widen who sees it.
+            if (!await db.LibraryMemberships.AsNoTracking()
+                    .AnyAsync(m => m.LibraryScope == scope && m.ItemKind == kind && m.ItemId == removeId, ct))
+            {
+                lines.Add(new(scope, Libraries[scope].Label, new LibraryItemResult(kind, addId, false, false, 0)));
+                continue;
+            }
+            // Add first: a refusal or failure then leaves the old item where it was, and a re-run finishes the job.
+            var added = await AddItemAsync(adminId, adminName, scope, new LibraryItemRequest(kind, addId, request.IncludeContents), ct);
             var removed = await RemoveItemAsync(adminId, adminName, scope,
                 new LibraryItemRequest(kind, removeId, request.IncludeContents), ct);
-            var added = await AddItemAsync(adminId, adminName, scope, new LibraryItemRequest(kind, addId, request.IncludeContents), ct);
             lines.Add(new(scope, Libraries[scope].Label,
                 new LibraryItemResult(kind, addId, true, removed.Changed || added.Changed, added.VideosAffected)));
         }
@@ -801,6 +817,19 @@ public sealed class LibraryAdminService(LearnerDbContext db)
 
     private static bool IsNative(string? visibilityScope, string library)
         => string.Equals(visibilityScope?.Trim(), library, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>VideoEntitlementService keeps these locked to their own course, so a membership row elsewhere would show nothing.</summary>
+    private static bool IsLockedToOwnCourse(string? visibilityScope)
+        => VideoVisibilityScopes.IsNursingG9(visibilityScope) || VideoVisibilityScopes.IsLibraryScope(visibilityScope);
+
+    private async Task<List<string>> ShareableVideoIdsAsync(List<string> videoIds, CancellationToken ct)
+    {
+        var videos = await db.LibraryVideos.AsNoTracking()
+            .Where(v => videoIds.Contains(v.Id))
+            .Select(v => new { v.Id, v.VisibilityScope })
+            .ToListAsync(ct);
+        return videos.Where(v => !IsLockedToOwnCourse(v.VisibilityScope)).Select(v => v.Id).ToList();
+    }
 
     private static string StatusLabel(ContentStatus status) => VideoLibraryAdminService.StatusLabel(status);
 }
