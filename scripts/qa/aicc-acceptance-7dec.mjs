@@ -3746,6 +3746,16 @@ async function finalChecks() {
     check('F6', `budget meter ${usd(policy.currentSpendUsd)}; this month from usage rows: API ${usd(out.budget.apiUsd)}, subscription-equivalent ${usd(out.budget.subscriptionEquivalentUsd)}; caps ${policy.enforceSpendCaps ? 'on' : 'off'}, budget ${usd(policy.monthlyBudgetUsd)}`,
       Math.abs(Number(policy.currentSpendUsd) - out.budget.apiUsd) < 1);
   });
+  // F9 (item 04): the 16 Nov to 16 Dec analytics total split by how it is paid, and the 30-day money block.
+  await section('F9', async () => {
+    const a = await admin.get('/v1/admin/ai-analytics/summary?from=2026-11-16&to=2026-12-16');
+    const money = (await admin.get('/v1/admin/ai/pipelines/cost-breakdown?window=30d')).selected?.money;
+    const total = (keep) => (a.byProvider ?? []).filter(keep).reduce((sum, r) => sum + Number(r.costUsd ?? 0), 0);
+    const isSubscription = (r) => /^writing-(claude|codex)-sub/.test(String(r.provider));
+    out.finance = { totalUsd: a.totalCostUsd, apiUsd: total((r) => !isSubscription(r)), subscriptionUsd: total(isSubscription), byProvider: a.byProvider, money };
+    check('F9', `analytics 16 Nov to 16 Dec ${usd(a.totalCostUsd)} = API-priced estimate ${usd(out.finance.apiUsd)} + subscription-equivalent ${usd(out.finance.subscriptionUsd)}; 30-day gross API ${usd(money?.grossApiUsd)}, promo used ${usd(money?.promoConsumedUsd)}, out of pocket ${usd(money?.outOfPocketUsd)}`, 'INFO');
+    for (const r of a.byProvider ?? []) say(`    ${r.provider}: ${r.calls} calls, ${usd(r.costUsd)}`);
+  });
   await section('F4', async () => {
     const list = (await admin.get(`${AICC}/assets?skill=writing&assetType=writing_task&take=200`)).items ?? [];
     const published = list.find((a) => a.currentStatus === 'published');
