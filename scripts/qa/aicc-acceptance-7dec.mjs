@@ -3706,6 +3706,20 @@ async function finalChecks() {
     check('F7', `Writing background jobs ${crons === true ? 'on' : crons === false ? 'OFF' : 'unknown'}; ${list.total} attempt(s) "assessing", ${finished.length} of them with a finished letter`, finished.length === 0);
     for (const r of finished.slice(0, 10)) say(`    ${r.id}: letter ${r.submission}${r.failure ? '/' + r.failure : ''}`);
   });
+  // F8 (final QA 16 Dec 2026, item 01): published Listening papers with their audio lengths, section clocks and Part B cue times.
+  await section('F8', async () => {
+    const papers = (await admin.get('/v1/admin/papers?subtest=listening&status=Published&pageSize=100')).filter((p) => p.status === 'Published');
+    out.listeningPapers = [];
+    for (const p of papers) {
+      const audio = (p.assets ?? []).filter((a) => a.media?.durationSeconds).map((a) => `${a.part || 'all'}=${a.media.durationSeconds}s`);
+      const extracts = (await adminTry(`/v1/admin/papers/${p.id}/listening/extracts`))?.extracts ?? [];
+      const partB = extracts.filter((e) => /^B/.test(e.partCode));
+      out.listeningPapers.push({ id: p.id, title: clip(p.title, 40), audio, clocks: extracts.filter((e) => /^(A|C)[12]$/.test(e.partCode)).map((e) => `${e.partCode}=${e.timeLimitSeconds ?? '-'}`), partB: partB.length, partBCues: partB.filter((e) => e.audioStartMs != null).length });
+    }
+    const cued = out.listeningPapers.filter((r) => r.partB === 6 && r.partBCues === 6).length;
+    check('F8', `${out.listeningPapers.length} published Listening paper(s); ${cued} with a start time for each of the six Part B extracts`, 'INFO');
+    for (const r of out.listeningPapers) say(`    paper ${r.id} "${r.title}" audio [${r.audio.join(' ')}] clocks [${r.clocks.join(' ')}] B cues ${r.partBCues}/${r.partB}`);
+  });
   // F5 (16 Dec 2026 handover item 02): named Paper attempts (version_id = attempt ids, comma separated) are read back.
   await section('F5', async () => {
     out.paperAttempts = [];
