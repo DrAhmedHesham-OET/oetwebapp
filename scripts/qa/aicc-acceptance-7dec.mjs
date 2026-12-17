@@ -818,20 +818,22 @@ async function paperAttempt(learner, task, name, pages, font, dir) {
   out.released = released;
   check('P6', `${name}: ${released ? 'result released' : `not released (${attempt.state})`} after ${Math.round((Date.now() - submittedMs) / 1000)} s from submit (${Math.round((Date.now() - startedMs) / 60_000)} min from start)`, released);
 
+  // The admin record is read and stored FIRST: a learner re-sign-in after the long wait (the runner network is asked for a
+  // device code) must never lose the diagnosis of a letter that did not release.
   const detail = await adminTry(`/v1/admin/writing/paper/attempts/${id}`);
-  const transcript = await learner.call('GET', `/v1/writing/paper/attempts/${id}/transcript`);
-  const ocrText = detail?.transcriptText ?? transcript.json?.text ?? '';
   const calls = [...(detail?.ocrCallRows ?? []), ...(detail?.gradingCalls ?? [])];
-  const diff = tokenDiff(task.text, ocrText);
-  out.ocrText = ocrText;
-  out.diff = diff;
-  out.transcript = transcript.ok ? { source: transcript.json?.source, verified: transcript.json?.verified, excludedPrintedLines: transcript.json?.excludedPrintedLines } : { status: transcript.status };
   out.admin = detail?.error ? detail : {
     status: detail?.attempt?.status, verificationState: detail?.attempt?.verificationState, statusReason: detail?.attempt?.statusReason,
     lastErrorCode: detail?.attempt?.lastErrorCode, submission: detail?.submission ?? null, excluded: detail?.excluded ?? [],
     ocrCostUsd: detail?.ocrCostUsd, gradingCostUsd: detail?.gradingCostUsd, totalCostUsd: detail?.totalCostUsd, cashCostUsd: detail?.cashCostUsd,
     calls: calls.map((c) => ({ at: c.at, stage: c.stage, featureCode: c.featureCode, provider: c.provider, model: c.model, outcome: c.outcome, errorCode: c.errorCode, costUsd: c.costUsd, cashUsd: c.cashUsd })),
   };
+  const transcript = await learner.call('GET', `/v1/writing/paper/attempts/${id}/transcript`).catch((error) => ({ ok: false, status: 0, error: message(error) }));
+  const ocrText = detail?.transcriptText ?? transcript.json?.text ?? '';
+  const diff = tokenDiff(task.text, ocrText);
+  out.ocrText = ocrText;
+  out.diff = diff;
+  out.transcript = transcript.ok ? { source: transcript.json?.source, verified: transcript.json?.verified, excludedPrintedLines: transcript.json?.excludedPrintedLines } : { status: transcript.status };
   if (ocrText) {
     const detected = await admin.post(`${AICC}/writing/assess/detect`, { taskText: '', caseNotes: '', letterText: ocrText }).catch((error) => ({ error: message(error) }));
     out.detect = detected;
