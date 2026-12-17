@@ -203,4 +203,9 @@ public static partial class Tunables
         "aicc.reading.solver_model", AreaAiCommandCentre, "Reading Factory: model of the no-key solver",
         "Model id used on the solver provider. Default gemini-3.5-flash.",
         "gemini-3.5-flash");
+
+    public static readonly Tunable<int> AiccReadingMaxOutputTokens = Int(
+        "aicc.reading.max_output_tokens", AreaAiCommandCentre, "Reading Factory: writer output ceiling",
+        "The max_tokens sent on a Reading Factory writer call that thinks (thinking tokens count against it). A reply that does not fit is cut and the step fails. Default 128000, the Claude 5 output maximum.",
+        128000, 16000, 200000, "tokens");
 }

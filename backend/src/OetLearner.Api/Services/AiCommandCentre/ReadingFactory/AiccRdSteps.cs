@@ -65,20 +65,32 @@ public abstract class AiccRdStepBase(IAiccRdSourceService source, IAiccModelCall
     protected static string RulebookPrefix(AiccRdPack pack)
         => "RULEBOOK\n" + pack.Rulebook + "\n\nPRECEDENCE\n" + pack[AiccRdFiles.Precedence] + "\n\n";
 
-    protected async Task<T> AskAsync<T>(AiccStepContext ctx, string purpose, string role, AiccWrModelConfig cfg, string prompt, int? cachePrefix,
-        Func<AiccModelCallResult, T?> read, CancellationToken ct) where T : class
+    protected async Task<T> AskAsync<T>(AiccStepContext ctx, string purpose, string role, AiccWrModelConfig cfg, string prompt, string schema,
+        int? cachePrefix, Func<AiccModelCallResult, T?> read, CancellationToken ct) where T : class
     {
+        // Every reply is checked against this schema, so the model has to be shown it.
+        prompt += "\n\nIO SCHEMA of the JSON asked for above (every name under \"required\" must be present; a schema of type array describes the answers list)\n" + schema;
+        var received = "no JSON object";
         for (var call = 1; call <= 2; call++)
         {
             // Unique per run, attempt and call: the gateway refuses a repeated (resource, version), so a retried or resumed step must not reuse one.
             var reply = await caller.CallAsync(new AiccModelCallRequest(purpose, ctx.Job.AgentId, AiccSkills.Reading, null, null, null, role,
                 cfg.Provider, cfg.Model, cfg.Effort, prompt, ctx.Job.CreatedBy, $"rd:{ctx.Job.Id}:{role}", ctx.Job.Id, ctx.Step.Id,
-                CallNumber: ctx.Job.Version * 100 + ctx.Step.AttemptCount * 10 + call, UserCachePrefixChars: cachePrefix), ct);
+                CallNumber: ctx.Job.Version * 100 + ctx.Step.AttemptCount * 10 + call, UserCachePrefixChars: cachePrefix,
+                MaxOutputTokens: Tunables.AiccReadingMaxOutputTokens.Value), ct);
             if (read(reply) is { } value) return value;
+            // Field names only, so the admin can see what was wrong without the content.
+            if (ParseObject(reply.Completion) is { } got)
+                received = "fields " + string.Join(", ", got.Select(p => p.Key).Take(8))
+                           + (MissingRequired(got, schema) is { Count: > 0 } missing ? "; missing " + string.Join(", ", missing.Take(4)) : "");
         }
 
-        throw ApiException.Conflict("aicc_rd_unreadable", $"The {role} reply was not the expected JSON, also after one retry. Resume the job to try again.");
+        throw ApiException.Conflict("aicc_rd_unreadable", $"The {role} reply was not the expected JSON, also after one retry (received: {received}). Resume the job to try again.");
     }
+
+    /// <summary>A reply that skips or renames a question id would otherwise be read as "not guessed".</summary>
+    protected static bool AnswersEvery(JsonArray answers, JsonArray questions)
+        => Objects(questions).All(q => Objects(answers).Any(a => Str(a, "id") == Str(q, "id")));
 
     protected static JsonObject Question(JsonObject item) => new()
     {
@@ -107,9 +119,9 @@ public sealed class AiccRdPlanStep(IAiccRdSourceService source, IAiccModelCaller
                          .Replace("{COMMISSION}", commission.ToJsonString())
                          .Replace("{REGISTERS}", JsonSupport.Serialize(registers))
                      + "\n\nThis run builds Part A only (four texts, A to D). Plan only Part A: give blueprint.part_a with word_range and per_text_range as two numbers each and item_mix "
-                     + "as a count per item type name of the paper schema, and a source plan for the four Part A texts.";
+                     + "as a count per item type (MatchingTextReference, ShortAnswer, SentenceCompletion), and a source plan for the four Part A texts.";
 
-        var plan = await AskAsync(ctx, AiccPurposes.Generation, "rd_planner", AiccRdModels.Writer(ctx.Bundle), prompt, prefix.Length, reply =>
+        var plan = await AskAsync(ctx, AiccPurposes.Generation, "rd_planner", AiccRdModels.Writer(ctx.Bundle), prompt, pack[AiccRdFiles.PlannerIo], prefix.Length, reply =>
             ParseObject(reply.Completion) is { } o
             && MissingRequired(o, pack[AiccRdFiles.PlannerIo]).Count == 0
             && AiccRdBlueprint.Usable(o["blueprint"]) ? o : null, ct);
@@ -156,7 +168,7 @@ public sealed class AiccRdPassagesStep(IAiccRdSourceService source, IAiccModelCa
                          .Replace("{SOURCE_PLAN}", state["sourcePlan"]?.ToJsonString() ?? "[]")
                      + "\n\nThis run builds Part A only. Return exactly four passages with part \"A\", labelled Text A, Text B, Text C and Text D.";
 
-        var written = await AskAsync(ctx, AiccPurposes.Generation, "rd_passage_writer", AiccRdModels.Writer(ctx.Bundle), prompt, prefix.Length, reply =>
+        var written = await AskAsync(ctx, AiccPurposes.Generation, "rd_passage_writer", AiccRdModels.Writer(ctx.Bundle), prompt, pack[AiccRdFiles.PassageIo], prefix.Length, reply =>
         {
             if (ParseObject(reply.Completion) is not { } o || MissingRequired(o, pack[AiccRdFiles.PassageIo]).Count > 0) return null;
             var partA = Objects(o["passages"]).Where(p => Str(p, "part") is null or "A").OrderBy(p => Str(p, "label"), StringComparer.OrdinalIgnoreCase).ToList();
@@ -211,14 +223,18 @@ public sealed class AiccRdItemsStep(IAiccRdSourceService source, IAiccModelCalle
                          .Replace("{RUBRIC}", "(given above under RUBRIC)")
                          .Replace("{EXEMPLARS}", "(given above under LABELLED EXAMPLES)")
                      + "\n\nThis run builds Part A only. Return only Part A items, numbered from 1. text_ref is the id of the passage the item rests on. "
-                     + "revised.key is the single correct answer (the text letter for a matching item).";
+                     + "type is MatchingTextReference, ShortAnswer or SentenceCompletion, in the numbers the blueprint's item_mix gives. "
+                     + "revised is {\"stem\": the printed question or gapped sentence, \"key\": the single correct answer (the text letter for a matching item), "
+                     + "\"accepted\": [other accepted written forms]}. A written key is copied word for word from its passage. "
+                     + "evidence is {\"quote\": words copied exactly from that passage, \"location\": where they are}.";
 
-        var written = await AskAsync(ctx, AiccPurposes.Generation, "rd_item_writer", AiccRdModels.Writer(ctx.Bundle), prompt, prefix.Length, reply =>
+        var written = await AskAsync(ctx, AiccPurposes.Generation, "rd_item_writer", AiccRdModels.Writer(ctx.Bundle), prompt, pack[AiccRdFiles.ItemIo], prefix.Length, reply =>
         {
             if (ParseObject(reply.Completion) is not { } o || MissingRequired(o, pack[AiccRdFiles.ItemIo]).Count > 0) return null;
             var partA = Objects(o["items"]).Where(i => Str(i, "part") is null or "A").OrderBy(i => Int(i, "number")).ToList();
             // Numbers must be distinct: they become the item ids the solver answers by.
-            return partA.Count > 0 && partA.All(i => Int(i, "number") is not null) && partA.Select(i => Int(i, "number")).Distinct().Count() == partA.Count ? partA : null;
+            return partA.Count > 0 && partA.All(i => Int(i, "number") is not null
+                    && !string.IsNullOrWhiteSpace(Str(i["revised"], "stem")) && !string.IsNullOrWhiteSpace(Str(i["revised"], "key"))) && partA.Select(i => Int(i, "number")).Distinct().Count() == partA.Count ? partA : null;
         }, ct);
 
         var paperId = Str(state, "paperId") ?? "READING-A";
@@ -252,14 +268,14 @@ public sealed class AiccRdSolveStep(IAiccRdSourceService source, IAiccModelCalle
         var texts = string.Join("\n\n", Objects(state["passages"]).Select(p => $"{Str(p, "label")}: {Str(p, "title")}\n{Str(p, "body")}"));
         var questions = new JsonArray(Objects(state["items"]).Select(i => (JsonNode?)Question(i)).ToArray());
         var prompt = PromptBody(pack[AiccRdFiles.SolverPrompt]).Replace("{TEXTS}", texts).Replace("{QUESTIONS}", questions.ToJsonString())
-                     + "\n\nReply with one JSON object {\"answers\": [...]} where answers is the list described above, one entry per question id.";
+                     + "\n\nReply with one JSON object {\"answers\": [...]} where answers is the list described above, one entry per question id, with each id copied exactly.";
 
-        var answers = await AskAsync(ctx, AiccPurposes.Simulation, "rd_solver", solver, prompt, null, reply =>
+        var answers = await AskAsync(ctx, AiccPurposes.Simulation, "rd_solver", solver, prompt, pack[AiccRdFiles.SolverIo], null, reply =>
         {
             if (AiccRdModels.Family(reply.Provider) == "claude")
                 throw ApiException.Conflict("aicc_rd_solver_claude", "The no-key solve was answered by a Claude model, so it is void. Check the solver provider and the light-model routing.");
             var list = ParseArray(reply.Completion, "answers");
-            return list is { Count: > 0 } && MissingRequired(list, pack[AiccRdFiles.SolverIo]).Count == 0 ? list : null;
+            return list is { Count: > 0 } && AnswersEvery(list, questions) && MissingRequired(list, pack[AiccRdFiles.SolverIo]).Count == 0 ? list : null;
         }, ct);
 
         state["solves"] = answers.DeepClone();
@@ -288,11 +304,11 @@ public sealed class AiccRdLeakStep(IAiccRdSourceService source, IAiccModelCaller
 
         var solver = AiccRdModels.Solver(AiccRdModels.Writer(ctx.Bundle).Provider);
         var prompt = PromptBody(pack[AiccRdFiles.LeakPrompt]).Replace("{QUESTIONS}", questions.ToJsonString())
-                     + "\n\nReply with one JSON object {\"answers\": [...]} where answers is the list described above.";
-        var answers = await AskAsync(ctx, AiccPurposes.Simulation, "rd_leak", solver, prompt, null, reply =>
+                     + "\n\nReply with one JSON object {\"answers\": [...]} where answers is the list described above, one entry per question id, with each id copied exactly.";
+        var answers = await AskAsync(ctx, AiccPurposes.Simulation, "rd_leak", solver, prompt, pack[AiccRdFiles.LeakIo], null, reply =>
         {
             var list = ParseArray(reply.Completion, "answers");
-            return list is { Count: > 0 } && MissingRequired(list, pack[AiccRdFiles.LeakIo]).Count == 0 ? list : null;
+            return list is { Count: > 0 } && AnswersEvery(list, questions) && MissingRequired(list, pack[AiccRdFiles.LeakIo]).Count == 0 ? list : null;
         }, ct);
 
         state["leakage"] = answers.DeepClone();

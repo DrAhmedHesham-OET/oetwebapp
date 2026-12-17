@@ -193,7 +193,9 @@ public sealed record AiccModelCallRequest(
     string? JobId = null, string? StepId = null, string? AssetVersionId = null, int CallNumber = 1,
     int? UserCachePrefixChars = null, string? Operation = null,
     // A-01: the provider whose call failed before this one, when this call is a fallback hop (null = the first choice). Recorded in the ledger.
-    string? FallbackFrom = null);
+    string? FallbackFrom = null,
+    // Output ceiling for a thinking Claude call that needs more than the default.
+    int? MaxOutputTokens = null);
 
 public sealed record AiccModelCallResult(string Completion, string Provider, string Model, string LedgerEntryId, decimal CostUsd, int LatencyMs, string? UsageRecordId);
 
@@ -274,7 +276,7 @@ public sealed class AiccModelCaller(
                 Provider = r.Provider,
                 Model = r.Model,
                 Temperature = r.Purpose == AiccPurposes.Review ? 0 : 0.4,
-                MaxTokens = anthropic && r.Effort is not null ? ThinkingMaxTokens : MaxTokens,
+                MaxTokens = anthropic && r.Effort is not null ? r.MaxOutputTokens ?? ThinkingMaxTokens : MaxTokens,
                 EnableExtendedThinking = anthropic && r.Effort is not null,
                 ThinkingEffort = anthropic ? r.Effort : null,
                 ResponseFormatJson = anthropic ? null : "json_object",
