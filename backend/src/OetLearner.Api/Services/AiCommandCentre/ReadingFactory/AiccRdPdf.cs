@@ -96,10 +96,13 @@ internal static class AiccRdPdf
     }
 
     private static void Ask(ColumnDescriptor column, JsonObject question)
-    {
-        column.Item().Text($"{Str(question, "number")}.  {Str(question, "stem")}");
-        if (question["options"] is JsonObject options) Choices(column, options);
-    }
+        // One block, so a page break never separates a question from its options.
+        => column.Item().ShowEntire().Column(block =>
+        {
+            block.Spacing(4);
+            block.Item().Text($"{Str(question, "number")}.  {Str(question, "stem")}");
+            if (question["options"] is JsonObject options) Choices(block, options);
+        });
 
     private static void Choices(ColumnDescriptor column, JsonObject options)
     {
