@@ -132,7 +132,9 @@ public sealed class AiccRdDraftPaperService(
         var isListening = AiccRd.IsListening(skill);
         // Audio made after a load is not added to that paper: archive the draft and load it again.
         var audio = isListening ? await AudioAsync(ids, ct) : null;
-        var title = string.IsNullOrWhiteSpace(body.Title) ? $"{AiccRd.Name(skill)}: {Str(parts[0].Paper, "title")}" : body.Title.Trim();
+        // The first part's own title starts "Reading Part A:", which named a whole paper after one part.
+        var topic = System.Text.RegularExpressions.Regex.Replace(Str(parts[0].Paper, "title") ?? "", @"^\w+ Part [ABC]:\s*", "");
+        var title = string.IsNullOrWhiteSpace(body.Title) ? $"{AiccRd.Name(skill)} full paper (Parts A, B and C): {topic}" : body.Title.Trim();
         title = "[AICC DRAFT, NOT APPROVED] " + (title.Length > 140 ? title[..140] : title);
 
         var row = existing;
