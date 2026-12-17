@@ -390,6 +390,10 @@ public static partial class Tunables
         "writing.paper_hold_max_hours", AreaWriting, "Held paper letter: stop retrying after",
         "Automatic retries of a held paper letter stop after this long; the letter then stays unpublished (an admin can correct or regrade it) and no credit is spent twice. Default 72.", 72, 1, 720, "hours");
 
+    public static readonly Tunable<int> WritingPaperReleaseHeadStartMinutes = Int(
+        "writing.paper_release_head_start_minutes", AreaWriting, "Paper letter: count the result window from the upload",
+        "The result window of a handwritten letter starts when the candidate uploads the pages, not when the handwriting has been read. This caps how far back the start may move, so a slowly read letter still has time for its second review. 0 = start when the handwriting has been read. Default 5.", 5, 0, 14, "minutes");
+
     public static readonly Tunable<int> WritingPaperFeedbackGateMaxRegrades = Int(
         "writing.paper_feedback_gate_max_regrades", AreaWriting, "Feedback check: fresh grades before holding",
         "When a paper letter's feedback criticises text the candidate did not write (printed booklet text, a removed line), the result is discarded and graded again from scratch, at most this many times; after that it is held for an admin. Default 2.", 2, 0, 5, "regrades");

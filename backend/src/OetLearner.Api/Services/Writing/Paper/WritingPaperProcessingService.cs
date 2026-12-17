@@ -1515,6 +1515,16 @@ public sealed class WritingPaperProcessingService(
         }
 
         var now = clock.GetUtcNow();
+        // The candidate waits from the upload, so the result window (SubmittedAt + 15 min) counts from there; capped, and only ever moved earlier.
+        var head = Tunables.WritingPaperReleaseHeadStartMinutes.Value;
+        if (head > 0 && attempt.UploadCompletedAt is { } uploaded)
+        {
+            var capped = now.AddMinutes(-head);
+            var anchor = uploaded > capped ? uploaded : capped;
+            await db.WritingSubmissions.Where(s => s.Id == response.Id && s.SubmittedAt > anchor)
+                .ExecuteUpdateAsync(set => set.SetProperty(s => s.SubmittedAt, anchor), ct);
+        }
+
         attempt.SubmissionId = response.Id;
         attempt.TranscriptText = transcript;
         attempt.VerificationState = verification;
