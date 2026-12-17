@@ -43,8 +43,128 @@ public sealed class ElevenLabsListeningTtsSynthesisProvider(
         if (string.IsNullOrWhiteSpace(options.ElevenLabsApiKey))
             throw new InvalidOperationException("ElevenLabs is not configured for listening synthesis (missing API key).");
 
-        var voice = options.ElevenLabsDefaultVoiceId;
         var model = string.IsNullOrWhiteSpace(options.ElevenLabsModel) ? Tunables.ListeningElevenLabsFallbackModel.Value : options.ElevenLabsModel;
+        var take = await SynthesizeVoiceAsync(text, options.ElevenLabsDefaultVoiceId, model, options.ElevenLabsStability, options.ElevenLabsSimilarityBoost,
+            options.ElevenLabsStyle, options.ElevenLabsUseSpeakerBoost, newTake, ct);
+        return take.Audio;
+    }
+
+    /// <summary>
+    /// One conversation section: the turns are voiced together, so the gaps between speakers are the voices' own. 16 kHz mono PCM with where
+    /// each turn starts and ends. Not cached here: the caller keeps the audio together with its timings.
+    /// </summary>
+    public async Task<(byte[] Audio, IReadOnlyList<(double Start, double End)> Turns)> SynthesizeDialogueAsync(
+        IReadOnlyList<(string Voice, string Text)> turns, string model, double stability, Func<int, Task> billed, CancellationToken ct)
+    {
+        var options = await optionsProvider.GetAsync(ct);
+        if (string.IsNullOrWhiteSpace(options.ElevenLabsApiKey))
+            throw new InvalidOperationException("ElevenLabs is not configured for listening synthesis (missing API key).");
+        var url = $"{ElevenLabsApiEndpoint.NormalizeBaseUrl(options.ElevenLabsTtsBaseUrl)}/text-to-dialogue/with-timestamps?output_format={OutputFormat}";
+        var payloadMap = new Dictionary<string, object?>
+        {
+            ["inputs"] = turns.Select(t => new { text = t.Text, voice_id = t.Voice }).ToArray(),
+            ["model_id"] = model,
+            ["settings"] = new { stability },
+        };
+        var locator = ElevenLabsPronunciationLocator.Build(options.ElevenLabsPronunciationDictionaryId, options.ElevenLabsPronunciationDictionaryVersionId);
+        if (locator is not null) payloadMap["pronunciation_dictionary_locators"] = new[] { locator };
+
+        var characters = turns.Sum(t => t.Text.Length);
+        var usageContext = new AiUsageContext(
+            UserId: null, AuthAccountId: null, TenantId: null,
+            FeatureCode: AiFeatureCodes.ListeningTtsSynthesize,
+            RulebookVersion: null, PromptTemplateId: null, SystemPrompt: null, UserPrompt: null,
+            StartedAt: DateTimeOffset.UtcNow);
+        var usageTrace = $"tts.chars={characters}";
+        var stopwatch = Stopwatch.StartNew();
+        using var request = new HttpRequestMessage(HttpMethod.Post, url);
+        request.Headers.Add("xi-api-key", options.ElevenLabsApiKey);
+        request.Content = new StringContent(JsonSerializer.Serialize(payloadMap), Encoding.UTF8, "application/json");
+
+        string body;
+        try
+        {
+            // A long conversation takes longer than the client's default, and a call abandoned after it starts is paid and lost.
+            var client = httpClientFactory.CreateClient("ConversationElevenLabsClient");
+            client.Timeout = TimeSpan.FromSeconds(Tunables.AiccListeningAudioRequestTimeoutSeconds.Value);
+            using var response = await client.SendAsync(request, ct);
+            body = await response.Content.ReadAsStringAsync(ct);
+            if (!response.IsSuccessStatusCode)
+            {
+                var error = body.Length <= 500 ? body : body[..500];
+                logger.LogWarning("ElevenLabs listening dialogue {Status}: {Err}", (int)response.StatusCode, error);
+                await usageRecorder.RecordFailureAsync(usageContext, UsageProviderCode, model, AiCallOutcome.ProviderError,
+                    $"http_{(int)response.StatusCode}", error, (int)stopwatch.ElapsedMilliseconds, usageTrace, CancellationToken.None);
+                throw new InvalidOperationException($"ElevenLabs listening dialogue failed ({(int)response.StatusCode}): {error}");
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException || (ex is OperationCanceledException && !ct.IsCancellationRequested))
+        {
+            await usageRecorder.RecordFailureAsync(usageContext, UsageProviderCode, model,
+                ex is HttpRequestException ? AiCallOutcome.ProviderError : AiCallOutcome.Timeout,
+                ex is HttpRequestException ? "transport_error" : "timeout", ex.Message,
+                (int)stopwatch.ElapsedMilliseconds, usageTrace, CancellationToken.None);
+            if (ex is HttpRequestException) throw new InvalidOperationException("ElevenLabs could not be reached. Resume the job to try it again.", ex);
+            // It may have worked and been charged, so it is counted as spent and never re-sent by itself.
+            await billed(0);
+            throw ApiException.Conflict("listening_dialogue_unanswered",
+                "ElevenLabs did not answer in time and may still have charged for that section. Resume the job only if you accept paying for it again.");
+        }
+
+        // The call is paid as soon as it succeeds, so it is recorded before the answer is read.
+        await usageRecorder.RecordSuccessAsync(usageContext, UsageProviderCode, model, usage: null, (int)stopwatch.ElapsedMilliseconds,
+            usageTrace, (decimal)Math.Round(characters * Tunables.AiTtsCostPer1kCharsUsd.Value / 1000d, 6), CancellationToken.None);
+
+        var bytes = 0;
+        try
+        {
+            using var answer = JsonDocument.Parse(body);
+            var audio = Convert.FromBase64String(answer.RootElement.GetProperty("audio_base64").GetString() ?? "");
+            bytes = audio.Length;
+            var times = Enumerable.Repeat((Start: -1d, End: -1d), turns.Count).ToArray();
+            foreach (var segment in answer.RootElement.GetProperty("voice_segments").EnumerateArray())
+            {
+                var index = segment.GetProperty("dialogue_input_index").GetInt32();
+                if (index < 0 || index >= times.Length) continue;
+                var start = segment.GetProperty("start_time_seconds").GetDouble();
+                var end = segment.GetProperty("end_time_seconds").GetDouble();
+                times[index] = (times[index].Start < 0 ? start : Math.Min(times[index].Start, start), Math.Max(times[index].End, end));
+            }
+
+            if (audio.Length < 2 || times.All(t => t.Start < 0))
+                throw new InvalidOperationException("ElevenLabs returned no audio, or did not say where any turn is.");
+            // The audio is paid for, so a turn without a time takes the gap between its neighbours instead of losing the take.
+            for (var i = 0; i < times.Length; i++)
+            {
+                if (times[i].Start >= 0) continue;
+                var start = i > 0 ? times[i - 1].End : 0;
+                var end = times.Skip(i + 1).Where(t => t.Start >= 0).Select(t => t.Start).DefaultIfEmpty(audio.Length / 2d / SampleRateHz).First();
+                times[i] = (start, Math.Max(start, end));
+                logger.LogWarning("ElevenLabs listening dialogue gave no time for turn {Turn} of {Turns}.", i + 1, times.Length);
+            }
+
+            return (audio, times);
+        }
+        catch (Exception ex) when (ex is JsonException or KeyNotFoundException or FormatException or InvalidOperationException)
+        {
+            // Charged and unusable: sending it again by itself would only charge again.
+            throw ApiException.Conflict("listening_dialogue_unusable",
+                "ElevenLabs charged for a section but its answer could not be used. Resume the job only if you accept paying for it again.");
+        }
+        finally
+        {
+            await billed(bytes);
+        }
+    }
+
+    /// <summary>One take in a named voice with its own settings (16 kHz mono PCM). <c>ProviderCalled</c> is false when the cache served it.</summary>
+    public async Task<(byte[] Audio, bool ProviderCalled)> SynthesizeVoiceAsync(
+        string text, string voice, string model, double stability, double similarity, double style, bool speakerBoost, bool newTake, CancellationToken ct)
+    {
+        var options = await optionsProvider.GetAsync(ct);
+        if (string.IsNullOrWhiteSpace(options.ElevenLabsApiKey))
+            throw new InvalidOperationException("ElevenLabs is not configured for listening synthesis (missing API key).");
+        var called = false;
         var baseUrl = ElevenLabsApiEndpoint.NormalizeBaseUrl(options.ElevenLabsTtsBaseUrl);
         var url = $"{baseUrl}/text-to-speech/{Uri.EscapeDataString(voice)}?output_format={OutputFormat}";
 
@@ -54,10 +174,10 @@ public sealed class ElevenLabsListeningTtsSynthesisProvider(
             ["model_id"] = model,
             ["voice_settings"] = new
             {
-                stability = options.ElevenLabsStability,
-                similarity_boost = options.ElevenLabsSimilarityBoost,
-                style = options.ElevenLabsStyle,
-                use_speaker_boost = options.ElevenLabsUseSpeakerBoost,
+                stability,
+                similarity_boost = similarity,
+                style,
+                use_speaker_boost = speakerBoost,
             },
         };
 
@@ -71,22 +191,23 @@ public sealed class ElevenLabsListeningTtsSynthesisProvider(
 
         var payload = JsonSerializer.Serialize(payloadMap);
 
-        // The key is built from the options as resolved above (this provider ignores speakerHint and always uses the default voice).
+        // The key is built from exactly what is sent (SynthesizeAsync ignores speakerHint and always uses the default voice).
         var cacheRequest = new TtsCacheRequest(
             Provider: "elevenlabs",
             VoiceId: voice,
             ModelId: model,
             OutputFormat: OutputFormat,
             VoiceSettings: FormattableString.Invariant(
-                $"stability={options.ElevenLabsStability};similarity={options.ElevenLabsSimilarityBoost};style={options.ElevenLabsStyle};boost={options.ElevenLabsUseSpeakerBoost}"),
+                $"stability={stability};similarity={similarity};style={style};boost={speakerBoost}"),
             DictionaryId: locator is null ? null : options.ElevenLabsPronunciationDictionaryId,
             DictionaryVersionId: locator is null ? null : options.ElevenLabsPronunciationDictionaryVersionId,
             Text: text,
             BytesPerSecond: SampleRateHz * 2);
 
         // Only a real provider call reaches this delegate: a cache hit never runs it, so a hit records no usage.
-        return await audioCache.GetOrSynthesizeAsync(cacheRequest, newTake, async () =>
+        var audioBytes = await audioCache.GetOrSynthesizeAsync(cacheRequest, newTake, async () =>
         {
+            called = true;
             var usageContext = new AiUsageContext(
                 UserId: null, AuthAccountId: null, TenantId: null,
                 FeatureCode: AiFeatureCodes.ListeningTtsSynthesize,
@@ -133,5 +254,6 @@ public sealed class ElevenLabsListeningTtsSynthesisProvider(
                 throw;
             }
         }, ct);
+        return (audioBytes, called);
     }
 }

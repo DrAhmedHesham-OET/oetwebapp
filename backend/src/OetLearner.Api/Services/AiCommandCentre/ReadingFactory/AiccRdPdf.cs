@@ -29,12 +29,22 @@ internal static class AiccRdPdf
             {
                 document.Page(page => Frame(page, title + " - Question paper", draft, column =>
                 {
+                    if (Str(candidate, "rubric") is { Length: > 0 } rubric) column.Item().Text(rubric);
                     foreach (var recording in questions.GroupBy(q => Str(q, "text") ?? ""))
                     {
-                        column.Item().PaddingTop(10).Text(recording.Key).FontSize(12).Bold();
-                        column.Item().Text(Instruction(Str(recording.First(), "type") ?? "", listening: true)).Italic();
-                        var heading = "";
-                        foreach (var question in recording)
+                        var asked = recording.ToList();
+                        var heading = Str(asked[0], "heading") ?? "";
+                        // The recording's name, instruction and first question stay together, so none of them is left at the foot of a page.
+                        column.Item().PaddingTop(10).ShowEntire().Column(start =>
+                        {
+                            start.Item().Text(recording.Key).FontSize(12).Bold();
+                            if (Str(asked[0], "context") is { Length: > 0 } context) start.Item().Text(context);
+                            start.Item().Text(Instruction(Str(asked[0], "type") ?? "", listening: true)).Italic();
+                            if (heading.Length > 0) start.Item().PaddingTop(6).Text(heading).Bold();
+                            Ask(start, asked[0]);
+                        });
+                        column.Item().Height(8);
+                        foreach (var question in asked.Skip(1))
                         {
                             if (Str(question, "heading") is { Length: > 0 } next && next != heading)
                             {
@@ -47,6 +57,8 @@ internal static class AiccRdPdf
                             column.Item().Height(8);
                         }
                     }
+
+                    if (Str(candidate, "closing") is { Length: > 0 } closing) column.Item().PaddingTop(10).Text(closing).Bold();
                 }));
             }
             else if (paired)
@@ -117,6 +129,9 @@ internal static class AiccRdPdf
             {
                 column.Item().Text($"{Str(paper, "paper_id")}: {Str(paper, "title")}");
                 column.Item().Text("Verdict: " + (result?.Verdict ?? AiccRdReport.NotRun)).Bold();
+                if (paper["cost"] is JsonObject cost)
+                    column.Item().Text($"Cost of this part: {Str(cost, "model_calls")} model calls, estimated USD {Str(cost, "estimated_usd")}"
+                                       + (Str(cost, "actual_charge_usd") is { Length: > 0 } paid ? $", charged USD {paid}." : ", no charge reported by a provider."));
                 foreach (var item in Objects(paper["items"]))
                 {
                     var revised = item["revised"] as JsonObject;

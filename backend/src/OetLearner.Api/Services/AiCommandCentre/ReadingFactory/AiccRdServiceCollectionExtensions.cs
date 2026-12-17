@@ -7,12 +7,15 @@ public static class AiccRdServiceCollectionExtensions
     {
         services.AddScoped<IAiccRdSourceService, AiccRdSourceService>();
         services.AddScoped<IAiccRdService, AiccRdService>();
+        services.AddScoped<IAiccRdDraftPaperService, AiccRdDraftPaperService>();
         services.AddScoped<IAiccStepHandler, AiccRdPlanStep>();
         services.AddScoped<IAiccStepHandler, AiccRdPassagesStep>();
         services.AddScoped<IAiccStepHandler, AiccRdItemsStep>();
         services.AddScoped<IAiccStepHandler, AiccRdSolveStep>();
         services.AddScoped<IAiccStepHandler, AiccRdLeakStep>();
         services.AddScoped<IAiccStepHandler, AiccRdValidateStep>();
+        services.AddScoped<IAiccStepHandler, AiccRdAudioStep>();
+        services.AddScoped<IAiccRdAudioService, AiccRdAudioService>();
         services.AddScoped<IAiccAssetValidator, AiccRdValidator>();
         return services;
     }

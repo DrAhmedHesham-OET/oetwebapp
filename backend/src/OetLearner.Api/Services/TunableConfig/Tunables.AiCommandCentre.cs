@@ -208,4 +208,64 @@ public static partial class Tunables
         "aicc.reading.max_output_tokens", AreaAiCommandCentre, "Reading and Listening factories: writer output ceiling",
         "The max_tokens sent on a Reading Factory writer call that thinks (thinking tokens count against it). A reply that does not fit is cut and the step fails. Default 128000, the Claude 5 output maximum.",
         128000, 16000, 200000, "tokens");
+
+    public static readonly Tunable<bool> AiccListeningAudioEnabled = Bool(
+        "aicc.listening.audio_enabled", AreaAiCommandCentre, "Listening factory: paid audio production",
+        "Lets an admin turn a Listening draft into audio with ElevenLabs, which costs money. Off (the shipped default) = no audio is produced and no call is made; drafts and estimates still work.",
+        false);
+
+    public static readonly Tunable<int> AiccListeningAudioMaxChars = Int(
+        "aicc.listening.audio_max_chars", AreaAiCommandCentre, "Listening factory: longest programme voiced",
+        "A production run whose narrator lines and scripts are longer than this many characters is refused before anything is sent (default 80000, 1000 to 300000).",
+        80000, 1000, 300000, "characters");
+
+    public static readonly Tunable<int> AiccListeningAudioEncodeTimeoutSeconds = Int(
+        "aicc.listening.audio_encode_timeout_seconds", AreaAiCommandCentre, "Listening factory: time limit for each audio encode",
+        "How long one ffmpeg pass over the whole programme may run before the step fails and can be resumed (default 600, 60 to 3600).",
+        600, 60, 3600, "seconds");
+
+    public static readonly Tunable<string> AiccListeningAudioDialogueModel = Text(
+        "aicc.listening.audio_dialogue_model", AreaAiCommandCentre, "Listening factory: conversation voice model",
+        "The ElevenLabs model that voices each extract as one conversation between its speakers (default eleven_v3). The cast and programme sheet may name another.",
+        "eleven_v3");
+
+    public static readonly Tunable<int> AiccListeningAudioSectionChars = Int(
+        "aicc.listening.audio_section_chars", AreaAiCommandCentre, "Listening factory: characters per conversation request",
+        "An extract is voiced in as few conversation requests as fit under this length, split only between turns (default 1900, 500 to 2000, the provider's recommended maximum).",
+        1900, 500, 2000, "characters");
+
+    public static readonly Tunable<int> AiccRdPatternRun = Int(
+        "aicc.reading.pattern_run", AreaAiCommandCentre, "Factory answer-pattern alert: same letter in a row",
+        "A Reading or Listening draft is held for the editor when the same key letter appears this many times in a row (default 3, 2 to 10). Alerts never change a key.",
+        3, 2, 10, "questions");
+
+    public static readonly Tunable<int> AiccRdPatternRepeat = Int(
+        "aicc.reading.pattern_repeat", AreaAiCommandCentre, "Factory answer-pattern alert: one letter in a block",
+        "A draft is held when one key letter is used this many times within one block of questions (default 4, 2 to 20).",
+        4, 2, 20, "questions");
+
+    public static readonly Tunable<double> AiccRdPatternTellShare = Decimal(
+        "aicc.reading.pattern_tell_share", AreaAiCommandCentre, "Factory answer-pattern alert: share of questions",
+        "A draft is held when the key stands out the same way (longest, shortest, most or fewest words shared with the text, evidence first or last) in more than this share of the questions (default 0.5, 0.2 to 1).",
+        0.5, 0.2, 1, "share");
+
+    public static readonly Tunable<int> AiccRdPatternCopiedWords = Int(
+        "aicc.reading.pattern_copied_words", AreaAiCommandCentre, "Factory answer-pattern alert: copied words",
+        "A question is listed when its key repeats this many words in a row from the text (default 5, 3 to 20).",
+        5, 3, 20, "words");
+
+    public static readonly Tunable<int> AiccListeningAudioRequestTimeoutSeconds = Int(
+        "aicc.listening.audio_request_timeout_seconds", AreaAiCommandCentre, "Listening factory: wait for one conversation request",
+        "How long one paid conversation request may take before it is abandoned (default 420, 60 to 900). Keep it generous: an abandoned request can still be billed.",
+        420, 60, 900, "seconds");
+
+    public static readonly Tunable<string> AiccRdTextLimits = Text(
+        "aicc.reading.text_limits", AreaAiCommandCentre, "Reading factory: extract and long-text limits",
+        "Six numbers: Part B words from and to, Part C words from and to, Part C paragraphs from and to (default 100-150, 700-850, 6-8). A text outside them is held for the editor.",
+        "100-150, 700-850, 6-8");
+
+    public static readonly Tunable<string> AiccRdPartATemplate = Text(
+        "aicc.reading.part_a_template", AreaAiCommandCentre, "Reading factory: Part A item template",
+        "Three numbers: matching, short-answer and sentence-completion questions in Part A (default 7-7-6). Another split is held for a person to verify.",
+        "7-7-6");
 }

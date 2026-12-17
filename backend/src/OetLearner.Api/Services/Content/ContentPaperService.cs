@@ -818,6 +818,9 @@ public sealed class ContentPaperService(
             ?? throw new InvalidOperationException("Paper not found.");
         var wasPublished = paper.Status == ContentStatus.Published;
 
+        // A paper made by the Reading or Listening factory needs its three sign-offs on every part first.
+        await OetLearner.Api.Services.AiCommandCentre.ReadingFactory.AiccRdPaperGate.EnsureSignedOffAsync(db, paper.Id, ct);
+
         // Reading and Listening publication both require provenance, required
         // assets, and a completed structural validation report before learner
         // access. The publish boundary is intentionally fail-closed.

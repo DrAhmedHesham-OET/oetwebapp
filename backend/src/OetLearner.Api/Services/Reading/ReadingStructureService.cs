@@ -770,6 +770,7 @@ public sealed class ReadingStructureService : IReadingStructureService
             IntegrityAcknowledgedAt = source.IntegrityAcknowledgedAt,
         };
         db.ContentPapers.Add(clone);
+        await OetLearner.Api.Services.AiCommandCentre.ReadingFactory.AiccRdPaperGate.CarryToCopyAsync(db, source.Id, clone, ct);
 
         var assetIdBySourceId = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var asset in source.Assets.OrderBy(a => a.DisplayOrder))

@@ -8,7 +8,8 @@ namespace OetLearner.Api.Endpoints;
 
 /// <summary>
 /// The Reading and Listening factories (<c>/reading</c> and <c>/listening</c>). Reading data = <c>AdminAiccReview</c>; commission and accept =
-/// <c>AdminAiccEdit</c>; uploading a source pack = <c>AdminSystemAdmin</c>. Nothing here publishes or imports into the learner platform.
+/// <c>AdminAiccEdit</c>; uploading a source pack = <c>AdminSystemAdmin</c>. Loading three parts into a hidden draft paper =
+/// <c>AdminSystemAdmin</c>, as is estimating or producing Listening audio. Nothing here publishes.
 /// </summary>
 public static class AiccReadingEndpoints
 {
@@ -58,6 +59,32 @@ public static class AiccReadingEndpoints
         r.MapPost("/plan/{jobId}/accept", async (string jobId, AcceptBody body, HttpContext http, IAiccRdService svc, CancellationToken ct)
                 => Results.Ok(new { jobId = await svc.AcceptAsync(skill, jobId, body.BlueprintJson, AiccActor.FromPrincipal(http.User), ct) }))
             .WithAdminWrite("AdminAiccEdit");
+
+        // Listening audio only. Estimating is free; producing is paid, switched off by default and needs an explicit confirmation.
+        if (skill == AiccSkills.Listening)
+        {
+            r.MapPost("/audio/estimate", async (AiccRdAudioBody body, IAiccRdAudioService svc, CancellationToken ct) => Results.Ok(await svc.EstimateAsync(body, ct)))
+                .WithAdminWrite("AdminSystemAdmin");
+
+            r.MapPost("/audio", async (AiccRdAudioBody body, HttpContext http, IAiccRdAudioService svc, CancellationToken ct)
+                    => Results.Ok(new { jobId = await svc.StartAsync(body, AiccActor.FromPrincipal(http.User), ct) }))
+                .WithAdminWrite("AdminSystemAdmin");
+
+            r.MapGet("/audio", async (IAiccRdAudioService svc, CancellationToken ct) => Results.Ok(new { items = await svc.RunsAsync(ct) }))
+                .WithAdminRead("AdminAiccReview");
+
+            r.MapGet("/audio/{jobId}/{file}", async (string jobId, string file, IAiccRdAudioService svc, CancellationToken ct) =>
+                {
+                    var found = await svc.FileAsync(jobId, file, ct);
+                    return Results.File(found.Content, found.ContentType, found.FileName, enableRangeProcessing: true);
+                })
+                .WithAdminRead("AdminAiccReview");
+        }
+
+        // Creates a draft, hidden platform paper from one Part A, B and C version. It never publishes.
+        r.MapPost("/draft-paper", async (AiccRdDraftPaperBody body, HttpContext http, IAiccRdDraftPaperService svc, CancellationToken ct)
+                => Results.Ok(await svc.CreateAsync(skill, body, AiccActor.FromPrincipal(http.User), ct)))
+            .WithAdminWrite("AdminSystemAdmin");
 
         r.MapGet("/versions/{versionId}", async (string versionId, IAiccRdService svc, CancellationToken ct)
                 => Results.Ok(await svc.VersionAsync(skill, versionId, ct)))

@@ -71,7 +71,7 @@ public sealed class FfmpegSpeakingAudioTranscoder(IOptions<SpeakingAudioAssessme
     }
 
     /// <summary>Runs one ffmpeg process: <paramref name="input"/> into its stdin, its stdout returned. Killed on timeout.</summary>
-    private static async Task<byte[]> RunAsync(string executable, string[] arguments, Stream input, TimeSpan timeout, CancellationToken ct)
+    internal static async Task<byte[]> RunAsync(string executable, string[] arguments, Stream input, TimeSpan timeout, CancellationToken ct, Stream? diagnostics = null)
     {
         var start = new ProcessStartInfo(string.IsNullOrWhiteSpace(executable) ? "ffmpeg" : executable)
         {
@@ -138,6 +138,7 @@ public sealed class FfmpegSpeakingAudioTranscoder(IOptions<SpeakingAudioAssessme
                     $"ffmpeg exited with code {process.ExitCode}: {Trim(System.Text.Encoding.UTF8.GetString(errorText.ToArray()))}");
             }
 
+            diagnostics?.Write(errorText.ToArray());
             return output.ToArray();
         }
     }

@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.AiCommandCentre.Writing;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.AiCommandCentre.ReadingFactory;
 
@@ -39,6 +40,14 @@ public static class AiccRdText
     {
         var text = TableRule.Replace((title ?? "") + "\n" + (body ?? ""), " ");
         return Markup.Replace(text, " ").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Count(t => t.Any(char.IsLetterOrDigit));
+    }
+
+    /// <summary>The text a question points at: the full id, else its last segment, as the paper check reads it.</summary>
+    public static JsonObject? TextOf(IReadOnlyList<JsonObject> texts, JsonObject item)
+    {
+        var reference = Str(item, "text_ref")?.Trim() ?? "";
+        return texts.FirstOrDefault(t => string.Equals(Str(t, "id"), reference, StringComparison.OrdinalIgnoreCase))
+               ?? texts.FirstOrDefault(t => string.Equals((Str(t, "id") ?? "").Split('-')[^1], reference.Split('-')[^1], StringComparison.OrdinalIgnoreCase));
     }
 
     public static string Normalise(string? value)
@@ -198,6 +207,76 @@ public static class AiccRdReport
             .Any(x => x.Length > 0 && Regex.IsMatch(stem, $@"(?<!\w){Regex.Escape(x)}(?!\w)", RegexOptions.None, TimeSpan.FromSeconds(1)));
     }
 
+    private static string PatternCheck(string ruleId) => ruleId switch
+    {
+        "X-02" or "X-03" => "key_letter_pattern",
+        "X-09" => "evidence_position",
+        _ => "option_tells",
+    };
+
+    private static int[] Numbers(Tunable<string> setting, int count)
+    {
+        var read = Regex.Matches(setting.Value, @"\d+").Select(m => int.TryParse(m.Value, out var n) ? n : 0).ToArray();
+        return read.Length == count ? read : Regex.Matches(setting.Definition.Default, @"\d+").Select(m => int.Parse(m.Value)).ToArray();
+    }
+
+    private static bool FollowsTemplate(Dictionary<string, int> counts)
+    {
+        var want = Numbers(Tunables.AiccRdPartATemplate, 3);
+        return counts.Count == 3 && counts.GetValueOrDefault(AiccRd.Matching) == want[0]
+               && counts.GetValueOrDefault("ShortAnswer") == want[1] && counts.GetValueOrDefault("SentenceCompletion") == want[2];
+    }
+
+    /// <summary>Body words (title excluded) of each extract or long text, and the paragraphs of a long text.</summary>
+    private static (string, string) ExtractLengths(List<JsonObject> texts, string letter)
+    {
+        if (letter is not ("B" or "C")) return (NotRun, "Applies to Parts B and C.");
+        var limits = Numbers(Tunables.AiccRdTextLimits, 6);
+        var (low, high) = letter == "B" ? (limits[0], limits[1]) : (limits[2], limits[3]);
+        var outside = new List<string>();
+        foreach (var text in texts)
+        {
+            var lines = (AiccRdText.Str(text, "body") ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+            if (lines.Count > 0 && AiccRdText.Normalise(lines[0]) == AiccRdText.Normalise(AiccRdText.Str(text, "title"))) lines.RemoveAt(0);
+            var words = AiccRdText.CountWords(null, string.Join('\n', lines));
+            var paragraphs = lines.Count(l => l[0] is not ('#' or '|'));
+            if (words < low || words > high || letter == "C" && (paragraphs < limits[4] || paragraphs > limits[5]))
+                outside.Add($"{AiccRdText.Str(text, "id")}: {words} words, {paragraphs} paragraphs");
+        }
+
+        return outside.Count == 0 ? (Pass, $"Body words and paragraphs of Part {letter} are inside the limits.") : (Hold, string.Join("; ", outside) + ".");
+    }
+
+    private static (string, string) Statuses(List<JsonObject> texts, List<JsonObject> items)
+    {
+        var bad = texts.Concat(items).Where(x => AiccRdText.Str(x["gs"], "status")?.ToLowerInvariant() is not ("approved" or "draft" or "rejected" or "superseded"))
+            .Select(x => AiccRdText.Str(x, "id") ?? "?").ToList();
+        return bad.Count == 0 ? (Pass, "") : (Fail, "No valid status on: " + string.Join(", ", bad) + ".");
+    }
+
+    /// <summary>Every evidence quote must be findable in its text. Paragraph and sentence numbers are not verified, so this never passes.</summary>
+    private static (string, string) Quotes(List<JsonObject> texts, List<JsonObject> items)
+    {
+        var byId = texts.ToDictionary(t => AiccRdText.Str(t, "id") ?? "", t => AiccRdText.Str(t, "title") + "\n" + AiccRdText.Str(t, "body"), StringComparer.OrdinalIgnoreCase);
+        var missing = new List<string>();
+        var loose = new List<string>();
+        foreach (var item in items)
+        {
+            var key = AiccRdText.Str(item["revised"], "key");
+            var reference = AiccRdText.Str(item, "text_ref") ?? "";
+            var text = byId.GetValueOrDefault(reference)
+                       ?? byId.FirstOrDefault(t => t.Key.EndsWith("-" + (AiccRdText.TextLetter(key) ?? reference), StringComparison.OrdinalIgnoreCase)).Value;
+            var quote = AiccRdText.Str(item["evidence"], "quote")?.Trim();
+            var number = AiccRdText.Str(item, "number") ?? "?";
+            if (string.IsNullOrEmpty(quote) || text is null || !AiccRdText.QuoteInText(quote, text)) missing.Add(number);
+            else if (!Regex.IsMatch(text, $@"(?<!\w){Regex.Escape(quote)}(?!\w)", RegexOptions.None, TimeSpan.FromSeconds(1))) loose.Add(number);
+        }
+
+        if (missing.Count > 0) return (Fail, "Evidence quote not found for question(s) " + string.Join(", ", missing) + ".");
+        return (Hold, (loose.Count == 0 ? "Every quote is word for word." : "Quote is not word for word for question(s) " + string.Join(", ", loose) + ".")
+                      + " Paragraph and sentence numbers need a person.");
+    }
+
     /// <summary>The structural problems of a paper that need no source file.</summary>
     public static List<AiccRdProblem> PaperProblems(JsonObject paper)
     {
@@ -312,6 +391,7 @@ public static class AiccRdReport
         checks.Add(new("leakage_diagnostic", guessed.Count == 0 ? Pass : Hold,
             (guessed.Count == 0 ? "No answer was guessed from the questions alone." : "Guessed without the texts, or printed in the question: question(s) " + string.Join(", ", guessed) + ".")
             + (part.ChoiceType is null ? "" : $" {matched.Count} of {items.Count} blind picks matched in all.")));
+        checks.AddRange(AiccRdPatterns.Run(paper, part));
 
         var structureFailed = problems.Any(x => x.Check == "texts");
         var markingFailed = problems.Any(x => x.Check is "keys" or "evidence");
@@ -337,10 +417,25 @@ public static class AiccRdReport
                         (result, note) = totalOk ? (Hold, "The source count is inside the range; the recount from the candidate PDF is not automated.") : (Fail, "The source word count is outside the range.");
                         break;
                     case "PTA-02":
-                        (result, note) = perTextOk ? (Pass, "") : (Hold, "A text is outside the per-text range.");
+                        (result, note) = (Hold, perTextOk ? "Inside the range; whether a text was padded needs a person." : "A text is outside the per-text range.");
                         break;
                     case "PTA-05":
-                        (result, note) = mixOk ? (Pass, "") : (Hold, "The item mix differs from the blueprint.");
+                        (result, note) = FollowsTemplate(counts) ? (Pass, "") : (Hold, "The item types differ from the current template.");
+                        break;
+                    case "ARC-07" when !part.Listening:
+                        (result, note) = ExtractLengths(texts, part.Letter);
+                        break;
+                    case "DAT-05" when !part.Listening:
+                        (result, note) = Statuses(texts, items);
+                        break;
+                    case "DAT-08" when !part.Listening:
+                        (result, note) = Quotes(texts, items);
+                        break;
+                    // Code checks only part of these rules, so the row stays HOLD and carries what the code found.
+                    case "X-02" or "X-03" or "X-09" or "X-13" or "DIF-08" or "RC-10" or "AC-02"
+                        when checks.FirstOrDefault(c => c.Key == PatternCheck(id)) is { } seen:
+                        (method, result, note) = ("code (part of the rule)", Hold,
+                            (seen.Result == Pass ? "Code found no pattern. " : seen.Detail + " ") + "The rest of this rule needs a person.");
                         break;
                     case "PTA-06":
                         (result, note) = markingFailed
@@ -391,8 +486,12 @@ public sealed class AiccRdValidator : IAiccAssetValidator
         }
 
         if (paper is null) return [new AiccValidationIssue(AiccSeverities.Critical, "other", "$", "", "The content is not a factory paper.")];
-        return AiccRdReport.PaperProblems(paper)
+        var issues = AiccRdReport.PaperProblems(paper)
             .Select(p => new AiccValidationIssue(AiccSeverities.High, p.Check == "keys" ? AiccFindingCategories.WrongAnswerKey : "other", p.ItemId ?? p.Check, "", p.Detail))
             .ToList();
+        // Answer-pattern holds are notes for the editor of a hand-edited draft: low severity, so they never block.
+        issues.AddRange(AiccRdPatterns.Run(paper, AiccRdReport.PartOf(paper)).Where(c => c.Result != AiccRdReport.Pass)
+            .Select(c => new AiccValidationIssue(AiccSeverities.Low, "other", c.Key, "", c.Detail)));
+        return issues;
     }
 }

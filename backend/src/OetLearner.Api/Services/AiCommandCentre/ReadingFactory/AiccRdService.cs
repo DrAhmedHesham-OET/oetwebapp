@@ -332,13 +332,21 @@ public sealed class AiccRdService(
                         ["options"] = options?.DeepClone(),
                     };
                     // A choice question is printed under its own text. A Reading Part A question never says which text: that is its answer.
-                    if (options is not null || listening) question["text"] = Str(texts.FirstOrDefault(t => Str(t, "id") == Str(i, "text_ref")), "label");
+                    var under = AiccRdText.TextOf(texts, i);
+                    if (options is not null || listening) question["text"] = Str(under, "label");
                     if ((i["revised"] as JsonObject)?["heading"] is { } heading) question["heading"] = heading.DeepClone();
+                    if (listening && Str(under, "context") is { Length: > 0 } context) question["context"] = context;
                     return (JsonNode?)question;
                 }).ToArray()),
         };
         // The script of a recording is never part of the candidate file.
-        if (listening) candidate["skill"] = "Listening";
+        if (listening)
+        {
+            candidate["skill"] = "Listening";
+            // Printed exactly as the narrator says them.
+            if (Str(paper, "rubric") is { Length: > 0 } rubric) candidate["rubric"] = rubric;
+            if (Str(paper, "closing") is { Length: > 0 } closing) candidate["closing"] = closing;
+        }
         else
             candidate["texts"] = new JsonArray(texts
                 .Select(t => (JsonNode?)new JsonObject { ["label"] = Str(t, "label"), ["title"] = Str(t, "title"), ["body"] = Str(t, "body") }).ToArray());

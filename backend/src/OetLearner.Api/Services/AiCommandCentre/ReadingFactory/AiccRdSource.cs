@@ -32,6 +32,12 @@ public static class AiccRd
     public const string DocResult = "reading_result";
     public const string DocSignoff = "reading_signoff";
     public const string DocListeningSource = "listening_source";
+    /// <summary>Links a platform paper to the factory versions it was loaded from (RefId = paper id).</summary>
+    public const string DocPaper = "factory_paper";
+    public const string DocAudio = "listening_audio";
+    public const string DocAudioConfirm = "listening_audio_confirm";
+    public const string ListeningAudioJob = "listening_audio";
+    public const string StepAudio = "rd.audio";
 
     public const string Matching = "MatchingTextReference";
     public const string Gap = "NoteCompletion";

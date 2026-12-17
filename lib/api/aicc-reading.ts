@@ -47,6 +47,37 @@ export interface RdSignoff {
   at: string;
 }
 
+export interface RdDraftPaper {
+  paperId: string;
+  title: string;
+  created: boolean;
+  issues: string[];
+}
+
+export interface RdAudioEstimate {
+  segments: number;
+  characters: number;
+  estimatedUsd: number;
+  issues: string[];
+}
+
+export interface RdAudioRun {
+  jobId: string;
+  status: string;
+  error: string | null;
+  createdAt: string;
+  verdict: string | null;
+  files: string[];
+}
+
+export interface RdAudioInput {
+  versionA: string;
+  versionB: string;
+  versionC: string;
+  planJson: string;
+  confirmPaid?: boolean;
+}
+
 export type RdPart = 'A' | 'B' | 'C';
 export type RdAudience = 'candidate' | 'tutor';
 export type RdFormat = 'pdf' | 'json';
@@ -63,12 +94,26 @@ const factoryApi = (base: string) => ({
   plan: (input: { part: RdPart; topic: string; paperId?: string; notes?: string }) => apiClient.post<{ jobId: string }>(`${base}/plan`, input),
   accept: (jobId: string, blueprintJson: string) =>
     apiClient.post<{ jobId: string }>(`${base}/plan/${encodeURIComponent(jobId)}/accept`, { blueprintJson }),
+  // Renders three PDFs and imports them, so it gets a longer wait and is never sent twice by itself.
+  draftPaper: (input: { versionA: string; versionB: string; versionC: string }) =>
+    apiClient.request<RdDraftPaper>(`${base}/draft-paper`, { method: 'POST', body: JSON.stringify(input) }, { json: true, maxRetries: 0, timeoutMs: 180000 }),
   version: (versionId: string) => apiClient.get<RdVersion>(`${base}/versions/${encodeURIComponent(versionId)}`),
   signOff: (versionId: string, input: { stage: string; decision: string; name: string; note?: string }) =>
     apiClient.post<RdVersion>(`${base}/versions/${encodeURIComponent(versionId)}/signoff`, input),
   exportFile: (versionId: string, audience: RdAudience, format: RdFormat) =>
     fetchAuthorizedBlob(`${base}/versions/${encodeURIComponent(versionId)}/export?audience=${audience}&format=${format}`),
 });
+
+const listeningAudio = '/v1/admin/ai-command-centre/listening/audio';
+
+export const aiccListeningAudioApi = {
+  estimate: (input: RdAudioInput) => apiClient.post<RdAudioEstimate>(`${listeningAudio}/estimate`, input),
+  // Paid: never sent twice by itself.
+  produce: (input: RdAudioInput) =>
+    apiClient.request<{ jobId: string }>(listeningAudio, { method: 'POST', body: JSON.stringify(input) }, { json: true, maxRetries: 0 }),
+  runs: () => apiClient.get<{ items: RdAudioRun[] }>(listeningAudio),
+  file: (jobId: string, name: string) => fetchAuthorizedBlob(`${listeningAudio}/${encodeURIComponent(jobId)}/${encodeURIComponent(name)}`),
+};
 
 export type RdSkill = 'reading' | 'listening';
 export type RdApi = ReturnType<typeof factoryApi>;

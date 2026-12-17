@@ -400,6 +400,13 @@ public sealed class AiccRdValidateStep(
 
         var state = State(ctx);
         var paper = BuildPaper(state);
+        var planJobId = Str(state, "planJobId") ?? ctx.Job.Id;
+        var calls = await db.AiccLedgerEntries.AsNoTracking()
+            .Where(l => l.JobId == ctx.Job.Id || l.JobId == planJobId)
+            .Select(l => new { l.InputUnits, l.OutputUnits, l.EstimatedCostUsd, l.ActualChargeUsd })
+            .ToListAsync(ct);
+        RecordCost(paper, calls.Count, calls.Sum(c => c.InputUnits), calls.Sum(c => c.OutputUnits), calls.Sum(c => c.EstimatedCostUsd),
+            calls.Any(c => c.ActualChargeUsd is not null) ? calls.Sum(c => c.ActualChargeUsd ?? 0m) : null);
         var (verdict, checks, matrix) = AiccRdReport.Evaluate(paper, state["blueprint"], pack[AiccRdFiles.Rules], pack[AiccRdFiles.PaperSchema]);
 
         var part = PartOf(state);
@@ -427,6 +434,28 @@ public sealed class AiccRdValidateStep(
     private static AiccStepResult Done(AiccRdResult result)
         => new(true, JsonSupport.Serialize(new { result.AssetId, result.VersionId, result.Verdict }), ResultAssetVersionId: result.VersionId);
 
+    /// <summary>The ledger records cost per model call, not per question, so a question's record is an even share of the calls made for its part.</summary>
+    private static void RecordCost(JsonObject paper, int calls, long inputUnits, long outputUnits, decimal estimatedUsd, decimal? actualUsd)
+    {
+        var items = Objects(paper["items"]);
+        paper["cost"] = new JsonObject
+        {
+            ["method"] = "Calls recorded for this part's blueprint and writing jobs; each question carries an even share.",
+            ["model_calls"] = calls,
+            ["input_units"] = inputUnits,
+            ["output_units"] = outputUnits,
+            ["estimated_usd"] = Math.Round(estimatedUsd, 6),
+            ["actual_charge_usd"] = actualUsd,
+        };
+        foreach (var item in items)
+            if (item["gs"] is JsonObject gs)
+                gs["cost"] = new JsonObject
+                {
+                    ["estimated_usd"] = Math.Round(estimatedUsd / items.Count, 6),
+                    ["actual_charge_usd"] = actualUsd / items.Count,
+                };
+    }
+
     private static JsonObject BuildPaper(JsonObject state)
     {
         var solves = Objects(state["solves"]).Where(s => Str(s, "id") is not null).GroupBy(s => Str(s, "id")!).ToDictionary(g => g.Key, g => g.First());
@@ -449,11 +478,11 @@ public sealed class AiccRdValidateStep(
                     ["second_defensible"] = second,
                     ["agrees"] = agrees,
                 });
-                if (!agrees) gs["status"] = "HOLD";
+                if (!agrees) gs["check"] = "HOLD";
             }
             else
             {
-                gs["status"] = "HOLD";
+                gs["check"] = "HOLD";
             }
 
             if (leaks.TryGetValue(id, out var leak))
@@ -484,7 +513,7 @@ public sealed class AiccRdValidateStep(
 
         var broken = AiccRdReport.PaperProblems(paper).Select(p => p.ItemId).ToHashSet();
         foreach (var item in Objects(paper["items"]))
-            if (broken.Contains(Str(item, "id")) && item["gs"] is JsonObject gs) gs["status"] = "FAIL";
+            if (broken.Contains(Str(item, "id")) && item["gs"] is JsonObject gs) gs["check"] = "FAIL";
         return paper;
     }
 }

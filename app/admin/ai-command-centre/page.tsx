@@ -64,7 +64,7 @@ export default function AdminAiCommandCentrePage() {
     <AdminPageShell>
       <PageHeader
         title="AI Command Centre"
-        description="Agents, release bundles, jobs, content versions, human approval and the audit trail. The Reading and Listening factories make supervised drafts; nothing is published to learners, and no Listening audio is produced."
+        description="Agents, release bundles, jobs, content versions, human approval and the audit trail. The Reading and Listening factories make supervised drafts; nothing is published to learners."
       />
       <Suspense fallback={null}>
         <HubTabs tabs={TABS} />

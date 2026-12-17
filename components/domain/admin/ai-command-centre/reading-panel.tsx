@@ -1,11 +1,12 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { Badge } from '@/components/admin/ui/badge';
 import { Button } from '@/components/admin/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/admin/ui/card';
 import { aiCommandCentreApi } from '@/lib/api/ai-command-centre';
-import { aiccFactoryApi, type RdApi, type RdAudience, type RdFormat, type RdJob, type RdPart, type RdSkill, type RdVersion } from '@/lib/api/aicc-reading';
+import { aiccFactoryApi, aiccListeningAudioApi, type RdApi, type RdAudience, type RdAudioEstimate, type RdAudioRun, type RdDraftPaper, type RdFormat, type RdJob, type RdPart, type RdSkill, type RdVersion } from '@/lib/api/aicc-reading';
 import { saveBlob } from '@/lib/api/aicc-library';
 import { Notice, StatusBadge, errorText, fieldClass, formatTime, tableClass, tdClass, thClass, useAccData, useCanEdit, useIsSuperAdmin } from './shared';
 
@@ -14,13 +15,13 @@ type Msg = { tone: 'error' | 'ok'; text: string } | null;
 const SKILLS = {
   reading: {
     name: 'Reading',
-    about: 'Supervised prototype. Parts A, B and C are drafted one at a time. Nothing here is published or imported into the learner Reading platform.',
+    about: 'Supervised prototype. Parts A, B and C are drafted one at a time. Nothing here is published to learners.',
     parts: { A: 'four texts, 20 questions', B: 'six extracts, 6 questions', C: 'two texts, 16 questions' },
   },
   listening: {
     name: 'Listening',
     about:
-      'Supervised drafts of scripts, questions and keys. Parts A, B and C are drafted one at a time. No audio is produced here, and nothing is published or imported into the learner Listening platform.',
+      'Supervised drafts of scripts, questions and keys. Parts A, B and C are drafted one at a time. Nothing here is published to learners.',
     parts: { A: 'two consultations, 24 questions', B: 'six extracts, 6 questions', C: 'two presentations, 12 questions' },
   },
 } as const;
@@ -143,13 +144,204 @@ function SignOffs({ api, version, onSaved }: { api: RdApi; version: RdVersion; o
   );
 }
 
+/** One Part A, B and C version become a platform paper that stays a draft and hidden from learners. */
+function DraftPaperCard({ api, jobs }: { api: RdApi; jobs: RdJob[] }) {
+  const [chosen, setChosen] = useState<Record<RdPart, string>>({ A: '', B: '', C: '' });
+  const [paper, setPaper] = useState<RdDraftPaper | null>(null);
+  const { busy, message, act } = useAction();
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Load into the platform</CardTitle>
+        <CardDescription>
+          Makes one paper from a Part A, B and C draft so you can review it in the paper editor. It stays a draft, hidden from learners, and cannot be published
+          until each part has its three sign-offs.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-2 text-sm">
+        {(['A', 'B', 'C'] as const).map((p) => (
+          <label key={p} className="block text-xs font-medium text-admin-fg-muted">
+            Part {p}
+            <select className={fieldClass} value={chosen[p]} onChange={(e) => setChosen({ ...chosen, [p]: e.target.value })}>
+              <option value="">Choose a draft</option>
+              {jobs
+                .filter((j) => j.part === p && j.resultAssetVersionId)
+                .map((j) => (
+                  <option key={j.id} value={j.resultAssetVersionId ?? ''}>
+                    {j.topic} ({formatTime(j.createdAt)}, {j.verdict ?? 'NOT RUN'})
+                  </option>
+                ))}
+            </select>
+          </label>
+        ))}
+        {message ? <Notice tone={message.tone}>{message.text}</Notice> : null}
+        <Button
+          size="sm"
+          disabled={!chosen.A || !chosen.B || !chosen.C}
+          loading={busy === 'load'}
+          onClick={() =>
+            void act('load', '', async () => {
+              setPaper(await api.draftPaper({ versionA: chosen.A, versionB: chosen.B, versionC: chosen.C }));
+            })
+          }
+        >
+          Create hidden draft
+        </Button>
+        {paper ? (
+          <div className="space-y-1">
+            <p>
+              {paper.created ? 'Created' : 'Already loaded'}: {paper.title}.{' '}
+              <Link className="underline" href={`/admin/content/papers/${paper.paperId}`}>
+                Open the paper
+              </Link>
+            </p>
+            {paper.issues.length ? <p className="text-admin-fg-muted">The publish check still reports: {paper.issues.join('; ')}</p> : null}
+          </div>
+        ) : null}
+      </CardContent>
+    </Card>
+  );
+}
+
+/** One Part A, B and C listening draft becomes one programme. Estimating is free; producing calls ElevenLabs and costs money. */
+function ListeningAudioCard({ jobs }: { jobs: RdJob[] }) {
+  const [chosen, setChosen] = useState<Record<RdPart, string>>({ A: '', B: '', C: '' });
+  const [sheet, setSheet] = useState<{ name: string; text: string } | null>(null);
+  const [estimate, setEstimate] = useState<RdAudioEstimate | null>(null);
+  const runs = useAccData<{ items: RdAudioRun[] }>(() => aiccListeningAudioApi.runs());
+  const { busy, message, act } = useAction();
+  const input =
+    sheet && chosen.A && chosen.B && chosen.C ? { versionA: chosen.A, versionB: chosen.B, versionC: chosen.C, planJson: sheet.text } : null;
+
+  const inFlight = (runs.data?.items ?? []).some((r) => r.status === 'run_requested' || r.status === 'running');
+  const reload = runs.reload;
+  useEffect(() => {
+    if (!inFlight) return;
+    const timer = setInterval(reload, 5000);
+    return () => clearInterval(timer);
+  }, [inFlight, reload]);
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Programme audio</CardTitle>
+        <CardDescription>
+          Choose the three drafts and the cast and programme sheet (a JSON file with the voice ids, narrator lines and pauses). Estimating is free. Producing
+          needs the switch on the Tunables page and costs money. The four approved programmes are never touched, and nothing here reaches learners.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-2 text-sm">
+        {(['A', 'B', 'C'] as const).map((p) => (
+          <label key={p} className="block text-xs font-medium text-admin-fg-muted">
+            Part {p}
+            <select
+              className={fieldClass}
+              value={chosen[p]}
+              onChange={(e) => {
+                setChosen({ ...chosen, [p]: e.target.value });
+                setEstimate(null);
+              }}
+            >
+              <option value="">Choose a draft</option>
+              {jobs
+                .filter((j) => j.part === p && j.resultAssetVersionId)
+                .map((j) => (
+                  <option key={j.id} value={j.resultAssetVersionId ?? ''}>
+                    {j.topic} ({formatTime(j.createdAt)}, {j.verdict ?? 'NOT RUN'})
+                  </option>
+                ))}
+            </select>
+          </label>
+        ))}
+        <label className="block text-xs font-medium text-admin-fg-muted">
+          Cast and programme sheet (JSON)
+          <input
+            type="file"
+            accept=".json"
+            className="block"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              setEstimate(null);
+              if (!file) return setSheet(null);
+              void file.text().then((text) => setSheet({ name: file.name, text }));
+            }}
+          />
+        </label>
+        {message ? <Notice tone={message.tone}>{message.text}</Notice> : null}
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={!input}
+            loading={busy === 'estimate'}
+            onClick={() =>
+              void act('estimate', '', async () => {
+                if (input) setEstimate(await aiccListeningAudioApi.estimate(input));
+              })
+            }
+          >
+            Estimate (free)
+          </Button>
+          <Button
+            size="sm"
+            disabled={!input || !estimate || estimate.issues.length > 0}
+            loading={busy === 'produce'}
+            onClick={() => {
+              if (!input || !estimate) return;
+              if (!window.confirm(`This sends ${estimate.characters} characters to ElevenLabs, about USD ${estimate.estimatedUsd.toFixed(2)}. Produce the audio?`)) return;
+              void act('produce', 'Production started. Its run appears below.', async () => {
+                await aiccListeningAudioApi.produce({ ...input, confirmPaid: true });
+                reload();
+              });
+            }}
+          >
+            Produce audio (paid)
+          </Button>
+        </div>
+        {estimate ? (
+          <p>
+            {estimate.segments} spoken turns, {estimate.characters} characters, about USD {estimate.estimatedUsd.toFixed(2)}.
+            {estimate.issues.length ? ` Fix first: ${estimate.issues.join(' ')}` : ''}
+          </p>
+        ) : null}
+        {runs.error ? <Notice tone="error">{runs.error}</Notice> : null}
+        {(runs.data?.items ?? []).map((run) => (
+          <div key={run.jobId} className="space-y-1 border-t border-admin-border pt-2">
+            <p className="flex flex-wrap items-center gap-2">
+              <Badge variant={resultTone(run.verdict)}>{run.verdict ?? 'NOT RUN'}</Badge>
+              <span>
+                {run.status}, {formatTime(run.createdAt)}
+              </span>
+            </p>
+            {run.error ? <Notice tone="error">{run.error}</Notice> : null}
+            <p className="flex flex-wrap gap-2">
+              {run.files.map((name) => (
+                <Button
+                  key={name}
+                  variant="outline"
+                  size="sm"
+                  loading={busy === run.jobId + name}
+                  onClick={() => void act(run.jobId + name, '', async () => saveBlob(await aiccListeningAudioApi.file(run.jobId, name), name))}
+                >
+                  {name}
+                </Button>
+              ))}
+            </p>
+          </div>
+        ))}
+      </CardContent>
+    </Card>
+  );
+}
+
 function ResultCard({ skill, versionId }: { skill: RdSkill; versionId: string }) {
   const api = aiccFactoryApi[skill];
   const version = useAccData<RdVersion>(() => api.version(versionId), versionId);
   const { busy, message, act } = useAction();
   const data = version.data?.versionId === versionId ? version.data : null;
 
-  let items: Array<{ number: number; part?: string; type: string; revised?: { stem?: string; key?: string; options?: Record<string, string> }; gs?: { status?: string; solves?: Array<{ answer?: string; agrees?: boolean }> } }> = [];
+  let items: Array<{ number: number; part?: string; type: string; revised?: { stem?: string; key?: string; options?: Record<string, string> }; gs?: { status?: string; check?: string; solves?: Array<{ answer?: string; agrees?: boolean }> } }> = [];
   try {
     items = data ? (JSON.parse(data.contentJson).items ?? []) : [];
   } catch {
@@ -220,7 +412,7 @@ function ResultCard({ skill, versionId }: { skill: RdSkill; versionId: string })
                       <td className={tdClass}>
                         {i.gs?.solves?.[0] ? `${i.gs.solves[0].answer} (${i.gs.solves[0].agrees ? 'agrees' : 'does not agree'})` : 'no answer'}
                       </td>
-                      <td className={tdClass}>{i.gs?.status}</td>
+                      <td className={tdClass}>{i.gs?.check ?? i.gs?.status}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -485,6 +677,9 @@ export default function ReadingPanel({ skill = 'reading' }: { skill?: RdSkill })
           ))}
         </CardContent>
       </Card>
+
+      {isSuper ? <DraftPaperCard api={api} jobs={list} /> : null}
+      {isSuper && skill === 'listening' ? <ListeningAudioCard jobs={list} /> : null}
 
       {openVersion ? <ResultCard skill={skill} versionId={openVersion} /> : null}
     </div>

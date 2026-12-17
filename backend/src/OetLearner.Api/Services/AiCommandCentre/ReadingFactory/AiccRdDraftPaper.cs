@@ -1,0 +1,277 @@
+using System.Net;
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using OetLearner.Api.Configuration;
+using OetLearner.Api.Data;
+using OetLearner.Api.Domain;
+using OetLearner.Api.Services.Content;
+using OetLearner.Api.Services.Listening;
+using OetLearner.Api.Services.Reading;
+using static OetLearner.Api.Services.AiCommandCentre.ReadingFactory.AiccRdText;
+
+namespace OetLearner.Api.Services.AiCommandCentre.ReadingFactory;
+
+public sealed record AiccRdDraftPaperBody(string? VersionA, string? VersionB, string? VersionC, string? Title);
+
+public sealed record AiccRdDraftPaperView(string PaperId, string Title, bool Created, IReadOnlyList<string> Issues);
+
+/// <summary>Which factory versions (A, B, C in that order) a platform paper was made from.</summary>
+public sealed record AiccRdPaperLink(string Skill, List<string> VersionIds);
+
+/// <summary>A paper made from factory drafts cannot be published until each of its three parts has passed stages 06, 07 and 09.</summary>
+public static class AiccRdPaperGate
+{
+    private static readonly string[] Stages = ["06", "07", "09"];
+
+    public static async Task EnsureSignedOffAsync(LearnerDbContext db, string paperId, CancellationToken ct)
+    {
+        var body = await db.AiccDocuments.AsNoTracking().Where(d => d.Kind == AiccRd.DocPaper && d.RefId == paperId)
+            .Select(d => d.BodyJson).FirstOrDefaultAsync(ct);
+        if (body is null) return;
+        var link = JsonSupport.Deserialize<AiccRdPaperLink?>(body, null)
+                   ?? throw new InvalidOperationException("The record linking this paper to its factory drafts cannot be read.");
+        var ids = link.VersionIds;
+        var rows = await db.AiccDocuments.AsNoTracking().Where(d => d.Kind == AiccRd.DocSignoff && d.RefId != null && ids.Contains(d.RefId))
+            .Select(d => new { d.RefId, d.BodyJson }).ToListAsync(ct);
+        var missing = new List<string>();
+        for (var i = 0; i < ids.Count; i++)
+        {
+            var signoffs = JsonSerializer.Deserialize<List<AiccRdSignoff>>(rows.FirstOrDefault(r => r.RefId == ids[i])?.BodyJson ?? "[]") ?? [];
+            missing.AddRange(Stages.Where(stage => signoffs.LastOrDefault(s => s.Stage == stage)?.Decision != "pass")
+                .Select(stage => $"Part {(char)('A' + i)} stage {stage}"));
+        }
+
+        if (missing.Count > 0)
+            throw new InvalidOperationException("This paper was made by a factory and cannot be published yet. Missing sign-off: " + string.Join(", ", missing) + ".");
+    }
+
+    /// <summary>A copy of a factory paper keeps the same gate and stays hidden; the caller saves.</summary>
+    public static async Task CarryToCopyAsync(LearnerDbContext db, string sourcePaperId, ContentPaper copy, CancellationToken ct)
+    {
+        var link = await db.AiccDocuments.AsNoTracking().FirstOrDefaultAsync(d => d.Kind == AiccRd.DocPaper && d.RefId == sourcePaperId, ct);
+        if (link is null) return;
+        copy.CandidateVisible = false;
+        var now = DateTimeOffset.UtcNow;
+        db.AiccDocuments.Add(new AiccDocument
+        {
+            Id = Guid.NewGuid().ToString("N"), Kind = AiccRd.DocPaper, RefId = copy.Id, Status = link.Status, BodyJson = link.BodyJson,
+            CreatedBy = copy.CreatedByAdminId ?? link.CreatedBy, CreatedAt = now, UpdatedAt = now,
+        });
+    }
+}
+
+public interface IAiccRdDraftPaperService
+{
+    /// <summary>Loads one Part A, B and C draft into a platform paper that stays a draft and hidden from learners.</summary>
+    Task<AiccRdDraftPaperView> CreateAsync(string skill, AiccRdDraftPaperBody body, AiccActor actor, CancellationToken ct);
+}
+
+public sealed class AiccRdDraftPaperService(
+    LearnerDbContext db, IAiccRdService factory, IContentPaperService papers, IReadingStructureService reading, IListeningAuthoringService listening,
+    IFileStorage storage, IOptions<StorageOptions> storageOptions, IAiccAuditService audit, IAiccTransaction tx) : IAiccRdDraftPaperService
+{
+    private const string Loading = "loading";
+    private const string Loaded = "loaded";
+    private const string Instructions = "AI Command Centre draft. Not approved. Not for learners.";
+
+    private sealed record Part(string Letter, string VersionId, JsonObject Paper, AiccRdExportFile QuestionPaper);
+
+    // ponytail: one load at a time in this process, so a double click cannot make two papers. Two API processes still could.
+    private static readonly SemaphoreSlim OneLoad = new(1, 1);
+
+    public async Task<AiccRdDraftPaperView> CreateAsync(string skill, AiccRdDraftPaperBody body, AiccActor actor, CancellationToken ct)
+    {
+        await OneLoad.WaitAsync(ct);
+        try
+        {
+            return await LoadAsync(skill, body, actor, ct);
+        }
+        finally
+        {
+            OneLoad.Release();
+        }
+    }
+
+    private async Task<AiccRdDraftPaperView> LoadAsync(string skill, AiccRdDraftPaperBody body, AiccActor actor, CancellationToken ct)
+    {
+        if (!actor.CanEdit) throw ApiException.Forbidden("aicc_forbidden", "Loading a draft into the platform needs the Content Editor role.");
+        var ids = new[] { body.VersionA, body.VersionB, body.VersionC }.Select(v => v?.Trim() ?? "").ToList();
+        if (ids.Any(v => v.Length == 0)) throw ApiException.Validation("aicc_rd_paper_parts", "Choose one version for each of Part A, B and C.");
+
+        var serialised = JsonSupport.Serialize(new AiccRdPaperLink(skill, ids));
+        // The oldest link whose paper is still in use: an archived load or a later copy must not make another paper every time.
+        var links = await db.AiccDocuments.Where(d => d.Kind == AiccRd.DocPaper && d.BodyJson == serialised).OrderBy(d => d.CreatedAt).ToListAsync(ct);
+        var paperIds = links.Select(l => l.RefId).ToList();
+        var live = await db.ContentPapers.Where(p => paperIds.Contains(p.Id) && p.Status != ContentStatus.Archived).ToListAsync(ct);
+        var link = links.FirstOrDefault(l => live.Any(p => p.Id == l.RefId));
+        var existing = live.FirstOrDefault(p => p.Id == link?.RefId);
+        // A finished load is never overwritten: people may have edited the paper since.
+        if (existing is not null && link!.Status == Loaded) return new AiccRdDraftPaperView(existing.Id, existing.Title, false, []);
+
+        // Read and render everything first, so a wrong or unusable version leaves nothing behind.
+        var parts = new List<Part>();
+        for (var i = 0; i < ids.Count; i++)
+        {
+            var letter = ((char)('A' + i)).ToString();
+            var version = await factory.VersionAsync(skill, ids[i], ct);
+            var paper = ParseObject(version.ContentJson) ?? throw ApiException.Conflict("aicc_rd_content_unreadable", "That version is not a factory paper.");
+            if (AiccRdReport.PartOf(paper).Letter != letter || Objects(paper["items"]).Count == 0 || Objects(paper["texts"]).Count == 0)
+                throw ApiException.Validation("aicc_rd_paper_parts", $"The version chosen for Part {letter} is not a Part {letter} paper.");
+            parts.Add(new Part(letter, ids[i], paper, await factory.ExportAsync(skill, ids[i], "candidate", "pdf", actor, ct)));
+        }
+
+        var isListening = AiccRd.IsListening(skill);
+        var title = string.IsNullOrWhiteSpace(body.Title) ? $"{AiccRd.Name(skill)}: {Str(parts[0].Paper, "title")}" : body.Title.Trim();
+        title = "[AICC DRAFT, NOT APPROVED] " + (title.Length > 140 ? title[..140] : title);
+
+        var row = existing;
+        if (row is null)
+        {
+            var slug = $"aicc-{(isListening ? "listening" : "reading")}-{Guid.NewGuid():N}";
+            var created = await papers.CreateAsync(new ContentPaperCreate(isListening ? "listening" : "reading", title, slug, null, true, null,
+                isListening ? 45 : 60, null, null, 0, "aicc-draft", "AI Command Centre draft, not approved", false), actor.Id, ct);
+            row = await db.ContentPapers.FirstAsync(p => p.Id == created.Id, ct);
+            // Draft already keeps learners out; this keeps it out even if someone publishes it by mistake.
+            row.CandidateVisible = false;
+            var now = DateTimeOffset.UtcNow;
+            // Written before the import, so the publish gate covers a load that stops half way.
+            link = new AiccDocument { Id = Guid.NewGuid().ToString("N"), Kind = AiccRd.DocPaper, RefId = row.Id, Status = Loading, BodyJson = serialised, CreatedBy = actor.Id, CreatedAt = now, UpdatedAt = now };
+            db.AiccDocuments.Add(link);
+            await db.SaveChangesAsync(ct);
+        }
+
+        var issues = isListening ? await ImportListeningAsync(row.Id, row.Title, parts, actor, ct) : await ImportReadingAsync(row.Id, parts, actor, ct);
+        for (var i = 0; i < parts.Count; i++) await AttachAsync(row.Id, parts[i], i, actor, ct);
+
+        await tx.RunAsync(async () =>
+        {
+            link!.Status = Loaded;
+            link.UpdatedAt = DateTimeOffset.UtcNow;
+            await audit.AppendAsync(actor, (isListening ? "listening" : "reading") + ".draft_paper_loaded", "content_paper", row.Id, null, new { versions = ids }, null, ct);
+            await db.SaveChangesAsync(ct);
+        }, ct);
+        return new AiccRdDraftPaperView(row.Id, row.Title, true, issues);
+    }
+
+    private async Task<IReadOnlyList<string>> ImportReadingAsync(string paperId, List<Part> parts, AiccActor actor, CancellationToken ct)
+    {
+        var manifest = new ReadingStructureManifest(parts.Select(part =>
+        {
+            var texts = Objects(part.Paper["texts"]);
+            var items = Objects(part.Paper["items"]).OrderBy(i => Int(i, "number")).ToList();
+            // The platform numbers every part from 1 (Part C is 1-16 there, 7-22 on the factory paper).
+            var first = Int(items[0], "number") ?? 1;
+            return new ReadingPartManifest(Enum.Parse<ReadingPartCode>(part.Letter), null, Instructions,
+                texts.Select((t, i) => new ReadingTextManifest(i + 1,
+                    string.IsNullOrWhiteSpace(Str(t, "title")) ? Str(t, "label") ?? "" : $"{Str(t, "label")}: {Str(t, "title")}",
+                    "AI Command Centre draft " + part.VersionId, Paragraphs(Str(t, "body")), Int(t, "word_count") ?? 0, null)).ToList(),
+                items.Select(item =>
+                {
+                    var revised = item["revised"] as JsonObject;
+                    var options = (revised?["options"] as JsonObject)?.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => p.Value?.ToString() ?? "").ToList() ?? [];
+                    if (!Enum.TryParse<ReadingQuestionType>(Str(item, "type"), out var type))
+                        throw ApiException.Conflict("aicc_rd_paper_type", "A question type in this draft is not one the Reading player has.");
+                    var accepted = revised?["accepted"] as JsonArray;
+                    var own = AiccRdText.TextOf(texts, item);
+                    var textIndex = own is null ? -1 : texts.IndexOf(own);
+                    return new ReadingQuestionManifest((Int(item, "number") ?? first) - first + 1, 1, type, Str(revised, "stem") ?? "",
+                        JsonSerializer.Serialize(options), JsonSerializer.Serialize(Str(revised, "key") ?? ""), accepted is { Count: > 0 } ? accepted.ToJsonString() : null,
+                        false, Explanation(item), null, textIndex < 0 ? null : textIndex + 1, EvidenceSentence: Str(item["evidence"], "quote"));
+                }).ToList(), null);
+        }).ToList());
+
+        var result = await reading.ImportManifestAsync(paperId, manifest, true, actor.Id, ct);
+        return result.Report.Issues.Select(i => $"{i.Severity}: {i.Code}").ToList();
+    }
+
+    private async Task<IReadOnlyList<string>> ImportListeningAsync(string paperId, string title, List<Part> parts, AiccActor actor, CancellationToken ct)
+    {
+        ListeningPartManifest Extracts(Part part)
+        {
+            var items = Objects(part.Paper["items"]).OrderBy(i => Int(i, "number")).ToList();
+            var texts = Objects(part.Paper["texts"]);
+            return new ListeningPartManifest(texts.Select((text, index) =>
+            {
+                var own = items.Where(i => ReferenceEquals(AiccRdText.TextOf(texts, i), text)).ToList();
+                var topic = string.IsNullOrWhiteSpace(Str(text, "title")) ? Str(text, "label") : Str(text, "title");
+                return new ListeningExtractManifest(index + 1, null, null, null, null, null, topic, null, null, null, null, null, null, null, null,
+                    own.Select(item => Question(item, part.Letter == "A")).ToList(), part.Letter == "A" ? NotesBody(own) : null);
+            }).ToList());
+        }
+
+        var result = await listening.ImportManifestAsync(paperId,
+            new ListeningStructureManifest(title, null, null, Extracts(parts[0]), Extracts(parts[1]), Extracts(parts[2])), true, actor.Id, ct);
+        return result.Report.Issues.Select(i => $"{i.Severity}: {i.Code}").ToList();
+    }
+
+    private static ListeningQuestionManifest Question(JsonObject item, bool gap)
+    {
+        var revised = item["revised"] as JsonObject;
+        var options = revised?["options"] as JsonObject;
+        var why = item["distractors"] as JsonObject;
+        var accepted = (revised?["accepted"] as JsonArray)?.Select(v => v?.ToString() ?? "").Where(v => v.Length > 0).ToList();
+        return new ListeningQuestionManifest(Int(item, "number") ?? 0, gap ? "gap_fill" : "multiple_choice_3",
+            gap ? Str(revised, "stem") : null, gap ? null : Str(revised, "stem"),
+            gap ? null : new ListeningOptionsManifest(Str(options, "A"), Str(options, "B"), Str(options, "C")),
+            Str(revised, "key"), accepted, Str(item, "rationale"), null, null, null, null, null, Str(item["evidence"], "quote"),
+            gap ? null : [Str(why, "A"), Str(why, "B"), Str(why, "C")], null);
+    }
+
+    /// <summary>The Part A note page the player prints: the draft's headings, one line per gap.</summary>
+    private static string NotesBody(List<JsonObject> items)
+    {
+        var lines = new List<string>();
+        var heading = "";
+        foreach (var item in items)
+        {
+            var next = Str(item["revised"], "heading") ?? "";
+            if (next.Length > 0 && next != heading) lines.Add("## " + next);
+            heading = next.Length > 0 ? next : heading;
+            var stem = Str(item["revised"], "stem") ?? "";
+            while (stem.Contains("_____", StringComparison.Ordinal)) stem = stem.Replace("_____", "____", StringComparison.Ordinal);
+            lines.Add("- " + (stem.Contains("____", StringComparison.Ordinal) ? stem : stem + " ____"));
+        }
+
+        return string.Join("\n", lines);
+    }
+
+    private static string Explanation(JsonObject item)
+        => string.Join("\n\n", new[] { Str(item, "rationale"), Str(item["evidence"], "quote") is { Length: > 0 } quote ? $"Evidence: \"{quote}\"" : null }
+            .Where(v => !string.IsNullOrWhiteSpace(v)));
+
+    private static string Paragraphs(string? body)
+        => string.Concat((body ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(line => "<p>" + WebUtility.HtmlEncode(line) + "</p>"));
+
+    /// <summary>The candidate file of the part (questions only, no key) as that part's question paper. One stored file per content hash.</summary>
+    private async Task AttachAsync(string paperId, Part part, int order, AiccActor actor, CancellationToken ct)
+    {
+        var bytes = part.QuestionPaper.Bytes;
+        var sha = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+        var media = await db.MediaAssets.FirstOrDefaultAsync(m => m.Sha256 == sha && m.Format == "pdf", ct);
+        if (media is null)
+        {
+            var key = ContentAddressed.PublishedKey(storageOptions.Value.ContentUpload.PublishedSubpath, sha, "pdf");
+            if (!await storage.ExistsAsync(key, ct))
+            {
+                using var stream = new MemoryStream(bytes, writable: false);
+                await storage.WriteAsync(key, stream, ct);
+            }
+
+            media = new MediaAsset
+            {
+                Id = $"med_{Guid.NewGuid():N}", OriginalFilename = part.QuestionPaper.FileName, MimeType = "application/pdf", Format = "pdf", SizeBytes = bytes.LongLength,
+                StoragePath = key, Status = MediaAssetStatus.Ready, Sha256 = sha, MediaKind = "document", UploadedBy = actor.Id,
+                UploadedAt = DateTimeOffset.UtcNow, ProcessedAt = DateTimeOffset.UtcNow,
+            };
+            db.MediaAssets.Add(media);
+            await db.SaveChangesAsync(ct);
+        }
+
+        if (await db.ContentPaperAssets.AnyAsync(a => a.PaperId == paperId && a.MediaAssetId == media.Id, ct)) return;
+        await papers.AttachAssetAsync(paperId, new ContentPaperAssetAttach(PaperAssetRole.QuestionPaper, media.Id, part.Letter, $"Part {part.Letter} question paper (draft)", order, true), actor.Id, ct);
+    }
+}
