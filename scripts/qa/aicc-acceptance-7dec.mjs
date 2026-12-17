@@ -1712,15 +1712,16 @@ async function qaLearner(key, professionId) {
   const password = `Qa-${randomBytes(18).toString('base64url')}`;
   console.log(`::add-mask::${password}`);
   const email = syntheticEmail(RUN_KEY, key);
-  const { userId } = await api.createLearner(admin, { email, name: `WQA ${key} handoff ${RUN_KEY}`, professionId, password });
+  const { userId } = await patient(() => api.createLearner(admin, { email, name: `WQA ${key} handoff ${RUN_KEY}`, professionId, password }));
   const learner = { key, userId, professionId };
   learners.push(learner);
   const deviceId = deriveDeviceId(`${RUN_KEY}:${key}`);
+  const signIn = () => patient(() => learnerSession(email, password, deviceId));
   try {
-    learner.call = await learnerSession(email, password, deviceId);
+    learner.call = await signIn();
   } catch (error) {
     if (!/device_verification/i.test(String(error?.message))) throw error;
-    learner.call = await exempted(learner, () => learnerSession(email, password, deviceId));
+    learner.call = await exempted(learner, signIn);
     say(`    ${key}: ordinary sign-in asked for a device e-mail code; audited exemption for this synthetic account only, withdrawn again after sign-in`);
   }
   return learner;
@@ -1900,11 +1901,11 @@ async function accessMatrix() {
       const materials = await probe(() => materialLinks(learner, profession, catalogue.folders));
       let signIn = 'accepted';
       try {
-        await learner.call.signIn();
+        await patient(() => learner.call.signIn());
       } catch (error) {
         signIn = message(error);
         if (/device_verification/.test(signIn)) {
-          try { await exempted(learner, () => learner.call.signIn()); signIn = 'accepted'; } catch (again) { signIn = message(again); }
+          try { await exempted(learner, () => patient(() => learner.call.signIn())); signIn = 'accepted'; } catch (again) { signIn = message(again); }
         }
       }
       const seenOwn = home.ids ? [...home.ids.keys()].filter((id) => own.has(id) && home.ids.get(id) !== 'free').length : 0;
