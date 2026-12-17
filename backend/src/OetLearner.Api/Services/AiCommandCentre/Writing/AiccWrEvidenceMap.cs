@@ -140,10 +140,12 @@ public static class AiccWrEvidenceMap
                         $"Sentence {s.Id} cites no case-note line, so its content is unsupported by the notes."));
             }
 
+            // Dates are checked even when a sentence cites nothing: an invented date must not get through on a missing reference.
+            CheckDates(s, anchor, quote, valid, ctx, issues, flags);
+            CheckMedicationDates(s, anchor, ctx, issues, flags);
+
             if (valid.Count > 0)
             {
-                CheckDates(s, anchor, quote, valid, ctx, issues, flags);
-                CheckMedicationDates(s, anchor, ctx, issues, flags);
                 var doseValues = CheckMeasures(s, anchor, quote, valid, ctx, issues, flags);
                 CheckFrequency(s, anchor, quote, valid, ctx, doseValues.Count > 0, issues, flags);
                 CheckNumbers(s, anchor, quote, valid, ctx, doseValues, issues, flags);
@@ -238,8 +240,8 @@ public static class AiccWrEvidenceMap
         var inRefs = valid.SelectMany(n => ctx.Dates[n]).ToList();
         foreach (var date in AiccWrQuantities.Dates(s.Text))
         {
-            if (inRefs.Any(x => AiccWrQuantities.SameDate(date, x))) continue;
-            if (ctx.AllowedDates.Any(x => AiccWrQuantities.SameDate(date, x))) continue;
+            if (inRefs.Any(x => Supports(date, x, valid, ctx))) continue;
+            if (ctx.AllowedDates.Any(x => Supports(date, x, valid, ctx))) continue;
             var elsewhere = ctx.Dates.Where(kv => !valid.Contains(kv.Key) && kv.Value.Any(x => AiccWrQuantities.SameDate(date, x))).Select(kv => kv.Key).ToList();
             if (elsewhere.Count > 0)
             {
@@ -262,8 +264,23 @@ public static class AiccWrEvidenceMap
         }
     }
 
+    /// <summary>The source date supports the stated one: same day and month, and no year the source cannot give. A source without a year
+    /// supports the letter's own year, the year before, or a year written on the supporting lines.</summary>
+    private static bool Supports(AiccWrDateRef stated, AiccWrDateRef source, IReadOnlyCollection<int> lines, Ctx ctx)
+    {
+        if (!AiccWrQuantities.SameDate(stated, source)) return false;
+        if (stated.Year is not { } year || source.Year is not null || ctx.Today.All(t => t.Year is null)) return true;
+        return ctx.Today.Any(t => t.Year == year || t.Year == year + 1)
+               || lines.Any(n => ctx.Notes[n].Text.Contains(year.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal));
+    }
+
     private static readonly Regex MedicationDateCue = new(
-        @"\b(?:(?:re)?start(?:ed)?|commenc\w*|initiat\w*|began|begun|since|stop(?:ped)?|ceased|discontinu\w*|withheld|withdrawn|increased|reduced|changed|switched)\b",
+        @"\b(?:(?:re)?start(?:ed)?|commenc\w*|initiat\w*|began|begun|since|prescribed|stop(?:ped)?|ceased|discontinu\w*|withheld|withdrawn|increased|reduced|changed|switched)\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+
+    /// <summary>A month with no day ("since March 2019").</summary>
+    private static readonly Regex MonthOnly = new(
+        @"\b(?:in|since|from|during|until)\s+(?<m>January|February|March|April|May|June|July|August|September|October|November|December)\b(?:\s+(?<y>\d{4}))?",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
 
     private static readonly string[] Clauses = [";", " and ", " but "];
@@ -302,19 +319,33 @@ public static class AiccWrEvidenceMap
             if (!Matches(MedicationDateCue, clause)) continue;
             var named = ctx.Medicines.Where(m => clause.Contains(m, StringComparison.OrdinalIgnoreCase)).ToList();
             if (named.Count == 0) continue;
-            var recorded = ctx.Notes.Values
+            var lines = ctx.Notes.Values
                 .Where(n => named.Any(m => n.Text.Contains(m, StringComparison.OrdinalIgnoreCase)))
-                .SelectMany(n => ctx.Dates[n.N].Concat(ctx.HeadingDates[n.N]))
-                .Concat(ctx.Today)
+                .Select(n => n.N)
                 .ToList();
             // No note line names the medicine (a brand or class name): nothing to compare with.
-            if (!ctx.Notes.Values.Any(n => named.Any(m => n.Text.Contains(m, StringComparison.OrdinalIgnoreCase)))) continue;
-            foreach (var date in AiccWrQuantities.Dates(clause))
+            if (lines.Count == 0) continue;
+            var recorded = lines.SelectMany(n => ctx.Dates[n].Concat(ctx.HeadingDates[n])).Concat(ctx.Today).ToList();
+
+            void Unrecorded(string raw)
             {
-                if (recorded.Any(x => AiccWrQuantities.SameDate(date, x))) continue;
                 flags.Add("medication_date_unrecorded");
-                issues.Add(Issue(AiccSeverities.High, "unsupported_clinical_fact", anchor, date.Raw, AiccWrConstants.ClassOfficial,
-                    $"The date '{date.Raw}' in sentence {s.Id} is not recorded for {string.Join(", ", named)} in the case notes: state only a date that the medicine's own note line, or the date heading above it, records."));
+                issues.Add(Issue(AiccSeverities.High, "unsupported_clinical_fact", anchor, raw, AiccWrConstants.ClassOfficial,
+                    $"The date '{raw}' in sentence {s.Id} is not recorded for {string.Join(", ", named)} in the case notes: state only a date, and only the precision, that the medicine's own note line, or the date heading above it, records."));
+            }
+
+            foreach (var date in AiccWrQuantities.Dates(clause))
+                if (!recorded.Any(x => Supports(date, x, lines, ctx))) Unrecorded(date.Raw);
+
+            foreach (Match m in MonthOnly.Matches(clause))
+            {
+                var name = m.Groups["m"].Value;
+                var year = m.Groups["y"].Value;
+                var month = DateTime.ParseExact(name, "MMMM", CultureInfo.InvariantCulture).Month;
+                if (recorded.Any(x => x.Month == month && (year.Length == 0 || x.Year is null || x.Year.Value.ToString(CultureInfo.InvariantCulture) == year))) continue;
+                var written = new Regex($@"\b(?:{name}|{name[..3]})\b|(?<!\d)0?{month}/(?=\d{{4}})", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+                if (lines.Any(n => written.IsMatch(ctx.Notes[n].Text) && ctx.Notes[n].Text.Contains(year, StringComparison.Ordinal))) continue;
+                Unrecorded(year.Length == 0 ? name : $"{name} {year}");
             }
         }
     }
