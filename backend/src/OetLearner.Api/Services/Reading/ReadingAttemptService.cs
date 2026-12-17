@@ -1737,7 +1737,7 @@ public sealed class ReadingAttemptService(
         node["markingPolicyErrorCode"] = markingPolicy.ErrorCode;
         return node.ToJsonString();
     }
-    private static ReadingResolvedPolicy ResolvePolicySnapshot(string json)
+    internal static ReadingResolvedPolicy ResolvePolicySnapshot(string json)
     {
         try
         {

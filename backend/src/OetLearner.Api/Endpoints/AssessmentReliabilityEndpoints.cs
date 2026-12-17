@@ -127,7 +127,8 @@ public static class AssessmentReliabilityEndpoints
             {
                 var originalReference = CreditGateExtensions.ObjectivePaperReference(normalized, userId, paperId);
                 paidRestored = await credits.RefundAsync(
-                    userId, originalReference, $"assessment-tech-recovery:{attemptId}",
+                    // Keyed by the debit, not the attempt: a paper is charged once, so it can only be refunded once.
+                    userId, originalReference, originalReference,
                     $"Technical loading failure recovery for {normalized} attempt {attemptId}", ct);
             }
 

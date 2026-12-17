@@ -72,6 +72,7 @@ public sealed class AssessmentTechnicalHoldService(
                 ?? throw ApiException.NotFound("listening_attempt_not_found", "Listening attempt was not found.");
             if (attempt.Status != ListeningAttemptStatus.InProgress)
                 throw ApiException.Conflict("technical_hold_attempt_not_in_progress", "This attempt has already ended, so a technical hold cannot be started.");
+            RefuseAfterTimeRanOut(attempt.DeadlineAt, now);
 
             var events = await LoadEventsAsync(Listening, attemptId, ct);
             CloseStaleActive(Listening, attemptId, userId, events, now);
@@ -108,6 +109,12 @@ public sealed class AssessmentTechnicalHoldService(
                 ?? throw ApiException.NotFound("reading_attempt_not_found", "Reading attempt was not found.");
             if (attempt.Status != ReadingAttemptStatus.InProgress)
                 throw ApiException.Conflict("technical_hold_attempt_not_in_progress", "This attempt has already ended, so a technical hold cannot be started.");
+            RefuseAfterTimeRanOut(attempt.DeadlineAt, now);
+            // Moving StartedAt would reopen a locked Part A, so an exam hold is only possible while Part A is still running.
+            // ponytail: no screen requests a Reading hold today; extend Parts B and C on their own if one ever does.
+            if (attempt.Mode == ReadingAttemptMode.Exam
+                && now >= OetLearner.Api.Services.Reading.ReadingAttemptService.ResolvePartADeadline(attempt, OetLearner.Api.Services.Reading.ReadingAttemptService.ResolvePolicySnapshot(attempt.PolicySnapshotJson)))
+                throw ApiException.Conflict("technical_hold_section_closed", "Part A has already closed, so a technical hold cannot be started.");
 
             var events = await LoadEventsAsync(Reading, attemptId, ct);
             CloseStaleActive(Reading, attemptId, userId, events, now);
@@ -219,6 +226,14 @@ public sealed class AssessmentTechnicalHoldService(
             return new TechnicalHoldState(Reading, attemptId, active.HoldId, false, active.OccurredAt, now,
                 attempt.DeadlineAt, active.PlannedExtensionSeconds, committed + elapsed, committed + elapsed, maxTotal);
         }
+    }
+
+    // The failure is reported by the learner's own device and cannot be checked here, so a hold may only pause a clock
+    // that is still running: it never revives time that has already run out.
+    private static void RefuseAfterTimeRanOut(DateTimeOffset? deadline, DateTimeOffset now)
+    {
+        if (deadline is { } due && now >= due)
+            throw ApiException.Conflict("technical_hold_attempt_expired", "The time for this attempt has ended, so a technical hold cannot be started.");
     }
 
     /// <summary>True when at least one technical hold was recorded for this attempt. Used by the admin recovery gate.</summary>
