@@ -320,6 +320,11 @@ function ReadingSecondaryDashboard({
                     Due {formatOptionalDate(assignment.dueAt, timeZone)} · {assignment.status}
                   </p>
                   {assignment.note ? <p className="mt-2 text-xs text-muted">{assignment.note}</p> : null}
+                  {assignment.paperId ? (
+                    <Link href={`/reading/paper/${assignment.paperId}`} className="mt-2 inline-block text-xs font-semibold text-primary hover:underline">
+                      Open the assigned paper
+                    </Link>
+                  ) : null}
                 </li>
               ))}
             </ul>

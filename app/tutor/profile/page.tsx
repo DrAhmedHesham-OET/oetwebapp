@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, type FormEvent } from 'react';
-import { ExternalLink, User } from 'lucide-react';
+import { User } from 'lucide-react';
 
 import { TutorRouteHero, TutorRouteSectionHeader, TutorRouteWorkspace } from '@/components/domain/tutor-route-surface';
 import { InlineAlert } from '@/components/ui/alert';
@@ -265,18 +265,7 @@ export default function TutorProfilePage() {
           </section>
 
           <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
-            {profile ? (
-              <a
-                href={`/tutors/${profile.id}`}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center justify-center gap-1.5 text-sm font-medium text-primary hover:underline"
-              >
-                <ExternalLink className="h-4 w-4" /> Public preview
-              </a>
-            ) : (
-              <span className="text-center text-sm text-muted sm:text-left">Save first to enable public preview.</span>
-            )}
+            {profile ? <span /> : <span className="text-center text-sm text-muted sm:text-left">Save your profile to create it.</span>}
             <Button type="submit" variant="primary" className="w-full sm:w-auto" loading={saving}>
               {profile ? 'Save changes' : 'Create profile'}
             </Button>

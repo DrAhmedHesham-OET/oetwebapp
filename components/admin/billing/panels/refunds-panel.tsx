@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ColumnDef } from '@tanstack/react-table';
-import { Check, RefreshCw, RotateCcw, X } from 'lucide-react';
+import { RefreshCw, RotateCcw } from 'lucide-react';
 
 import { AdminTableLayout } from '@/components/admin/layout/admin-table-layout';
 import { Button } from '@/components/admin/ui/button';
@@ -16,34 +16,25 @@ import {
   SelectValue,
 } from '@/components/admin/ui/select';
 import { Label } from '@/components/admin/ui/label';
-import { toast } from '@/components/ui/toaster';
 import { InlineAlert } from '@/components/ui/alert';
 import { NoBillingPermission } from '@/components/admin/billing/no-billing-permission';
 import { useAuth } from '@/contexts/auth-context';
 import { AdminPermission, hasPermission } from '@/lib/admin-permissions';
 import {
   fetchAdminRefunds,
-  postAdminRefundAction,
   type AdminRefundRequest,
 } from '@/lib/api';
 import { formatMoney } from '@/lib/money';
 
-/**
- * Refund-request triage page. Lists pending refund requests and exposes
- * Approve / Deny / Issue actions inline. Underlying endpoint is
- * `POST /v1/admin/refunds`. Wave B4 will add the issuer-side webhook.
- */
+/** Read-only list of the refunds the platform has recorded (`GET /v1/admin/refunds`). */
 export default function AdminRefundsPage() {
   const { user } = useAuth();
   const canRead = hasPermission(user?.adminPermissions, AdminPermission.BillingRead, AdminPermission.BillingWrite);
-  const canWrite = hasPermission(user?.adminPermissions, AdminPermission.BillingWrite, AdminPermission.BillingSubscriptionWrite);
 
-  const [status, setStatus] = useState<string>('pending');
+  const [status, setStatus] = useState<string>('__all');
   const [refunds, setRefunds] = useState<AdminRefundRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [busyId, setBusyId] = useState<string | null>(null);
-  const [serviceAvailable, setServiceAvailable] = useState(true);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -52,7 +43,6 @@ export default function AdminRefundsPage() {
       const filter = status === '__all' ? undefined : { status };
       const result = await fetchAdminRefunds(filter);
       setRefunds(result.items);
-      setServiceAvailable(result.items.length > 0 || result.total > 0 || status === '__all');
     } catch (err) {
       console.error(err);
       setError(err instanceof Error ? err.message : 'Failed to load refunds.');
@@ -65,46 +55,32 @@ export default function AdminRefundsPage() {
     void load();
   }, [load]);
 
-  async function act(refund: AdminRefundRequest, action: 'approve' | 'deny' | 'issue') {
-    setBusyId(refund.id);
-    try {
-      const next = await postAdminRefundAction({ refundId: refund.id, action });
-      setRefunds((current) => current.map((r) => (r.id === refund.id ? next : r)));
-      toast.success(`Refund ${action}d.`);
-    } catch (err) {
-      console.error(err);
-      toast.error(err instanceof Error ? err.message : 'Refund action failed.');
-    } finally {
-      setBusyId(null);
-    }
-  }
-
   const columns: ColumnDef<AdminRefundRequest>[] = useMemo(() => [
     {
       id: 'requested',
       header: 'Requested',
       cell: ({ row }) => (
         <div>
-          <p className="text-sm text-admin-fg-default">{new Date(row.original.requestedAt).toLocaleString()}</p>
+          <p className="text-sm text-admin-fg-default">{new Date(row.original.createdAt).toLocaleString()}</p>
           <p className="font-mono text-3xs text-admin-fg-muted">{row.original.id}</p>
         </div>
       ),
     },
     {
       id: 'user',
-      header: 'Customer',
+      header: 'Gateway and learner',
       cell: ({ row }) => (
         <div>
-          <p className="text-sm text-admin-fg-default">{row.original.userName}</p>
-          <p className="font-mono text-3xs text-admin-fg-muted">{row.original.userId}</p>
+          <p className="text-sm text-admin-fg-default">{row.original.gateway}</p>
+          <p className="font-mono text-3xs text-admin-fg-muted">{row.original.learnerUserId}</p>
         </div>
       ),
     },
     {
-      id: 'invoice',
-      header: 'Invoice',
+      id: 'payment',
+      header: 'Payment',
       cell: ({ row }) => (
-        <span className="font-mono text-xs text-admin-fg-muted">{row.original.invoiceId}</span>
+        <span className="font-mono text-xs text-admin-fg-muted">{row.original.paymentTransactionId}</span>
       ),
     },
     {
@@ -130,37 +106,7 @@ export default function AdminRefundsPage() {
         <span className="text-xs uppercase tracking-wider text-admin-fg-muted">{row.original.status}</span>
       ),
     },
-    {
-      id: 'actions',
-      header: '',
-      cell: ({ row }) => {
-        const refund = row.original;
-        const disabled = !canWrite || busyId === refund.id;
-        if (refund.status === 'issued') {
-          return <span className="text-xs text-admin-success">Issued</span>;
-        }
-        return (
-          <div className="flex flex-wrap justify-end gap-1.5">
-            {refund.status === 'pending' ? (
-              <>
-                <Button size="sm" variant="outline" disabled={disabled} onClick={() => void act(refund, 'approve')}>
-                  <Check className="mr-1 h-3.5 w-3.5" /> Approve
-                </Button>
-                <Button size="sm" variant="outline" disabled={disabled} onClick={() => void act(refund, 'deny')}>
-                  <X className="mr-1 h-3.5 w-3.5" /> Deny
-                </Button>
-              </>
-            ) : null}
-            {refund.status === 'approved' ? (
-              <Button size="sm" disabled={disabled} onClick={() => void act(refund, 'issue')}>
-                Issue refund
-              </Button>
-            ) : null}
-          </div>
-        );
-      },
-    },
-  ], [busyId, canWrite]);
+  ], []);
 
   if (!user) return null;
   if (!canRead) return <NoBillingPermission />;
@@ -168,7 +114,7 @@ export default function AdminRefundsPage() {
   return (
     <AdminTableLayout
       title="Refunds"
-      description="Triage refund requests from learners. Approve and issue payouts via Stripe."
+      description="Refunds the platform has recorded. This screen cannot issue one."
       icon={<RotateCcw aria-hidden className="h-5 w-5" />}
       breadcrumbs={[
         { label: 'Admin', href: '/admin' },
@@ -183,13 +129,6 @@ export default function AdminRefundsPage() {
       banner={
         <Card>
           <CardContent className="space-y-3 pt-6">
-            {!serviceAvailable && !loading && refunds.length === 0 ? (
-              <InlineAlert variant="info" title="Refunds service">
-                Refund triage data is not available yet. Wave B4 will publish the
-                <code> POST /v1/admin/refunds</code> endpoints. Existing requests still flow
-                through the legacy billing operations page.
-              </InlineAlert>
-            ) : null}
             {error ? <InlineAlert variant="error">{error}</InlineAlert> : null}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div className="flex flex-col gap-1.5">
@@ -201,9 +140,8 @@ export default function AdminRefundsPage() {
                   <SelectContent>
                     <SelectItem value="__all">All</SelectItem>
                     <SelectItem value="pending">Pending</SelectItem>
-                    <SelectItem value="approved">Approved</SelectItem>
-                    <SelectItem value="issued">Issued</SelectItem>
-                    <SelectItem value="denied">Denied</SelectItem>
+                    <SelectItem value="succeeded">Succeeded</SelectItem>
+                    <SelectItem value="failed">Failed</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -216,8 +154,8 @@ export default function AdminRefundsPage() {
         columns={columns}
         data={refunds}
         loading={loading}
-        emptyMessage="No refund requests match the current filters."
-        searchPlaceholder="Search refunds..."
+        emptyMessage="No refunds match the current filter."
+        searchPlaceholder="Search refunds"
       />
     </AdminTableLayout>
   );

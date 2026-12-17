@@ -54,16 +54,16 @@ export async function updateAdminBillingProduct(productCode: string, payload: Pa
 
 export interface AdminRefundRequest {
   id: string;
-  invoiceId: string;
-  userId: string;
-  userName: string;
+  paymentTransactionId: string;
+  learnerUserId: string;
+  gateway: string;
+  status: string;
+  refundType: string;
   amount: number;
   currency: string;
-  reason: string;
-  status: 'pending' | 'approved' | 'denied' | 'issued' | string;
-  requestedAt: string;
-  reviewedAt?: string | null;
-  reviewerNotes?: string | null;
+  reason?: string | null;
+  requestedByAdminId?: string | null;
+  createdAt: string;
 }
 
 export async function fetchAdminRefunds(params?: { status?: string; page?: number; pageSize?: number }): Promise<{ items: AdminRefundRequest[]; total: number }> {
@@ -79,18 +79,6 @@ export async function fetchAdminRefunds(params?: { status?: string; page?: numbe
   if (result == null) return { items: [], total: 0 };
   if (Array.isArray(result)) return { items: result, total: result.length };
   return { items: result.items ?? [], total: result.total ?? (result.items ?? []).length };
-}
-
-export async function postAdminRefundAction(payload: { refundId: string; action: 'approve' | 'deny' | 'issue'; notes?: string | null; amount?: number | null }): Promise<AdminRefundRequest> {
-  return apiRequest<AdminRefundRequest>('/v1/admin/refunds', {
-    method: 'POST',
-    body: JSON.stringify({
-      refundId: payload.refundId,
-      action: payload.action,
-      notes: payload.notes ?? null,
-      amount: payload.amount ?? null,
-    }),
-  });
 }
 
 export interface AdminBillingAnalyticsSeriesPoint {

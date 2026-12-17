@@ -4,12 +4,10 @@ import { useEffect, useState } from 'react';
 import {
   Building2,
   Mail,
-  Plus,
   Search,
 } from 'lucide-react';
 import { AdminRouteWorkspace } from '@/components/domain/admin-route-surface';
 import { AdminTableLayout } from '@/components/admin/layout/admin-table-layout';
-import { Button } from '@/components/admin/ui/button';
 import { Badge } from '@/components/admin/ui/badge';
 import { Input } from '@/components/admin/ui/input';
 import { TableSkeleton } from '@/components/admin/ui/skeleton';
@@ -99,12 +97,6 @@ export default function AdminInstitutionsPage() {
           { label: 'Admin', href: '/admin' },
           { label: 'Institutions' },
         ]}
-        actions={
-          <Button variant="primary">
-            <Plus className="h-4 w-4" />
-            Add institution
-          </Button>
-        }
         banner={
           <div className="flex flex-col gap-3 rounded-admin-lg border border-admin-border bg-admin-bg-surface p-3 shadow-admin-sm sm:flex-row sm:items-center sm:justify-between">
             <div className="text-sm text-admin-fg-muted">

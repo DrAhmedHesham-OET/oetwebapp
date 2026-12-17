@@ -397,11 +397,7 @@ export interface MarkInterlocutorTrainedResult {
 /**
  * POST /v1/admin/speaking/interlocutor-training/trainees/{id}/mark-trained
  *
- * Admin-side shortcut to mark a trainee as Trained. Tolerates 404 so the
- * UI can still surface the action even before the backend wires the
- * dedicated route — in that case the helper returns a synthetic
- * acknowledgement that the caller can use to optimistically update local
- * state.
+ * Admin-side shortcut to mark a trainee as Trained. The backend route is not built yet.
  */
 export async function markInterlocutorTrained(
   traineeId: string,
@@ -414,11 +410,7 @@ export async function markInterlocutorTrained(
     );
   } catch (err) {
     if (err instanceof ApiError && err.status === 404) {
-      return {
-        traineeId,
-        status: 'Trained',
-        acknowledgedAt: new Date().toISOString(),
-      };
+      throw new Error('Marking a trainee as trained is not built on the server yet. Nothing was saved.');
     }
     throw err;
   }
@@ -434,8 +426,7 @@ export interface InterlocutorPracticeSessionStart {
  *
  * Creates (or resumes) a practice role-play session for an interlocutor
  * trainee and returns the session id + the prep-page URL the admin should
- * route to. Tolerates 404 by returning a placeholder route the page can
- * surface as a disabled state.
+ * route to. The backend route is not built yet.
  */
 export async function startInterlocutorPracticeSession(
   traineeId: string,
@@ -448,10 +439,7 @@ export async function startInterlocutorPracticeSession(
     );
   } catch (err) {
     if (err instanceof ApiError && err.status === 404) {
-      return {
-        sessionId: '',
-        prepHref: '/speaking/select-profession',
-      };
+      throw new Error('Interlocutor practice sessions are not built on the server yet.');
     }
     throw err;
   }

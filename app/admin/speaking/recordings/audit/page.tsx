@@ -21,7 +21,7 @@ import { InlineAlert } from '@/components/ui/alert';
 const BREADCRUMBS = [
   { label: 'Admin', href: '/admin' },
   { label: 'Speaking', href: '/admin/speaking' },
-  { label: 'Recordings', href: '/admin/speaking/recordings' },
+  { label: 'Recordings' },
   { label: 'Access audit' },
 ];
 import {
