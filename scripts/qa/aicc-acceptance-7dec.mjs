@@ -2249,15 +2249,16 @@ async function libraryAdminChecks() {
   await grantPlan(learner, 'full-practice-medicine');
   const homeBefore = await homeVideos(learner);
   const homeIdsBefore = [...homeBefore.ids.keys()].sort();
-  const countsBefore = await scopeSnapshots();
-  const medicinePublished = (await libraryRows('FULL_MEDICINE')).filter((v) => v.status === 'Published' && !v.member);
-  const publishedId = medicinePublished[0]?.id ?? null;
+  const countsInitial = await scopeSnapshots();
+  const publishedId = [...homeBefore.ids.keys()][0] ?? null;
   out.publishedIdPresent = Boolean(publishedId);
 
   // Temporary hidden (Draft) videos; never published.
   const v1 = await uploadTempVideo(`${stamp} A`);
   const v2 = await uploadTempVideo(`${stamp} B`);
   out.tempVideos = [v1, v2];
+  // Baseline after the two draft videos exist: Medicine's "native videos not published" count includes them until cleanup.
+  const countsBefore = await scopeSnapshots();
 
   // B3 one library: add, add again (idempotent, no duplicate), remove, remove again.
   await section('LA-single', async () => {
@@ -2455,8 +2456,8 @@ async function libraryAdminChecks() {
   const leftoverCount = (Array.isArray(leftover) ? leftover : leftover.items ?? []).length;
   const countsAfter = await scopeSnapshots();
   const homeAfter = await homeVideos(learner);
-  check('LA14', `cleanup: temporary videos removed ${removed.filter(Boolean).length}/2, 404 ${gone.filter(Boolean).length}/2, query finds ${leftoverCount} row(s); library counts identical ${sameJson(countsAfter, countsBefore)}; learner sees ${homeAfter.ids.size} videos (before ${homeIdsBefore.length})`,
-    removed.every(Boolean) && gone.every(Boolean) && leftoverCount === 0 && sameJson(countsAfter, countsBefore) && homeAfter.ids.size === homeIdsBefore.length && homeIdsBefore.every((id) => homeAfter.ids.has(id)));
+  check('LA14', `cleanup: temporary videos removed ${removed.filter(Boolean).length}/2, 404 ${gone.filter(Boolean).length}/2, query finds ${leftoverCount} row(s); library counts identical to before the run ${sameJson(countsAfter, countsInitial)}; learner sees ${homeAfter.ids.size} videos (before ${homeIdsBefore.length})`,
+    removed.every(Boolean) && gone.every(Boolean) && leftoverCount === 0 && sameJson(countsAfter, countsInitial) && homeAfter.ids.size === homeIdsBefore.length && homeIdsBefore.every((id) => homeAfter.ids.has(id)));
 }
 
 // ───────────────────────── checklist-checks (final QA checklist 16 Dec 2026, items 03 to 08; read only, no model call, no write) ─────────────────────────
@@ -5034,7 +5035,7 @@ try {
       console.log(`FAIL  cleanup ${learner.key}`);
     }
   }
-  console.log(`removed ${report.cleanup.filter((c) => c.removed).length}/${learners.length} disposable accounts`);
+  console.log(`removed ${report.cleanup.filter((c) => c.removed && !String(c.key ?? '').startsWith('video:')).length}/${learners.length} disposable accounts`);
   save();
   if (report.checks.some((c) => c.status === 'FAIL' || c.status === 'BLOCKED')) process.exitCode = 1;
 }
