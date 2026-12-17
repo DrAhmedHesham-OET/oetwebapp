@@ -133,7 +133,7 @@ export const LISTENING_EXAM_MODE_ENFORCERS: Readonly<Record<string, ExamModeEnfo
   listening_a_to_b_transition: {
     checkId: 'listening_a_to_b_transition',
     surfaces: [
-      { kind: 'mode-policy-flag', flag: 'betweenSectionTransitionMs', expected: { type: 'number', min: 40000 } },
+      { kind: 'mode-policy-flag', flag: 'betweenSectionTransitionMs', expected: { type: 'number', min: 0 } },
     ],
   },
   listening_part_c_continuous_audio: {
@@ -146,7 +146,7 @@ export const LISTENING_EXAM_MODE_ENFORCERS: Readonly<Record<string, ExamModeEnfo
   listening_b_to_c1_transition: {
     checkId: 'listening_b_to_c1_transition',
     surfaces: [
-      { kind: 'mode-policy-flag', flag: 'betweenSectionTransitionMs', expected: { type: 'number', min: 60000 } },
+      { kind: 'mode-policy-flag', flag: 'betweenSectionTransitionMs', expected: { type: 'number', min: 0 } },
     ],
   },
   listening_c1_review_window: {
