@@ -382,6 +382,11 @@ public static partial class Tunables
         "Total time for Part C2 (audio plus checking). Official clock 10:00. Default 600.",
         600, 60, 3600, "seconds");
 
+    public static readonly Tunable<int> ListeningSectionTransitionAllowanceSeconds = Int(
+        "listening.section_transition_allowance_seconds", AreaListening, "Time allowed between strict sections",
+        "A strict test stays open for its section clocks plus this allowance (moving between sections, audio buffering), and never for less than the full-paper timer. Applies to new attempts. Default 180.",
+        180, 0, 1800, "seconds");
+
     // attempt limits
     public static readonly Tunable<int> ListeningAnnotationsMaxKb = Int(
         "listening.annotations_max_kb", AreaListening, "Notes size per attempt",

@@ -732,7 +732,7 @@ public sealed class ListeningLearnerService(
         var startedAt = DateTimeOffset.UtcNow;
         var deadlineAt = IsExamMode(normalizedMode)
             ? startedAt
-                .AddMinutes(fullPaperTimerMinutes)
+                .AddSeconds(StrictAttemptSeconds(source.Extracts, ResolveExtraTimeEntitlementPct(listeningPolicy, userPolicyOverride), fullPaperTimerMinutes))
                 .AddSeconds(Math.Max(0, listeningPolicy.GracePeriodSeconds))
             : (DateTimeOffset?)null;
 
@@ -2146,7 +2146,7 @@ public sealed class ListeningLearnerService(
         var deadlineAt = isPartPractice
             ? now.AddMinutes(Math.Max(1, partPracticeMinutes ?? PartPracticeMinutes(partPracticePartCode!)))
             : isExamLike
-                ? now.AddMinutes(fullPaperTimerMinutes).AddSeconds(policy.GracePeriodSeconds)
+                ? now.AddSeconds(StrictAttemptSeconds(source.Extracts, ResolveExtraTimeEntitlementPct(policy, userPolicyOverride), fullPaperTimerMinutes)).AddSeconds(policy.GracePeriodSeconds)
                 : (DateTimeOffset?)null;
         var attempt = new ListeningAttempt
         {
@@ -2722,6 +2722,20 @@ public sealed class ListeningLearnerService(
             var withExtraTime = (int)Math.Ceiling(seconds * (100 + extraTimePct) / 100.0);
             return extract with { TimeLimitSeconds = Math.Max(withExtraTime, Math.Max(recording, extract.TimeLimitSeconds ?? 0)) };
         }).ToList();
+
+    /// <summary>
+    /// How long a strict attempt stays open: the full-paper timer, or the player's section clocks plus the allowance for moving
+    /// between sections and buffering, whichever is longer. The deadline must not end before the clocks the learner sees.
+    /// </summary>
+    private static int StrictAttemptSeconds(IReadOnlyList<ListeningExtractMetaDto> extracts, int extraTimePct, int fullPaperTimerMinutes)
+    {
+        // One clock per section, taken from its first extract as the player does (Part B's items share one; 90 s when none is set).
+        var sectionClocks = WithSectionClocks(extracts, extraTimePct)
+            .GroupBy(extract => NormalizePartCode(extract.PartCode) is { } code ? (code[0] == 'B' ? "B" : code) : null)
+            .Where(section => section.Key is not null)
+            .Sum(section => section.First().TimeLimitSeconds is { } seconds && seconds > 0 ? seconds : 90);
+        return Math.Max(fullPaperTimerMinutes * 60, sectionClocks + Tunables.ListeningSectionTransitionAllowanceSeconds.Value);
+    }
 
     private async Task EnsureAttemptEligibilityAsync(
         string userId,
