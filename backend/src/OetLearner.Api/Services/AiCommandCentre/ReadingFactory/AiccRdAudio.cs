@@ -415,7 +415,8 @@ public sealed class AiccRdAudioStep(
 
                 // Every extract ends with at least 0.4 s of room tone after its last word.
                 var trailing = At() - turns[^1].End;
-                if (trailing < 0.45) Append(new byte[(int)((0.45 - trailing) * Rate) * 2]);
+                // Rounded, so the padding (and with it the stem) is the same wherever the extract starts.
+                if (trailing < 0.45) Append(new byte[(int)Math.Round((0.45 - trailing) * Rate) * 2]);
                 extracts[name] = (from, (int)pcm.Length);
                 continue;
             }
@@ -427,7 +428,19 @@ public sealed class AiccRdAudioStep(
             {
                 await StopIfAskedAsync();
                 var watch = Stopwatch.StartNew();
-                var take = await voices.SynthesizeVoiceAsync(segment.Text, segment.Voice!, model, plan.Stability, plan.Similarity, plan.Style, plan.SpeakerBoost, false, ct);
+                (byte[] Audio, bool ProviderCalled) take;
+                try
+                {
+                    take = await voices.SynthesizeVoiceAsync(segment.Text, segment.Voice!, model, plan.Stability, plan.Similarity, plan.Style, plan.SpeakerBoost, false, ct);
+                }
+                catch (Exception ex) when (!ct.IsCancellationRequested && (ex is TaskCanceledException
+                    || ex is HttpRequestException { HttpRequestError: not (HttpRequestError.NameResolutionError or HttpRequestError.ProxyTunnelError) }))
+                {
+                    await PaidAsync(model, segment.Text.Length, 0, watch.ElapsedMilliseconds);
+                    throw ApiException.Conflict("listening_line_unanswered",
+                        "ElevenLabs did not finish answering and may still have charged for one narrator line. Resume the job only if you accept paying for it again.");
+                }
+
                 audio = take.Audio;
                 segment.Cached = !take.ProviderCalled;
                 if (take.ProviderCalled) await PaidAsync(model, segment.Text.Length, audio.Length, watch.ElapsedMilliseconds);
@@ -754,6 +767,8 @@ public sealed class AiccRdAudioStep(
 
             var low = new List<string>();
             var unheard = new List<int>();
+            var unread = new List<string>();
+            var unreadPartA = false;
             foreach (var (extract, wav, spoken) in stems)
             {
                 var cache = "aicc/listening-audio/transcripts/" + spoken + ".txt";
@@ -785,8 +800,10 @@ public sealed class AiccRdAudioStep(
                 // A cut-off transcript is never kept: it would hold the programme for good.
                 if (heard.FinishReason != "STOP")
                 {
-                    check("transcript_match", AiccRdReport.NotRun, $"The transcription of {extract} stopped early ({heard.FinishReason}), so it was not used.");
-                    return;
+                    unread.Add($"{extract} ({heard.FinishReason})");
+                    unreadPartA |= parts.Where(p => p.Letter == "A").SelectMany(p => Objects(p.Paper["texts"]))
+                        .Any(t => string.Equals(Str(t, "id"), extract, StringComparison.OrdinalIgnoreCase));
+                    continue;
                 }
 
                 text = heard.Text ?? "";
@@ -811,10 +828,11 @@ public sealed class AiccRdAudioStep(
                 }
             }
 
-            check("transcript_match", low.Count == 0 ? AiccRdReport.Pass : AiccRdReport.Hold,
-                low.Count == 0 ? "Every extract matches its script." : "Below the sheet's share: " + string.Join(", ", low) + ".");
-            check("part_a_answers_heard", unheard.Count == 0 ? AiccRdReport.Pass : AiccRdReport.Hold,
-                unheard.Count == 0 ? "Every Part A answer was heard." : "Not heard as written: questions " + string.Join(", ", unheard) + ".");
+            var cut = unread.Count == 0 ? "" : "Not checked, the transcription stopped early: " + string.Join(", ", unread) + ".";
+            check("transcript_match", low.Count > 0 ? AiccRdReport.Hold : unread.Count > 0 ? AiccRdReport.NotRun : AiccRdReport.Pass,
+                string.Join(' ', new[] { low.Count > 0 ? "Below the sheet's share: " + string.Join(", ", low) + "." : unread.Count > 0 ? "" : "Every extract matches its script.", cut }.Where(x => x.Length > 0)));
+            check("part_a_answers_heard", unheard.Count > 0 ? AiccRdReport.Hold : unreadPartA ? AiccRdReport.NotRun : AiccRdReport.Pass,
+                unheard.Count > 0 ? "Not heard as written: questions " + string.Join(", ", unheard) + "." : unreadPartA ? cut : "Every Part A answer was heard.");
         }
         // The check is advisory: whatever goes wrong in it, the paid programme is kept.
         catch (Exception ex) when (!ct.IsCancellationRequested)

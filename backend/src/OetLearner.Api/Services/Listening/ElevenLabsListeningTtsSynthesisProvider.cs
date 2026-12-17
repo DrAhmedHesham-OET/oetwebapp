@@ -104,11 +104,13 @@ public sealed class ElevenLabsListeningTtsSynthesisProvider(
                 ex is HttpRequestException ? AiCallOutcome.ProviderError : AiCallOutcome.Timeout,
                 ex is HttpRequestException ? "transport_error" : "timeout", ex.Message,
                 (int)stopwatch.ElapsedMilliseconds, usageTrace, CancellationToken.None);
-            if (ex is HttpRequestException) throw new InvalidOperationException("ElevenLabs could not be reached. Resume the job to try it again.", ex);
+            // Only these two prove nothing was sent; a connection error can also strike after a take was made and charged.
+            if (ex is HttpRequestException { HttpRequestError: HttpRequestError.NameResolutionError or HttpRequestError.ProxyTunnelError })
+                throw new InvalidOperationException("ElevenLabs could not be reached. Resume the job to try it again.", ex);
             // It may have worked and been charged, so it is counted as spent and never re-sent by itself.
             await billed(0);
             throw ApiException.Conflict("listening_dialogue_unanswered",
-                "ElevenLabs did not answer in time and may still have charged for that section. Resume the job only if you accept paying for it again.");
+                "ElevenLabs did not finish answering and may still have charged for that section. Resume the job only if you accept paying for it again.");
         }
 
         // The call is paid as soon as it succeeds, so it is recorded before the answer is read.

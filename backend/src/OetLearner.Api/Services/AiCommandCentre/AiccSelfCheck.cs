@@ -11,7 +11,7 @@ public sealed record AiccSelfCheckReport(DateTimeOffset RanAt, int Total, int Pa
 /// On-demand, admin-only proof that the Command Centre's own rules behave as the specification says (owner-requested carve-out, 12 Nov 2026).
 /// It feeds invented fixtures through the REAL pure functions the services use: the state machine and its authorities, the approval gates,
 /// the quotation verifier, the reviewer-answer parser, the finding merge (no majority vote), the review verdict and the correction-loop cap, the
-/// review plans, reviewer isolation, the audit hash chain and the code validators. It writes nothing, calls no AI provider, never runs on a
+/// review plans, reviewer isolation, the audit hash chain, the code validators and planted errors in the Reading and Listening factory checks. It writes nothing, calls no AI provider, never runs on a
 /// schedule and never in CI. It is not a substitute for the owner's hidden planted-error cases or a live staging demonstration.
 /// </summary>
 public static class AiccSelfCheck
@@ -405,6 +405,7 @@ public static class AiccSelfCheck
         FinalFixRows(Check);
         Speaking.AiccSpFinalFixesSelfCheck.Run(Check);
         Writing.AiccWrAssessSelfCheck.Run(Check);
+        ReadingFactory.AiccRdSelfCheck.Run(Check);
         Writing.AiccWrQaFixesSelfCheck.Rows(Check);
 
         var failed = cases.Count(c => !c.Ok);
