@@ -210,7 +210,7 @@ public sealed class AiccRdService(
                 blueprint is null ? null : (JsonNode.Parse(blueprint.BodyJson) as JsonObject)?["blueprint"]?.ToJsonString(Indented),
                 blueprint?.Status,
                 docs.FirstOrDefault(d => d.Kind == AiccRd.DocResult && d.RefId == j.Id)?.Status,
-                AiccRdPart.Of(Str(input, "part")).Letter);
+                input is null ? "A" : AiccRdStepBase.PartOf(input).Letter);
         }).ToList();
     }
 
