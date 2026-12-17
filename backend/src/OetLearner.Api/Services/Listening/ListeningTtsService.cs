@@ -154,6 +154,17 @@ public sealed class ListeningTtsService(
                 "listening_extract_not_found",
                 $"Listening extract {extractId} not found.");
 
+        // Owner, 17 Dec 2026 (choice C20): an uploaded recording is never re-generated or replaced by a generated voice.
+        if (Tunables.ListeningTtsBlockUploadedPapers.Value
+            && await db.ListeningParts.AnyAsync(
+                part => part.Id == extract.ListeningPartId
+                    && db.ContentPaperAssets.Any(a => a.PaperId == part.PaperId && a.Role == PaperAssetRole.Audio), ct))
+        {
+            throw ApiException.Validation(
+                "listening_tts_uploaded_audio",
+                "This paper has an uploaded recording, so generated audio is switched off for it.");
+        }
+
         var segments = ParseSegments(extract.TranscriptSegmentsJson);
         if (segments.Count == 0)
         {

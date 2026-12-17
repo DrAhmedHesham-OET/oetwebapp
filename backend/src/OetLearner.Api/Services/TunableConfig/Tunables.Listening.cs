@@ -318,6 +318,11 @@ public static partial class Tunables
         "Which engine synthesises Listening section audio: elevenlabs (real audio, needs the ElevenLabs key in Speaking settings) or stub (silence, dev only; refused in production). Applies to the next synthesis.",
         "elevenlabs", ["elevenlabs", "stub"], configKey: "Listening:TtsProvider");
 
+    public static readonly Tunable<bool> ListeningTtsBlockUploadedPapers = Bool(
+        "listening.tts_block_uploaded_papers", AreaListening, "Protect uploaded recordings from generated audio",
+        "When on, no generated voice is made for a paper that has an uploaded recording, so an approved recording is never re-generated or replaced. Default: on.",
+        true);
+
     // LS-15 TTS pacing and voice fallback
     public static readonly Tunable<string> ListeningElevenLabsFallbackModel = Text(
         "listening.elevenlabs_fallback_model", AreaListening, "ElevenLabs fallback model",

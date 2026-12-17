@@ -581,6 +581,13 @@ Business account for Codex work) and back when that window resets.
   sidecar can read them. The static guards (Max-first defaults, single-writer order, no quota
   routing in `WritingSubscriptionSelector`) pass unchanged.
 
+## Approved Listening recordings are never re-generated (owner, 17 December 2026)
+
+The four owner-approved TB26 Listening programmes (`TB26_Listening_Exam_01..04_FINAL_CLEAN.mp3`) are final: never
+re-generate, re-record, re-edit or overwrite them, on the platform or with any outside tool. A wanted change goes to the
+owner first. On the platform, `listening.tts_block_uploaded_papers` (default on) stops generated voice on any paper that
+has an uploaded recording. Other decisions of that day: `docs/OWNER-DECISIONS-2026-12-17.md`.
+
 ## OET Writing Model Answers — COMPULSORY (owner directives 2026-09-13 + 2026-09-14)
 
 Before ANY Writing task, Model Answer, or Writing validator work, load
