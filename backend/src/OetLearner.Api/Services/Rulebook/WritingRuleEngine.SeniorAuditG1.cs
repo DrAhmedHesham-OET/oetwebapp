@@ -234,6 +234,8 @@ public sealed partial class WritingRuleEngine
         "contributes", "correlates", "coincides",
         // VET-05, 13 Dec 2026: "His owner, Ms Clarke, consents to referral ..." was reported as a fragment.
         "consents",
+        // 17 Dec 2026: "... Pharmacy delivers weekly blister packs" and "... and insurance covers it" were reported as fragments.
+        "delivers", "covers",
     };
 
     // Regular "-ed" forms are finite unless they are the first word, a fixed
