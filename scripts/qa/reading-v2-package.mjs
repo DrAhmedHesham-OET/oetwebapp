@@ -130,6 +130,7 @@ async function main() {
   if (!packed) throw new Error('QA_V2_ROWS is missing');
   const rows = JSON.parse(gunzipSync(Buffer.from(packed, 'base64')).toString('utf8'));
   const admin = api.createAdminClient({ email: process.env.OET_ADMIN_EMAIL, password: process.env.OET_ADMIN_PASSWORD });
+  if (!Array.isArray(rows)) return previewRelease(admin, rows);
 
   const papers = [...new Set(rows.map((r) => r.paper_id))].sort();
   let selected = papers;
@@ -192,6 +193,27 @@ async function preview(admin, rows, selected) {
   const after = await exportPapers(admin, selected);
   const moved = [...live.byId.values()].filter((q) => after.byId.get(q.question_id)?.row_sha256 !== q.row_sha256).length;
   check('P4', 'no question of the real papers changed during the preview', after.ok && moved === 0, `changed=${moved}`);
+}
+
+// ── The exact release payload (rows already in apply form, with their guards): preview on the real papers only ──
+async function previewRelease(admin, release) {
+  if (PHASE !== 'preview') throw new Error('a release payload can only be previewed');
+  const ids = [...new Set(release.rows.map((r) => r.paper_id))].sort();
+  const before = await exportPapers(admin, ids);
+  if (!check('E0', 'live export of the release papers readable', before.ok, before.err)) return;
+  const prev = await adm(() => admin.post('/v1/admin/reading/correction-apply', {
+    rows: release.rows, package_version: release.package_version, paper_ids: ids, preview: true,
+  }));
+  const s = prev.json?.dry_run;
+  if (!check('E1', 'preview of the exact release on the real papers, nothing applied', prev.ok && prev.json?.applied === false,
+    prev.ok ? `rows=${release.rows.length} planned=${prev.json?.questions_planned} papers=${prev.json?.papers_planned} blocked=${s?.blocked} byReason=${JSON.stringify(s?.blocked_by_reason ?? {})} openAttemptPapers=${s?.papers_with_open_attempts}` : prev.err)) return;
+  const refused = (prev.json.plan ?? []).filter((p) => p.refusal);
+  for (const p of refused) console.log(`REFUSED paper=${String(p.paperId).slice(0, 8)} rows=${p.questionsToChange} reason=${String(p.refusal).split(/[\s:(]/)[0]}`);
+  console.log(`refused papers=${refused.length} rows=${refused.reduce((n, p) => n + p.questionsToChange, 0)} planHash=${prev.json.plan_hash}`);
+  const after = await exportPapers(admin, ids);
+  // row_sha256 leaves out stem and explanation, so compare the fields themselves.
+  const moved = [...before.byId.values()].filter((q) => JSON.stringify(fieldsOf(q)) !== JSON.stringify(after.byId.get(q.question_id) && fieldsOf(after.byId.get(q.question_id)))).length;
+  check('E2', 'no question of the real papers changed during the preview', after.ok && moved === 0, `changed=${moved}`);
 }
 
 // ── PHASE rehearse: the same rows, applied to hidden copies ──────────────────────────────────────────────────────
