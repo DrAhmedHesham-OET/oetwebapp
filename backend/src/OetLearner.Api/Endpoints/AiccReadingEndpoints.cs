@@ -57,6 +57,10 @@ public static class AiccReadingEndpoints
                 => Results.Ok(await svc.VersionAsync(versionId, ct)))
             .WithAdminRead("AdminAiccReview");
 
+        r.MapPost("/versions/{versionId}/signoff", async (string versionId, AiccRdSignoffBody body, HttpContext http, IAiccRdService svc, CancellationToken ct)
+                => Results.Ok(await svc.SignOffAsync(versionId, body, AiccActor.FromPrincipal(http.User), ct)))
+            .WithAdminWrite("AdminAiccEdit");
+
         r.MapGet("/versions/{versionId}/export", async (string versionId, string? audience, string? format, HttpContext http, IAiccRdService svc, CancellationToken ct) =>
             {
                 var file = await svc.ExportAsync(versionId, audience ?? "candidate", format ?? "pdf", AiccActor.FromPrincipal(http.User), ct);

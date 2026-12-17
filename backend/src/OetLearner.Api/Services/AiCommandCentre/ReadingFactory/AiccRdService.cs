@@ -25,7 +25,11 @@ public sealed record AiccRdJobView(
 
 public sealed record AiccRdVersionView(
     string VersionId, string AssetId, int VersionNumber, string Status, string? Verdict,
-    IReadOnlyList<AiccRdCheck> Checks, IReadOnlyList<AiccRdRow> Matrix, string ContentJson);
+    IReadOnlyList<AiccRdCheck> Checks, IReadOnlyList<AiccRdRow> Matrix, string ContentJson, IReadOnlyList<AiccRdSignoff> Signoffs);
+
+public sealed record AiccRdSignoffBody(string? Stage, string? Decision, string? Name, string? Note);
+
+public sealed record AiccRdSignoff(string Stage, string Decision, string Name, string? Note, string RecordedBy, DateTimeOffset At);
 
 public sealed record AiccRdExportFile(byte[] Bytes, string ContentType, string FileName);
 
@@ -38,6 +42,7 @@ public interface IAiccRdService
     Task<string> AcceptAsync(string planJobId, string? blueprintJson, AiccActor actor, CancellationToken ct);
     Task<IReadOnlyList<AiccRdJobView>> JobsAsync(CancellationToken ct);
     Task<AiccRdVersionView> VersionAsync(string versionId, CancellationToken ct);
+    Task<AiccRdVersionView> SignOffAsync(string versionId, AiccRdSignoffBody body, AiccActor actor, CancellationToken ct);
 
     /// <param name="audience">candidate (texts, questions and answer sheet only) or tutor (keys, evidence, solver results and the matrix).</param>
     /// <param name="format">pdf or json.</param>
@@ -205,8 +210,47 @@ public sealed class AiccRdService(
     {
         var content = await DraftVersionAsync(versionId, ct);
         var result = await ResultAsync(versionId, ct);
+        var stored = await db.AiccDocuments.AsNoTracking().Where(d => d.Kind == AiccRd.DocSignoff && d.RefId == versionId)
+            .Select(d => d.BodyJson).FirstOrDefaultAsync(ct);
+        var signoffs = JsonSerializer.Deserialize<List<AiccRdSignoff>>(stored ?? "[]") ?? new List<AiccRdSignoff>();
         return new AiccRdVersionView(versionId, content.Version.AssetId, content.Version.VersionNumber, content.Version.Status, result?.Verdict,
-            result?.Checks ?? [], result?.Matrix ?? [], content.ContentJson);
+            result?.Checks ?? [], result?.Matrix ?? [], content.ContentJson, signoffs);
+    }
+
+    // Stages 06, 07 and 09 of the source-defined workflow are people's decisions. Recording one never publishes anything.
+    public async Task<AiccRdVersionView> SignOffAsync(string versionId, AiccRdSignoffBody body, AiccActor actor, CancellationToken ct)
+    {
+        RequireEditor(actor);
+        var stage = body.Stage?.Trim() ?? "";
+        var decision = body.Decision?.Trim().ToLowerInvariant() ?? "";
+        var name = body.Name?.Trim() ?? "";
+        var note = body.Note?.Trim();
+        if (stage is not ("06" or "07" or "09") || decision is not ("pass" or "return"))
+            throw ApiException.Validation("aicc_rd_signoff_invalid", "Choose stage 06, 07 or 09 and a decision: pass or return.");
+        if (name.Length is 0 or > 100 || (note?.Length ?? 0) > 2000)
+            throw ApiException.Validation("aicc_rd_signoff_invalid", "Give the reviewer's name (at most 100 characters). The note is at most 2000.");
+        if (stage == "09" && !actor.IsSuperAdmin)
+            throw ApiException.Forbidden("aicc_forbidden", "Final acceptance needs a Super Admin.");
+        await DraftVersionAsync(versionId, ct);
+
+        await tx.RunAsync(async () =>
+        {
+            var now = DateTimeOffset.UtcNow;
+            var doc = await db.AiccDocuments.FirstOrDefaultAsync(d => d.Kind == AiccRd.DocSignoff && d.RefId == versionId, ct);
+            if (doc is null)
+            {
+                doc = new AiccDocument { Id = Guid.NewGuid().ToString("N"), Kind = AiccRd.DocSignoff, RefId = versionId, CreatedBy = actor.Id, CreatedAt = now, BodyJson = "[]" };
+                db.AiccDocuments.Add(doc);
+            }
+
+            var list = JsonSerializer.Deserialize<List<AiccRdSignoff>>(doc.BodyJson) ?? new List<AiccRdSignoff>();
+            list.Add(new AiccRdSignoff(stage, decision, name, note, actor.Name, now));
+            doc.BodyJson = JsonSerializer.Serialize(list);
+            doc.UpdatedAt = now;
+            await audit.AppendAsync(actor, "reading.signoff_recorded", "version", versionId, null, new { stage, decision, name }, null, ct);
+            await db.SaveChangesAsync(ct);
+        }, ct);
+        return await VersionAsync(versionId, ct);
     }
 
     public async Task<AiccRdExportFile> ExportAsync(string versionId, string audience, string format, AiccActor actor, CancellationToken ct)

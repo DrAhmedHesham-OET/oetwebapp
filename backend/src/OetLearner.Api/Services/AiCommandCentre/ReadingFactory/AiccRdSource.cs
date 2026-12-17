@@ -27,6 +27,7 @@ public static class AiccRd
     public const string DocSource = "reading_source";
     public const string DocBlueprint = "reading_blueprint";
     public const string DocResult = "reading_result";
+    public const string DocSignoff = "reading_signoff";
 
     public const string Matching = "MatchingTextReference";
 }

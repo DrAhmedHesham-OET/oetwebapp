@@ -37,6 +37,16 @@ export interface RdVersion {
   checks: Array<{ key: string; result: string; detail: string }>;
   matrix: Array<{ id: string; version: string; part: string; stage: string; severity: string; method: string; result: string; note: string }>;
   contentJson: string;
+  signoffs: RdSignoff[];
+}
+
+export interface RdSignoff {
+  stage: string;
+  decision: string;
+  name: string;
+  note: string | null;
+  recordedBy: string;
+  at: string;
 }
 
 export type RdPart = 'A' | 'B' | 'C';
@@ -56,6 +66,8 @@ export const aiccReadingApi = {
   accept: (jobId: string, blueprintJson: string) =>
     apiClient.post<{ jobId: string }>(`${base}/plan/${encodeURIComponent(jobId)}/accept`, { blueprintJson }),
   version: (versionId: string) => apiClient.get<RdVersion>(`${base}/versions/${encodeURIComponent(versionId)}`),
+  signOff: (versionId: string, input: { stage: string; decision: string; name: string; note?: string }) =>
+    apiClient.post<RdVersion>(`${base}/versions/${encodeURIComponent(versionId)}/signoff`, input),
   exportFile: (versionId: string, audience: RdAudience, format: RdFormat) =>
     fetchAuthorizedBlob(`${base}/versions/${encodeURIComponent(versionId)}/export?audience=${audience}&format=${format}`),
 };

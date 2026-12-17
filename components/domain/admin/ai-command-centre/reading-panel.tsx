@@ -59,6 +59,76 @@ function BlueprintEditor({ job, onAccepted }: { job: RdJob; onAccepted: () => vo
   );
 }
 
+const HUMAN_STAGES = [
+  ['06', 'Difficulty and ambiguity review (named rater)'],
+  ['07', 'Originality and clinical safeguards'],
+  ['09', 'Final acceptance (Super Admin)'],
+] as const;
+
+function SignOffs({ version, onSaved }: { version: RdVersion; onSaved: () => void }) {
+  const [stage, setStage] = useState('06');
+  const [decision, setDecision] = useState('pass');
+  const [name, setName] = useState('');
+  const [note, setNote] = useState('');
+  const { busy, message, act } = useAction();
+  const canEdit = useCanEdit();
+
+  return (
+    <div className="space-y-2">
+      <p className="font-medium">People&apos;s sign-offs</p>
+      <ul className="space-y-1">
+        {HUMAN_STAGES.map(([id, label]) => {
+          const last = version.signoffs.filter((s) => s.stage === id).at(-1);
+          return (
+            <li key={id} className="flex flex-wrap items-center gap-2">
+              <Badge variant={resultTone(last ? (last.decision === 'pass' ? 'PASS' : 'HOLD') : 'NOT RUN')}>
+                {last ? (last.decision === 'pass' ? 'PASS' : 'RETURNED') : 'NOT RUN'}
+              </Badge>
+              <span>
+                {id}. {label}
+                {last ? <span className="text-admin-fg-muted"> {last.name}, {formatTime(last.at)}. {last.note}</span> : null}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      {canEdit ? (
+        <div className="grid gap-2 sm:grid-cols-2">
+          <select aria-label="Stage" className={fieldClass} value={stage} onChange={(e) => setStage(e.target.value)}>
+            {HUMAN_STAGES.map(([id, label]) => (
+              <option key={id} value={id}>
+                {id}. {label}
+              </option>
+            ))}
+          </select>
+          <select aria-label="Decision" className={fieldClass} value={decision} onChange={(e) => setDecision(e.target.value)}>
+            <option value="pass">Pass</option>
+            <option value="return">Return for changes</option>
+          </select>
+          <input aria-label="Reviewer name" placeholder="Reviewer name" className={fieldClass} value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />
+          <input aria-label="Note" placeholder="Note (optional)" className={fieldClass} value={note} maxLength={2000} onChange={(e) => setNote(e.target.value)} />
+          <Button
+            variant="outline"
+            size="sm"
+            loading={busy === 'signoff'}
+            disabled={!name.trim()}
+            onClick={() =>
+              void act('signoff', 'Sign-off recorded.', async () => {
+                await aiccReadingApi.signOff(version.versionId, { stage, decision, name, note });
+                setNote('');
+                onSaved();
+              })
+            }
+          >
+            Record sign-off
+          </Button>
+        </div>
+      ) : null}
+      {message ? <Notice tone={message.tone}>{message.text}</Notice> : null}
+    </div>
+  );
+}
+
 function ResultCard({ versionId }: { versionId: string }) {
   const version = useAccData<RdVersion>(() => aiccReadingApi.version(versionId), versionId);
   const { busy, message, act } = useAction();
@@ -152,6 +222,8 @@ function ResultCard({ versionId }: { versionId: string }) {
                 </li>
               ))}
             </ul>
+
+            <SignOffs version={data} onSaved={version.reload} />
 
             <details>
               <summary className="cursor-pointer">Rule coverage matrix ({data.matrix.length} rules)</summary>
