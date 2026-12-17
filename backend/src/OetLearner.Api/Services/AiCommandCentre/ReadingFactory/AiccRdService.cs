@@ -15,13 +15,13 @@ public sealed record AiccRdReadinessItem(string Key, bool Ok, string Message);
 
 public sealed record AiccRdReadiness(bool Ready, IReadOnlyList<AiccRdReadinessItem> Items);
 
-public sealed record AiccRdCommission(string? Topic, string? PaperId, string? Notes);
+public sealed record AiccRdCommission(string? Topic, string? PaperId, string? Notes, string? Part = null);
 
 public sealed record AiccRdStepView(string Name, string Status, string? ErrorMessage);
 
 public sealed record AiccRdJobView(
     string Id, string Kind, string Status, string? ErrorMessage, string? ResultAssetVersionId, DateTimeOffset CreatedAt,
-    IReadOnlyList<AiccRdStepView> Steps, string? Topic, string? BlueprintJson, string? BlueprintStatus, string? Verdict);
+    IReadOnlyList<AiccRdStepView> Steps, string? Topic, string? BlueprintJson, string? BlueprintStatus, string? Verdict, string Part);
 
 public sealed record AiccRdVersionView(
     string VersionId, string AssetId, int VersionNumber, string Status, string? Verdict,
@@ -29,7 +29,7 @@ public sealed record AiccRdVersionView(
 
 public sealed record AiccRdExportFile(byte[] Bytes, string ContentType, string FileName);
 
-/// <summary>The Reading Factory's Part A workflow: commission, accept the blueprint, watch the steps, read the matrix and download the two files.
+/// <summary>The Reading Factory's workflow, one part (A, B or C) at a time: commission, accept the blueprint, watch the steps, read the matrix and download the two files.
 /// Admin-only; it publishes and imports nothing into the learner Reading platform.</summary>
 public interface IAiccRdService
 {
@@ -110,12 +110,17 @@ public sealed class AiccRdService(
         RequireEditor(actor);
         var topic = commission.Topic?.Trim();
         if (string.IsNullOrEmpty(topic) || topic.Length > 200)
-            throw ApiException.Validation("aicc_rd_topic_invalid", "Give the Part A topic (at most 200 characters).");
+            throw ApiException.Validation("aicc_rd_topic_invalid", "Give the topic (at most 200 characters).");
+        if (commission.Part?.Trim().ToUpperInvariant() is not (null or "" or "A" or "B" or "C"))
+            throw ApiException.Validation("aicc_rd_part_invalid", "The part is A, B or C.");
         if ((commission.PaperId?.Trim().Length ?? 0) > 40 || (commission.Notes?.Length ?? 0) > 4000)
             throw ApiException.Validation("aicc_rd_commission_too_long", "The paper id is at most 40 characters and the notes at most 4000.");
         await EnsureReadyAsync(ct);
 
-        var input = new JsonObject { ["topic"] = topic, ["paperId"] = commission.PaperId?.Trim(), ["notes"] = commission.Notes?.Trim() }.ToJsonString();
+        var input = new JsonObject
+        {
+            ["part"] = AiccRdPart.Of(commission.Part).Letter, ["topic"] = topic, ["paperId"] = commission.PaperId?.Trim(), ["notes"] = commission.Notes?.Trim(),
+        }.ToJsonString();
         return await StartAsync(AiccRd.PlanJob, "rd-plan:" + Guid.NewGuid().ToString("N"), input, [AiccRd.StepPlan], actor, ct);
     }
 
@@ -139,17 +144,22 @@ public sealed class AiccRdService(
             }
         }
 
-        if (!AiccRdBlueprint.Usable(body["blueprint"]))
-            throw ApiException.Validation("aicc_rd_blueprint_invalid", "The blueprint needs part_a.word_range and part_a.per_text_range (two numbers each) and part_a.item_mix.");
+        var part = AiccRdPart.Of(Str(body, "part"));
+        if (!AiccRdBlueprint.Usable(body["blueprint"], part))
+            throw ApiException.Validation("aicc_rd_blueprint_invalid",
+                $"The blueprint needs {part.BlueprintKey}.word_range and {part.BlueprintKey}.per_text_range (two numbers each) and {part.BlueprintKey}.item_mix.");
 
-        var input = new JsonObject
+        var request = new JsonObject
         {
             ["planJobId"] = planJobId,
             ["paperId"] = Str(body, "paperId"),
             ["topic"] = Str(body, "topic"),
             ["blueprint"] = body["blueprint"]?.DeepClone(),
             ["sourcePlan"] = body["sourcePlan"]?.DeepClone(),
-        }.ToJsonString();
+        };
+        // Left out for Part A so that accepting an older blueprint again still finds its writing job.
+        if (part != AiccRdPart.A) request["part"] = part.Letter;
+        var input = request.ToJsonString();
         // Accepting the same blueprint again returns the same writing job (resume it if it failed) and never pays twice by accident.
         var jobId = await StartAsync(AiccRd.WriteJob, $"rd-write:{planJobId}:{AiccHash.Sha256Hex(input)[..12]}", input,
             [AiccRd.StepPassages, AiccRd.StepItems, AiccRd.StepSolve, AiccRd.StepLeak, AiccRd.StepValidate], actor, ct);
@@ -186,13 +196,14 @@ public sealed class AiccRdService(
                 Str(input, "topic"),
                 blueprint is null ? null : (JsonNode.Parse(blueprint.BodyJson) as JsonObject)?["blueprint"]?.ToJsonString(Indented),
                 blueprint?.Status,
-                docs.FirstOrDefault(d => d.Kind == AiccRd.DocResult && d.RefId == j.Id)?.Status);
+                docs.FirstOrDefault(d => d.Kind == AiccRd.DocResult && d.RefId == j.Id)?.Status,
+                AiccRdPart.Of(Str(input, "part")).Letter);
         }).ToList();
     }
 
     public async Task<AiccRdVersionView> VersionAsync(string versionId, CancellationToken ct)
     {
-        var content = await PartAVersionAsync(versionId, ct);
+        var content = await DraftVersionAsync(versionId, ct);
         var result = await ResultAsync(versionId, ct);
         return new AiccRdVersionView(versionId, content.Version.AssetId, content.Version.VersionNumber, content.Version.Status, result?.Verdict,
             result?.Checks ?? [], result?.Matrix ?? [], content.ContentJson);
@@ -202,7 +213,7 @@ public sealed class AiccRdService(
     {
         if (audience is not ("candidate" or "tutor") || format is not ("pdf" or "json"))
             throw ApiException.Validation("aicc_rd_export_invalid", "Choose the candidate or the tutor file, as pdf or json.");
-        var content = await PartAVersionAsync(versionId, ct);
+        var content = await DraftVersionAsync(versionId, ct);
         var paper = JsonNode.Parse(content.ContentJson) as JsonObject
                     ?? throw ApiException.Conflict("aicc_rd_content_unreadable", "That version is not a Reading paper.");
         var draft = !AiccLibStatuses.IsExportable(content.Version.Status);
@@ -244,33 +255,45 @@ public sealed class AiccRdService(
             await audit.AppendAsync(actor, "export.reading_part_a", "asset_version", versionId, null, new { audience, format, draft }, null, ct);
             await db.SaveChangesAsync(ct);
         }, ct);
-        var name = $"reading-part-a-v{content.Version.VersionNumber}-{(audience == "tutor" ? "tutor-pack" : "question-paper")}{(draft ? "-DRAFT" : "")}.{format}";
+        var name = $"reading-part-{AiccRdReport.PartOf(paper).Letter.ToLowerInvariant()}-v{content.Version.VersionNumber}-{(audience == "tutor" ? "tutor-pack" : "question-paper")}{(draft ? "-DRAFT" : "")}.{format}";
         return new AiccRdExportFile(bytes, format == "pdf" ? "application/pdf" : "application/json", name);
     }
 
-    private static JsonObject CandidatePaper(JsonObject paper, bool draft) => new()
+    private static JsonObject CandidatePaper(JsonObject paper, bool draft)
     {
-        ["paper_id"] = Str(paper, "paper_id"),
-        ["title"] = Str(paper, "title"),
-        ["status"] = draft ? "DRAFT - NOT APPROVED" : "Approved",
-        ["texts"] = new JsonArray(Objects(paper["texts"])
-            .Select(t => (JsonNode?)new JsonObject { ["label"] = Str(t, "label"), ["title"] = Str(t, "title"), ["body"] = Str(t, "body") }).ToArray()),
-        ["questions"] = new JsonArray(Objects(paper["items"]).OrderBy(i => Int(i, "number"))
-            .Select(i => (JsonNode?)new JsonObject
-            {
-                ["number"] = Int(i, "number"),
-                ["type"] = Str(i, "type"),
-                ["stem"] = Str(i["revised"], "stem"),
-                ["options"] = (i["revised"] as JsonObject)?["options"]?.DeepClone(),
-            }).ToArray()),
-    };
+        var texts = Objects(paper["texts"]);
+        return new JsonObject
+        {
+            ["paper_id"] = Str(paper, "paper_id"),
+            ["title"] = Str(paper, "title"),
+            ["status"] = draft ? "DRAFT - NOT APPROVED" : "Approved",
+            ["texts"] = new JsonArray(texts
+                .Select(t => (JsonNode?)new JsonObject { ["label"] = Str(t, "label"), ["title"] = Str(t, "title"), ["body"] = Str(t, "body") }).ToArray()),
+            ["questions"] = new JsonArray(Objects(paper["items"]).OrderBy(i => Int(i, "number"))
+                .Select(i =>
+                {
+                    var options = (i["revised"] as JsonObject)?["options"];
+                    var question = new JsonObject
+                    {
+                        ["number"] = Int(i, "number"),
+                        ["type"] = Str(i, "type"),
+                        ["stem"] = Str(i["revised"], "stem"),
+                        ["options"] = options?.DeepClone(),
+                    };
+                    // A choice question is printed under its own text. A Part A question never says which text: that is its answer.
+                    if (options is not null) question["text"] = Str(texts.FirstOrDefault(t => Str(t, "id") == Str(i, "text_ref")), "label");
+                    return (JsonNode?)question;
+                }).ToArray()),
+        };
+    }
 
-    private async Task<AiccVersionContent> PartAVersionAsync(string versionId, CancellationToken ct)
+    private async Task<AiccVersionContent> DraftVersionAsync(string versionId, CancellationToken ct)
     {
         var content = await assets.GetVersionAsync(versionId, ct);
         if (!content.HashVerified) throw ApiException.Conflict("aicc_content_tampered", "The version content no longer matches its recorded hash.");
         var assetType = await db.AiccAssets.AsNoTracking().Where(a => a.Id == content.Version.AssetId).Select(a => a.AssetType).FirstOrDefaultAsync(ct);
-        if (assetType != AiccRd.AssetType) throw ApiException.Validation("aicc_asset_type_invalid", "That version is not a Reading Part A paper.");
+        if (assetType?.StartsWith(AiccRd.AssetTypePrefix, StringComparison.Ordinal) != true)
+            throw ApiException.Validation("aicc_asset_type_invalid", "That version is not a Reading Factory draft.");
         return content;
     }
 

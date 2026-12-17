@@ -92,14 +92,23 @@ public abstract class AiccRdStepBase(IAiccRdSourceService source, IAiccModelCall
     protected static bool AnswersEvery(JsonArray answers, JsonArray questions)
         => Objects(questions).All(q => Objects(answers).Any(a => Str(a, "id") == Str(q, "id")));
 
-    protected static JsonObject Question(JsonObject item) => new()
+    protected static AiccRdPart PartOf(JsonObject state) => AiccRdPart.Of(Str(state, "part"));
+
+    /// <param name="labels">Passage labels by id, for the parts whose questions are printed under their own text. Never given for Part A,
+    /// where the text is the answer.</param>
+    protected static JsonObject Question(JsonObject item, IReadOnlyDictionary<string, string>? labels = null)
     {
-        ["id"] = Str(item, "id"),
-        ["number"] = Int(item, "number"),
-        ["type"] = Str(item, "type"),
-        ["stem"] = Str(item["revised"], "stem"),
-        ["options"] = (item["revised"] as JsonObject)?["options"]?.DeepClone(),
-    };
+        var question = new JsonObject
+        {
+            ["id"] = Str(item, "id"),
+            ["number"] = Int(item, "number"),
+            ["type"] = Str(item, "type"),
+            ["stem"] = Str(item["revised"], "stem"),
+            ["options"] = (item["revised"] as JsonObject)?["options"]?.DeepClone(),
+        };
+        if (labels is not null && labels.TryGetValue(Str(item, "text_ref") ?? "", out var label)) question["text"] = label;
+        return question;
+    }
 }
 
 // rd.plan: the writer model turns the owner's topic commission into a blueprint a person accepts
@@ -111,25 +120,27 @@ public sealed class AiccRdPlanStep(IAiccRdSourceService source, IAiccModelCaller
     protected override async Task<AiccStepResult> RunAsync(AiccStepContext ctx, AiccRdPack pack, CancellationToken ct)
     {
         var commission = State(ctx);
-        var registers = await db.AiccAssets.AsNoTracking().Where(a => a.AssetType == AiccRd.AssetType)
+        var part = PartOf(commission);
+        var registers = await db.AiccAssets.AsNoTracking().Where(a => a.AssetType.StartsWith(AiccRd.AssetTypePrefix))
             .OrderByDescending(a => a.CreatedAt).Take(200).Select(a => new { a.Title, a.Topic }).ToListAsync(ct);
         var prefix = RulebookPrefix(pack);
         var prompt = prefix
                      + PromptBody(pack[AiccRdFiles.PlannerPrompt])
                          .Replace("{COMMISSION}", commission.ToJsonString())
                          .Replace("{REGISTERS}", JsonSupport.Serialize(registers))
-                     + "\n\nThis run builds Part A only (four texts, A to D). Plan only Part A: give blueprint.part_a with word_range and per_text_range as two numbers each and item_mix "
-                     + "as a count per item type (MatchingTextReference, ShortAnswer, SentenceCompletion), and a source plan for the four Part A texts.";
+                     + $"\n\nThis run builds Part {part.Letter} only: {part.Shape}. Plan only Part {part.Letter}: give blueprint.{part.BlueprintKey} with word_range and per_text_range as two numbers each and item_mix "
+                     + $"as a count per item type ({part.ChoiceType ?? "MatchingTextReference, ShortAnswer, SentenceCompletion"}), and a source plan for the Part {part.Letter} texts.";
 
         var plan = await AskAsync(ctx, AiccPurposes.Generation, "rd_planner", AiccRdModels.Writer(ctx.Bundle), prompt, pack[AiccRdFiles.PlannerIo], prefix.Length, reply =>
             ParseObject(reply.Completion) is { } o
             && MissingRequired(o, pack[AiccRdFiles.PlannerIo]).Count == 0
-            && AiccRdBlueprint.Usable(o["blueprint"]) ? o : null, ct);
+            && AiccRdBlueprint.Usable(o["blueprint"], part) ? o : null, ct);
 
         var paperId = Str(commission, "paperId") is { Length: > 0 } given ? given : Str(plan["blueprint"], "paper_id");
-        if (string.IsNullOrWhiteSpace(paperId)) paperId = "READING-A-" + ctx.Job.Id[..Math.Min(8, ctx.Job.Id.Length)];
+        if (string.IsNullOrWhiteSpace(paperId)) paperId = $"READING-{part.Letter}-" + ctx.Job.Id[..Math.Min(8, ctx.Job.Id.Length)];
         var body = new JsonObject
         {
+            ["part"] = part.Letter,
             ["topic"] = Str(commission, "topic"),
             ["paperId"] = paperId.Length > 40 ? paperId[..40] : paperId,
             ["blueprint"] = plan["blueprint"]?.DeepClone(),
@@ -152,7 +163,7 @@ public sealed class AiccRdPlanStep(IAiccRdSourceService source, IAiccModelCaller
     }
 }
 
-// rd.passages: the four texts; the code assigns ids and counts words
+// rd.passages: the part's texts; the code assigns ids and counts words
 
 public sealed class AiccRdPassagesStep(IAiccRdSourceService source, IAiccModelCaller caller) : AiccRdStepBase(source, caller)
 {
@@ -161,30 +172,30 @@ public sealed class AiccRdPassagesStep(IAiccRdSourceService source, IAiccModelCa
     protected override async Task<AiccStepResult> RunAsync(AiccStepContext ctx, AiccRdPack pack, CancellationToken ct)
     {
         var state = State(ctx);
+        var part = PartOf(state);
         var prefix = RulebookPrefix(pack);
         var prompt = prefix
                      + PromptBody(pack[AiccRdFiles.PassagePrompt])
                          .Replace("{BLUEPRINT}", state["blueprint"]?.ToJsonString() ?? "{}")
                          .Replace("{SOURCE_PLAN}", state["sourcePlan"]?.ToJsonString() ?? "[]")
-                     + "\n\nThis run builds Part A only. Return exactly four passages with part \"A\", labelled Text A, Text B, Text C and Text D.";
+                     + $"\n\nThis run builds Part {part.Letter} only. Return exactly {part.TextKeys.Count} passages with part \"{part.Letter}\", labelled {part.TextLabel(0)} to {part.TextLabel(part.TextKeys.Count - 1)}.";
 
         var written = await AskAsync(ctx, AiccPurposes.Generation, "rd_passage_writer", AiccRdModels.Writer(ctx.Bundle), prompt, pack[AiccRdFiles.PassageIo], prefix.Length, reply =>
         {
             if (ParseObject(reply.Completion) is not { } o || MissingRequired(o, pack[AiccRdFiles.PassageIo]).Count > 0) return null;
-            var partA = Objects(o["passages"]).Where(p => Str(p, "part") is null or "A").OrderBy(p => Str(p, "label"), StringComparer.OrdinalIgnoreCase).ToList();
-            return partA.Count == 4 && partA.All(p => !string.IsNullOrWhiteSpace(Str(p, "title")) && !string.IsNullOrWhiteSpace(Str(p, "body"))) ? partA : null;
+            var own = Objects(o["passages"]).Where(p => Str(p, "part") is null || Str(p, "part") == part.Letter).OrderBy(p => Str(p, "label"), StringComparer.OrdinalIgnoreCase).ToList();
+            return own.Count == part.TextKeys.Count && own.All(p => !string.IsNullOrWhiteSpace(Str(p, "title")) && !string.IsNullOrWhiteSpace(Str(p, "body"))) ? own : null;
         }, ct);
 
         var passages = new JsonArray();
         for (var i = 0; i < written.Count; i++)
         {
             var p = written[i];
-            var letter = "ABCD"[i];
             passages.Add(new JsonObject
             {
-                ["id"] = $"A-{letter}",
-                ["part"] = "A",
-                ["label"] = $"Text {letter}",
+                ["id"] = $"{part.Letter}-{part.TextKeys[i]}",
+                ["part"] = part.Letter,
+                ["label"] = part.TextLabel(i),
                 ["title"] = Str(p, "title"),
                 ["body"] = Str(p, "body"),
                 ["word_count"] = CountWords(Str(p, "title"), Str(p, "body")),
@@ -213,45 +224,84 @@ public sealed class AiccRdItemsStep(IAiccRdSourceService source, IAiccModelCalle
     protected override async Task<AiccStepResult> RunAsync(AiccStepContext ctx, AiccRdPack pack, CancellationToken ct)
     {
         var state = State(ctx);
-        var passages = new JsonArray(Objects(state["passages"])
-            .Select(p => (JsonNode?)new JsonObject { ["id"] = Str(p, "id"), ["label"] = Str(p, "label"), ["title"] = Str(p, "title"), ["body"] = Str(p, "body") }).ToArray());
+        var part = PartOf(state);
+        var texts = Objects(state["passages"])
+            .Select(p => new JsonObject { ["id"] = Str(p, "id"), ["label"] = Str(p, "label"), ["title"] = Str(p, "title"), ["body"] = Str(p, "body") }).ToList();
         var prefix = RulebookPrefix(pack) + "RUBRIC\n" + pack[AiccRdFiles.Rubric] + "\n\nLABELLED EXAMPLES\n" + pack[AiccRdFiles.Exemplars] + "\n\n";
-        var prompt = prefix
-                     + PromptBody(pack[AiccRdFiles.ItemPrompt])
-                         .Replace("{PASSAGES}", passages.ToJsonString())
-                         .Replace("{BLUEPRINT}", state["blueprint"]?.ToJsonString() ?? "{}")
-                         .Replace("{RUBRIC}", "(given above under RUBRIC)")
-                         .Replace("{EXEMPLARS}", "(given above under LABELLED EXAMPLES)")
-                     + "\n\nThis run builds Part A only. Return only Part A items, numbered from 1. text_ref is the id of the passage the item rests on. "
-                     + "type is MatchingTextReference, ShortAnswer or SentenceCompletion, in the numbers the blueprint's item_mix gives. "
-                     + "revised is {\"stem\": the printed question or gapped sentence, \"key\": the single correct answer (the text letter for a matching item), "
-                     + "\"accepted\": [other accepted written forms]}. A written key is copied word for word from its passage. "
-                     + "evidence is {\"quote\": words copied exactly from that passage, \"location\": where they are}.";
 
-        var written = await AskAsync(ctx, AiccPurposes.Generation, "rd_item_writer", AiccRdModels.Writer(ctx.Bundle), prompt, pack[AiccRdFiles.ItemIo], prefix.Length, reply =>
-        {
-            if (ParseObject(reply.Completion) is not { } o || MissingRequired(o, pack[AiccRdFiles.ItemIo]).Count > 0) return null;
-            var partA = Objects(o["items"]).Where(i => Str(i, "part") is null or "A").OrderBy(i => Int(i, "number")).ToList();
-            // Numbers must be distinct: they become the item ids the solver answers by.
-            return partA.Count > 0 && partA.All(i => Int(i, "number") is not null
-                    && !string.IsNullOrWhiteSpace(Str(i["revised"], "stem")) && !string.IsNullOrWhiteSpace(Str(i["revised"], "key"))) && partA.Select(i => Int(i, "number")).Distinct().Count() == partA.Count ? partA : null;
-        }, ct);
+        // ponytail: Part C goes one text per call because sixteen four-option items with their reasons do not fit one reply; a failed second call repeats the first.
+        var batches = part == AiccRdPart.C
+            ? texts.Select((t, i) => (Texts: new[] { t }, First: part.FirstNumber + i * 8, Count: 8, Role: $"rd_item_writer_{i + 1}")).ToList()
+            : new[] { (Texts: texts.ToArray(), First: part.FirstNumber, Count: part.Items, Role: "rd_item_writer") }.ToList();
 
-        var paperId = Str(state, "paperId") ?? "READING-A";
-        state["items"] = new JsonArray(written.Select(i => (JsonNode?)new JsonObject
+        var paperId = Str(state, "paperId") ?? "READING-" + part.Letter;
+        var items = new JsonArray();
+        foreach (var batch in batches)
         {
-            ["id"] = $"{paperId}-A{Int(i, "number"):00}",
-            ["part"] = "A",
-            ["number"] = Int(i, "number"),
-            ["type"] = Str(i, "type"),
-            ["text_ref"] = Str(i, "text_ref"),
-            ["revised"] = i["revised"]?.DeepClone() ?? new JsonObject(),
-            ["evidence"] = i["evidence"]?.DeepClone(),
-            ["rationale"] = i["rationale"]?.DeepClone(),
-            ["distractors"] = i["distractors"]?.DeepClone(),
-            ["gs"] = new JsonObject { ["status"] = "DRAFT", ["evidence_record"] = i["evidence_record"]?.DeepClone() },
-        }).ToArray());
+            var passages = new JsonArray(batch.Texts.Select(t => (JsonNode?)t.DeepClone()).ToArray());
+            var prompt = prefix
+                         + PromptBody(pack[AiccRdFiles.ItemPrompt])
+                             .Replace("{PASSAGES}", passages.ToJsonString())
+                             .Replace("{BLUEPRINT}", state["blueprint"]?.ToJsonString() ?? "{}")
+                             .Replace("{RUBRIC}", "(given above under RUBRIC)")
+                             .Replace("{EXEMPLARS}", "(given above under LABELLED EXAMPLES)")
+                         + ItemBrief(part, batch.First, batch.Count);
+
+            var written = await AskAsync(ctx, AiccPurposes.Generation, batch.Role, AiccRdModels.Writer(ctx.Bundle), prompt, pack[AiccRdFiles.ItemIo], prefix.Length, reply =>
+            {
+                if (ParseObject(reply.Completion) is not { } o || MissingRequired(o, pack[AiccRdFiles.ItemIo]).Count > 0) return null;
+                var own = Objects(o["items"]).Where(i => Str(i, "part") is null || Str(i, "part") == part.Letter).OrderBy(i => Int(i, "number")).ToList();
+                // Numbers must be distinct: they become the item ids the solver answers by.
+                if (own.Count == 0 || own.Any(i => Int(i, "number") is null || string.IsNullOrWhiteSpace(Str(i["revised"], "stem")) || string.IsNullOrWhiteSpace(Str(i["revised"], "key")))
+                    || own.Select(i => Int(i, "number")).Distinct().Count() != own.Count) return null;
+                if (part.ChoiceType is null) return own;
+                return own.Count == batch.Count && own.All(i => i["revised"] is JsonObject r && r["options"] is JsonObject options && options.Count == part.Options
+                    && TextLetter(Str(r, "key")) is { } letter && options.ContainsKey(letter)) ? own : null;
+            }, ct);
+
+            for (var n = 0; n < written.Count; n++)
+            {
+                var i = written[n];
+                var revised = i["revised"]?.DeepClone().AsObject() ?? new JsonObject();
+                if (part.ChoiceType is not null) revised["key"] = TextLetter(Str(revised, "key"));
+                // Part A keeps the writer's numbers; a choice part is numbered by the code, in the writer's order.
+                var number = part.ChoiceType is null ? Int(i, "number")!.Value : batch.First + n;
+                items.Add(new JsonObject
+                {
+                    ["id"] = $"{paperId}-{part.Letter}{number:00}",
+                    ["part"] = part.Letter,
+                    ["number"] = number,
+                    ["type"] = part.ChoiceType ?? Str(i, "type"),
+                    ["text_ref"] = Str(i, "text_ref"),
+                    ["revised"] = revised,
+                    ["evidence"] = i["evidence"]?.DeepClone(),
+                    ["rationale"] = i["rationale"]?.DeepClone(),
+                    ["distractors"] = i["distractors"]?.DeepClone(),
+                    ["gs"] = new JsonObject { ["status"] = "DRAFT", ["evidence_record"] = i["evidence_record"]?.DeepClone() },
+                });
+            }
+        }
+
+        state["items"] = items;
         return new AiccStepResult(true, state.ToJsonString());
+    }
+
+    private static string ItemBrief(AiccRdPart part, int first, int count)
+    {
+        if (part.ChoiceType is null)
+            return "\n\nThis run builds Part A only. Return only Part A items, numbered from 1. text_ref is the id of the passage the item rests on. "
+                   + "type is MatchingTextReference, ShortAnswer or SentenceCompletion, in the numbers the blueprint's item_mix gives. "
+                   + "revised is {\"stem\": the printed question or gapped sentence, \"key\": the single correct answer (the text letter for a matching item), "
+                   + "\"accepted\": [other accepted written forms]}. A written key is copied word for word from its passage. "
+                   + "evidence is {\"quote\": words copied exactly from that passage, \"location\": where they are}.";
+
+        var letters = string.Join(", ", "ABCD".Take(part.Options).Select(l => $"\"{l}\": option text"));
+        var coverage = part == AiccRdPart.B ? "exactly one item for each extract, in extract order" : "all on the one passage given, in the order their evidence appears in it";
+        return $"\n\nThis run builds Part {part.Letter} only. Return exactly {count} items numbered {first} to {first + count - 1}: {coverage}. "
+               + $"type is {part.ChoiceType}. text_ref is the id of the passage the item rests on. "
+               + "revised is {\"stem\": the printed question, \"options\": {" + letters + "}, \"key\": the letter of the one correct option}. "
+               + "evidence is {\"quote\": words copied exactly from that passage, \"location\": where they are}. "
+               + "distractors is an object giving, for each wrong option letter, what makes it attractive and why it fails.";
     }
 }
 
@@ -266,7 +316,9 @@ public sealed class AiccRdSolveStep(IAiccRdSourceService source, IAiccModelCalle
         var state = State(ctx);
         var solver = AiccRdModels.Solver(AiccRdModels.Writer(ctx.Bundle).Provider);
         var texts = string.Join("\n\n", Objects(state["passages"]).Select(p => $"{Str(p, "label")}: {Str(p, "title")}\n{Str(p, "body")}"));
-        var questions = new JsonArray(Objects(state["items"]).Select(i => (JsonNode?)Question(i)).ToArray());
+        var labels = PartOf(state).ChoiceType is null ? null
+            : Objects(state["passages"]).ToDictionary(p => Str(p, "id") ?? "", p => Str(p, "label") ?? "");
+        var questions = new JsonArray(Objects(state["items"]).Select(i => (JsonNode?)Question(i, labels)).ToArray());
         var prompt = PromptBody(pack[AiccRdFiles.SolverPrompt]).Replace("{TEXTS}", texts).Replace("{QUESTIONS}", questions.ToJsonString())
                      + "\n\nReply with one JSON object {\"answers\": [...]} where answers is the list described above, one entry per question id, with each id copied exactly.";
 
@@ -334,14 +386,15 @@ public sealed class AiccRdValidateStep(
         var paper = BuildPaper(state);
         var (verdict, checks, matrix) = AiccRdReport.Evaluate(paper, state["blueprint"], pack[AiccRdFiles.Rules], pack[AiccRdFiles.PaperSchema]);
 
-        var topic = Str(state, "topic") ?? "Part A";
-        var title = "Reading Part A: " + topic;
+        var part = PartOf(state);
+        var topic = Str(state, "topic") ?? "Part " + part.Letter;
+        var title = $"Reading Part {part.Letter}: " + topic;
         // The job was created and run by a person who held the Content Editor role. This actor cannot approve, stage or publish.
         var actor = new AiccActor(ctx.Job.CreatedBy, "Reading Factory", AiccActor.RoleContentEditor);
         var result = await tx.RunAsync(async () =>
         {
             var detail = await assets.CreateAssetAsync(new AiccCreateAssetRequest(
-                AiccSkills.Reading, null, AiccRd.AssetType, topic.Length > 256 ? topic[..256] : topic, null, title.Length > 256 ? title[..256] : title,
+                AiccSkills.Reading, null, part.AssetType, topic.Length > 256 ? topic[..256] : topic, null, title.Length > 256 ? title[..256] : title,
                 paper.ToJsonString(), ctx.Bundle.Id, matrix.FirstOrDefault()?.Version ?? ctx.Bundle.RulebookVersion, false), actor, ct);
             var saving = new AiccRdResult(detail.Asset.Id, detail.Versions.OrderBy(v => v.VersionNumber).First().Id, verdict, checks, matrix);
             db.AiccDocuments.Add(new AiccDocument
@@ -398,15 +451,16 @@ public sealed class AiccRdValidateStep(
             items.Add(item);
         }
 
-        var topic = Str(state, "topic") ?? "Part A";
+        var part = PartOf(state);
+        var topic = Str(state, "topic") ?? "Part " + part.Letter;
         var paper = new JsonObject
         {
-            ["paper_id"] = Str(state, "paperId") ?? "READING-A",
+            ["paper_id"] = Str(state, "paperId") ?? "READING-" + part.Letter,
             ["skill"] = "Reading",
-            ["title"] = "Reading Part A: " + topic,
+            ["title"] = $"Reading Part {part.Letter}: " + topic,
             ["version"] = "draft-1",
             ["previous_version"] = null,
-            ["topics"] = new JsonObject { ["part_a"] = topic },
+            ["topics"] = new JsonObject { [part.BlueprintKey] = topic },
             ["release_status"] = "DRAFT - NOT APPROVED",
             ["texts"] = state["passages"]?.DeepClone() ?? new JsonArray(),
             ["items"] = items,

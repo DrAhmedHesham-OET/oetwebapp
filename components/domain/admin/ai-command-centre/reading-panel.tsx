@@ -5,7 +5,7 @@ import { Badge } from '@/components/admin/ui/badge';
 import { Button } from '@/components/admin/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/admin/ui/card';
 import { aiCommandCentreApi } from '@/lib/api/ai-command-centre';
-import { aiccReadingApi, type RdAudience, type RdFormat, type RdJob, type RdVersion } from '@/lib/api/aicc-reading';
+import { aiccReadingApi, type RdAudience, type RdFormat, type RdJob, type RdPart, type RdVersion } from '@/lib/api/aicc-reading';
 import { saveBlob } from '@/lib/api/aicc-library';
 import { Notice, StatusBadge, errorText, fieldClass, formatTime, tableClass, tdClass, thClass, useAccData, useCanEdit, useIsSuperAdmin } from './shared';
 
@@ -53,7 +53,7 @@ function BlueprintEditor({ job, onAccepted }: { job: RdJob; onAccepted: () => vo
           })
         }
       >
-        Accept and write Part A
+        Accept and write Part {job.part}
       </Button>
     </div>
   );
@@ -64,18 +64,18 @@ function ResultCard({ versionId }: { versionId: string }) {
   const { busy, message, act } = useAction();
   const data = version.data?.versionId === versionId ? version.data : null;
 
-  const download = (audience: RdAudience, format: RdFormat) =>
-    void act(`${audience}-${format}`, '', async () => {
-      const blob = await aiccReadingApi.exportFile(versionId, audience, format);
-      saveBlob(blob, `reading-part-a-${audience === 'tutor' ? 'tutor-pack' : 'question-paper'}.${format}`);
-    });
-
-  let items: Array<{ number: number; type: string; revised?: { stem?: string; key?: string }; gs?: { status?: string; solves?: Array<{ answer?: string; agrees?: boolean }> } }> = [];
+  let items: Array<{ number: number; part?: string; type: string; revised?: { stem?: string; key?: string; options?: Record<string, string> }; gs?: { status?: string; solves?: Array<{ answer?: string; agrees?: boolean }> } }> = [];
   try {
     items = data ? (JSON.parse(data.contentJson).items ?? []) : [];
   } catch {
     items = [];
   }
+
+  const download = (audience: RdAudience, format: RdFormat) =>
+    void act(`${audience}-${format}`, '', async () => {
+      const blob = await aiccReadingApi.exportFile(versionId, audience, format);
+      saveBlob(blob, `reading-part-${(items[0]?.part ?? 'A').toLowerCase()}-${audience === 'tutor' ? 'tutor-pack' : 'question-paper'}.${format}`);
+    });
 
   return (
     <Card>
@@ -123,7 +123,14 @@ function ResultCard({ versionId }: { versionId: string }) {
                   {items.map((i) => (
                     <tr key={i.number}>
                       <td className={tdClass}>{i.number}</td>
-                      <td className={tdClass}>{i.revised?.stem}</td>
+                      <td className={tdClass}>
+                        {i.revised?.stem}
+                        {Object.entries(i.revised?.options ?? {}).map(([letter, option]) => (
+                          <span key={letter} className="block text-admin-fg-muted">
+                            {letter}. {option}
+                          </span>
+                        ))}
+                      </td>
                       <td className={tdClass}>{i.revised?.key}</td>
                       <td className={tdClass}>
                         {i.gs?.solves?.[0] ? `${i.gs.solves[0].answer} (${i.gs.solves[0].agrees ? 'agrees' : 'does not agree'})` : 'no answer'}
@@ -192,6 +199,7 @@ export default function ReadingPanel() {
   const source = useAccData(() => aiccReadingApi.source());
   const jobs = useAccData(() => aiccReadingApi.jobs());
   const { busy, message, act } = useAction();
+  const [part, setPart] = useState<RdPart>('A');
   const [topic, setTopic] = useState('');
   const [paperId, setPaperId] = useState('');
   const [notes, setNotes] = useState('');
@@ -213,9 +221,9 @@ export default function ReadingPanel() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Reading Factory: Part A</CardTitle>
+          <CardTitle>Reading Factory</CardTitle>
           <CardDescription>
-            Supervised prototype. Parts B and C are not built. Nothing here is published or imported into the learner Reading platform.
+            Supervised prototype. Parts A, B and C are drafted one at a time. Nothing here is published or imported into the learner Reading platform.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-1 text-sm">
@@ -296,10 +304,18 @@ export default function ReadingPanel() {
       {canEdit ? (
         <Card>
           <CardHeader>
-            <CardTitle>Commission a Part A</CardTitle>
+            <CardTitle>Commission a part</CardTitle>
             <CardDescription>The writer model first proposes a blueprint. Nothing is written until you accept it.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-2 text-sm">
+            <label className="block text-xs font-medium text-admin-fg-muted" htmlFor="rd-part">
+              Part
+            </label>
+            <select id="rd-part" className={fieldClass} value={part} onChange={(e) => setPart(e.target.value as RdPart)}>
+              <option value="A">Part A: four texts, 20 questions</option>
+              <option value="B">Part B: six extracts, 6 questions</option>
+              <option value="C">Part C: two texts, 16 questions</option>
+            </select>
             <label className="block text-xs font-medium text-admin-fg-muted" htmlFor="rd-topic">
               Topic
             </label>
@@ -318,12 +334,12 @@ export default function ReadingPanel() {
               loading={busy === 'plan'}
               onClick={() =>
                 void act('plan', 'Planning started.', async () => {
-                  await aiccReadingApi.plan({ topic: topic.trim(), paperId: paperId.trim() || undefined, notes: notes.trim() || undefined });
+                  await aiccReadingApi.plan({ part, topic: topic.trim(), paperId: paperId.trim() || undefined, notes: notes.trim() || undefined });
                   jobs.reload();
                 })
               }
             >
-              Plan Part A
+              Plan Part {part}
             </Button>
           </CardContent>
         </Card>
@@ -341,7 +357,7 @@ export default function ReadingPanel() {
             <div key={job.id} className="space-y-2 rounded-admin-lg border border-admin-border p-3">
               <p className="flex flex-wrap items-center gap-2">
                 <span className="font-medium">
-                  {job.kind === 'reading_part_a_plan' ? 'Blueprint' : 'Paper'}: {job.topic}
+                  Part {job.part} {job.kind === 'reading_part_a_plan' ? 'blueprint' : 'draft'}: {job.topic}
                 </span>
                 <StatusBadge status={job.status} />
                 {job.verdict ? <Badge variant={resultTone(job.verdict)}>{job.verdict}</Badge> : null}

@@ -153,11 +153,11 @@ public static class AiccRdBlueprint
         return counts.Count == 0 ? null : counts;
     }
 
-    public static bool Usable(JsonNode? blueprint)
-        => blueprint is JsonObject b && b["part_a"] is JsonObject a && Range(a, "word_range") is not null && Range(a, "per_text_range") is not null && Mix(a) is not null;
+    public static bool Usable(JsonNode? blueprint, AiccRdPart part)
+        => blueprint is JsonObject b && b[part.BlueprintKey] is JsonObject a && Range(a, "word_range") is not null && Range(a, "per_text_range") is not null && Mix(a) is not null;
 }
 
-/// <summary>Code-only validation of one Part A paper and the rule coverage matrix. A rule passes only when the code checks all of it; a rule that needs a
+/// <summary>Code-only validation of one part's draft and the rule coverage matrix. A rule passes only when the code checks all of it; a rule that needs a
 /// person, an independent model or a check this slice does not have is HOLD, never PASS.</summary>
 public static class AiccRdReport
 {
@@ -166,12 +166,15 @@ public static class AiccRdReport
     public const string Hold = "HOLD";
     public const string NotRun = "NOT RUN";
 
-    /// <summary>True when the answer matches the item's key (a text letter for matching; otherwise the key or an accepted variant).</summary>
+    /// <summary>A draft holds one part; its items name it.</summary>
+    public static AiccRdPart PartOf(JsonObject paper) => AiccRdPart.Of(AiccRdText.Str(AiccRdText.Objects(paper["items"]).FirstOrDefault(), "part"));
+
+    /// <summary>True when the answer matches the item's key (a letter for matching and multiple choice; otherwise the key or an accepted variant).</summary>
     public static bool Agrees(JsonObject item, string? answer)
     {
         var revised = item["revised"];
         var key = AiccRdText.Str(revised, "key");
-        if (string.Equals(AiccRdText.Str(item, "type"), AiccRd.Matching, StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(AiccRdText.Str(item, "type"), AiccRd.Matching, StringComparison.OrdinalIgnoreCase) || (revised as JsonObject)?["options"] is JsonObject)
             return AiccRdText.TextLetter(answer) is { } letter && letter == AiccRdText.TextLetter(key);
 
         var given = AiccRdText.Normalise(answer).TrimEnd('.');
@@ -186,19 +189,20 @@ public static class AiccRdReport
         var problems = new List<AiccRdProblem>();
         var texts = AiccRdText.Objects(paper["texts"]);
         var items = AiccRdText.Objects(paper["items"]);
+        var part = PartOf(paper);
 
         var byLetter = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var t in texts)
             byLetter[(AiccRdText.Str(t, "id") ?? "").Split('-')[^1]] = AiccRdText.Str(t, "title") + "\n" + AiccRdText.Str(t, "body");
-        if (texts.Count != 4 || !new[] { "A", "B", "C", "D" }.All(byLetter.ContainsKey))
-            problems.Add(new AiccRdProblem("texts", null, "Part A needs four texts, A to D."));
+        if (texts.Count != part.TextKeys.Count || !part.TextKeys.All(byLetter.ContainsKey))
+            problems.Add(new AiccRdProblem("texts", null, $"Part {part.Letter} needs {part.TextKeys.Count} texts, {part.TextLabel(0)} to {part.TextLabel(part.TextKeys.Count - 1)}."));
         var kinds = texts.Select(t => AiccRdText.Str(t["gs"], "document_type")?.Trim().ToLowerInvariant()).ToList();
-        if (kinds.Any(string.IsNullOrEmpty) || kinds.Distinct().Count() != kinds.Count)
+        if (part == AiccRdPart.A && (kinds.Any(string.IsNullOrEmpty) || kinds.Distinct().Count() != kinds.Count))
             problems.Add(new AiccRdProblem("texts", null, "Each text needs its own document type."));
 
         var numbers = items.Select(i => AiccRdText.Int(i, "number") ?? 0).OrderBy(n => n).ToList();
-        if (!numbers.SequenceEqual(Enumerable.Range(1, AiccRd.PartAItems)))
-            problems.Add(new AiccRdProblem("numbering", null, $"Part A needs {AiccRd.PartAItems} questions numbered 1 to {AiccRd.PartAItems} without gaps or repeats."));
+        if (!numbers.SequenceEqual(Enumerable.Range(part.FirstNumber, part.Items)))
+            problems.Add(new AiccRdProblem("numbering", null, $"Part {part.Letter} needs {part.Items} questions numbered {part.FirstNumber} to {part.FirstNumber + part.Items - 1} without gaps or repeats."));
 
         foreach (var item in items)
         {
@@ -214,6 +218,8 @@ public static class AiccRdReport
                 problems.Add(new AiccRdProblem("keys", id, $"Question {number} has no key."));
             else if (matching && (AiccRdText.TextLetter(key) is not { } letter || !byLetter.ContainsKey(letter)))
                 problems.Add(new AiccRdProblem("keys", id, $"Question {number}: the key is not one of the text letters."));
+            else if (part.ChoiceType is not null && ((item["revised"] as JsonObject)?["options"] as JsonObject)?.Count != part.Options)
+                problems.Add(new AiccRdProblem("keys", id, $"Question {number} needs {part.Options} options."));
             else if (item["revised"] is JsonObject r && r["options"] is JsonObject options && !options.ContainsKey(key))
                 problems.Add(new AiccRdProblem("keys", id, $"Question {number}: the key is not among the options."));
 
@@ -225,7 +231,7 @@ public static class AiccRdReport
 
             if (!AiccRdText.QuoteInText(AiccRdText.Str(item["evidence"], "quote"), text))
                 problems.Add(new AiccRdProblem("evidence", id, $"Question {number}: the evidence quote is not in text {reference.ToUpperInvariant()}."));
-            if (!matching && !string.IsNullOrEmpty(key) && !AiccRdText.QuoteInText(key, text))
+            if (!matching && part.ChoiceType is null && !string.IsNullOrEmpty(key) && !AiccRdText.QuoteInText(key, text))
                 problems.Add(new AiccRdProblem("evidence", id, $"Question {number}: the answer is not word for word in text {reference.ToUpperInvariant()}."));
         }
 
@@ -241,20 +247,24 @@ public static class AiccRdReport
     {
         var texts = AiccRdText.Objects(paper["texts"]);
         var items = AiccRdText.Objects(paper["items"]);
-        var partA = blueprint is JsonObject b ? b["part_a"] : null;
+        var part = PartOf(paper);
+        var planned = blueprint is JsonObject b ? b[part.BlueprintKey] : null;
         var problems = PaperProblems(paper);
         var words = texts.Select(t => AiccRdText.CountWords(AiccRdText.Str(t, "title"), AiccRdText.Str(t, "body"))).ToList();
         var total = words.Sum();
-        var range = AiccRdBlueprint.Range(partA, "word_range");
-        var perText = AiccRdBlueprint.Range(partA, "per_text_range");
-        var mix = AiccRdBlueprint.Mix(partA);
+        var range = AiccRdBlueprint.Range(planned, "word_range");
+        var perText = AiccRdBlueprint.Range(planned, "per_text_range");
+        var mix = AiccRdBlueprint.Mix(planned);
         var totalOk = range is { } r && total >= r.Low && total <= r.High;
         var perTextOk = perText is { } p && words.All(w => w >= p.Low && w <= p.High);
         var counts = items.GroupBy(i => AiccRdText.Str(i, "type") ?? "").ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
         var mixOk = mix is not null && items.Count == mix.Values.Sum() && mix.All(m => counts.GetValueOrDefault(m.Key) == m.Value);
         var disputed = items.Where(i => !((i["gs"] as JsonObject)?["solves"] is JsonArray { Count: > 0 } solves && solves.All(s => AiccRdText.Str(s, "agrees") == "true")))
             .Select(i => AiccRdText.Str(i, "number") ?? "?").ToList();
-        var guessed = items.Where(i => AiccRdText.Str((i["gs"] as JsonObject)?["leakage"], "guessed") == "true").Select(i => AiccRdText.Str(i, "number") ?? "?").ToList();
+        var matched = items.Where(i => AiccRdText.Str((i["gs"] as JsonObject)?["leakage"], "guessed") == "true").ToList();
+        // A blind pick of one option in three or four is right by chance; only a guess the reader was sure of is a cue worth a person's time.
+        var guessed = matched.Where(i => part.ChoiceType is null || !string.Equals(AiccRdText.Str((i["gs"] as JsonObject)?["leakage"], "confidence"), "low", StringComparison.OrdinalIgnoreCase))
+            .Select(i => AiccRdText.Str(i, "number") ?? "?").ToList();
 
         var checks = new List<AiccRdCheck>();
         var missing = AiccRdText.MissingRequired(paper, paperSchemaJson);
@@ -272,7 +282,8 @@ public static class AiccRdReport
         checks.Add(new("solver_agreement", disputed.Count == 0 ? Pass : Hold,
             disputed.Count == 0 ? "The no-key solver agreed on every item." : "Disagreement or a second defensible answer on question(s) " + string.Join(", ", disputed) + "."));
         checks.Add(new("leakage_diagnostic", guessed.Count == 0 ? Pass : Hold,
-            guessed.Count == 0 ? "No answer was guessed from the questions alone." : "Guessed without the texts: question(s) " + string.Join(", ", guessed) + "."));
+            (guessed.Count == 0 ? "No answer was guessed from the questions alone." : "Guessed without the texts: question(s) " + string.Join(", ", guessed) + ".")
+            + (part.ChoiceType is null ? "" : $" {matched.Count} of {items.Count} blind picks matched in all.")));
 
         var structureFailed = problems.Any(x => x.Check == "texts");
         var markingFailed = problems.Any(x => x.Check is "keys" or "evidence");
@@ -289,7 +300,8 @@ public static class AiccRdReport
             var enforcement = AiccWrJson.Str(rule, "enforcement") ?? "";
             string method = "code", result, note;
             if (status != "in force") (method, result, note) = ("none", NotRun, "Rule status: " + status + ".");
-            else if (scope is "part B" or "part C" or "workflow" or "release") (method, result, note) = ("none", NotRun, "Outside this Part A slice.");
+            else if (scope is "workflow" or "release" || scope.StartsWith("part ", StringComparison.Ordinal) && scope != "part " + part.Letter)
+                (method, result, note) = ("none", NotRun, $"Outside this Part {part.Letter} draft.");
             else
                 switch (id)
                 {
@@ -336,7 +348,7 @@ public sealed class AiccRdValidator : IAiccAssetValidator
 {
     public string Name => "reading_part_a_marking";
 
-    public bool Handles(string skill, string assetType) => assetType == AiccRd.AssetType;
+    public bool Handles(string skill, string assetType) => assetType.StartsWith(AiccRd.AssetTypePrefix, StringComparison.Ordinal);
 
     public IReadOnlyList<AiccValidationIssue> Validate(AiccAsset asset, string contentJson)
     {

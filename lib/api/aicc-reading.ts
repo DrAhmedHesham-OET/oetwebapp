@@ -1,4 +1,4 @@
-/** Typed client for the Reading Factory, Part A (`/v1/admin/ai-command-centre/reading`). The server enforces every permission and check. */
+/** Typed client for the Reading Factory (`/v1/admin/ai-command-centre/reading`). The server enforces every permission and check. */
 import { apiClient, fetchAuthorizedBlob } from '@/lib/api';
 
 const base = '/v1/admin/ai-command-centre/reading';
@@ -16,6 +16,7 @@ export interface RdSourceList {
 export interface RdJob {
   id: string;
   kind: 'reading_part_a_plan' | 'reading_part_a_write';
+  part: RdPart;
   status: string;
   errorMessage: string | null;
   resultAssetVersionId: string | null;
@@ -38,6 +39,7 @@ export interface RdVersion {
   contentJson: string;
 }
 
+export type RdPart = 'A' | 'B' | 'C';
 export type RdAudience = 'candidate' | 'tutor';
 export type RdFormat = 'pdf' | 'json';
 
@@ -50,7 +52,7 @@ export const aiccReadingApi = {
     return apiClient.postForm<RdSourceList>(`${base}/source`, form, undefined, { maxRetries: 0, timeoutMs: 120000 });
   },
   jobs: () => apiClient.get<{ items: RdJob[] }>(`${base}/jobs`),
-  plan: (input: { topic: string; paperId?: string; notes?: string }) => apiClient.post<{ jobId: string }>(`${base}/plan`, input),
+  plan: (input: { part: RdPart; topic: string; paperId?: string; notes?: string }) => apiClient.post<{ jobId: string }>(`${base}/plan`, input),
   accept: (jobId: string, blueprintJson: string) =>
     apiClient.post<{ jobId: string }>(`${base}/plan/${encodeURIComponent(jobId)}/accept`, { blueprintJson }),
   version: (versionId: string) => apiClient.get<RdVersion>(`${base}/versions/${encodeURIComponent(versionId)}`),

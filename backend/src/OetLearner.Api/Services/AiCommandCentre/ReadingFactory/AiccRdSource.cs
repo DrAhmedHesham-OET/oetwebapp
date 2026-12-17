@@ -7,11 +7,12 @@ using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.AiCommandCentre.ReadingFactory;
 
-/// <summary>Names of the Reading Factory, Part A (slice 1). The content itself comes from the owner's source pack, uploaded into private storage; nothing
+/// <summary>Names of the Reading Factory. The content itself comes from the owner's source pack, uploaded into private storage; nothing
 /// of it lives in the code.</summary>
 public static class AiccRd
 {
-    public const string AssetType = "reading_tb26_part_a";
+    /// <summary>The part letter (a, b or c) follows; the job kinds keep their Part A names because stored jobs carry them.</summary>
+    public const string AssetTypePrefix = "reading_tb26_part_";
 
     public const string PlanJob = "reading_part_a_plan";
     public const string WriteJob = "reading_part_a_write";
@@ -28,9 +29,31 @@ public static class AiccRd
     public const string DocResult = "reading_result";
 
     public const string Matching = "MatchingTextReference";
+}
 
-    /// <summary>Questions in a Part A, as the platform's published 20/6/16 structure has it.</summary>
-    public const int PartAItems = 20;
+/// <summary>The fixed shape of one part of the platform's published 20/6/16 paper. Word ranges and the item mix come from the accepted blueprint,
+/// never from here.</summary>
+public sealed record AiccRdPart(
+    string Letter, IReadOnlyList<string> TextKeys, string TextWord, int FirstNumber, int Items, string? ChoiceType, int Options, string Shape)
+{
+    public static readonly AiccRdPart A = new("A", ["A", "B", "C", "D"], "Text", 1, 20, null, 0,
+        "four short texts on one topic, Text A to Text D, and questions 1 to 20 of the types MatchingTextReference, ShortAnswer and SentenceCompletion");
+
+    public static readonly AiccRdPart B = new("B", ["1", "2", "3", "4", "5", "6"], "Extract", 1, 6, "MultipleChoice3", 3,
+        "six short workplace extracts, Extract 1 to Extract 6, and one MultipleChoice3 question (options A to C) on each, numbered 1 to 6");
+
+    public static readonly AiccRdPart C = new("C", ["1", "2"], "Text", 7, 16, "MultipleChoice4", 4,
+        "two long texts, Text 1 and Text 2, and eight MultipleChoice4 questions (options A to D) on each, numbered 7 to 14 and 15 to 22");
+
+    /// <summary>A job or a draft that names no part is a Part A.</summary>
+    public static AiccRdPart Of(string? letter)
+        => letter?.Trim().ToUpperInvariant() switch { "B" => B, "C" => C, _ => A };
+
+    public string AssetType => AiccRd.AssetTypePrefix + Letter.ToLowerInvariant();
+
+    public string BlueprintKey => "part_" + Letter.ToLowerInvariant();
+
+    public string TextLabel(int index) => $"{TextWord} {TextKeys[index]}";
 }
 
 /// <summary>The files of the source pack that Part A needs, by file name.</summary>

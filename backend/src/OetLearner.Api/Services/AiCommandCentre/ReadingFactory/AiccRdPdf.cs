@@ -6,7 +6,7 @@ using static OetLearner.Api.Services.AiCommandCentre.ReadingFactory.AiccRdText;
 
 namespace OetLearner.Api.Services.AiCommandCentre.ReadingFactory;
 
-/// <summary>The two printable files of a Part A: the candidate question paper (text booklet, question paper, answer sheet) and the tutor pack
+/// <summary>The two printable files of a draft part: the candidate question paper (text booklet, question paper, answer sheet) and the tutor pack
 /// (keys, evidence, solver results, matrix). A version that is not approved carries the DRAFT mark on every page.</summary>
 internal static class AiccRdPdf
 {
@@ -17,33 +17,43 @@ internal static class AiccRdPdf
 
     public static byte[] Candidate(JsonObject candidate, bool draft)
     {
-        var title = Str(candidate, "title") ?? "Reading Part A";
+        var title = Str(candidate, "title") ?? "Reading";
         var questions = Objects(candidate["questions"]);
+        // Parts B and C print each text followed by its own questions; Part A keeps the separate text booklet.
+        var paired = questions.Any(q => Str(q, "text") is not null);
         return Document.Create(document =>
         {
-            document.Page(page => Frame(page, title + " - Text booklet", draft, column =>
+            if (paired)
             {
-                foreach (var text in Objects(candidate["texts"]))
+                document.Page(page => Frame(page, title, draft, column =>
                 {
-                    column.Item().PaddingTop(6).Text($"{Str(text, "label")}: {Str(text, "title")}").FontSize(12).Bold();
-                    Body(column, Str(text, "body"));
-                }
-            }));
-            document.Page(page => Frame(page, title + " - Question paper", draft, column =>
-            {
-                foreach (var group in questions.GroupBy(q => Str(q, "type") ?? ""))
-                {
-                    column.Item().PaddingTop(8).Text($"Questions {Str(group.First(), "number")} to {Str(group.Last(), "number")}").Bold();
-                    column.Item().Text(Instruction(group.Key)).Italic();
-                    foreach (var question in group)
+                    foreach (var text in Objects(candidate["texts"]))
                     {
-                        column.Item().Text($"{Str(question, "number")}.  {Str(question, "stem")}");
-                        if (question["options"] is not JsonObject options) continue;
-                        foreach (var option in options)
-                            column.Item().PaddingLeft(20).Text($"{option.Key}   {option.Value}");
+                        Passage(column, text);
+                        var own = questions.Where(q => Str(q, "text") == Str(text, "label")).ToList();
+                        if (own.Count == 0) continue;
+                        column.Item().PaddingTop(8).Text(Instruction(Str(own[0], "type") ?? "")).Italic();
+                        foreach (var question in own) Ask(column, question);
                     }
-                }
-            }));
+                }));
+            }
+            else
+            {
+                document.Page(page => Frame(page, title + " - Text booklet", draft, column =>
+                {
+                    foreach (var text in Objects(candidate["texts"])) Passage(column, text);
+                }));
+                document.Page(page => Frame(page, title + " - Question paper", draft, column =>
+                {
+                    foreach (var group in questions.GroupBy(q => Str(q, "type") ?? ""))
+                    {
+                        column.Item().PaddingTop(8).Text($"Questions {Str(group.First(), "number")} to {Str(group.Last(), "number")}").Bold();
+                        column.Item().Text(Instruction(group.Key)).Italic();
+                        foreach (var question in group) Ask(column, question);
+                    }
+                }));
+            }
+
             document.Page(page => Frame(page, title + " - Answer sheet", draft, column =>
             {
                 column.Item().PaddingBottom(8).Text("Name: ______________________________");
@@ -51,6 +61,24 @@ internal static class AiccRdPdf
                     column.Item().Height(24).BorderBottom(0.5f).BorderColor(Colors.Grey.Lighten1).AlignBottom().Text($"{Str(question, "number")}.");
             }));
         }).GeneratePdf();
+    }
+
+    private static void Passage(ColumnDescriptor column, JsonObject text)
+    {
+        column.Item().PaddingTop(6).Text($"{Str(text, "label")}: {Str(text, "title")}").FontSize(12).Bold();
+        Body(column, Str(text, "body"));
+    }
+
+    private static void Ask(ColumnDescriptor column, JsonObject question)
+    {
+        column.Item().Text($"{Str(question, "number")}.  {Str(question, "stem")}");
+        if (question["options"] is JsonObject options) Choices(column, options);
+    }
+
+    private static void Choices(ColumnDescriptor column, JsonObject options)
+    {
+        foreach (var option in options)
+            column.Item().PaddingLeft(20).Text($"{option.Key}   {option.Value}");
     }
 
     public static byte[] Tutor(JsonObject paper, AiccRdResult? result, bool draft)
@@ -66,7 +94,12 @@ internal static class AiccRdPdf
                     var gs = item["gs"] as JsonObject;
                     var accepted = revised?["accepted"] is JsonArray { Count: > 0 } a ? "  (also accepted: " + string.Join("; ", a.Select(x => x?.ToString())) + ")" : "";
                     column.Item().PaddingTop(6).Text($"{Str(item, "number")}.  {Str(revised, "stem")}").Bold();
+                    if (revised?["options"] is JsonObject choices) Choices(column, choices);
                     column.Item().Text($"Key: {Str(revised, "key")}{accepted}");
+                    if (Str(item, "rationale") is { Length: > 0 } why) column.Item().Text("Why: " + why);
+                    if (item["distractors"] is JsonObject wrong)
+                        foreach (var other in wrong)
+                            column.Item().PaddingLeft(20).Text($"Why not {other.Key}: " + (other.Value is JsonObject o ? $"{Str(o, "attraction")} {Str(o, "failure")}" : other.Value?.ToString()));
                     column.Item().Text($"Evidence ({Str(item["evidence"], "location")}): \"{Str(item["evidence"], "quote")}\"");
                     var solve = Objects(gs?["solves"]).FirstOrDefault();
                     column.Item().Text(solve is null
@@ -78,11 +111,7 @@ internal static class AiccRdPdf
                 }
 
                 column.Item().PageBreak();
-                foreach (var text in Objects(paper["texts"]))
-                {
-                    column.Item().PaddingTop(6).Text($"{Str(text, "label")}: {Str(text, "title")}").FontSize(12).Bold();
-                    Body(column, Str(text, "body"));
-                }
+                foreach (var text in Objects(paper["texts"])) Passage(column, text);
             }));
             if (result is not null)
                 document.Page(page => Frame(page, "Checks and rule coverage matrix", draft, column =>
@@ -96,6 +125,8 @@ internal static class AiccRdPdf
     private static string Instruction(string type) => type switch
     {
         AiccRd.Matching => "Write the letter of the text (A, B, C or D) that answers each question.",
+        "MultipleChoice3" => "Choose the answer (A, B or C) that fits best according to the text.",
+        "MultipleChoice4" => "Choose the answer (A, B, C or D) that fits best according to the text.",
         "SentenceCompletion" => "Complete each sentence with a word or short phrase from one of the texts.",
         _ => "Answer each question with a word or short phrase from one of the texts.",
     };
