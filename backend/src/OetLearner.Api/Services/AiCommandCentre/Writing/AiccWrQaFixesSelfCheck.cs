@@ -1,3 +1,5 @@
+using System.Text.Json;
+using OetLearner.Api.Domain;
 using OetLearner.Api.Services.AiCommandCentre.Library;
 
 namespace OetLearner.Api.Services.AiCommandCentre.Writing;
@@ -46,6 +48,117 @@ public static class AiccWrQaFixesSelfCheck
         check(Group, "Job input: unreadable input is refused, never written as Medicine", Refused("{not json"), "unreadable input");
         var physio = AiccWrPrompts.ReadInput("{\"profession\":\"Physiotherapy\",\"letterType\":\"LT-RR\"}");
         check(Group, "Job input: a stored profession is kept", physio.Profession == "Physiotherapy", "profession " + physio.Profession);
+
+        try
+        {
+            MedicineDateRows(check);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            check("Writing Factory OW-012", "The medicine-date checks ran to the end", false, ex.GetType().Name + ": " + ex.Message);
+        }
+    }
+
+    // OW-012 (owner decision 17 Dec 2026, final QA checklist 16 Dec item 06): a medicine start or stop date must be recorded for THAT
+    // medicine (its own note line or the date heading above it), not merely somewhere in the notes. Pure analyser fixtures, nothing written.
+    private static void MedicineDateRows(Action<string, string, bool, string> check)
+    {
+        const string group = "Writing Factory OW-012";
+        var invented = MedicineContent("Cardiology review on 12/01/2026.", "Started amlodipine 5 mg once daily.", "Amlodipine was started on 12/01/2026.");
+        var sentence = AiccWrAnalyser.Analyse(invented);
+        var s2 = sentence.Evidence.Sentences.FirstOrDefault(x => x.Id == "s2");
+        var sentenceFlagged = s2?.Flags.Contains("medication_date_unrecorded") == true
+            && sentence.Issues.Any(i => i.Category == "unsupported_clinical_fact" && i.Explanation.Contains("not recorded for Amlodipine", StringComparison.Ordinal));
+        check(group, "A medicine start date taken from another line's date is flagged in the sentence",
+            sentenceFlagged, $"flags [{FlagsText(s2)}]; {sentence.Issues.Count} issue(s)");
+
+        var recorded = MedicineContent("Cardiology review on 12/01/2026.", "Started amlodipine 5 mg once daily on 12/01/2026.", "Amlodipine was started on 12/01/2026.");
+        var accepted = AiccWrAnalyser.Analyse(recorded);
+        var acceptedSentence = accepted.Evidence.Sentences.FirstOrDefault(x => x.Id == "s2");
+        check(group, "The same sentence is accepted when the medicine's own line records the date",
+            acceptedSentence is not null && !acceptedSentence.Flags.Contains("medication_date_unrecorded")
+            && !accepted.Issues.Any(i => i.Explanation.Contains("not recorded for Amlodipine", StringComparison.Ordinal)),
+            $"flags [{FlagsText(acceptedSentence)}]");
+
+        var underHeading = MedicineContent("Cardiology review on 12/01/2026.", "Started amlodipine 5 mg once daily.", "Amlodipine was started on 12/01/2026.", heading: "12/01/2026");
+        var heading = AiccWrAnalyser.Analyse(underHeading);
+        var headingSentence = heading.Evidence.Sentences.FirstOrDefault(x => x.Id == "s2");
+        check(group, "A date recorded by the date heading above the medicine's line is accepted",
+            headingSentence is not null && !headingSentence.Flags.Contains("medication_date_unrecorded")
+            && !heading.Issues.Any(i => i.Explanation.Contains("not recorded for Amlodipine", StringComparison.Ordinal)),
+            $"flags [{FlagsText(headingSentence)}]");
+
+        var skeletonInvented = MedicineContent("Cardiology review on 12/01/2026.", "Started amlodipine 5 mg once daily.", "Amlodipine was started on 12/01/2026.", skeletonStart: "2026-01-12");
+        var skeleton = AiccWrAnalyser.Analyse(skeletonInvented);
+        var skeletonIssue = skeleton.Issues.Any(i => i.Anchor == "factSkeleton.medications[0].startDate" && i.Severity == AiccSeverities.High);
+        check(group, "A skeleton medicine start date the medicine's line does not record is a high finding",
+            skeletonIssue, skeleton.Issues.Any(i => i.Anchor == "factSkeleton.medications[0].startDate") ? "high finding present" : "no finding");
+
+        var skeletonRecorded = MedicineContent("Cardiology review on 12/01/2026.", "Started amlodipine 5 mg once daily on 12/01/2026.", "Amlodipine was started on 12/01/2026.", skeletonStart: "2026-01-12");
+        var skeletonOk = AiccWrAnalyser.Analyse(skeletonRecorded);
+        check(group, "The skeleton date is accepted when the medicine's own line records it",
+            !skeletonOk.Issues.Any(i => i.Anchor == "factSkeleton.medications[0].startDate"),
+            skeletonOk.Issues.Any(i => i.Anchor == "factSkeleton.medications[0].startDate") ? "finding present" : "no finding");
+    }
+
+    private static string FlagsText(AiccWrSentenceEvidence? sentence)
+        => sentence is null ? "-" : string.Join(",", sentence.Flags);
+
+    private static string MedicineContent(string reviewLine, string medicineLine, string sentence, string? skeletonStart = null, string? heading = null)
+    {
+        var notes = new List<object> { new { n = 1, text = reviewLine, relevance = "supporting", kind = "fact" } };
+        var n = 2;
+        if (heading is not null)
+        {
+            notes.Add(new { n = n++, text = heading, relevance = "unlabelled", kind = "heading" });
+        }
+
+        var medLine = n;
+        notes.Add(new { n = medLine, text = medicineLine, relevance = "essential", kind = "fact" });
+        return JsonSerializer.Serialize(new
+        {
+            letterType = "LT-RR",
+            profession = "Medicine",
+            setting = "outpatient",
+            recipient = new { name = "Dr A Khan", role = "General Practitioner", knowsPatient = false, address = new[] { "City Clinic", "Newtown" } },
+            task = new
+            {
+                instruction = "Write a letter to Dr A Khan referring the patient for review.",
+                writerRole = "Hospital doctor",
+                todayDate = "15/01/2026",
+                purpose = "to refer the patient for review",
+                expectedAction = "review the patient",
+            },
+            factSkeleton = new
+            {
+                patient = new { title = "Mr", name = "John Smith", dateOfBirth = "01/01/1980", age = 46, sex = "male" },
+                letterDate = "15/01/2026",
+                events = Array.Empty<object>(),
+                medications = new[]
+                {
+                    new { id = "m1", name = "Amlodipine", dose = "5", unit = "mg", frequency = "once daily", route = "oral", startDate = skeletonStart, stopDate = (string?)null, status = "current" },
+                },
+                findings = Array.Empty<object>(),
+                writerRole = "Hospital doctor",
+                requestedAction = "review the patient",
+            },
+            caseNotes = notes,
+            modelAnswer = new
+            {
+                recipientBlock = new[] { "Dr A Khan", "City Clinic", "Newtown" },
+                date = "15/01/2026",
+                salutation = "Dear Dr Khan,",
+                reLine = "Re: Mr John Smith",
+                closing = "Yours sincerely,",
+                signOff = "Dr B Ali",
+                sentences = new[]
+                {
+                    new { id = "s1", paragraphRole = "introduction", text = "I am writing to refer Mr John Smith for review.", sourceRefs = Array.Empty<int>(), paragraph = 1 },
+                    new { id = "s2", paragraphRole = "treatment", text = sentence, sourceRefs = new[] { medLine }, paragraph = 2 },
+                    new { id = "s3", paragraphRole = "contact", text = "Should there be any queries, kindly do not hesitate to contact me.", sourceRefs = Array.Empty<int>(), paragraph = 3 },
+                },
+            },
+        });
     }
 
     private static bool Refused(string json)

@@ -51,6 +51,10 @@
 //   paper-qa-account  (W1) creates or reuses the ONE persistent Paper-enabled QA learner (secrets PAPER_QA_LEARNER_*): Medicine, 4 Writing credits, the per-account device exemption only with QA_CONFIRM_DEVICE_EXEMPTION=yes, then a learner sign-in and a Paper availability read; never purged
 //   access-matrix, listening-sitting  (final QA checklist 16 Dec 2026, items 01 and 02; owner 17 Dec 2026 "Approve QA accounts") disposable learners only, all
 //                  purged: video and material access per library (entitled, expired, unrelated package, direct links), and the two strict Listening papers to a score
+//   library-admin  (final QA checklist 16 Dec 2026, item 02) free: temporary hidden videos only (removed at the end, counts restored), admin copy/share/replace
+//                  actions across one, several, all 12 and the 9 independent libraries, Default/Only/Leave out previews, signed-out refusals, web playback policy
+//   checklist-checks  (final QA checklist 16 Dec 2026, items 03 to 08) read only: AICC self-check (Speaking failed-card gate and OW-012 medicine-date rows),
+//                  Writing validator self-check, Free Practice and Free Trial self-checks, campaign/trial state unchanged, Speaking live coverage
 // Paid phases refuse unless QA_CONFIRM_PAID=yes. The log carries ids, statuses, scores, counts and costs only: never letter, Model
 // Answer, case-note, transcript or finding text, an e-mail address, password, token or a real learner's data. Everything else is in
 // the evidence file, encrypted for the person who dispatched the run (QA_EVIDENCE_PUBLIC_KEY). The inhaler sentences to change come
@@ -109,6 +113,7 @@ const admin = api.createAdminClient({
   },
 });
 const learners = [];
+const temporaryVideos = [];
 
 function check(ref, name, status, detail = '') {
   const value = typeof status === 'boolean' ? (status ? 'PASS' : 'FAIL') : status;
@@ -1944,6 +1949,13 @@ const examSection = (q) => {
   return code === 'B' || /^B[1-6]$/.test(code) ? 'B' : code;
 };
 
+async function audioRangeProbe(learner, url, range) {
+  const target = /^https?:\/\//i.test(url) ? url : `${API_URL}${url.startsWith('/') ? '' : '/'}${url}`;
+  const res = await fetch(target, { method: 'GET', headers: { ...learner.call.headers, Range: range }, signal: AbortSignal.timeout(60_000) });
+  const bytes = (await res.arrayBuffer()).byteLength;
+  return { status: res.status, bytes, contentRange: res.headers.get('content-range'), acceptRanges: res.headers.get('accept-ranges'), etag: Boolean(res.headers.get('etag')), contentType: res.headers.get('content-type') };
+}
+
 async function listeningSitting() {
   const out = (report.data.listeningSittings = []);
   // version_id "expiry" retests the expiry rule alone, without the two sittings.
@@ -1953,6 +1965,13 @@ async function listeningSitting() {
   let expiry = null;
   await section('LSX-start', async () => { expiry = await startExpiry(ids[0]); });
   for (const [i, paperId] of expiryOnly ? [] : ids.entries()) await section(`LS${i + 1}`, () => sitPaper(`LS${i + 1}`, paperId, out));
+  if (!expiryOnly && out.length >= 2) {
+    const codes = ['A1', 'A2', 'C1', 'C2'];
+    const lengths = codes.map((code) => [Number(out[0].audioSeconds?.[code]), Number(out[1].audioSeconds?.[code])]);
+    const differ = lengths.filter(([a, b]) => a !== b).length;
+    const checkingDiffer = codes.filter((code) => out[0].checking?.find((c) => c.code === code)?.checkingSeconds !== out[1].checking?.find((c) => c.code === code)?.checkingSeconds).length;
+    check('LS-different-audio', `the two strict papers have different recordings (${codes.map((code, i) => `${code}:${lengths[i][0]}s vs ${lengths[i][1]}s`).join(', ')}) and different checking times (${checkingDiffer}/4 sections)`, differ >= 2 && checkingDiffer >= 2);
+  }
   if (expiry) await section('LSX-expiry', () => finishExpiry(expiry));
 }
 
@@ -2061,6 +2080,36 @@ async function sitPaper(ref, paperId, out) {
   check(`${ref}-start`, `without a sound check: ${row.refusals.noSoundCheck}; after it the attempt ${attemptId} started at ${row.startedAt}`, row.refusals.noSoundCheck === 'listening_audio_check_required');
   check(`${ref}-deadline`, `the server closes the attempt ${allowed} s after the start; the five section clocks add up to ${clocks} s (${allowed - clocks >= 0 ? `${allowed - clocks} s spare` : `${clocks - allowed} s SHORT`})`, allowed >= clocks);
 
+  // Checking time (Option B): the section clock counts from when the audio starts, so clock minus that recording's length is the time left to check.
+  const expectedSectionClock = { A1: 480, A2: 480, C1: 600, C2: 600 };
+  const recordingOf = (code) => {
+    const fromAsset = Number(row.audioSeconds[code]);
+    if (Number.isFinite(fromAsset) && fromAsset > 0) return fromAsset;
+    const ex = extracts.find((e) => examSection(e) === code);
+    return ex?.audioStartMs != null && ex?.audioEndMs != null && ex.audioEndMs > ex.audioStartMs ? Math.ceil((ex.audioEndMs - ex.audioStartMs) / 1000) : null;
+  };
+  row.checking = ['A1', 'A2', 'C1', 'C2'].map((code) => {
+    const sec = sections.find((s) => s.code === code);
+    const rec = recordingOf(code);
+    return { code, clockSeconds: sec?.seconds ?? null, recordingSeconds: rec, checkingSeconds: sec && rec ? sec.seconds - rec : null };
+  });
+  check(`${ref}-checking`, `checking time = section clock minus recording: ${row.checking.map((c) => `${c.code} ${c.clockSeconds}-${c.recordingSeconds}=${c.checkingSeconds}s`).join('; ')} (Part B keeps one forward-only window, no checking time)`,
+    row.checking.every((c) => c.clockSeconds === expectedSectionClock[c.code] && c.recordingSeconds > 0 && c.checkingSeconds > 0 && c.checkingSeconds === c.clockSeconds - c.recordingSeconds));
+
+  // Buffering / dropped connection: a ranged resume of the protected audio (same bytes after an interruption).
+  const a1Extract = extracts.find((e) => examSection(e) === 'A1');
+  const audioUrl = a1Extract?.audioUrl || before.json?.paper?.audioUrlByPart?.A1 || before.json?.paper?.audioUrl;
+  if (audioUrl) {
+    const first = await audioRangeProbe(learner, audioUrl, 'bytes=0-1023');
+    const next = await audioRangeProbe(learner, audioUrl, 'bytes=1024-2047');
+    row.audioRange = { first, next };
+    check(`${ref}-range`, `audio range resume: bytes 0-1023 -> HTTP ${first.status}, ${first.bytes} bytes, Content-Range ${first.contentRange ?? '-'}, ETag ${first.etag}; continuation 1024-2047 -> HTTP ${next.status}, ${next.bytes} bytes, Content-Range ${next.contentRange ?? '-'}`,
+      first.status === 206 && first.bytes === 1024 && Boolean(first.contentRange?.startsWith('bytes 0-1023/')) && first.etag
+      && next.status === 206 && next.bytes === 1024 && Boolean(next.contentRange?.startsWith('bytes 1024-2047/')));
+  } else {
+    check(`${ref}-range`, 'no Listening audio URL was returned for the range resume check', 'BLOCKED');
+  }
+
   const answer = (q, right) => answerFor(answerKey, q, right);
   const save = (q, value) => learner.call('PUT', `${attempt}/answers/${encodeURIComponent(q.id)}`, { userAnswer: value });
   const advance = (cursor) => learner.call('POST', `${attempt}/advance-section`, { sectionCursor: cursor });
@@ -2084,6 +2133,12 @@ async function sitPaper(ref, paperId, out) {
     if (index === 1) {
       row.refusals.leftSection = refused(await save(sections[0].questions[1], 'zzz'));
       row.refusals.back = refused(await advance(0));
+      // Two saves to the same question at once must both succeed (the old unique-key race returned HTTP 500); the final value wins.
+      const raceQ = sec.questions[1];
+      const [raceA, raceB] = await Promise.all([save(raceQ, answer(raceQ, false)), save(raceQ, answer(raceQ, true))]);
+      const raceRestore = await save(raceQ, answer(raceQ, true));
+      row.race = { first: raceA.status, second: raceB.status, restore: raceRestore.status };
+      check(`${ref}-race`, `two saves to the same question at once: HTTP ${raceA.status} and ${raceB.status}; final save HTTP ${raceRestore.status}`, raceA.ok && raceB.ok && raceRestore.ok && raceA.status < 500 && raceB.status < 500);
       // Refresh, then "start" again: the same attempt, on the same section, with the saved answers.
       const reloaded = await learner.call('GET', `${base}/session?mode=exam&attemptId=${attemptId}`);
       const resumed = await learner.call('POST', `${base}/attempts`, { mode: 'exam' });
@@ -2100,6 +2155,23 @@ async function sitPaper(ref, paperId, out) {
     && row.refusals.leftSection === 'listening_section_locked' && row.refusals.back === 'listening_section_one_way');
   check(`${ref}-resume`, `after a reload: same attempt ${row.resume.sameAttempt}, section index ${row.resume.cursor}, ${row.resume.answers} saved answers returned`, row.resume.sameAttempt && row.resume.cursor === 1 && row.resume.answers === sections[0].questions.length + sections[1].questions.length);
 
+  // Buffering / dropped connection: a confirmed technical hold pauses the server deadline; ending it keeps only the time actually lost.
+  const stateBeforeHold = await learner.call('GET', `${attempt}`);
+  const deadlineBeforeHold = stateBeforeHold.json?.expiresAt ?? started.json.expiresAt;
+  const holdStart = await learner.call('POST', `/v1/assessment-reliability/listening/attempts/${attemptId}/hold/start`, { reason: 'qa_buffering_check', evidence: 'final QA checklist item 01: buffering or dropped connection' });
+  const holdStartState = holdStart.json;
+  await sleep(2100);
+  const holdEnd = await learner.call('POST', `/v1/assessment-reliability/listening/attempts/${attemptId}/hold/end`, { holdId: holdStartState?.holdId });
+  const holdEndState = holdEnd.json;
+  const shiftedMs = Date.parse(holdStartState?.deadlineAt) - Date.parse(deadlineBeforeHold);
+  const netMs = Date.parse(holdEndState?.deadlineAt) - Date.parse(deadlineBeforeHold);
+  row.hold = { startStatus: holdStart.status, activeAfterStart: holdStartState?.active, plannedSeconds: holdStartState?.plannedExtensionSeconds, shiftedSeconds: Math.round(shiftedMs / 1000), endStatus: holdEnd.status, activeAfterEnd: holdEndState?.active, pausedSeconds: holdEndState?.pausedSeconds, netExtensionSeconds: Math.round(netMs / 1000) };
+  check(`${ref}-hold`, `technical hold on buffering: start HTTP ${holdStart.status}, active ${holdStartState?.active}, deadline moved ${Math.round(shiftedMs / 1000)} s (planned ${holdStartState?.plannedExtensionSeconds} s); after 2 s end HTTP ${holdEnd.status}, active ${holdEndState?.active}, paused ${holdEndState?.pausedSeconds} s, net extension ${Math.round(netMs / 1000)} s`,
+    holdStart.ok && holdStartState?.active === true && Number(holdStartState?.plannedExtensionSeconds) >= 30
+    && Math.abs(shiftedMs - Number(holdStartState?.plannedExtensionSeconds) * 1000) <= 1500
+    && holdEnd.ok && holdEndState?.active === false && Number(holdEndState?.pausedSeconds) >= 1 && Number(holdEndState?.pausedSeconds) <= 5
+    && Math.abs(netMs - Number(holdEndState?.pausedSeconds) * 1000) <= 1500);
+
   // Submit once, trying to change a right answer of a finished section on the way; then press submit again.
   const submit = () => learner.call('POST', `${attempt}/submit`, { answers: { [sections[0].questions[1].id]: 'zzz' } }, { 'Idempotency-Key': `listening-submit:${attemptId}` });
   const first = await submit();
@@ -2111,6 +2183,329 @@ async function sitPaper(ref, paperId, out) {
     first.ok && second.ok && row.result.raw === expected && row.result.again === expected && row.result.review === expected && !late.ok);
 }
 
+
+// ───────────────────────── library-admin (final QA checklist 16 Dec 2026, item 02; temporary hidden videos only, removed at the end) ─────────────────────────
+const ALL_LIBRARY_SCOPES = ['FULL_MEDICINE', 'FULL_NURSING', 'FULL_PHARMACY', 'FULL_PHYSIOTHERAPY', 'FULL_DENTISTRY', 'FULL_DIETETICS', 'FULL_OCCUPATIONAL_THERAPY', 'FULL_OPTOMETRY', 'FULL_PODIATRY', 'FULL_RADIOGRAPHY', 'FULL_SPEECH_PATHOLOGY', 'FULL_VETERINARY'];
+const INDEPENDENT_LIBRARY_SCOPES = ALL_LIBRARY_SCOPES.filter((s) => !['FULL_MEDICINE', 'FULL_NURSING', 'FULL_PHARMACY'].includes(s));
+
+const adminErr = async (run) => {
+  try { await run(); return { ok: true }; } catch (error) { return { ok: false, status: error?.status ?? null, code: error?.code ?? null, message: message(error) }; }
+};
+const tempVideoStamp = () => `QA TEMP ${RUN_KEY}`;
+async function scopeSnapshots() {
+  const list = await admin.get('/v1/admin/video-library/libraries');
+  return Object.fromEntries(list.map((l) => [l.scope, l.counts]));
+}
+const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+async function uploadTempVideo(title) {
+  const data = await patient(() => admin.post('/v1/admin/video-library/videos', { title }));
+  temporaryVideos.push({ id: data.videoId, title, removed: false });
+  await patient(() => admin.patch(`/v1/admin/video-library/videos/${data.videoId}`, {
+    visibilityScope: 'FULL_MEDICINE', subtestCode: 'writing', targetProfessionIds: ['medicine'], language: 'en', accessTier: 'premium',
+    description: 'Temporary hidden QA item, removed at the end of this run.',
+  }));
+  return data.videoId;
+}
+async function removeTempVideo(id) {
+  await adminErr(() => admin.post('/v1/admin/video-library/libraries/multi/items/remove', { allProfessions: true, kind: 'video', itemId: id }));
+  const removed = await adminErr(() => admin.post(`/v1/admin/video-library/videos/${id}/force-delete`, { force: true, reason: 'Final QA checklist temporary hidden item cleanup' }));
+  return removed.ok;
+}
+async function cleanupTemporaryVideos() {
+  for (const video of temporaryVideos.filter((x) => !x.removed)) {
+    try {
+      const ok = await removeTempVideo(video.id);
+      video.removed = ok;
+      report.cleanup.push({ key: `video:${video.id}`, removed: ok });
+    } catch (error) {
+      report.cleanup.push({ key: `video:${video.id}`, removed: false, error: message(error) });
+    }
+  }
+  if (temporaryVideos.length) console.log(`removed ${temporaryVideos.filter((x) => x.removed).length}/${temporaryVideos.length} temporary videos`);
+}
+
+/** Temp video memberships in one library (ids only). */
+async function stampMembers(scope, stamp) {
+  const data = await patient(() => admin.get(`/v1/admin/video-library/libraries/${scope}/videos?filter=member&q=${encodeURIComponent(stamp)}&pageSize=200&page=1`));
+  return (data.items ?? []).map((v) => v.id).sort();
+}
+const changedScopes = (result) => (result?.libraries ?? []).filter((l) => l.result?.changed).map((l) => l.scope);
+const multiPath = (action) => `/v1/admin/video-library/libraries/multi/${action}`;
+
+async function libraryAdminChecks() {
+  const out = (report.data.libraryAdmin = {});
+  const stamp = tempVideoStamp();
+  // B1: exactly 12 libraries offered, and the independent set is exactly the 9 non-core ones.
+  const libraries = await admin.get('/v1/admin/video-library/libraries');
+  out.libraries = libraries.map((l) => ({ scope: l.scope, label: l.label, professionId: l.professionId }));
+  const offered = libraries.map((l) => l.scope).sort();
+  check('LA1', `${libraries.length} libraries: ${libraries.map((l) => l.scope).join(', ')}`, libraries.length === 12 && sameJson(offered, [...ALL_LIBRARY_SCOPES].sort()));
+
+  // A disposable learner whose video list must not move while draft items are shared (and is used for the web playback policy).
+  const learner = await qaLearner('lib-admin', 'medicine');
+  await grantPlan(learner, 'full-practice-medicine');
+  const homeBefore = await homeVideos(learner);
+  const homeIdsBefore = [...homeBefore.ids.keys()].sort();
+  const countsBefore = await scopeSnapshots();
+  const medicinePublished = (await libraryRows('FULL_MEDICINE')).filter((v) => v.status === 'Published' && !v.member);
+  const publishedId = medicinePublished[0]?.id ?? null;
+  out.publishedIdPresent = Boolean(publishedId);
+
+  // Temporary hidden (Draft) videos; never published.
+  const v1 = await uploadTempVideo(`${stamp} A`);
+  const v2 = await uploadTempVideo(`${stamp} B`);
+  out.tempVideos = [v1, v2];
+
+  // B3 one library: add, add again (idempotent, no duplicate), remove, remove again.
+  await section('LA-single', async () => {
+    const add1 = await patient(() => admin.post(multiPath('items'), { scopes: ['FULL_DENTISTRY'], kind: 'video', itemId: v1 }));
+    const addAgain = await patient(() => admin.post(multiPath('items'), { scopes: ['FULL_DENTISTRY'], kind: 'video', itemId: v1 }));
+    const mid = await stampMembers('FULL_DENTISTRY', stamp);
+    const rem = await patient(() => admin.post(multiPath('items/remove'), { scopes: ['FULL_DENTISTRY'], kind: 'video', itemId: v1 }));
+    const remAgain = await patient(() => admin.post(multiPath('items/remove'), { scopes: ['FULL_DENTISTRY'], kind: 'video', itemId: v1 }));
+    check('LA2', `one library (Dentistry): add changed ${changedScopes(add1).join(',') || 'none'}; add again changed ${changedScopes(addAgain).length}; member listed ${mid.includes(v1)}; remove changed ${changedScopes(rem).join(',') || 'none'}; remove again changed ${changedScopes(remAgain).length}`,
+      changedScopes(add1).join() === 'FULL_DENTISTRY' && changedScopes(addAgain).length === 0 && mid.filter((x) => x === v1).length === 1 && changedScopes(rem).join() === 'FULL_DENTISTRY' && changedScopes(remAgain).length === 0);
+  });
+
+  // B3 several libraries.
+  await section('LA-several', async () => {
+    const add = await patient(() => admin.post(multiPath('items'), { scopes: ['FULL_OPTOMETRY', 'FULL_PODIATRY'], kind: 'video', itemId: v1 }));
+    const after = await scopeSnapshots();
+    const deltas = Object.fromEntries(['FULL_OPTOMETRY', 'FULL_PODIATRY'].map((s) => [s, after[s].videos - countsBefore[s].videos]));
+    const remOne = await patient(() => admin.post(multiPath('items/remove'), { scopes: ['FULL_OPTOMETRY'], kind: 'video', itemId: v1 }));
+    const membersAfter = { FULL_OPTOMETRY: (await stampMembers('FULL_OPTOMETRY', stamp)).includes(v1), FULL_PODIATRY: (await stampMembers('FULL_PODIATRY', stamp)).includes(v1) };
+    await patient(() => admin.post(multiPath('items/remove'), { scopes: ['FULL_PODIATRY'], kind: 'video', itemId: v1 }));
+    const restored = await scopeSnapshots();
+    check('LA3', `several libraries (Optometry, Podiatry): added to ${changedScopes(add).sort().join(',')}, count deltas ${JSON.stringify(deltas)}; removed from Optometry only (changed ${changedScopes(remOne).join(',') || 'none'}), members after ${JSON.stringify(membersAfter)}; counts restored ${sameJson(restored, countsBefore)}`,
+      changedScopes(add).sort().join() === 'FULL_OPTOMETRY,FULL_PODIATRY' && deltas.FULL_OPTOMETRY === 1 && deltas.FULL_PODIATRY === 1 && changedScopes(remOne).join() === 'FULL_OPTOMETRY' && membersAfter.FULL_OPTOMETRY === false && membersAfter.FULL_PODIATRY === true && sameJson(restored, countsBefore));
+  });
+
+  // B3 all professions (12 libraries): add -> 11 changed + Medicine native unchanged; add again -> 0; draft hidden from the learner;
+  // replace V1 with V2 across all -> only the 11 holding V1 change; remove V2 from all -> counts restored.
+  await section('LA-all-professions', async () => {
+    const add = await patient(() => admin.post(multiPath('items'), { allProfessions: true, kind: 'video', itemId: v1 }));
+    const addedScopes = (add.libraries ?? []).map((l) => l.scope).sort();
+    const changed = changedScopes(add).sort();
+    const expectedChanged = ALL_LIBRARY_SCOPES.filter((s) => s !== 'FULL_MEDICINE').sort();
+    const afterAdd = await scopeSnapshots();
+    const countOk = ALL_LIBRARY_SCOPES.every((s) => afterAdd[s].videos - countsBefore[s].videos === (s === 'FULL_MEDICINE' ? 0 : 1));
+    const hiddenHome = await homeVideos(learner);
+    const hiddenDirect = await directVideo(learner, v1);
+    const hidden = hiddenHome.ids.size === homeIdsBefore.length && homeIdsBefore.every((id) => hiddenHome.ids.has(id)) && hiddenDirect.detail === 404 && hiddenDirect.playback === 404;
+    const addAgain = await patient(() => admin.post(multiPath('items'), { allProfessions: true, kind: 'video', itemId: v1 }));
+    check('LA4', `All professions: ${addedScopes.length} libraries (${addedScopes.join(',')}); changed ${changed.length}/12 (Medicine native unchanged); counts each +1 except Medicine ${countOk}; draft hidden from learner: list ${hiddenHome.ids.size} vs ${homeIdsBefore.length}, direct ${hiddenDirect.detail}/${hiddenDirect.playback}; add again changed ${changedScopes(addAgain).length}`,
+      addedScopes.length === 12 && sameJson(addedScopes, [...ALL_LIBRARY_SCOPES].sort()) && sameJson(changed, expectedChanged) && countOk && hidden && changedScopes(addAgain).length === 0);
+
+    const replace = await patient(() => admin.post(multiPath('items/replace'), { allProfessions: true, kind: 'video', removeItemId: v1, addItemId: v2 }));
+    const replaced = changedScopes(replace).sort();
+    const afterReplace = await scopeSnapshots();
+    const replacedOk = ALL_LIBRARY_SCOPES.every((s) => afterReplace[s].videos - countsBefore[s].videos === (s === 'FULL_MEDICINE' ? 0 : 1));
+    const memberCheck = {};
+    for (const s of ALL_LIBRARY_SCOPES) {
+      const members = await stampMembers(s, stamp);
+      memberCheck[s] = members.includes(v2) && !members.includes(v1);
+    }
+    check('LA5', `Replace V1 with V2 across All professions: changed ${replaced.length}/12 (only holders of V1); counts unchanged from add ${replacedOk}; Medicine not a member: ${memberCheck.FULL_MEDICINE === false}; 11 libraries hold V2 only: ${Object.entries(memberCheck).filter(([s, ok]) => s !== 'FULL_MEDICINE' && ok).length}/11`,
+      sameJson(replaced, expectedChanged) && replacedOk && memberCheck.FULL_MEDICINE === false && ALL_LIBRARY_SCOPES.filter((s) => s !== 'FULL_MEDICINE').every((s) => memberCheck[s]));
+
+    const remove = await patient(() => admin.post(multiPath('items/remove'), { allProfessions: true, kind: 'video', itemId: v2 }));
+    const afterRemove = await scopeSnapshots();
+    check('LA6', `Remove V2 from All professions: changed ${changedScopes(remove).length}/12; all counts restored ${sameJson(afterRemove, countsBefore)}`, sameJson(changedScopes(remove).sort(), expectedChanged) && sameJson(afterRemove, countsBefore));
+
+    // No duplicate uploads: the two temp titles still map to exactly two video rows, and the library lists carry the same ids.
+    const global = await admin.get(`/v1/admin/video-library/videos?q=${encodeURIComponent(stamp)}&pageSize=50`);
+    const ids = (Array.isArray(global) ? global : global.items ?? []).map((v) => v.videoId).sort();
+    check('LA7', `no duplicate uploads: the admin video list holds ${ids.length} row(s) for the temporary titles (same ids: ${sameJson(ids, [v1, v2].sort())})`, ids.length === 2 && sameJson(ids, [v1, v2].sort()));
+  });
+
+  // B3 all independent libraries: exactly the nine independent scopes, not Medicine, Nursing or Pharmacy.
+  await section('LA-independent', async () => {
+    const add = await patient(() => admin.post(multiPath('items'), { allIndependentLibraries: true, kind: 'video', itemId: v2 }));
+    const scopes = (add.libraries ?? []).map((l) => l.scope).sort();
+    const changed = changedScopes(add).sort();
+    const afterAdd = await scopeSnapshots();
+    const countCheck = { indep: INDEPENDENT_LIBRARY_SCOPES.filter((s) => afterAdd[s].videos - countsBefore[s].videos === 1).length, core: ['FULL_MEDICINE', 'FULL_NURSING', 'FULL_PHARMACY'].filter((s) => afterAdd[s].videos === countsBefore[s].videos).length };
+    const coreMembers = [];
+    for (const s of ['FULL_MEDICINE', 'FULL_NURSING', 'FULL_PHARMACY']) if ((await stampMembers(s, stamp)).includes(v2)) coreMembers.push(s);
+    const addAgain = await patient(() => admin.post(multiPath('items'), { allIndependentLibraries: true, kind: 'video', itemId: v2 }));
+    const remove = await patient(() => admin.post(multiPath('items/remove'), { allIndependentLibraries: true, kind: 'video', itemId: v2 }));
+    const restored = await scopeSnapshots();
+    check('LA8', `All independent libraries: ${scopes.length} libraries (${scopes.join(',')}); equals the nine independent: ${sameJson(scopes, [...INDEPENDENT_LIBRARY_SCOPES].sort())}; changed ${changed.length}; nine +1 ${countCheck.indep}/9, core unchanged ${countCheck.core}/3, core members ${coreMembers.join(',') || 'none'}; add again changed ${changedScopes(addAgain).length}; remove changed ${changedScopes(remove).length}; restored ${sameJson(restored, countsBefore)}`,
+      sameJson(scopes, [...INDEPENDENT_LIBRARY_SCOPES].sort()) && changed.length === 9 && countCheck.indep === 9 && countCheck.core === 3 && coreMembers.length === 0 && changedScopes(addAgain).length === 0 && changedScopes(remove).length === 9 && sameJson(restored, countsBefore));
+  });
+
+  // B3 replace changes only libraries that hold the item being taken out.
+  await section('LA-replace-holders', async () => {
+    await patient(() => admin.post(multiPath('items'), { scopes: ['FULL_DENTISTRY'], kind: 'video', itemId: v1 }));
+    const replace = await patient(() => admin.post(multiPath('items/replace'), { scopes: ['FULL_DENTISTRY', 'FULL_OPTOMETRY'], kind: 'video', removeItemId: v1, addItemId: v2 }));
+    const lines = Object.fromEntries((replace.libraries ?? []).map((l) => [l.scope, l.result?.changed]));
+    const dent = await stampMembers('FULL_DENTISTRY', stamp);
+    const opto = await stampMembers('FULL_OPTOMETRY', stamp);
+    await patient(() => admin.post(multiPath('items/remove'), { scopes: ['FULL_DENTISTRY'], kind: 'video', itemId: v2 }));
+    check('LA9', `Replace only where the old item is held: Dentistry changed ${lines.FULL_DENTISTRY}, Optometry changed ${lines.FULL_OPTOMETRY}; Dentistry now V2 only ${dent.includes(v2) && !dent.includes(v1)}; Optometry untouched ${!opto.includes(v2) && !opto.includes(v1)}`,
+      lines.FULL_DENTISTRY === true && lines.FULL_OPTOMETRY === false && dent.includes(v2) && !dent.includes(v1) && !opto.includes(v2) && !opto.includes(v1));
+  });
+
+  // B3 locked items are refused: a native independent-library video, a Nursing G9 video and a copy from a locked source.
+  await section('LA-locks', async () => {
+    const dentNative = (await libraryRows('FULL_DENTISTRY', 'native'))[0];
+    const g9 = (await libraryRows('FULL_NURSING')).find((v) => v.visibilityScope === 'FULL_NURSING_G9');
+    const dentAdd = dentNative ? await adminErr(() => admin.post('/v1/admin/video-library/libraries/FULL_PHARMACY/items', { kind: 'video', itemId: dentNative.id })) : null;
+    const g9Add = g9 ? await adminErr(() => admin.post('/v1/admin/video-library/libraries/FULL_PHARMACY/items', { kind: 'video', itemId: g9.id })) : null;
+    const g9Copy = await adminErr(() => admin.post('/v1/admin/video-library/libraries/FULL_PHARMACY/copy', { sourceScope: 'FULL_NURSING_G9', dryRun: true }));
+    const dentCopy = await adminErr(() => admin.post('/v1/admin/video-library/libraries/FULL_PHARMACY/copy', { sourceScope: 'FULL_DENTISTRY', dryRun: true }));
+    const dentOk = dentNative ? dentAdd?.code === 'library_item_locked' : true;
+    const g9Ok = g9 ? g9Add?.code === 'library_item_locked' : true;
+    const ok = dentOk && g9Ok && g9Copy.code === 'invalid_source_scope' && dentCopy.code === 'invalid_source_scope';
+    check('LA10', `locked sharing refused: independent native video ${dentNative ? dentAdd.code ?? `HTTP ${dentAdd.status}` : 'none found (skipped)'}; Nursing G9 video ${g9 ? g9Add.code ?? `HTTP ${g9Add.status}` : 'none found (skipped)'}; copy from G9 ${g9Copy.code ?? `HTTP ${g9Copy.status}`}; copy from an independent library ${dentCopy.code ?? `HTTP ${dentCopy.status}`}`, ok);
+  });
+
+  // B3 copy from a library: Default / Only / Leave out previews (dry run, nothing written) and an idempotent apply that adds nothing.
+  await section('LA-copy-modes', async () => {
+    let chosen = null;
+    for (const [target, source] of [['FULL_PHARMACY', 'FULL_MEDICINE'], ['FULL_NURSING', 'FULL_MEDICINE'], ['FULL_MEDICINE', 'FULL_PHARMACY'], ['FULL_MEDICINE', 'FULL_NURSING']]) {
+      const preview = await patient(() => admin.post(`/v1/admin/video-library/libraries/${target}/copy`, { sourceScope: source, dryRun: true }));
+      const addable = (preview.collections ?? []).filter((c) => c.action === 'add' && c.videos > 0);
+      if (addable.length) { chosen = { target, source, preview, pick: addable[0], addable: addable.length }; break; }
+    }
+    if (!chosen) { check('LA11', 'no target library had a source collection to preview copying', 'BLOCKED'); return; }
+    const base = `/v1/admin/video-library/libraries/${chosen.target}/copy`;
+    const only = await patient(() => admin.post(base, { sourceScope: chosen.source, collectionIds: [chosen.pick.id], dryRun: true }));
+    const exclude = await patient(() => admin.post(base, { sourceScope: chosen.source, excludeCollectionIds: [chosen.pick.id], dryRun: true }));
+    out.copyPreview = {
+      target: chosen.target, source: chosen.source, addableCollections: chosen.addable,
+      defaultAdded: chosen.preview.videosAdded, defaultCollections: chosen.preview.collectionsAdded,
+      onlyVideos: only.videosAdded, onlyCollections: only.collectionsAdded,
+      excludedVideos: exclude.videosExcluded, excludedVideosAdded: exclude.videosAdded, excludedCollections: exclude.collectionsAdded,
+    };
+    const defaultOk = chosen.preview.dryRun === true && chosen.preview.collectionsAdded >= 1 && chosen.preview.videosAdded >= chosen.pick.videos;
+    const onlyOk = only.dryRun === true && (only.collections ?? []).length === 1 && only.collections[0].id === chosen.pick.id && only.videosAdded === chosen.pick.videos && only.collectionsAdded === 1;
+    const excludeOk = exclude.dryRun === true && !(exclude.collections ?? []).some((c) => c.id === chosen.pick.id)
+      && (exclude.excludedCollectionTitles ?? []).includes(chosen.pick.title) && exclude.videosExcluded >= chosen.pick.videos
+      && exclude.videosAdded === chosen.preview.videosAdded - chosen.pick.videos && exclude.collectionsAdded === chosen.preview.collectionsAdded - 1;
+    check('LA11-default', `${chosen.target} from ${chosen.source} (Default): ${chosen.preview.collectionsAdded} collection(s) and ${chosen.preview.videosAdded} video(s) to add (${chosen.addable} addable collection(s); pick "${chosen.pick.title}" ${chosen.pick.videos} video(s))`, defaultOk);
+    check('LA11-only', `Only "${chosen.pick.title}": ${only.collections?.length ?? 0} collection line(s), ${only.videosAdded} video(s) and ${only.collectionsAdded} collection to add`, onlyOk);
+    check('LA11-leave-out', `Leave out "${chosen.pick.title}": ${exclude.collections?.length ?? 0} collection line(s), ${exclude.videosExcluded} video(s) left out, ${exclude.videosAdded} to add; title named ${(exclude.excludedCollectionTitles ?? []).includes(chosen.pick.title)}`, excludeOk);
+
+    // Applying a copy to a library that already holds every matching collection/video must add nothing and change nothing.
+    let noop = null;
+    for (const target of INDEPENDENT_LIBRARY_SCOPES) {
+      const pre = await patient(() => admin.post(`/v1/admin/video-library/libraries/${target}/copy`, { sourceScope: 'FULL_MEDICINE', subtest: 'writing', dryRun: true }));
+      if (pre.videosAdded === 0 && pre.collectionsAdded === 0) {
+        const applied = await patient(() => admin.post(`/v1/admin/video-library/libraries/${target}/copy`, { sourceScope: 'FULL_MEDICINE', subtest: 'writing', dryRun: false }));
+        noop = { target, applied: { dryRun: applied.dryRun, videosAdded: applied.videosAdded, collectionsAdded: applied.collectionsAdded, videosAlreadyIn: applied.videosAlreadyIn } };
+        break;
+      }
+    }
+    if (noop) check('LA11-apply-noop', `idempotent apply (${noop.target} already held every Medicine Writing video): dryRun ${noop.applied.dryRun}, added ${noop.applied.videosAdded} video(s) and ${noop.applied.collectionsAdded} collection(s), ${noop.applied.videosAlreadyIn} already in`, noop.applied.dryRun === false && noop.applied.videosAdded === 0 && noop.applied.collectionsAdded === 0);
+    else check('LA11-apply-noop', 'no independent library already held every Medicine Writing collection; no write copy was applied', 'INFO');
+    const countsNow = await scopeSnapshots();
+    check('LA11-readonly', 'copy previews and the no-op apply changed no library counts or learner access', sameJson(countsNow, countsBefore) && (await homeVideos(learner)).ids.size === homeIdsBefore.length);
+  });
+
+  // B5 web playback policy (playback is native-app only) and B4 signed-out refusals.
+  await section('LA-policy', async () => {
+    const challenge = await learner.call('POST', '/v1/video-library/attestation/challenge', {});
+    const web = publishedId ? await learner.call('POST', `/v1/video-library/videos/${publishedId}/playback-session`, { nonce: challenge.json?.nonce, platform: 'web', keyId: 'browser-session', signature: '' }) : null;
+    const challenge2 = await learner.call('POST', '/v1/video-library/attestation/challenge', {});
+    const native = publishedId ? await learner.call('POST', `/v1/video-library/videos/${publishedId}/playback-session`, { nonce: challenge2.json?.nonce, platform: 'desktop', keyId: 'qa-unconfigured', signature: '00' }) : null;
+    check('LA12', `playback policy: web request ${web ? `HTTP ${web.status} ${web.json?.code ?? ''}` : 'no published video'}; unattested desktop request ${native ? `HTTP ${native.status} ${native.json?.code ?? ''}` : 'no published video'}`,
+      Boolean(publishedId) && challenge.ok && web?.status === 403 && web?.json?.code === 'native_client_required' && native?.status === 403 && ['attestation_unavailable', 'attestation_invalid'].includes(native?.json?.code));
+
+    const calls = [
+      ['GET', '/v1/video-library'],
+      ['GET', `/v1/video-library/videos/${publishedId ?? 'none'}`],
+      ['POST', `/v1/video-library/videos/${publishedId ?? 'none'}/playback-session`, {}],
+      ['POST', '/v1/video-library/attestation/challenge', {}],
+      ['POST', `/v1/video-library/videos/${publishedId ?? 'none'}/progress`, { positionSeconds: 1 }],
+      ['GET', '/v1/subscriptions/me'],
+      ['GET', '/v1/cart'],
+      ['POST', '/v1/cart/items', {}],
+      ['POST', '/v1/checkout/sessions', {}],
+      ['POST', '/v1/subscriptions/me/portal-session', {}],
+      ['GET', '/v1/admin/video-library/libraries'],
+    ];
+    const rows = [];
+    for (const [method, path, body] of calls) {
+      const res = await fetch(`${API_URL}${path}`, {
+        method, headers: { 'Content-Type': 'application/json', 'X-OET-Client-Platform': 'web' },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(30_000),
+      });
+      rows.push({ method, path: path.replace(publishedId ?? 'none', ':id'), status: res.status });
+    }
+    out.signedOut = rows;
+    check('LA13', `signed-out calls refused: ${rows.map((r) => `${r.method} ${r.path} ${r.status}`).join('; ')}`, rows.every((r) => [401, 403].includes(r.status)));
+  });
+
+  // Cleanup and proof: temp videos gone, every library count identical, learner list unchanged.
+  const removed = [];
+  for (const id of [v1, v2]) {
+    const ok = await removeTempVideo(id);
+    const rec = temporaryVideos.find((x) => x.id === id);
+    if (rec) rec.removed = ok;
+    report.cleanup.push({ key: `video:${id}`, removed: ok });
+    removed.push(ok);
+  }
+  const gone = [];
+  for (const id of [v1, v2]) gone.push((await adminErr(() => admin.get(`/v1/admin/video-library/videos/${id}`))).status === 404);
+  const leftover = await admin.get(`/v1/admin/video-library/videos?q=${encodeURIComponent(stamp)}&pageSize=50`);
+  const leftoverCount = (Array.isArray(leftover) ? leftover : leftover.items ?? []).length;
+  const countsAfter = await scopeSnapshots();
+  const homeAfter = await homeVideos(learner);
+  check('LA14', `cleanup: temporary videos removed ${removed.filter(Boolean).length}/2, 404 ${gone.filter(Boolean).length}/2, query finds ${leftoverCount} row(s); library counts identical ${sameJson(countsAfter, countsBefore)}; learner sees ${homeAfter.ids.size} videos (before ${homeIdsBefore.length})`,
+    removed.every(Boolean) && gone.every(Boolean) && leftoverCount === 0 && sameJson(countsAfter, countsBefore) && homeAfter.ids.size === homeIdsBefore.length && homeIdsBefore.every((id) => homeAfter.ids.has(id)));
+}
+
+// ───────────────────────── checklist-checks (final QA checklist 16 Dec 2026, items 03 to 08; read only, no model call, no write) ─────────────────────────
+async function checklistChecks() {
+  const out = (report.data.checklistChecks = {});
+  const campaignState = (overview) => (overview?.campaigns ?? []).map((c) => ({ id: c.id, name: c.name, state: c.state, enabled: c.enabled ?? null }));
+  const trialState = (overview) => ({ master: overview?.master, mode: overview?.mode, effectiveMode: overview?.effectiveMode });
+  const fpBefore = await admin.get('/v1/admin/free-practice/');
+  const trialBefore = await admin.get('/v1/admin/free-practice/trial');
+  out.campaigns = campaignState(fpBefore);
+  out.trial = { ...trialState(trialBefore), live: trialBefore?.live ?? null, counts: trialBefore?.counts ?? null };
+  check('CC-state', `Free Practice campaigns: ${out.campaigns.map((c) => `${c.id}:${c.state}${c.enabled ? '(enabled)' : ''}`).join(', ') || 'none'}; Free Trial master ${out.trial.master}, mode ${out.trial.mode}, effective ${out.trial.effectiveMode}, live ${out.trial.live}`, 'INFO');
+
+  // AICC self-check: the Speaking failed-card gate rows and the OW-012 medicine-date guard rows.
+  const aicc = await admin.post(`${AICC}/self-check`, {});
+  const cases = aicc?.cases ?? [];
+  const speakingRows = cases.filter((c) => /latest finished check failed|failed a later check/i.test(c.name ?? ''));
+  const owRows = cases.filter((c) => /Writing Factory OW-012/i.test(c.group ?? ''));
+  out.aicc = { total: aicc?.total ?? null, passed: aicc?.passed ?? null, failed: aicc?.failed ?? null, speakingRows: speakingRows.map((c) => ({ name: c.name, ok: c.ok })), owRows: owRows.map((c) => ({ name: c.name, ok: c.ok })) };
+  check('CC-aicc', `AICC self-check ${aicc?.passed}/${aicc?.total} passed, ${aicc?.failed} failed; Speaking failed-card rows ${speakingRows.filter((c) => c.ok).length}/${speakingRows.length}; OW-012 medicine-date rows ${owRows.filter((c) => c.ok).length}/${owRows.length}`,
+    aicc?.failed === 0 && aicc?.total > 0 && speakingRows.length >= 2 && speakingRows.every((c) => c.ok) && owRows.length >= 5 && owRows.every((c) => c.ok));
+  for (const c of [...speakingRows, ...owRows]) say(`    ${c.ok ? 'PASS' : 'FAIL'} ${c.group}: ${c.name} - ${clip(c.detail, 160)}`);
+  const aiccFailed = cases.filter((c) => !c.ok);
+  for (const c of aiccFailed.slice(0, 12)) say(`    FAIL ${c.group}: ${c.name} - ${clip(c.detail, 160)}`);
+
+  const validator = await admin.post('/v1/admin/writing/validator-self-check', {});
+  out.validator = { total: validator?.total ?? null, passed: validator?.passed ?? null, failed: validator?.failed ?? null, version: validator?.validatorVersion ?? null };
+  check('CC-validator', `Writing validator self-check ${validator?.passed}/${validator?.total} passed (validator ${validator?.validatorVersion})`, (validator?.failed ?? 0) === 0 && validator?.total > 0);
+
+  const fp = await admin.post('/v1/admin/free-practice/self-check', {});
+  const fpRows = fp?.rows ?? [];
+  const fpFail = fpRows.filter((r) => !r.passed);
+  out.freePractice = { passed: fp?.passed ?? null, failed: fp?.failed ?? null, rows: fpRows.length };
+  check('CC-free-practice', `Free Practice self-check ${fp?.passed}/${(fp?.passed ?? 0) + (fp?.failed ?? 0)} passed, ${fp?.failed} failed${fpFail.length ? ` (${fpFail.map((r) => `${r.id}: ${clip(r.scenario, 80)}`).join('; ')})` : ''}`, fp?.failed === 0 && fp?.passed > 0);
+
+  const trial = await admin.post('/v1/admin/free-practice/trial/self-check', {});
+  const trialRows = trial?.rows ?? [];
+  const trialFail = trialRows.filter((r) => !r.passed);
+  out.freeTrial = { passed: trial?.passed ?? null, failed: trial?.failed ?? null, rows: trialRows.length };
+  check('CC-free-trial', `Free Trial self-check ${trial?.passed}/${(trial?.passed ?? 0) + (trial?.failed ?? 0)} passed, ${trial?.failed} failed${trialFail.length ? ` (${trialFail.map((r) => `${r.id}: ${clip(r.scenario, 80)}`).join('; ')})` : ''}`, trial?.failed === 0 && trial?.passed > 0);
+  for (const r of trialRows.filter((x) => ['INFO-01', 'INFO-02', 'INFO-03'].includes(x.id))) say(`    ${r.id}: ${clip(r.detail, 220)}`);
+  for (const r of fpRows.filter((x) => !x.passed).slice(0, 8)) say(`    FAIL ${r.id}: ${clip(r.scenario, 100)} - ${clip(r.detail, 140)}`);
+
+  const fpAfter = await admin.get('/v1/admin/free-practice/');
+  const trialAfter = await admin.get('/v1/admin/free-practice/trial');
+  out.unchanged = sameJson(out.campaigns, campaignState(fpAfter)) && sameJson({ master: out.trial.master, mode: out.trial.mode, effectiveMode: out.trial.effectiveMode }, trialState(trialAfter));
+  check('CC-unchanged', 'campaign and trial switches unchanged by these read-only checks (nothing switched on for everyone)', out.unchanged);
+
+  const coverage = await adminTry(`${AICC}/speaking/live-coverage`);
+  out.liveCoverage = coverage?.error ? { error: clip(coverage.error, 160) } : { keys: Object.keys(coverage ?? {}).slice(0, 12) };
+  check('CC-speaking-coverage', `Speaking live coverage (read only): ${coverage?.error ? `unavailable (${clip(coverage.error, 100)})` : Object.keys(coverage ?? {}).join(', ')}`, coverage && !coverage.error ? 'INFO' : 'BLOCKED');
+}
 
 async function materialsAccess() {
   const out = (report.data.materialsAccess = { rows: [] });
@@ -4567,6 +4962,8 @@ const PHASES = {
   'task-access': taskAccess,
   'access-matrix': accessMatrix,
   'listening-sitting': listeningSitting,
+  'library-admin': libraryAdminChecks,
+  'checklist-checks': checklistChecks,
 };
 
 async function main() {
@@ -4601,6 +4998,7 @@ function save() {
 try {
   await main();
 } finally {
+  await cleanupTemporaryVideos();
   for (const learner of learners) {
     if (learner.exempt) {
       await admin.post(`/v1/admin/users/${learner.userId}/security/device-exemption`, { exempt: false })

@@ -73,6 +73,8 @@ on:
           - w1-repeat
           - bd-check
           - sizing
+          - library-admin
+          - checklist-checks
       version_id:
         description: 'review: the AICC version to review. vet-approve: the pack id, when several Veterinary packs wait. live-voice-telemetry: one Speaking session id (blank = the last 30 days)'
         required: false
