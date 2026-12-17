@@ -4,7 +4,7 @@ Replies to the owner's decisions of 16 Dec 2026. Live web app: `5999685fa`. Apar
 
 | # | Workstream | Status |
 |---|---|---|
-| 01 | Reading | HOLD. Question booklet PDFs not corrected, so only 37 of the 83 ready rows are safe to publish; tutor sign-off and owner approval also outstanding; nothing applied |
+| 01 | Reading | HOLD. You chose to release all 83 ready rows together (17 Dec); that waits for corrected question booklet pages, tutor sign-off and your approval; nothing applied |
 | 02 | Analytics | PARTIAL. Web app code live (TikTok dedup fix included); website script live; TikTok not tracking; GA4 receipt and dedup not verified |
 | 03 | Listening Option B | Live, not tested |
 | 04 | Videos: All professions = 12, plus nine independent libraries | Live, not tested |
@@ -38,7 +38,7 @@ Learners see the question booklet PDF beside the on-screen question. The apply c
 | Cannot be decided from the PDF text; needs a visual check | 21 | |
 | **Hold, total** | **46** | **9** |
 
-Row by row: `booklet_check_2026-12-17.csv`. To release the 46, someone must supply corrected booklet pages (or the source books) for the 25, and look at the pages for the 21.
+Row by row: `booklet_check_2026-12-17.csv`. To release the 46, someone must supply corrected booklet pages (or the source books) for the 25, and look at the pages for the 21. The worklist, paper by paper with the printed wording now and corrected, is `booklet_pages_to_fix_2026-12-17.md`: 50 rows on 21 papers (the 46 plus the 4 explanation-only rows).
 
 ### Fixed since the 16 Dec report
 
@@ -66,9 +66,9 @@ An independent review found that the real apply would have refused 26 rows on fi
 
 ### Needed from the owner, one written approval covering all of these
 
-1. Which release: the 37 booklet-safe rows now (recommended), or all 83 once the booklet pages exist. Either follows tutor sign-off of the 81 drafts and 8 holds (1 more lacks a source; tutor pack `Tutor_Review_Pack_2026-12-16.csv`, 90 rows). The approved file is rebuilt and previewed after sign-off.
-2. Your written word on the answer-key changes: 9 in the 37, 18 in all 83.
-3. Five papers (26 of the 83 rows, 9 of them among the 37; 5 key changes) need a copy of their current version saved on the live site first, labelled as captured on that date and not proven to be what earlier learners saw. Otherwise those rows stay out.
+1. Release scope, **decided 17 Dec: all 83 together**, once the booklet pages exist. This is not the approval to publish. It follows tutor sign-off of the 81 drafts and 8 holds (1 more lacks a source; tutor pack `Tutor_Review_Pack_2026-12-16.csv`, 90 rows). The approved file is rebuilt and previewed after sign-off.
+2. Your written word on the 18 answer-key changes.
+3. Five papers (26 of the 83 rows; 5 key changes) need a copy of their current version saved on the live site first, labelled as captured on that date and not proven to be what earlier learners saw. Otherwise those rows stay out.
 4. Accept: 78 earlier submitted attempts (20 on papers with a key change) already show current wording on review and will show the corrected wording beside the old mark.
 5. Accept: after the change, do not run a single-answer re-mark on an earlier attempt, because it re-marks the other questions against the corrected ones.
 
