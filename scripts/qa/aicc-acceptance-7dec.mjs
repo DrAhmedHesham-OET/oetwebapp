@@ -1941,11 +1941,13 @@ const examSection = (q) => {
 
 async function listeningSitting() {
   const out = (report.data.listeningSittings = []);
-  const ids = VERSION_ID ? VERSION_ID.split(',').map((x) => x.trim()).filter(Boolean) : SITTING_PAPERS;
+  // version_id "expiry" retests the expiry rule alone, without the two sittings.
+  const expiryOnly = VERSION_ID === 'expiry';
+  const ids = VERSION_ID && !expiryOnly ? VERSION_ID.split(',').map((x) => x.trim()).filter(Boolean) : SITTING_PAPERS;
   // Started first so its clock runs while the two sittings are walked.
   let expiry = null;
   await section('LSX-start', async () => { expiry = await startExpiry(ids[0]); });
-  for (const [i, paperId] of ids.entries()) await section(`LS${i + 1}`, () => sitPaper(`LS${i + 1}`, paperId, out));
+  for (const [i, paperId] of expiryOnly ? [] : ids.entries()) await section(`LS${i + 1}`, () => sitPaper(`LS${i + 1}`, paperId, out));
   if (expiry) await section('LSX-expiry', () => finishExpiry(expiry));
 }
 
@@ -1983,7 +1985,11 @@ async function startExpiry(paperId) {
   await grantListeningPack(learner);
   const started = await learner.call('POST', `/v1/listening-papers/papers/${paperId}/practice/parts/B`, {});
   if (!started.ok) throw new Error(`the practice attempt did not start: HTTP ${started.status} ${started.json?.code ?? ''}`);
-  const { attemptId, startedAt, expiresAt, serverNow } = started.json;
+  const { attemptId } = started.json;
+  // The part-practice start reply carries no times; the attempt itself does.
+  const state = await learner.call('GET', `/v1/listening-papers/attempts/${attemptId}`);
+  const { startedAt, expiresAt, serverNow } = state.json ?? {};
+  if (!expiresAt) throw new Error(`the practice attempt shows no deadline: HTTP ${state.status}`);
   const view = await learner.call('GET', `/v1/listening-papers/papers/${paperId}/session?mode=practice&attemptId=${attemptId}`);
   const questions = (view.json?.questions ?? []).filter((q) => examSection(q) === 'B').sort((a, b) => a.number - b.number);
   const attempt = `/v1/listening-papers/attempts/${attemptId}`;
