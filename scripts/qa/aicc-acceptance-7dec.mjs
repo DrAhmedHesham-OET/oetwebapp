@@ -4901,6 +4901,25 @@ async function taskAccess() {
         listed && view.ok && lines.length > 0 && shown === 0);
     });
   }
+  // The Speaking drill once returned a made-up score: a saved recording must now come back unscored.
+  await section('DS1', async () => {
+    const learner = learners.at(-1);
+    if (!learner) return;
+    const list = await learner.call('GET', '/v1/speaking/drills');
+    const drill = list.json?.items?.[0];
+    if (!drill) { check('DS1', `no published drill is listed (HTTP ${list.status})`, 'BLOCKED'); return; }
+    const started = await learner.call('POST', `/v1/speaking/drills/${encodeURIComponent(drill.drillId)}/attempts`, { source: 'ManualBrowse' });
+    const attemptId = started.json?.attemptId;
+    const form = new FormData();
+    form.append('audio', new Blob([new Uint8Array(2048)], { type: 'audio/webm' }), 'drill.webm');
+    const { 'Content-Type': _json, ...headers } = learner.call.headers;
+    const upload = await fetch(`${API_URL}/v1/speaking/drills/attempts/${attemptId}/recordings`, { method: 'POST', headers, body: form, signal: AbortSignal.timeout(60_000) });
+    const closed = await learner.call('POST', `/v1/speaking/drills/attempts/${attemptId}/score`);
+    const comments = closed.json?.specificComments?.length;
+    out.drill = { start: started.status, upload: upload.status, close: closed.status, score: closed.json?.score ?? null, comments };
+    check('DS1', `speaking drill: start ${started.status}, upload ${upload.status}, close ${closed.status}; score ${JSON.stringify(closed.json?.score ?? null)}, ${comments ?? '-'} comment(s)`,
+      upload.ok && closed.ok && closed.json?.score == null && comments === 0);
+  });
 }
 
 const PHASES = {
