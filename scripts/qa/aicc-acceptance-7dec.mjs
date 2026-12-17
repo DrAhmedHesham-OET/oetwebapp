@@ -3576,15 +3576,13 @@ async function paperCompare() {
   say(`    after review (final): 1-page ${JSON.stringify(a.review?.final ?? null)}; 2-page ${JSON.stringify(b.review?.final ?? null)}`);
 }
 
-// W2 (learner side): both published Pharmacy tasks as a learner sees them, through the one persistent Paper QA learner (device-exempt; read only, nothing started,
-// no credit used). Whether that Medicine account may open a Pharmacy task is itself the answer for that account; an access refusal is reported, never worked around.
+// W2 (learner side): both published Pharmacy tasks as a Pharmacy learner sees them: a disposable account, purged with the others. Nothing is started or
+// submitted and no model is called. (The stored Paper QA learner is a Medicine account, which rightly gets 404 on profession-locked tasks.)
 async function pharmacyLearner() {
-  const email = (process.env.PAPER_QA_LEARNER_EMAIL || '').trim();
-  if (!email || !process.env.PAPER_QA_LEARNER_PASSWORD) { check('PL0', 'the Paper QA learner secrets are not set', 'BLOCKED'); return; }
-  const learner = await learnerSession(email, process.env.PAPER_QA_LEARNER_PASSWORD, (process.env.PAPER_QA_LEARNER_DEVICE_ID || '').trim());
+  const learner = await qaLearner('phlearner', 'pharmacy');
   report.data.pharmacyLearner = {};
-  const me = await learner('GET', '/v1/me');
-  check('PL1', `signed in as the Paper QA learner; profile HTTP ${me.status}, profession ${me.json?.profession ?? me.json?.professionId ?? '-'}`, me.ok ? 'INFO' : 'BLOCKED');
+  await api.setWritingCredits(admin, learner.userId, 2, iso(Date.now() + 2 * 86_400_000));
+  check('PL1', `disposable Pharmacy learner signed in; device exemption needed: ${Boolean(learner.exempt)}`, 'INFO');
   for (const [label, versionId] of PHARMACY_APPROVE) {
     await section(`PL ${label}`, async () => {
       const entry = (report.data.pharmacyLearner[label] = {});
@@ -3593,20 +3591,18 @@ async function pharmacyLearner() {
       const task = await admin.get(`/v1/admin/writing/tasks/${taskId}`);
       entry.plan = { taskId, taskStatus: plan.taskStatus, modes: plan.simulationModes, pdf: task.stimulusPdfMediaAssetId ?? null };
       check('PL2', `${label}: task ${mask(taskId)} ${plan.taskStatus}, ${plan.simulationModes} practice, Stimulus PDF ${task.stimulusPdfMediaAssetId ? mask(task.stimulusPdfMediaAssetId) : 'none'}`, 'INFO');
-      const view = await learner('GET', `/v1/writing/tasks/${taskId}`);
+      const view = await learner.call('GET', `/v1/writing/scenarios/${taskId}`);
       const keys = view.ok ? Object.keys(view.json ?? {}) : [];
       entry.view = { status: view.status, code: view.json?.code ?? null, keys };
       const viewNote = view.ok ? ', fields ' + keys.join(',') : ' ' + (view.json?.code ?? '');
-      check('PL3', `${label}: learner task view HTTP ${view.status}${viewNote}`, view.ok ? 'PASS' : 'INFO');
-      const detailKeys = view.ok ? JSON.stringify(view.json) : '';
-      entry.view.modelAnswerShownBeforeSubmission = /modelAnswer/i.test(detailKeys) && /"modelAnswerText"\s*:\s*"[^"]/.test(detailKeys);
+      check('PL3', `${label}: learner task view HTTP ${view.status}${viewNote}`, view.ok ? 'PASS' : 'FAIL');
+      entry.view.modelAnswerShownBeforeSubmission = /"modelAnswerText"\s*:\s*"[^"]/.test(JSON.stringify(view.json ?? {}));
       check('PL4', `${label}: the task view carries a Model Answer text before any submission: ${entry.view.modelAnswerShownBeforeSubmission}`, entry.view.modelAnswerShownBeforeSubmission ? 'FAIL' : 'PASS');
-      if (task.stimulusPdfMediaAssetId) {
-        const res = await fetch(`${API_URL}/v1/media/${task.stimulusPdfMediaAssetId}/content`, { headers: { ...learner.headers }, signal: AbortSignal.timeout(120_000) });
-        const bytes = Buffer.from(await res.arrayBuffer());
-        entry.download = { status: res.status, bytes: bytes.length, pages: rawPageCount(bytes), sha256: sha(bytes.toString('latin1')).slice(0, 12) };
-        check('PL5', `${label}: learner PDF download HTTP ${res.status}, ${bytes.length} bytes, ${rawPageCount(bytes)} page(s), starts ${bytes.subarray(0, 5).toString('latin1')}`, res.status === 200 && bytes.subarray(0, 4).toString('latin1') === '%PDF');
-      }
+      if (!task.stimulusPdfMediaAssetId) { check('PL5', `${label}: the task has no Stimulus PDF`, 'FAIL'); return; }
+      const res = await fetch(`${API_URL}/v1/media/${task.stimulusPdfMediaAssetId}/content`, { headers: { ...learner.call.headers }, signal: AbortSignal.timeout(120_000) });
+      const bytes = Buffer.from(await res.arrayBuffer());
+      entry.download = { status: res.status, bytes: bytes.length, pages: rawPageCount(bytes), sha256: sha(bytes.toString('latin1')).slice(0, 12) };
+      check('PL5', `${label}: learner PDF download HTTP ${res.status}, ${bytes.length} bytes, ${rawPageCount(bytes)} page(s), starts ${bytes.subarray(0, 5).toString('latin1')}`, res.status === 200 && bytes.subarray(0, 4).toString('latin1') === '%PDF');
     });
   }
 }
