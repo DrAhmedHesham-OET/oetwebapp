@@ -42,6 +42,8 @@ on:
           - live-voice-telemetry
           - pharmacy-stimulus
           - task-access
+          - access-matrix
+          - listening-sitting
           - paper-qa-account
           - paper-compare
           - pharmacy-learner

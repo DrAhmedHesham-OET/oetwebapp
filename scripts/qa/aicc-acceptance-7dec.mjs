@@ -49,6 +49,8 @@
 //   sizing          paid, owner in chat 12 Dec 2026 (about USD 6 of grading, cap QA_MAX_USD): three different letters graded QA_REPEATS times each with the production switches as they stand, reporting score spread and band changes. The Medicine letter comes from the temporary secret QA_W1_INPUT, deleted after the run
 //   writing-cost-report  (W4) read only: USD per successfully reviewed Writing task by route from the Command Centre ledger (QA_DAYS, default 45), billed vs subscription-equivalent vs estimate, retries and possible duplicate charges
 //   paper-qa-account  (W1) creates or reuses the ONE persistent Paper-enabled QA learner (secrets PAPER_QA_LEARNER_*): Medicine, 4 Writing credits, the per-account device exemption only with QA_CONFIRM_DEVICE_EXEMPTION=yes, then a learner sign-in and a Paper availability read; never purged
+//   access-matrix, listening-sitting  (final QA checklist 16 Dec 2026, items 01 and 02; owner 17 Dec 2026 "Approve QA accounts") disposable learners only, all
+//                  purged: video and material access per library (entitled, expired, unrelated package, direct links), and the two strict Listening papers to a score
 // Paid phases refuse unless QA_CONFIRM_PAID=yes. The log carries ids, statuses, scores, counts and costs only: never letter, Model
 // Answer, case-note, transcript or finding text, an e-mail address, password, token or a real learner's data. Everything else is in
 // the evidence file, encrypted for the person who dispatched the run (QA_EVIDENCE_PUBLIC_KEY). The inhaler sentences to change come
@@ -61,7 +63,7 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import * as api from './writing-prod-qa/api.mjs';
-import { API_URL } from './writing-prod-qa/contract.mjs';
+import { API_URL, ENDPOINTS } from './writing-prod-qa/contract.mjs';
 import { deriveDeviceId, syntheticEmail } from './writing-prod-qa/lib.mjs';
 
 const RUN_KEY = process.env.GITHUB_RUN_ID || `adhoc-${Date.now()}`;
@@ -1718,16 +1720,351 @@ async function qaLearner(key, professionId) {
     learner.call = await learnerSession(email, password, deviceId);
   } catch (error) {
     if (!/device_verification/i.test(String(error?.message))) throw error;
-    await admin.post(`/v1/admin/users/${userId}/security/device-exemption`, { exempt: true });
-    learner.exempt = true;
-    learner.call = await learnerSession(email, password, deviceId);
-    // Withdrawn straight away: a new sign-in alone reads it, and the shared list holds only 2,000 characters.
-    await admin.post(`/v1/admin/users/${userId}/security/device-exemption`, { exempt: false });
-    learner.exempt = false;
+    learner.call = await exempted(learner, () => learnerSession(email, password, deviceId));
     say(`    ${key}: ordinary sign-in asked for a device e-mail code; audited exemption for this synthetic account only, withdrawn again after sign-in`);
   }
   return learner;
 }
+
+/** Runs one sign-in under the audited per-account device exemption, withdrawn straight away even when the sign-in is refused:
+ *  only a new sign-in reads it, and the shared list holds only 2,000 characters. */
+async function exempted(learner, signIn) {
+  const path = `/v1/admin/users/${learner.userId}/security/device-exemption`;
+  await patient(() => admin.post(path, { exempt: true }));
+  learner.exempt = true;
+  try {
+    return await signIn();
+  } finally {
+    await patient(() => admin.post(path, { exempt: false }));
+    learner.exempt = false;
+  }
+}
+
+/** Rate limits are expected when one run makes some forty accounts: wait and try the same call again. */
+async function patient(run) {
+  for (let attempt = 0; ; attempt += 1) {
+    try { return await run(); } catch (error) {
+      if (attempt >= 8 || !/HTTP 429/.test(String(error?.message))) throw error;
+      await sleep(15_000);
+    }
+  }
+}
+
+// ───────────────────────── final QA checklist of 16 Dec 2026, items 01 and 02 (owner in chat, 17 Dec 2026: "Approve QA accounts") ─────────────────────────
+// Disposable learners only, all purged at the end. The one setting touched is the audited device exemption of a throwaway account, withdrawn straight
+// after its sign-in (owner, same day: "Yes, those only"). No content, price, provider call or spend; no real learner is read or changed.
+const grantPlan = (learner, planCode, dates = {}) => patient(() => admin.post(`/v1/admin/users/${learner.userId}/access/packages`, {
+  planCode, ...dates, makePrimary: true, grantIncludedCredits: false, overrideProfessionMismatch: false, examMode: 'computer',
+  reason: 'Final QA checklist of 16 Dec 2026 (disposable account)',
+}));
+
+// access-matrix: one row per library, then who sees and can open what: entitled, expired, and a package that carries no videos.
+const UNRELATED_PLAN = 'listening-recalls';
+const ACCESS_ROWS = [
+  ['med', 'medicine', 'full-practice-medicine', 'FULL_MEDICINE'],
+  ['nur-g8', 'nursing', 'full-nursing', 'FULL_NURSING'],
+  ['nur-g9', 'nursing', 'full-nursing-g9', 'FULL_NURSING_G9'],
+  ['pha', 'pharmacy', 'full-pharmacy', 'FULL_PHARMACY'],
+  ['phy', 'physiotherapy', 'full-physiotherapy', 'FULL_PHYSIOTHERAPY'],
+  ...ALLIED.map((id) => [id.slice(0, 3), id, 'full-allied-health', `FULL_${id.toUpperCase().replace(/-/g, '_')}`]),
+];
+// The nine independent libraries, and the three core professions whose scope can also hold shared items. G9 has no membership rows.
+const MEMBER_SCOPES = ACCESS_ROWS.map((r) => r[3]).filter((s) => s !== 'FULL_NURSING_G9');
+const PLATFORMS = ['desktop', 'capacitor-android', 'capacitor-ios'];
+
+async function libraryRows(scope, filter) {
+  const rows = [];
+  for (let page = 1; page <= 50; page += 1) {
+    const data = await patient(() => admin.get(`/v1/admin/video-library/libraries/${scope}/videos?pageSize=200&page=${page}${filter ? `&filter=${filter}` : ''}`));
+    rows.push(...(data?.items ?? []));
+    if (!data?.items?.length || rows.length >= data.total) break;
+  }
+  return rows;
+}
+
+/** What the admin side holds: every video, the published ids of each library (native or shared in), and the profession folders. */
+async function accessCatalogue() {
+  const videos = new Map((await libraryRows('FULL_MEDICINE')).map((v) => [v.id, v]));
+  const published = [...videos.values()].filter((v) => v.status === 'Published');
+  const own = {};
+  for (const [, , , scope] of ACCESS_ROWS) {
+    const members = new Set(MEMBER_SCOPES.includes(scope) ? (await libraryRows(scope, 'member')).map((v) => v.id) : []);
+    own[scope] = new Set(published.filter((v) => v.visibilityScope === scope || members.has(v.id)).map((v) => v.id));
+  }
+  const folders = (await flatFolders()).filter((f) => f.scope === 'profession');
+  return { videos, published, own, folders };
+}
+
+/** The learner's video home as id -> access tier. */
+async function homeVideos(learner, platform) {
+  const res = await learner.call('GET', '/v1/video-library', undefined, platform ? { 'X-OET-Client-Platform': platform } : undefined);
+  const items = [res.json?.featured, res.json?.continueWatching, res.json?.uncategorized, ...(res.json?.categories ?? []).map((c) => c.videos)].flatMap((l) => l ?? []);
+  return { status: res.status, ids: new Map(items.map((v) => [v.id, v.accessTier ?? null])) };
+}
+
+/** The direct links of one video: the page and the playback request (visibility is checked first, so 404 means invisible). */
+async function directVideo(learner, id) {
+  if (!id) return null;
+  const detail = await learner.call('GET', `/v1/video-library/videos/${id}`);
+  const playback = await learner.call('POST', `/v1/video-library/videos/${id}/playback-session`, {});
+  return { id, detail: detail.status, playback: playback.status, playbackCode: playback.json?.code ?? null };
+}
+
+const shown = (d) => (d ? `page ${d.detail} / playback ${d.playback}` : 'none to try');
+
+/** Profession folders a learner sees, plus the direct download ticket of one own file and one foreign file. */
+async function materialLinks(learner, profession, folders) {
+  const tree = await learner.call('GET', '/v1/materials');
+  const seen = new Set();
+  const listed = new Set();
+  const walk = (nodes) => { for (const n of nodes ?? []) { seen.add(n.id); for (const f of n.files ?? []) listed.add(f.id); walk(n.folders); } };
+  walk(tree.json?.folders);
+  const mine = folders.filter((f) => f.profession === profession);
+  const others = folders.filter((f) => f.profession !== profession);
+  const publishedFile = (list) => list.filter((f) => f.status === 'Published').flatMap((f) => f.files).find((x) => x.status === 'Published');
+  const ticket = async (file) => (file ? (await learner.call('POST', `/v1/materials/files/${file.id}/download-ticket`, {})).status : null);
+  const ownFile = publishedFile(mine.filter((f) => seen.has(f.id))) ?? publishedFile(mine);
+  const foreignFile = publishedFile(others);
+  return {
+    tree: tree.status,
+    ownFolders: mine.filter((f) => seen.has(f.id)).length,
+    foreignFolders: others.filter((f) => seen.has(f.id)).map((f) => f.profession),
+    ownFile: ownFile ? { id: ownFile.id, listed: listed.has(ownFile.id), ticket: await ticket(ownFile) } : null,
+    foreignFile: foreignFile ? { id: foreignFile.id, listed: listed.has(foreignFile.id), ticket: await ticket(foreignFile) } : null,
+  };
+}
+
+/** Sorts what a learner sees: their own library, shared, another library, another profession, or a course video open to them. */
+function sortVideos(catalogue, scope, profession, ids) {
+  const counts = { own: 0, shared: 0, course: 0, otherLibrary: [], otherProfession: [], unknown: 0 };
+  for (const id of ids) {
+    const v = catalogue.videos.get(id);
+    if (!v) counts.unknown += 1;
+    else if (catalogue.own[scope].has(id)) counts.own += 1;
+    else if (v.visibilityScope === 'SHARED') counts.shared += 1;
+    else if (ACCESS_ROWS.some((r) => r[3] === v.visibilityScope)) counts.otherLibrary.push(id);
+    else if (v.professions?.length && !v.professions.includes(profession)) counts.otherProfession.push(id);
+    else counts.course += 1;
+  }
+  return counts;
+}
+
+/** A published video native to another library that was never shared into this one. */
+const foreignTargets = (catalogue, scope) => ['FULL_MEDICINE', 'FULL_PHYSIOTHERAPY', 'FULL_DENTISTRY', 'FULL_NURSING']
+  .filter((s) => s !== scope)
+  .map((s) => catalogue.published.find((v) => v.visibilityScope === s && !catalogue.own[scope].has(v.id))?.id)
+  .filter(Boolean).slice(0, 2);
+
+async function accessMatrix() {
+  const out = (report.data.accessMatrix = []);
+  const catalogue = await accessCatalogue();
+  say(`    ${catalogue.published.length} published library videos; own-library totals: ${ACCESS_ROWS.map(([k, , , s]) => `${k}=${catalogue.own[s].size}`).join(' ')}`);
+  const only = VERSION_ID ? VERSION_ID.split(',').map((x) => x.trim()) : null;
+  for (const [key, profession, plan, scope] of ACCESS_ROWS.filter((r) => !only || only.includes(r[0]))) {
+    const own = catalogue.own[scope];
+    const foreign = foreignTargets(catalogue, scope);
+    const row = { key, profession, plan, scope, ownPublished: own.size };
+    out.push(row);
+
+    await section(`AM-${key}-entitled`, async () => {
+      const learner = await qaLearner(`e-${key}`, profession);
+      await grantPlan(learner, plan);
+      const home = await homeVideos(learner);
+      const sorted = sortVideos(catalogue, scope, profession, home.ids.keys());
+      const missing = [...own].filter((id) => !home.ids.has(id));
+      const platforms = [];
+      for (const platform of PLATFORMS) {
+        const other = await homeVideos(learner, platform);
+        platforms.push({ platform, status: other.status, same: other.ids.size === home.ids.size && [...other.ids.keys()].every((id) => home.ids.has(id)) });
+      }
+      const ownDirect = await directVideo(learner, [...own].find((id) => home.ids.has(id)));
+      const foreignDirect = [];
+      for (const id of foreign) foreignDirect.push(await directVideo(learner, id));
+      const materials = await materialLinks(learner, profession, catalogue.folders);
+      row.entitled = { userId: learner.userId, list: home.status, seen: home.ids.size, ...sorted, missing, platforms, ownDirect, foreignDirect, materials };
+      const ok = home.status === 200 && missing.length === 0 && !sorted.otherLibrary.length && !sorted.otherProfession.length
+        && platforms.every((p) => p.same) && (!ownDirect || ownDirect.detail === 200)
+        && foreignDirect.every((d) => d.detail === 404 && d.playback === 404)
+        && !materials.foreignFolders.length && (!materials.foreignFile || materials.foreignFile.ticket >= 400)
+        && (!materials.ownFile?.listed || materials.ownFile.ticket === 200);
+      check(`AM-${key}-entitled`, `${profession} on ${plan}: sees ${home.ids.size} video(s) = ${sorted.own} of ${own.size} own-library, ${sorted.shared} shared, ${sorted.course} course, ${sorted.otherLibrary.length} from another library, ${sorted.otherProfession.length} from another profession; ${missing.length} own missing; same list on ${platforms.filter((p) => p.same).length}/3 other platforms; own link ${shown(ownDirect)}; foreign links ${foreignDirect.map(shown).join(', ') || 'none to try'}; ${materials.ownFolders} own / ${materials.foreignFolders.length} foreign profession folder(s); own file ticket ${materials.ownFile?.ticket ?? 'n/a'}, foreign file ticket ${materials.foreignFile?.ticket ?? 'n/a'}`, ok);
+    });
+
+    await section(`AM-${key}-expired`, async () => {
+      const learner = await qaLearner(`x-${key}`, profession);
+      await grantPlan(learner, plan, { startsAt: iso(Date.now() - 40 * 86_400_000), expiresAt: iso(Date.now() - 86_400_000) });
+      // The session opened before the package ended must not play anything either; then a fresh sign-in.
+      const probe = async (run) => { try { return await run(); } catch (error) { return { refused: message(error) }; } };
+      const home = await probe(() => homeVideos(learner));
+      const ownDirect = await probe(() => directVideo(learner, [...own][0]));
+      const materials = await probe(() => materialLinks(learner, profession, catalogue.folders));
+      let signIn = 'accepted';
+      try {
+        await learner.call.signIn();
+      } catch (error) {
+        signIn = message(error);
+        if (/device_verification/.test(signIn)) {
+          try { await exempted(learner, () => learner.call.signIn()); signIn = 'accepted'; } catch (again) { signIn = message(again); }
+        }
+      }
+      const seenOwn = home.ids ? [...home.ids.keys()].filter((id) => own.has(id) && home.ids.get(id) !== 'free').length : 0;
+      row.expired = { userId: learner.userId, signIn, list: home.status ?? home.refused, seenOwn, ownDirect, materials };
+      const blocked = (d) => !d || d.refused || d.playback >= 400 && d.detail >= 400;
+      const ok = /subscription_expired/.test(signIn) && seenOwn === 0 && blocked(ownDirect)
+        && (materials.refused || !materials.ownFile || materials.ownFile.ticket >= 400);
+      check(`AM-${key}-expired`, `${profession}, package ended yesterday: sign-in ${/subscription_expired/.test(signIn) ? 'refused (subscription_expired)' : signIn}; on an open session ${seenOwn} paid own video(s) listed, own link ${ownDirect?.refused ? 'refused' : shown(ownDirect)}, own file ticket ${materials.refused ? 'refused' : materials.ownFile?.ticket ?? 'n/a'}`, ok);
+    });
+
+    await section(`AM-${key}-unrelated`, async () => {
+      const learner = await qaLearner(`u-${key}`, profession);
+      await grantPlan(learner, UNRELATED_PLAN);
+      const home = await homeVideos(learner);
+      const paidOwn = [...home.ids].filter(([id, tier]) => own.has(id) && tier !== 'free').length;
+      const ownDirect = await directVideo(learner, [...own].find((id) => !home.ids.has(id)));
+      const materials = await materialLinks(learner, profession, catalogue.folders);
+      row.unrelated = { userId: learner.userId, seen: home.ids.size, paidOwn, ownDirect, materials };
+      const ok = paidOwn === 0 && (!ownDirect || (ownDirect.detail === 404 && ownDirect.playback === 404))
+        && (!materials.ownFile || materials.ownFile.ticket >= 400) && !materials.foreignFolders.length;
+      check(`AM-${key}-unrelated`, `${profession} on ${UNRELATED_PLAN} only: ${home.ids.size} video(s) listed, ${paidOwn} paid own-library; own link ${shown(ownDirect)}; own file ticket ${materials.ownFile?.ticket ?? 'n/a'}; ${materials.foreignFolders.length} foreign profession folder(s)`, ok);
+    });
+  }
+
+  // A learner stored with the umbrella id itself (not one of the eight disciplines): recorded, not judged.
+  if (!only || only.includes('umbrella')) {
+    await section('AM-umbrella', async () => {
+      const learner = await qaLearner('e-umbrella', 'other-allied-health');
+      await grantPlan(learner, 'full-allied-health');
+      const home = await homeVideos(learner);
+      const byScope = {};
+      for (const id of home.ids.keys()) {
+        const scope = catalogue.videos.get(id)?.visibilityScope ?? 'none';
+        byScope[scope] = (byScope[scope] ?? 0) + 1;
+      }
+      out.push({ key: 'umbrella', userId: learner.userId, seen: home.ids.size, byScope });
+      check('AM-umbrella', `a learner whose profession is literally other-allied-health sees ${home.ids.size} video(s) by library: ${Object.entries(byScope).map(([s, n]) => `${s}=${n}`).join(' ') || 'none'}`, 'INFO');
+    });
+  }
+}
+
+// listening-sitting: the two strict papers of item 01, one disposable learner each, sat through the learner API to the final score.
+const SITTING_PAPERS = ['99503558bc7446e28c44d7dea7fff983', '77114cbc020347858619a88928ed0e32'];
+const EXAM_SECTIONS = ['A1', 'A2', 'B', 'C1', 'C2'];
+const examSection = (q) => {
+  const code = String(q.partCode ?? '').toUpperCase();
+  return code === 'B' || /^B[1-6]$/.test(code) ? 'B' : code;
+};
+
+async function listeningSitting() {
+  const out = (report.data.listeningSittings = []);
+  const ids = VERSION_ID ? VERSION_ID.split(',').map((x) => x.trim()).filter(Boolean) : SITTING_PAPERS;
+  for (const [i, paperId] of ids.entries()) await section(`LS${i + 1}`, () => sitPaper(`LS${i + 1}`, paperId, out));
+}
+
+async function sitPaper(ref, paperId, out) {
+  const row = { ref, paperId, stamps: [], refusals: {} };
+  out.push(row);
+  const paper = await adminTry(`/v1/admin/papers/${paperId}`);
+  row.audioSeconds = Object.fromEntries((paper.assets ?? []).filter((a) => a.media?.durationSeconds).map((a) => [a.part || 'all', a.media.durationSeconds]));
+  const structure = await admin.get(`/v1/admin/papers/${paperId}/listening/structure`);
+  const answerKey = new Map((structure.questions ?? []).map((q) => [q.number, q]));
+
+  const learner = await qaLearner(`lis-${ref}`.toLowerCase(), 'medicine');
+  await grantPlan(learner, 'full-practice-medicine');
+  await patient(() => admin.post(ENDPOINTS.adminCreditsAdjust(learner.userId), {
+    sharedCreditsDelta: 0, flexibleCreditsDelta: 0, writingOnlyCreditsDelta: 0, speakingOnlyCreditsDelta: 0,
+    listeningTestsDelta: 0, readingTestsDelta: 0, mockExamsDelta: 0,
+    sharedCreditsSet: 0, flexibleCreditsSet: 0, writingOnlyCreditsSet: 0, speakingOnlyCreditsSet: 0,
+    listeningTestsSet: 4, readingTestsSet: null, mockExamsSet: 0,
+    expiresAt: iso(Date.now() + 2 * 86_400_000), reason: 'Final QA checklist of 16 Dec 2026 (disposable account)',
+  }));
+
+  const base = `/v1/listening-papers/papers/${paperId}`;
+  const before = await learner.call('GET', `${base}/session?mode=exam`);
+  const questions = before.json?.questions ?? [];
+  const extracts = before.json?.paper?.extracts ?? [];
+  const sections = EXAM_SECTIONS.map((code) => {
+    const extract = extracts.find((e) => examSection(e) === code);
+    return { code, seconds: extract?.timeLimitSeconds > 0 ? extract.timeLimitSeconds : 90, questions: questions.filter((q) => examSection(q) === code).sort((a, b) => a.number - b.number) };
+  });
+  row.sections = sections.map((s) => ({ code: s.code, seconds: s.seconds, questions: s.questions.length }));
+  row.extracts = extracts.map((e) => ({ partCode: e.partCode, timeLimitSeconds: e.timeLimitSeconds ?? null, audioStartMs: e.audioStartMs ?? null, audioEndMs: e.audioEndMs ?? null }));
+  row.modePolicy = before.json?.modePolicy ?? null;
+  check(`${ref}-paper`, `paper ${paperId}: ${questions.length} questions; audio ${Object.entries(row.audioSeconds).map(([p, s]) => `${p}=${s}s`).join(' ') || 'not reported'}; section clocks ${sections.map((s) => `${s.code}=${s.seconds}s`).join(' ')}; one play ${row.modePolicy?.onePlayOnly}, pause ${row.modePolicy?.canPause}, scrub ${row.modePolicy?.canScrub}, separate final review ${row.modePolicy?.finalReviewAllPartsSeconds ?? 'none'}`,
+    before.status === 200 && sections.every((s) => s.questions.length) && row.modePolicy?.canPause === false && row.modePolicy?.canScrub === false);
+
+  const unchecked = await learner.call('POST', `${base}/attempts`, { mode: 'exam' });
+  row.refusals.noSoundCheck = unchecked.json?.code ?? unchecked.status;
+  const sound = await learner.call('POST', '/v1/listening-pathway/audio-check', { outcome: 'clear' });
+  const started = await learner.call('POST', `${base}/attempts`, { mode: 'exam' });
+  if (!started.ok) throw new Error(`the attempt did not start: HTTP ${started.status} ${started.json?.code ?? ''} (sound check HTTP ${sound.status})`);
+  const attemptId = started.json.attemptId;
+  const attempt = `/v1/listening-papers/attempts/${attemptId}`;
+  const clocks = sections.reduce((sum, s) => sum + s.seconds, 0);
+  const allowed = Math.round((Date.parse(started.json.expiresAt) - Date.parse(started.json.startedAt)) / 1000);
+  Object.assign(row, { attemptId, startedAt: started.json.startedAt, expiresAt: started.json.expiresAt, clockTotalSeconds: clocks, deadlineSeconds: allowed });
+  check(`${ref}-start`, `without a sound check: ${row.refusals.noSoundCheck}; after it the attempt ${attemptId} started at ${row.startedAt}`, row.refusals.noSoundCheck === 'listening_audio_check_required');
+  check(`${ref}-deadline`, `the server closes the attempt ${allowed} s after the start; the five section clocks add up to ${clocks} s (${allowed - clocks >= 0 ? `${allowed - clocks} s spare` : `${clocks - allowed} s SHORT`})`, allowed >= clocks);
+
+  const answer = (q, right) => {
+    const item = answerKey.get(q.number);
+    const keys = q.optionKeys ?? [];
+    if (keys.length) {
+      const stored = String(item?.correctAnswer ?? '').trim();
+      const byKey = keys.find((k) => k.toLowerCase() === stored.toLowerCase());
+      const correct = byKey ?? keys[(item?.options ?? []).findIndex((o) => String(o).trim() === stored)] ?? stored;
+      return right ? correct : keys.find((k) => k !== correct);
+    }
+    return right ? String(item?.correctAnswer ?? '') : 'zzz';
+  };
+  const save = (q, value) => learner.call('PUT', `${attempt}/answers/${encodeURIComponent(q.id)}`, { userAnswer: value });
+  const advance = (cursor) => learner.call('POST', `${attempt}/advance-section`, { sectionCursor: cursor });
+  const refused = (res) => (res.ok ? `accepted (HTTP ${res.status})` : res.json?.code ?? `HTTP ${res.status}`);
+
+  let expected = 0;
+  for (const [index, sec] of sections.entries()) {
+    const view = await learner.call('GET', `${base}/session?mode=exam&attemptId=${attemptId}`);
+    row.stamps.push({ section: sec.code, at: view.json?.serverNow, cursor: view.json?.attempt?.sectionCursor ?? null });
+    let saved = 0;
+    // The first question of every section is answered wrongly, so the final score also proves marking, not just storage.
+    for (const [n, q] of sec.questions.entries()) {
+      const res = await save(q, answer(q, n > 0));
+      if (res.ok) { saved += 1; if (n > 0) expected += q.points ?? 1; }
+    }
+    row.stamps.at(-1).saved = `${saved}/${sec.questions.length}`;
+    if (index === 0) {
+      row.refusals.futureSection = refused(await save(sections[2].questions[0], 'zzz'));
+      row.refusals.skip = refused(await advance(2));
+    }
+    if (index === 1) {
+      row.refusals.leftSection = refused(await save(sections[0].questions[1], 'zzz'));
+      row.refusals.back = refused(await advance(0));
+      // Refresh, then "start" again: the same attempt, on the same section, with the saved answers.
+      const reloaded = await learner.call('GET', `${base}/session?mode=exam&attemptId=${attemptId}`);
+      const resumed = await learner.call('POST', `${base}/attempts`, { mode: 'exam' });
+      row.resume = { sameAttempt: resumed.json?.attemptId === attemptId && reloaded.json?.attempt?.attemptId === attemptId, cursor: reloaded.json?.attempt?.sectionCursor, answers: Object.values(reloaded.json?.attempt?.answers ?? {}).filter(Boolean).length };
+    }
+    if (index < sections.length - 1) {
+      const moved = await advance(index + 1);
+      if (!moved.ok) throw new Error(`could not move past ${sec.code}: ${refused(moved)}`);
+    }
+  }
+  check(`${ref}-sections`, `sections ${row.stamps.map((s) => `${s.section} at ${s.at} (${s.saved} saved)`).join('; ')}`, row.stamps.every((s) => s.saved.split('/')[0] === s.saved.split('/')[1]));
+  check(`${ref}-locks`, `a later section: ${row.refusals.futureSection}; skipping ahead: ${row.refusals.skip}; a finished section: ${row.refusals.leftSection}; going back: ${row.refusals.back}`,
+    row.refusals.futureSection === 'listening_section_not_active' && row.refusals.skip === 'listening_section_sequence_invalid'
+    && row.refusals.leftSection === 'listening_section_locked' && row.refusals.back === 'listening_section_one_way');
+  check(`${ref}-resume`, `after a reload: same attempt ${row.resume.sameAttempt}, section index ${row.resume.cursor}, ${row.resume.answers} saved answers returned`, row.resume.sameAttempt && row.resume.cursor === 1 && row.resume.answers === sections[0].questions.length + sections[1].questions.length);
+
+  // Submit once, trying to change a right answer of a finished section on the way; then press submit again.
+  const submit = () => learner.call('POST', `${attempt}/submit`, { answers: { [sections[0].questions[1].id]: 'zzz' } }, { 'Idempotency-Key': `listening-submit:${attemptId}` });
+  const first = await submit();
+  const second = await submit();
+  const late = await save(sections[4].questions[1], 'zzz');
+  const review = await learner.call('GET', `${attempt}/review`);
+  row.result = { first: first.status, second: second.status, raw: first.json?.rawScore, max: first.json?.maxRawScore, scaled: first.json?.scaledScore ?? null, grade: first.json?.grade ?? null, again: second.json?.rawScore, review: review.json?.rawScore, expected, afterSubmit: refused(late), at: first.json?.submittedAt ?? null };
+  check(`${ref}-submit`, `submit HTTP ${first.status}, second submit HTTP ${second.status} (score ${row.result.again}); score ${row.result.raw}/${row.result.max} against ${expected} expected, review ${row.result.review}, scaled ${row.result.scaled ?? 'not published'}; saving afterwards: ${row.result.afterSubmit}`,
+    first.ok && second.ok && row.result.raw === expected && row.result.again === expected && row.result.review === expected && !late.ok);
+}
+
 
 async function materialsAccess() {
   const out = (report.data.materialsAccess = { rows: [] });
@@ -4165,6 +4502,8 @@ const PHASES = {
   'live-voice-telemetry': liveVoiceTelemetry,
   'pharmacy-stimulus': pharmacyStimulus,
   'task-access': taskAccess,
+  'access-matrix': accessMatrix,
+  'listening-sitting': listeningSitting,
 };
 
 async function main() {
@@ -4205,7 +4544,7 @@ try {
         .catch((error) => console.log(`FAIL  cleanup: device exemption of ${learner.key} not withdrawn: ${message(error)}`));
     }
     try {
-      await api.deleteLearner(admin, learner.userId, RUN_KEY);
+      await patient(() => api.deleteLearner(admin, learner.userId, RUN_KEY));
       report.cleanup.push({ key: learner.key, userId: learner.userId, removed: true });
     } catch (error) {
       report.cleanup.push({ key: learner.key, userId: learner.userId, removed: false, error: message(error) });
