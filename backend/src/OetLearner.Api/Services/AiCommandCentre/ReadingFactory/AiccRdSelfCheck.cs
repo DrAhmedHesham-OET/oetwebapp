@@ -90,6 +90,18 @@ public static class AiccRdSelfCheck
         Item(paper, 1)["evidence"] = first;
         Blocks(Listening, "An answer heard before the one asked ahead of it blocks approval", paper);
 
+        // Two turns too long to share one request, in two extracts: a sample voices only the first turn of the one it names.
+        var turn = "A: " + new string('x', 1200);
+        var long2 = new JsonObject { ["texts"] = new JsonArray(
+            new JsonObject { ["id"] = "C-1", ["body"] = turn + "\n" + turn }, new JsonObject { ["id"] = "C-2", ["body"] = turn }) };
+        AiccRdAudioPart[] audio = [new("C", "v", "sha", long2)];
+        AiccRdAudioPlan Sheet(bool sample) => new() { Sample = sample, Voices = new() { ["A"] = "voice" }, Timeline = [new("extract", null, "C-1", 0)] };
+        var sampled = AiccRdAudioLayout.Build(Sheet(true), audio);
+        var whole = AiccRdAudioLayout.Build(Sheet(false), audio);
+        check(Listening, "An approval sample voices only the first request of each extract it names; the full programme needs every extract",
+            sampled.Issues.Count == 0 && sampled.Segments.Count == 1 && whole.Segments.Count == 2 && whole.Issues.Count == 1,
+            $"{sampled.Segments.Count} sample turns, {sampled.Issues.Count} issues; full {whole.Segments.Count} turns, {whole.Issues.Count} issues");
+
         // What the loader hands the platform: wrong-option notes and categories from either shape the writer uses, and the cue in ms.
         var wrong = Item(PartC(), 0);
         wrong["distractors"] = new JsonObject

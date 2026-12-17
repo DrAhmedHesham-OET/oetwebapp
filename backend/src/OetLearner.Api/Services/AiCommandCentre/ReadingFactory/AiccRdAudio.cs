@@ -52,6 +52,10 @@ public sealed class AiccRdAudioPlan
     public Dictionary<string, string> Voices { get; init; } = new();
 
     public List<AiccRdAudioEntry> Timeline { get; init; } = [];
+
+    /// <summary>The approval samples (Listening rulebook WF-04): only the first conversation request of each extract the sheet names is voiced, and extracts may be left out.</summary>
+    public bool Sample { get; init; }
+
     /// <summary>Level of the quiet noise bed under the whole programme, so it never drops to digital silence.</summary>
     public double RoomToneDb { get; init; } = -72;
 
@@ -132,6 +136,7 @@ internal static class AiccRdAudioLayout
                     var extract = entry.Id?.Trim() ?? "";
                     if (!texts.TryGetValue(extract, out var text)) { issues.Add($"The sheet names an extract the drafts do not have: {extract}."); break; }
                     if (!used.Add(extract)) { issues.Add($"Extract {extract} is played twice."); break; }
+                    var first = segments.Count;
                     foreach (var line in (Str(text, "body") ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
                     {
                         var turn = Turn.Match(line);
@@ -145,6 +150,13 @@ internal static class AiccRdAudioLayout
                         segments.Add(new AiccRdAudioSegment("speech", extract, speaker, voice, words, 0));
                     }
 
+                    // A sample stops at the first request boundary, so the full run reuses what was already paid for.
+                    if (plan.Sample && segments.Count > first)
+                    {
+                        var keep = first + Sections(segments.Skip(first).ToList()).First().Count;
+                        segments.RemoveRange(keep, segments.Count - keep);
+                    }
+
                     break;
                 default:
                     issues.Add("A timeline entry has a type that is not say, pause, tone or extract.");
@@ -152,7 +164,7 @@ internal static class AiccRdAudioLayout
             }
         }
 
-        issues.AddRange(texts.Keys.Where(id => !used.Contains(id)).Select(id => $"Extract {id} is not in the programme."));
+        if (!plan.Sample) issues.AddRange(texts.Keys.Where(id => !used.Contains(id)).Select(id => $"Extract {id} is not in the programme."));
         if (segments.Count == 0) issues.Add("The programme is empty.");
         if (segments.Count > 1500) issues.Add("The programme has more than 1,500 segments.");
         if (segments.Where(s => s.Kind == "silence").Sum(s => s.Seconds) > 3600) issues.Add("The sheet's pauses add up to more than an hour.");
@@ -528,6 +540,7 @@ public sealed class AiccRdAudioStep(
         };
         await SaveAsync("manifest.json", Encoding.UTF8.GetBytes(manifest.ToJsonString(Indented)));
 
+        if (plan.Sample) Check("sample_only", AiccRdReport.Hold, "These are the approval samples, not the paper's audio.");
         Check("human_listening_review", AiccRdReport.NotRun, "A person must listen to the whole programme before the owner approves it.");
         Check("benchmark_against_approved", AiccRdReport.NotRun, "Compare by ear against the four approved programmes; they are never changed.");
         var verdict = checks.Any(c => Str(c, "result") == AiccRdReport.Fail) ? AiccRdReport.Fail
@@ -539,7 +552,7 @@ public sealed class AiccRdAudioStep(
         {
             ["files"] = new JsonArray(files.Select(f => (JsonNode?)f).ToArray()),
             ["versions"] = new JsonArray(parts.Select(p => (JsonNode?)p.VersionId).ToArray()),
-            ["duration_seconds"] = Math.Round(seconds, 2), ["paid_calls"] = paidCalls,
+            ["duration_seconds"] = Math.Round(seconds, 2), ["paid_calls"] = paidCalls, ["sample"] = plan.Sample,
         };
         var now = DateTimeOffset.UtcNow;
         var doc = await db.AiccDocuments.FirstOrDefaultAsync(d => d.Kind == AiccRd.DocAudio && d.RefId == ctx.Job.Id, ct);

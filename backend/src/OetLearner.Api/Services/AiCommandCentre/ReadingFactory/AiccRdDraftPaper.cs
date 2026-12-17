@@ -258,7 +258,9 @@ public sealed class AiccRdDraftPaperService(
     {
         var runs = await db.AiccDocuments.AsNoTracking().Where(d => d.Kind == AiccRd.DocAudio && d.Status != AiccRdReport.Fail && d.RefId != null)
             .OrderByDescending(d => d.UpdatedAt).Select(d => new { d.RefId, d.Status, d.BodyJson }).ToListAsync(ct);
-        var run = runs.FirstOrDefault(r => (ParseObject(r.BodyJson)?["versions"] as JsonArray)?.Select(v => v?.ToString() ?? "").SequenceEqual(ids) == true);
+        // Approval samples are never a paper's audio.
+        var run = runs.FirstOrDefault(r => ParseObject(r.BodyJson) is { } body && body["sample"]?.GetValue<bool>() != true
+            && (body["versions"] as JsonArray)?.Select(v => v?.ToString() ?? "").SequenceEqual(ids) == true);
         if (run?.RefId is not { } jobId) return null;
 
         var manifest = ParseObject(Encoding.UTF8.GetString(await ReadAsync(jobId, "manifest.json", ct)));
