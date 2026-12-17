@@ -91,7 +91,7 @@ public static class AiccRdSelfCheck
         Blocks(Listening, "An answer heard before the one asked ahead of it blocks approval", paper);
 
         // Two turns too long to share one request, in two extracts: a sample voices only the first turn of the one it names.
-        var turn = "A: " + new string('x', 1200);
+        var turn = "A: " + new string('x', TunableConfig.Tunables.AiccListeningAudioSectionChars.Value * 3 / 4);
         var long2 = new JsonObject { ["texts"] = new JsonArray(
             new JsonObject { ["id"] = "C-1", ["body"] = turn + "\n" + turn }, new JsonObject { ["id"] = "C-2", ["body"] = turn }) };
         AiccRdAudioPart[] audio = [new("C", "v", "sha", long2)];
