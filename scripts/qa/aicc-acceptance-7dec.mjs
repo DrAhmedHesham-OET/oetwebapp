@@ -1911,8 +1911,8 @@ async function accessMatrix() {
       const seenOwn = home.ids ? [...home.ids.keys()].filter((id) => own.has(id) && home.ids.get(id) !== 'free').length : 0;
       row.expired = { userId: learner.userId, signIn, list: home.status ?? home.refused, seenOwn, ownDirect, materials };
       const blocked = (d) => !d || d.refused || d.playback >= 400 && d.detail >= 400;
-      const ok = /subscription_expired/.test(signIn) && seenOwn === 0 && blocked(ownDirect)
-        && (materials.refused || !materials.ownFile || materials.ownFile.ticket >= 400);
+      const ok = Boolean(/subscription_expired/.test(signIn) && seenOwn === 0 && blocked(ownDirect)
+        && (materials.refused || !materials.ownFile || materials.ownFile.ticket >= 400));
       check(`AM-${key}-expired`, `${profession}, package ended yesterday: sign-in ${/subscription_expired/.test(signIn) ? 'refused (subscription_expired)' : signIn}; on an open session ${seenOwn} paid own video(s) listed, own link ${ownDirect?.refused ? 'refused' : shown(ownDirect)}, own file ticket ${materials.refused ? 'refused' : materials.ownFile?.ticket ?? 'n/a'}`, ok);
     });
 
@@ -1927,22 +1927,6 @@ async function accessMatrix() {
       const ok = paidOwn === 0 && (!ownDirect || (ownDirect.detail === 404 && ownDirect.playback === 404))
         && (!materials.ownFile || materials.ownFile.ticket >= 400) && !materials.foreignFolders.length;
       check(`AM-${key}-unrelated`, `${profession} on ${UNRELATED_PLAN} only: ${home.ids.size} video(s) listed, ${paidOwn} paid own-library; own link ${shown(ownDirect)}; own file ticket ${materials.ownFile?.ticket ?? 'n/a'}; ${materials.foreignFolders.length} foreign profession folder(s)`, ok);
-    });
-  }
-
-  // A learner stored with the umbrella id itself (not one of the eight disciplines): recorded, not judged.
-  if (!only || only.includes('umbrella')) {
-    await section('AM-umbrella', async () => {
-      const learner = await qaLearner('e-umbrella', 'other-allied-health');
-      await grantPlan(learner, 'full-allied-health');
-      const home = await homeVideos(learner);
-      const byScope = {};
-      for (const id of home.ids.keys()) {
-        const scope = catalogue.videos.get(id)?.visibilityScope ?? 'none';
-        byScope[scope] = (byScope[scope] ?? 0) + 1;
-      }
-      out.push({ key: 'umbrella', userId: learner.userId, seen: home.ids.size, byScope });
-      check('AM-umbrella', `a learner whose profession is literally other-allied-health sees ${home.ids.size} video(s) by library: ${Object.entries(byScope).map(([s, n]) => `${s}=${n}`).join(' ') || 'none'}`, 'INFO');
     });
   }
 }
