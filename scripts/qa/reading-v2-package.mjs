@@ -207,9 +207,14 @@ async function previewRelease(admin, release) {
   const s = prev.json?.dry_run;
   if (!check('E1', 'preview of the exact release on the real papers, nothing applied', prev.ok && prev.json?.applied === false,
     prev.ok ? `rows=${release.rows.length} planned=${prev.json?.questions_planned} papers=${prev.json?.papers_planned} blocked=${s?.blocked} byReason=${JSON.stringify(s?.blocked_by_reason ?? {})} openAttemptPapers=${s?.papers_with_open_attempts}` : prev.err)) return;
+  // Name each blocked row and the fields that differ (ids and field names only).
+  const dry = await adm(() => admin.post('/v1/admin/reading/correction-dry-run', { rows: release.rows, package_version: release.package_version }));
+  for (const i of (dry.json?.items ?? []).filter((x) => x.status === 'blocked')) {
+    console.log(`REFUSED row=${i.question_id.slice(0, 8)} paper=${i.paper_id.slice(0, 8)} reason=${i.reasons.join(',')}`);
+  }
   const refused = (prev.json.plan ?? []).filter((p) => p.refusal);
-  for (const p of refused) console.log(`REFUSED paper=${String(p.paperId).slice(0, 8)} rows=${p.questionsToChange} reason=${String(p.refusal).split(/[\s:(]/)[0]}`);
-  console.log(`refused papers=${refused.length} rows=${refused.reduce((n, p) => n + p.questionsToChange, 0)} planHash=${prev.json.plan_hash}`);
+  for (const p of refused) console.log(`REFUSED paper=${String(p.paper_id).slice(0, 8)} rows=${p.questions_to_change} reason=${String(p.refusal).split(/[\s:(]/)[0]}`);
+  console.log(`refused papers=${refused.length} rows=${refused.reduce((n, p) => n + p.questions_to_change, 0)} planHash=${prev.json.plan_hash}`);
   const after = await exportPapers(admin, ids);
   // row_sha256 leaves out stem and explanation, so compare the fields themselves.
   const moved = [...before.byId.values()].filter((q) => JSON.stringify(fieldsOf(q)) !== JSON.stringify(after.byId.get(q.question_id) && fieldsOf(after.byId.get(q.question_id)))).length;
