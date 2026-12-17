@@ -10,6 +10,9 @@ namespace OetLearner.Api.Services.AiCommandCentre.ReadingFactory;
 /// (keys, evidence, solver results, matrix). A version that is not approved carries the DRAFT mark on every page.</summary>
 internal static class AiccRdPdf
 {
+    // Character counts that fit well inside one A4 page, so a block kept whole can never be taller than the page.
+    private const int ExtractKeptWhole = 1500, EntryKeptWhole = 3000;
+
     static AiccRdPdf()
     {
         QuestPDF.Settings.License = LicenseType.Community;
@@ -67,11 +70,17 @@ internal static class AiccRdPdf
                 {
                     foreach (var text in Objects(candidate["texts"]))
                     {
-                        Passage(column, text);
                         var own = questions.Where(q => Str(q, "text") == Str(text, "label")).ToList();
-                        if (own.Count == 0) continue;
-                        column.Item().PaddingTop(8).Text(Instruction(Str(own[0], "type") ?? "")).Italic();
-                        foreach (var question in own) Ask(column, question);
+                        // A short extract (Part B) stays on one page with its question; a long text flows as usual.
+                        var item = column.Item();
+                        ((Str(text, "body")?.Length ?? 0) <= ExtractKeptWhole ? item.ShowEntire() : item).Column(block =>
+                        {
+                            block.Spacing(4);
+                            Passage(block, text);
+                            if (own.Count == 0) return;
+                            block.Item().PaddingTop(8).Text(Instruction(Str(own[0], "type") ?? "")).Italic();
+                            foreach (var question in own) Ask(block, question);
+                        });
                     }
                 }));
             }
@@ -168,24 +177,32 @@ internal static class AiccRdPdf
                                        + (Str(cost, "actual_charge_usd") is { Length: > 0 } paid ? $", charged USD {paid}." : ", no charge reported by a provider."));
                 foreach (var item in Objects(paper["items"]))
                 {
+                    // One block per question, so its key and reasons stay under it. An unusually long one may still break:
+                    // kept whole it could outgrow a page and fail the export.
                     var revised = item["revised"] as JsonObject;
                     var gs = item["gs"] as JsonObject;
-                    var accepted = revised?["accepted"] is JsonArray { Count: > 0 } a ? "  (also accepted: " + string.Join("; ", a.Select(x => x?.ToString())) + ")" : "";
-                    column.Item().PaddingTop(6).EnsureSpace(60).Text($"{Str(item, "number")}.  {Str(revised, "stem")}").Bold();
-                    if (revised?["options"] is JsonObject choices) Choices(column, choices);
-                    column.Item().Text($"Key: {Str(revised, "key")}{accepted}");
-                    if (Str(item, "rationale") is { Length: > 0 } why) column.Item().Text("Why: " + why);
-                    if (item["distractors"] is JsonObject wrong)
-                        foreach (var other in wrong)
-                            column.Item().PaddingLeft(20).Text($"Why not {other.Key}: " + (other.Value is JsonObject o ? $"{Str(o, "attraction")} {Str(o, "failure")}" : other.Value?.ToString()));
-                    column.Item().Text($"Evidence ({Str(item["evidence"], "location")}): \"{Str(item["evidence"], "quote")}\"");
-                    var solve = Objects(gs?["solves"]).FirstOrDefault();
-                    column.Item().Text(solve is null
-                        ? "Independent solve: no answer."
-                        : $"Independent solve: {Str(solve, "answer")} ({(Str(solve, "agrees") == "true" ? "agrees" : "DOES NOT AGREE")})"
-                          + (Str(solve, "second_defensible") is { Length: > 0 } second ? $"; second defensible answer: {second}" : ""));
-                    if (gs?["leakage"] is JsonObject leak)
-                        column.Item().Text($"Question-only guess: {Str(leak, "answer")} ({(Str(leak, "guessed") == "true" ? "matches the key" : "does not match")})");
+                    var size = new[] { revised, item["distractors"], item["evidence"] }.Sum(n => n?.ToJsonString().Length ?? 0) + (Str(item, "rationale")?.Length ?? 0);
+                    var entry = column.Item().PaddingTop(6);
+                    (size <= EntryKeptWhole ? entry.ShowEntire() : entry.EnsureSpace(60)).Column(block =>
+                    {
+                        block.Spacing(4);
+                        var accepted = revised?["accepted"] is JsonArray { Count: > 0 } a ? "  (also accepted: " + string.Join("; ", a.Select(x => x?.ToString())) + ")" : "";
+                        block.Item().Text($"{Str(item, "number")}.  {Str(revised, "stem")}").Bold();
+                        if (revised?["options"] is JsonObject choices) Choices(block, choices);
+                        block.Item().Text($"Key: {Str(revised, "key")}{accepted}");
+                        if (Str(item, "rationale") is { Length: > 0 } why) block.Item().Text("Why: " + why);
+                        if (item["distractors"] is JsonObject wrong)
+                            foreach (var other in wrong)
+                                block.Item().PaddingLeft(20).Text($"Why not {other.Key}: " + (other.Value is JsonObject o ? $"{Str(o, "attraction")} {Str(o, "failure")}" : other.Value?.ToString()));
+                        block.Item().Text($"Evidence ({Str(item["evidence"], "location")}): \"{Str(item["evidence"], "quote")}\"");
+                        var solve = Objects(gs?["solves"]).FirstOrDefault();
+                        block.Item().Text(solve is null
+                            ? "Independent solve: no answer."
+                            : $"Independent solve: {Str(solve, "answer")} ({(Str(solve, "agrees") == "true" ? "agrees" : "DOES NOT AGREE")})"
+                              + (Str(solve, "second_defensible") is { Length: > 0 } second ? $"; second defensible answer: {second}" : ""));
+                        if (gs?["leakage"] is JsonObject leak)
+                            block.Item().Text($"Question-only guess: {Str(leak, "answer")} ({(Str(leak, "guessed") == "true" ? "matches the key" : "does not match")})");
+                    });
                 }
 
                 column.Item().PageBreak();
@@ -226,7 +243,7 @@ internal static class AiccRdPdf
         });
         if (!furniture) return;
         page.Header().PaddingBottom(8).Text(draft ? heading + "   [DRAFT - NOT APPROVED]" : heading).FontSize(13).Bold();
-        page.Footer().AlignRight().Text(t =>
+        page.Footer().PaddingTop(8).AlignRight().Text(t =>
         {
             t.DefaultTextStyle(x => x.FontSize(7.5f));
             t.Span("OET with Dr Ahmed Hesham. Original practice material. Page ");

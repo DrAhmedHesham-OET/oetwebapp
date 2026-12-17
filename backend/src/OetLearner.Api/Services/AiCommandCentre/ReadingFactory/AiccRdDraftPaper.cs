@@ -174,6 +174,9 @@ public sealed class AiccRdDraftPaperService(
             // A run held by its own checks is still attached, so someone can listen to it; the person loading is told.
             if (audio is not null && audio.Verdict != AiccRdReport.Pass) issues = [.. issues, "warning: aicc_audio_run_" + audio.Verdict.ToLowerInvariant()];
         }
+        else
+            // The import checked before the question papers were attached, so it asked for PDFs the paper now has.
+            issues = (await reading.ValidatePaperAsync(row.Id, ct)).Issues.Select(i => $"{i.Severity}: {i.Code}").ToList();
 
         await tx.RunAsync(async () =>
         {
