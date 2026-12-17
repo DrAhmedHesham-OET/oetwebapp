@@ -1,0 +1,38 @@
+name: Release file cleanup
+
+# Owner order, 17 Dec 2026: artifact storage hit its quota, so only the newest 20 api-release files are kept.
+# Only a release that runs migrations reads one (the newest); rollback reads none.
+
+on:
+  workflow_run:
+    workflows: ['Build images']
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+concurrency:
+  group: release-file-cleanup
+
+jobs:
+  cleanup:
+    name: Keep the newest 20 api-release files
+    runs-on: ${{ vars.CI_RUNS_ON || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    steps:
+      - name: Delete older api-release files built from main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          KEEP: 20
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$REPO/actions/artifacts?per_page=100" \
+            --jq '.artifacts[] | select((.name | startswith("api-release-")) and (.expired | not) and .workflow_run.head_branch == "main") | "\(.created_at) \(.id)"' \
+            > files.txt
+          sort -r files.txt | tail -n +"$((KEEP + 1))" | while read -r created id; do
+            gh api -X DELETE "repos/$REPO/actions/artifacts/$id"
+            echo "Deleted $id from $created"
+          done
+          echo "Found $(wc -l < files.txt), keeping the newest $KEEP"
