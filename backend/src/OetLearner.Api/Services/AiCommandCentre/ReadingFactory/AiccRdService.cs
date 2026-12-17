@@ -268,6 +268,7 @@ public sealed class AiccRdService(
         var content = await DraftVersionAsync(skill, versionId, ct);
         var paper = JsonNode.Parse(content.ContentJson) as JsonObject
                     ?? throw ApiException.Conflict("aicc_rd_content_unreadable", "That version is not a factory paper.");
+        paper["title"] = AiccRdReport.Heading(paper);
         var draft = !AiccLibStatuses.IsExportable(content.Version.Status);
 
         byte[] bytes;

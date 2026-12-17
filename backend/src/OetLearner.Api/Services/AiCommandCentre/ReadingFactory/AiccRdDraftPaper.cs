@@ -1,5 +1,6 @@
 using System.Net;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
@@ -7,6 +8,7 @@ using Microsoft.Extensions.Options;
 using OetLearner.Api.Configuration;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
+using OetLearner.Api.Services.AiCommandCentre.Library;
 using OetLearner.Api.Services.Content;
 using OetLearner.Api.Services.Listening;
 using OetLearner.Api.Services.Reading;
@@ -71,13 +73,17 @@ public interface IAiccRdDraftPaperService
 
 public sealed class AiccRdDraftPaperService(
     LearnerDbContext db, IAiccRdService factory, IContentPaperService papers, IReadingStructureService reading, IListeningAuthoringService listening,
-    IFileStorage storage, IOptions<StorageOptions> storageOptions, IAiccAuditService audit, IAiccTransaction tx) : IAiccRdDraftPaperService
+    IFileStorage storage, IOptions<StorageOptions> storageOptions, IAiccAuditService audit, IAiccTransaction tx,
+    IContentTextExtractionService extraction) : IAiccRdDraftPaperService
 {
     private const string Loading = "loading";
     private const string Loaded = "loaded";
     private const string Instructions = "AI Command Centre draft. Not approved. Not for learners.";
 
-    private sealed record Part(string Letter, string VersionId, JsonObject Paper, AiccRdExportFile QuestionPaper);
+    private sealed record Part(string Letter, string VersionId, JsonObject Paper, AiccRdExportFile QuestionPaper, bool Draft);
+
+    /// <summary>A finished audio run for exactly these versions: the programme, and where each extract and each answer is heard, in ms.</summary>
+    private sealed record Audio(string Verdict, byte[] Mp3, int Seconds, Dictionary<string, (int Start, int End)> Extracts, Dictionary<string, (int Start, int End)> Answers);
 
     // ponytail: one load at a time in this process, so a double click cannot make two papers. Two API processes still could.
     private static readonly SemaphoreSlim OneLoad = new(1, 1);
@@ -120,10 +126,12 @@ public sealed class AiccRdDraftPaperService(
             var paper = ParseObject(version.ContentJson) ?? throw ApiException.Conflict("aicc_rd_content_unreadable", "That version is not a factory paper.");
             if (AiccRdReport.PartOf(paper).Letter != letter || Objects(paper["items"]).Count == 0 || Objects(paper["texts"]).Count == 0)
                 throw ApiException.Validation("aicc_rd_paper_parts", $"The version chosen for Part {letter} is not a Part {letter} paper.");
-            parts.Add(new Part(letter, ids[i], paper, await factory.ExportAsync(skill, ids[i], "candidate", "pdf", actor, ct)));
+            parts.Add(new Part(letter, ids[i], paper, await factory.ExportAsync(skill, ids[i], "candidate", "pdf", actor, ct), !AiccLibStatuses.IsExportable(version.Status)));
         }
 
         var isListening = AiccRd.IsListening(skill);
+        // Audio made after a load is not added to that paper: archive the draft and load it again.
+        var audio = isListening ? await AudioAsync(ids, ct) : null;
         var title = string.IsNullOrWhiteSpace(body.Title) ? $"{AiccRd.Name(skill)}: {Str(parts[0].Paper, "title")}" : body.Title.Trim();
         title = "[AICC DRAFT, NOT APPROVED] " + (title.Length > 140 ? title[..140] : title);
 
@@ -143,8 +151,29 @@ public sealed class AiccRdDraftPaperService(
             await db.SaveChangesAsync(ct);
         }
 
-        var issues = isListening ? await ImportListeningAsync(row.Id, row.Title, parts, actor, ct) : await ImportReadingAsync(row.Id, parts, actor, ct);
-        for (var i = 0; i < parts.Count; i++) await AttachAsync(row.Id, parts[i], i, actor, ct);
+        var issues = isListening ? await ImportListeningAsync(row.Id, row.Title, parts, audio, actor, ct) : await ImportReadingAsync(row.Id, parts, actor, ct);
+        for (var i = 0; i < parts.Count; i++)
+        {
+            var file = parts[i].QuestionPaper;
+            await AttachAsync(row.Id, PaperAssetRole.QuestionPaper, parts[i].Letter, $"Part {parts[i].Letter} question paper (draft)", i, file.Bytes, file.FileName, "pdf", null, actor, ct);
+        }
+
+        if (isListening)
+        {
+            // Publishing a Listening paper also needs its script, its answer key and its recording.
+            var papersIn = parts.Select(p => p.Paper).ToList();
+            var draft = parts.Any(p => p.Draft);
+            await AttachAsync(row.Id, PaperAssetRole.AudioScript, null, "Audio script (draft)", 3, AiccRdPdf.Script(papersIn, draft), "listening-audio-script.pdf", "pdf", null, actor, ct);
+            await AttachAsync(row.Id, PaperAssetRole.AnswerKey, null, "Answer key (draft)", 4, AiccRdPdf.AnswerKey(papersIn, draft), "listening-answer-key.pdf", "pdf", null, actor, ct);
+            if (audio is not null)
+                await AttachAsync(row.Id, PaperAssetRole.Audio, null, "Programme (draft, not yet reviewed by ear)", 5, audio.Mp3, "listening-programme.mp3", "mp3", audio.Seconds, actor, ct);
+            // The script check reads the PDF's text, so it is read now rather than when the background worker gets to it.
+            await extraction.ExtractForPaperAsync(row.Id, ct);
+            // Checked again now that the files and timings are on the paper.
+            issues = (await new ListeningStructureService(db).ValidatePaperAsync(row.Id, ct)).Issues.Select(i => $"{i.Severity}: {i.Code}").ToList();
+            // A run held by its own checks is still attached, so someone can listen to it; the person loading is told.
+            if (audio is not null && audio.Verdict != AiccRdReport.Pass) issues = [.. issues, "warning: aicc_audio_run_" + audio.Verdict.ToLowerInvariant()];
+        }
 
         await tx.RunAsync(async () =>
         {
@@ -187,7 +216,7 @@ public sealed class AiccRdDraftPaperService(
         return result.Report.Issues.Select(i => $"{i.Severity}: {i.Code}").ToList();
     }
 
-    private async Task<IReadOnlyList<string>> ImportListeningAsync(string paperId, string title, List<Part> parts, AiccActor actor, CancellationToken ct)
+    private async Task<IReadOnlyList<string>> ImportListeningAsync(string paperId, string title, List<Part> parts, Audio? audio, AiccActor actor, CancellationToken ct)
     {
         ListeningPartManifest Extracts(Part part)
         {
@@ -198,26 +227,76 @@ public sealed class AiccRdDraftPaperService(
                 var own = items.Where(i => ReferenceEquals(AiccRdText.TextOf(texts, i), text)).ToList();
                 var topic = string.IsNullOrWhiteSpace(Str(text, "title")) ? Str(text, "label") : Str(text, "title");
                 return new ListeningExtractManifest(index + 1, null, null, null, null, null, topic, null, null, null, null, null, null, null, null,
-                    own.Select(item => Question(item, part.Letter == "A")).ToList(), part.Letter == "A" ? NotesBody(own) : null);
+                    own.Select(item => Question(item, part.Letter == "A",
+                        audio is not null && audio.Answers.TryGetValue(Str(item, "id") ?? "", out var cue) ? cue : null)).ToList(),
+                    part.Letter == "A" ? NotesBody(own) : null);
             }).ToList());
         }
 
         var result = await listening.ImportManifestAsync(paperId,
             new ListeningStructureManifest(title, null, null, Extracts(parts[0]), Extracts(parts[1]), Extracts(parts[2])), true, actor.Id, ct);
+
+        // The manifest carries no extract timings, so they are written one extract at a time (A1, A2, B1..B6, C1, C2).
+        if (audio is not null)
+            foreach (var part in parts)
+            {
+                var texts = Objects(part.Paper["texts"]);
+                for (var i = 0; i < texts.Count; i++)
+                    if (audio.Extracts.TryGetValue(Str(texts[i], "id") ?? "", out var heard))
+                        await listening.PatchExtractAsync(paperId, part.Letter + (i + 1), new ListeningExtractPatch(AudioStartMs: heard.Start, AudioEndMs: heard.End), actor.Id, ct);
+            }
+
         return result.Report.Issues.Select(i => $"{i.Severity}: {i.Code}").ToList();
     }
 
-    private static ListeningQuestionManifest Question(JsonObject item, bool gap)
+    private async Task<Audio?> AudioAsync(List<string> ids, CancellationToken ct)
+    {
+        var runs = await db.AiccDocuments.AsNoTracking().Where(d => d.Kind == AiccRd.DocAudio && d.Status != AiccRdReport.Fail && d.RefId != null)
+            .OrderByDescending(d => d.UpdatedAt).Select(d => new { d.RefId, d.Status, d.BodyJson }).ToListAsync(ct);
+        var run = runs.FirstOrDefault(r => (ParseObject(r.BodyJson)?["versions"] as JsonArray)?.Select(v => v?.ToString() ?? "").SequenceEqual(ids) == true);
+        if (run?.RefId is not { } jobId) return null;
+
+        var manifest = ParseObject(Encoding.UTF8.GetString(await ReadAsync(jobId, "manifest.json", ct)));
+        var report = ParseObject(Encoding.UTF8.GetString(await ReadAsync(jobId, "cue-qc-report.json", ct)));
+        static int Ms(JsonObject o, string name) => (int)Math.Round((o[name]?.GetValue<double>() ?? 0) * 1000);
+        var extracts = Objects(manifest?["segments"]).Where(s => Str(s, "extract") is not null)
+            .GroupBy(s => Str(s, "extract")!, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => (g.Min(s => Ms(s, "start")), g.Max(s => Ms(s, "end"))), StringComparer.OrdinalIgnoreCase);
+        var answers = Objects(report?["cues"]).Where(c => Str(c, "id") is not null)
+            .GroupBy(c => Str(c, "id")!)
+            .ToDictionary(g => g.Key, g => (Ms(g.First(), "start"), Ms(g.First(), "end")));
+        var seconds = (int)Math.Round(manifest?["duration_seconds"]?.GetValue<double>() ?? 0);
+        return new Audio(run.Status ?? AiccRdReport.Hold, await ReadAsync(jobId, "programme.mp3", ct), seconds, extracts, answers);
+    }
+
+    private async Task<byte[]> ReadAsync(string jobId, string file, CancellationToken ct)
+    {
+        await using var stream = await storage.OpenReadAsync(AiccRdAudioStep.Key(jobId, file), ct);
+        using var copy = new MemoryStream();
+        await stream.CopyToAsync(copy, ct);
+        return copy.ToArray();
+    }
+
+    internal static ListeningQuestionManifest Question(JsonObject item, bool gap, (int Start, int End)? cue)
     {
         var revised = item["revised"] as JsonObject;
         var options = revised?["options"] as JsonObject;
         var why = item["distractors"] as JsonObject;
+        // A wrong option is described by an object or by one sentence; the correct option has no entry.
+        string? Why(string letter) => why?[letter] switch
+        {
+            JsonObject o => string.Join(" ", o.Where(p => p.Key != "category").Select(p => p.Value?.ToString()).Where(v => !string.IsNullOrWhiteSpace(v))),
+            JsonValue v => v.ToString(),
+            _ => null,
+        };
+        string? Category(string letter) => Str(why?[letter], "category") is { } c && ListeningStructureService.AllowedDistractorCategories.Contains(c)
+            ? c.ToLowerInvariant() : null;
         var accepted = (revised?["accepted"] as JsonArray)?.Select(v => v?.ToString() ?? "").Where(v => v.Length > 0).ToList();
         return new ListeningQuestionManifest(Int(item, "number") ?? 0, gap ? "gap_fill" : "multiple_choice_3",
             gap ? Str(revised, "stem") : null, gap ? null : Str(revised, "stem"),
             gap ? null : new ListeningOptionsManifest(Str(options, "A"), Str(options, "B"), Str(options, "C")),
-            Str(revised, "key"), accepted, Str(item, "rationale"), null, null, null, null, null, Str(item["evidence"], "quote"),
-            gap ? null : [Str(why, "A"), Str(why, "B"), Str(why, "C")], null);
+            Str(revised, "key"), accepted, Str(item, "rationale"), null, null, null, cue?.Start, cue?.End, Str(item["evidence"], "quote"),
+            gap ? null : [Why("A"), Why("B"), Why("C")], gap ? null : [Category("A"), Category("B"), Category("C")]);
     }
 
     /// <summary>The Part A note page the player prints: the draft's headings, one line per gap.</summary>
@@ -246,25 +325,26 @@ public sealed class AiccRdDraftPaperService(
         => string.Concat((body ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(line => "<p>" + WebUtility.HtmlEncode(line) + "</p>"));
 
-    /// <summary>The candidate file of the part (questions only, no key) as that part's question paper. One stored file per content hash.</summary>
-    private async Task AttachAsync(string paperId, Part part, int order, AiccActor actor, CancellationToken ct)
+    /// <summary>Stores one draft file (once per content hash) and attaches it to the paper.</summary>
+    private async Task AttachAsync(string paperId, PaperAssetRole role, string? part, string label, int order, byte[] bytes, string fileName, string format, int? seconds,
+        AiccActor actor, CancellationToken ct)
     {
-        var bytes = part.QuestionPaper.Bytes;
         var sha = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
-        var media = await db.MediaAssets.FirstOrDefaultAsync(m => m.Sha256 == sha && m.Format == "pdf", ct);
+        var media = await db.MediaAssets.FirstOrDefaultAsync(m => m.Sha256 == sha && m.Format == format, ct);
         if (media is null)
         {
-            var key = ContentAddressed.PublishedKey(storageOptions.Value.ContentUpload.PublishedSubpath, sha, "pdf");
+            var key = ContentAddressed.PublishedKey(storageOptions.Value.ContentUpload.PublishedSubpath, sha, format);
             if (!await storage.ExistsAsync(key, ct))
             {
                 using var stream = new MemoryStream(bytes, writable: false);
                 await storage.WriteAsync(key, stream, ct);
             }
 
+            var sound = format == "mp3";
             media = new MediaAsset
             {
-                Id = $"med_{Guid.NewGuid():N}", OriginalFilename = part.QuestionPaper.FileName, MimeType = "application/pdf", Format = "pdf", SizeBytes = bytes.LongLength,
-                StoragePath = key, Status = MediaAssetStatus.Ready, Sha256 = sha, MediaKind = "document", UploadedBy = actor.Id,
+                Id = $"med_{Guid.NewGuid():N}", OriginalFilename = fileName, MimeType = sound ? "audio/mpeg" : "application/pdf", Format = format, SizeBytes = bytes.LongLength,
+                StoragePath = key, Status = MediaAssetStatus.Ready, Sha256 = sha, MediaKind = sound ? "audio" : "document", DurationSeconds = seconds, UploadedBy = actor.Id,
                 UploadedAt = DateTimeOffset.UtcNow, ProcessedAt = DateTimeOffset.UtcNow,
             };
             db.MediaAssets.Add(media);
@@ -272,6 +352,6 @@ public sealed class AiccRdDraftPaperService(
         }
 
         if (await db.ContentPaperAssets.AnyAsync(a => a.PaperId == paperId && a.MediaAssetId == media.Id, ct)) return;
-        await papers.AttachAssetAsync(paperId, new ContentPaperAssetAttach(PaperAssetRole.QuestionPaper, media.Id, part.Letter, $"Part {part.Letter} question paper (draft)", order, true), actor.Id, ct);
+        await papers.AttachAssetAsync(paperId, new ContentPaperAssetAttach(role, media.Id, part, label, order, true), actor.Id, ct);
     }
 }

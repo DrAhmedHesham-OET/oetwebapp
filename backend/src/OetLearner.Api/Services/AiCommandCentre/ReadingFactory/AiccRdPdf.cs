@@ -101,9 +101,43 @@ internal static class AiccRdPdf
         }).GeneratePdf();
     }
 
+    /// <summary>The Listening audio script, speech only, no keys. The platform's script reader splits it on the "Part X" lines and the narrator's
+    /// lines, and shows every other line to the learner, so it carries no page header or footer.</summary>
+    public static byte[] Script(IReadOnlyList<JsonObject> parts, bool draft)
+        => Document.Create(document => document.Page(page => Frame(page, "Audio script", draft, column =>
+        {
+            foreach (var part in parts)
+            {
+                var letter = AiccRdReport.PartOf(part).Letter;
+                column.Item().PaddingTop(10).Text("Part " + letter).FontSize(12).Bold();
+                var texts = Objects(part["texts"]);
+                for (var i = 0; i < texts.Count; i++)
+                {
+                    // A heading such as "Consultation 1: ..." would be read as a speaker. The second extract of Parts A and C is
+                    // announced in the words the reader looks for.
+                    var line = i != 1 || letter == "B" ? $"Extract {i + 1}."
+                        : letter == "A" ? "Now look at the notes for extract two." : "Now look at extract two.";
+                    column.Item().PaddingTop(6).Text("N: " + line);
+                    Body(column, Str(texts[i], "body"));
+                }
+            }
+        }, furniture: false))).GeneratePdf();
+
+    /// <summary>The Listening answer key, for staff only.</summary>
+    public static byte[] AnswerKey(IReadOnlyList<JsonObject> parts, bool draft)
+        => Document.Create(document => document.Page(page => Frame(page, "Answer key", draft, column =>
+        {
+            foreach (var item in parts.SelectMany(p => Objects(p["items"]).OrderBy(i => Int(i, "number"))))
+            {
+                var accepted = item["revised"]?["accepted"] is JsonArray { Count: > 0 } a ? "  (also accepted: " + string.Join("; ", a.Select(x => x?.ToString())) + ")" : "";
+                column.Item().Text($"{Str(item, "number")}.  {Str(item["revised"], "key")}{accepted}");
+            }
+        }))).GeneratePdf();
+
     private static void Passage(ColumnDescriptor column, JsonObject text)
     {
-        column.Item().PaddingTop(6).Text($"{Str(text, "label")}: {Str(text, "title")}").FontSize(12).Bold();
+        // A heading keeps a few lines of its text with it.
+        column.Item().PaddingTop(6).EnsureSpace(70).Text($"{Str(text, "label")}: {Str(text, "title")}").FontSize(12).Bold();
         Body(column, Str(text, "body"));
     }
 
@@ -137,7 +171,7 @@ internal static class AiccRdPdf
                     var revised = item["revised"] as JsonObject;
                     var gs = item["gs"] as JsonObject;
                     var accepted = revised?["accepted"] is JsonArray { Count: > 0 } a ? "  (also accepted: " + string.Join("; ", a.Select(x => x?.ToString())) + ")" : "";
-                    column.Item().PaddingTop(6).Text($"{Str(item, "number")}.  {Str(revised, "stem")}").Bold();
+                    column.Item().PaddingTop(6).EnsureSpace(60).Text($"{Str(item, "number")}.  {Str(revised, "stem")}").Bold();
                     if (revised?["options"] is JsonObject choices) Choices(column, choices);
                     column.Item().Text($"Key: {Str(revised, "key")}{accepted}");
                     if (Str(item, "rationale") is { Length: > 0 } why) column.Item().Text("Why: " + why);
@@ -178,19 +212,20 @@ internal static class AiccRdPdf
         _ => "Answer each question with a word or short phrase from one of the texts.",
     };
 
-    private static void Frame(PageDescriptor page, string heading, bool draft, Action<ColumnDescriptor> content)
+    private static void Frame(PageDescriptor page, string heading, bool draft, Action<ColumnDescriptor> content, bool furniture = true)
     {
         page.Size(PageSizes.A4);
         page.Margin(36);
         // Ligatures off so the PDF text layer reads back cleanly, as in the other exports.
         page.DefaultTextStyle(t => t.FontSize(10).FontFamily("Lato").DisableFontFeature("clig").DisableFontFeature("liga"));
         if (draft) page.Background().AlignCenter().AlignMiddle().Rotate(-30).Text("DRAFT - NOT APPROVED").FontSize(60).Bold().FontColor(Colors.Red.Lighten4);
-        page.Header().PaddingBottom(8).Text(draft ? heading + "   [DRAFT - NOT APPROVED]" : heading).FontSize(13).Bold();
         page.Content().Column(column =>
         {
             column.Spacing(4);
             content(column);
         });
+        if (!furniture) return;
+        page.Header().PaddingBottom(8).Text(draft ? heading + "   [DRAFT - NOT APPROVED]" : heading).FontSize(13).Bold();
         page.Footer().AlignRight().Text(t =>
         {
             t.DefaultTextStyle(x => x.FontSize(7.5f));
@@ -221,8 +256,14 @@ internal static class AiccRdPdf
                 continue;
             }
 
+            if (line.StartsWith('#'))
+            {
+                column.Item().PaddingTop(2).EnsureSpace(45).Text(Clean(line.TrimStart('#'))).Bold();
+                continue;
+            }
+
             var bullet = line.StartsWith("- ", StringComparison.Ordinal) || line.StartsWith("* ", StringComparison.Ordinal);
-            column.Item().Text(bullet ? "•  " + Clean(line[2..]) : Clean(line.TrimStart('#')));
+            column.Item().Text(bullet ? "•  " + Clean(line[2..]) : Clean(line));
         }
     }
 
@@ -237,9 +278,22 @@ internal static class AiccRdPdf
             {
                 for (var i = 0; i < width; i++) columns.RelativeColumn();
             });
-            foreach (var row in rows)
-                for (var i = 0; i < width; i++)
-                    table.Cell().Border(0.5f).BorderColor(Colors.Grey.Lighten1).Padding(3).Text(i < row.Length ? row[i] : "");
+            // The first row is the heading row: printed again on each new page. A row is never cut across two pages.
+            table.Header(header =>
+            {
+                for (var i = 0; i < width; i++) Cell(header.Cell(), rows[0], i, head: true);
+            });
+            foreach (var row in rows.Skip(1))
+                for (var i = 0; i < width; i++) Cell(table.Cell(), row, i);
         });
+    }
+
+    private static void Cell(IContainer cell, string[] row, int i, bool head = false)
+    {
+        var value = i < row.Length ? row[i] : "";
+        var box = cell.Border(0.5f).BorderColor(Colors.Grey.Lighten1).Padding(3);
+        // A very long cell may still break: kept whole it could outgrow a page and fail the export.
+        var text = (value.Length <= 400 ? box.ShowEntire() : box).Text(value);
+        if (head) text.Bold();
     }
 }

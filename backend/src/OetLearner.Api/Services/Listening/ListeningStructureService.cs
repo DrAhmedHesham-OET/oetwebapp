@@ -62,7 +62,7 @@ public sealed class ListeningStructureService(LearnerDbContext db) : IListeningS
     public const int CanonicalPartBMarks = 6;
     public const int CanonicalPartCMarks = 12;
 
-    private static readonly HashSet<string> AllowedDistractorCategories = new(StringComparer.OrdinalIgnoreCase)
+    internal static readonly HashSet<string> AllowedDistractorCategories = new(StringComparer.OrdinalIgnoreCase)
     {
         "too_strong",
         "too_weak",

@@ -182,6 +182,15 @@ public static class AiccRdReport
     public static AiccRdPart PartOf(JsonObject paper)
         => AiccRdPart.Of(AiccRdText.Str(AiccRdText.Objects(paper["items"]).FirstOrDefault(), "part"), AiccRdText.Str(paper, "skill"));
 
+    /// <summary>The paper's title with the part letter its questions have. Some re-checked drafts were saved as "Part A" whatever they were.</summary>
+    public static string? Heading(JsonObject paper)
+    {
+        var part = PartOf(paper);
+        return AiccRdText.Str(paper, "title") is { } title
+            ? Regex.Replace(title, $"^{part.SkillName} Part [ABC]:", $"{part.SkillName} Part {part.Letter}:")
+            : null;
+    }
+
     /// <summary>True when the answer matches the item's key (a letter for matching and multiple choice; otherwise the key or an accepted variant).</summary>
     public static bool Agrees(JsonObject item, string? answer)
     {

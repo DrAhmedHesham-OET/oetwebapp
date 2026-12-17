@@ -94,7 +94,9 @@ public abstract class AiccRdStepBase(IAiccRdSourceService source, IAiccModelCall
     protected static bool AnswersEvery(JsonArray answers, JsonArray questions)
         => Objects(questions).All(q => Objects(answers).Any(a => Str(a, "id") == Str(q, "id")));
 
-    protected static AiccRdPart PartOf(JsonObject state) => AiccRdPart.Of(Str(state, "part"), Str(state, "skill"));
+    // A hand-corrected draft sent for re-checking can arrive without "part"; its questions still say which part it is.
+    protected internal static AiccRdPart PartOf(JsonObject state)
+        => AiccRdPart.Of(Str(state, "part") ?? Str(Objects(state["items"]).FirstOrDefault(), "part"), Str(state, "skill"));
 
     /// <param name="labels">Passage labels by id, for the parts whose questions are printed under their own text. Never given for Part A,
     /// where the text is the answer.</param>
@@ -316,7 +318,10 @@ public sealed class AiccRdItemsStep(IAiccRdSourceService source, IAiccModelCalle
                + $"type is {part.ChoiceType}. text_ref is the id of the passage the item rests on. "
                + "revised is {\"stem\": the printed question, \"options\": {" + letters + "}, \"key\": the letter of the one correct option}. "
                + "evidence is {\"quote\": words copied exactly from that passage, \"location\": where they are}. "
-               + "distractors is an object giving, for each wrong option letter, what makes it attractive and why it fails.";
+               + "distractors is an object giving, for each wrong option letter, what makes it attractive and why it fails."
+               // The platform will not publish a Listening paper until every wrong option carries one of these.
+               + (part.Listening ? " Write each as {\"attraction\": ..., \"failure\": ..., \"category\": one of "
+                   + string.Join(", ", OetLearner.Api.Services.Listening.ListeningStructureService.AllowedDistractorCategories) + "}." : "");
     }
 }
 

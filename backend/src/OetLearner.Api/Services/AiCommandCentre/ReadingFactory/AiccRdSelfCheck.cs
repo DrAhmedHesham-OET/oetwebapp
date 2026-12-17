@@ -39,6 +39,12 @@ public static class AiccRdSelfCheck
             check(Reading, name, found.Any(i => i.Anchor == pattern) && found.All(i => i.Severity == AiccSeverities.Low), Describe(found));
         }
 
+        check(Reading, "A saved draft with no part letter takes it from its questions",
+            AiccRdStepBase.PartOf(PartB()).Letter == "B", AiccRdStepBase.PartOf(PartB()).Letter);
+        var mislabelled = PartB();
+        mislabelled["title"] = "Reading Part A: Notices";
+        check(Reading, "A title saved with the wrong part letter prints the right one",
+            AiccRdReport.Heading(mislabelled) == "Reading Part B: Notices", AiccRdReport.Heading(mislabelled) ?? "no title");
         Clean(Reading, PartB());
 
         var paper = PartB();
@@ -83,6 +89,19 @@ public static class AiccRdSelfCheck
         Item(paper, 0)["evidence"] = Item(paper, 1)["evidence"]!.DeepClone();
         Item(paper, 1)["evidence"] = first;
         Blocks(Listening, "An answer heard before the one asked ahead of it blocks approval", paper);
+
+        // What the loader hands the platform: wrong-option notes and categories from either shape the writer uses, and the cue in ms.
+        var wrong = Item(PartC(), 0);
+        wrong["distractors"] = new JsonObject
+        {
+            ["B"] = new JsonObject { ["attraction"] = "Named.", ["failure"] = "Ruled out.", ["category"] = "Reused_Keyword" },
+            ["C"] = "Never said.",
+        };
+        var loaded = AiccRdDraftPaperService.Question(wrong, false, (1200, 3400));
+        check(Listening, "Wrong-option notes, categories and answer timings reach the platform paper",
+            loaded.OptionDistractorWhy is [null, "Named. Ruled out.", "Never said."] && loaded.OptionDistractorCategory is [null, "reused_keyword", null]
+                && loaded is { TranscriptEvidenceStartMs: 1200, TranscriptEvidenceEndMs: 3400 },
+            string.Join(" | ", loaded.OptionDistractorWhy ?? []) + " / " + string.Join(" | ", loaded.OptionDistractorCategory ?? []));
     }
 
     private static JsonObject Item(JsonObject paper, int index) => (JsonObject)((JsonArray)paper["items"]!)[index]!;
