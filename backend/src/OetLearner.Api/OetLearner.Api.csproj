@@ -58,7 +58,9 @@
     <!-- Whitelist-based HTML sanitizer. Used by IHtmlSanitizer to scrub admin-authored
          HTML (reading passages, grammar explanations, etc.) at persist time. DO NOT
          render raw admin HTML without routing it through HtmlSanitizerService first. -->
-    <PackageReference Include="HtmlSanitizer" Version="9.0.892" />
+    <PackageReference Include="HtmlSanitizer" Version="9.0.967" />
+    <!-- Pinned above the vulnerable 10.0.0 that arrives transitively. -->
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.13" />
     <!-- Sentry error/perf monitoring (H10). Passive until Sentry:Dsn is configured at runtime:
          Program.cs wires UseSentry() only when a DSN is present, so in tests / local dev the
          SDK is a complete no-op and never touches the network. PII scrubbing is centralised
