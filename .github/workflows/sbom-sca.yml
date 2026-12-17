@@ -74,6 +74,27 @@ jobs:
           SCA_FAIL_ON: ${{ inputs.fail_on || 'high' }}
         run: bash scripts/sca-scan.sh
 
+      # Syft catalogues only part of the pnpm lock file and none of the NuGet packages, so ask each package manager too.
+      - uses: pnpm/action-setup@v4
+        if: always()
+      - uses: actions/setup-node@v4
+        if: always()
+        with:
+          node-version: 26
+      - name: npm advisories (report only)
+        if: always()
+        run: pnpm audit --prod || true
+
+      - uses: actions/setup-dotnet@v4
+        if: always()
+        with:
+          dotnet-version: 10.0.x
+      - name: .NET advisories (report only)
+        if: always()
+        run: |
+          dotnet restore backend/src/OetLearner.Api/OetLearner.Api.csproj
+          dotnet list backend/src/OetLearner.Api/OetLearner.Api.csproj package --vulnerable --include-transitive
+
       - name: Upload SBOM/SCA artifacts
         if: always()
         uses: actions/upload-artifact@v4
