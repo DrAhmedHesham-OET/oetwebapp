@@ -24,6 +24,19 @@ public sealed record SharedReviewerRunInfo(
 public static class SharedReviewerRunner
 {
     /// <summary>
+    /// The backup reviewer account (admin <c>ai.reviewer_backup_provider</c>), or null when it is switched off.
+    /// It is asked only after every enabled step of the saved plan has failed; it writes no order.
+    /// </summary>
+    public static string? BackupProvider()
+    {
+        var code = Tunables.AiReviewerBackupProvider.Value.Trim();
+        return code.Length == 0 || string.Equals(code, "none", StringComparison.OrdinalIgnoreCase)
+            || OetLearner.Api.Services.AiPipeline.AiPipelineDefaults.IsRetired(code)
+            ? null
+            : code;
+    }
+
+    /// <summary>
     /// The Codex-account steps of a resolved reviewer plan, in the order the runtime should try them
     /// (subscription-account rotation, owner directive 2026-10-10). A plan with no Codex step at all
     /// yields an empty list and the caller runs only its API fallback.
@@ -67,7 +80,10 @@ public static class SharedReviewerRunner
         int? codexBudgetSeconds = null,
         // A run no candidate is waiting for (the admin re-review of a finished letter): its outcome neither parks Codex for
         // live letters nor takes the probe slot of a parked Codex.
-        bool isolated = false)
+        bool isolated = false,
+        // The backup reviewer (owner choice C17, 17 Dec 2026): asked once, after every enabled step above has failed.
+        Func<CancellationToken, Task<T>>? backup = null,
+        int? backupSeconds = null)
     {
         // Owner directive 2026-10-09 (AI Pipeline Control Center): each reviewer step has its own switch and the
         // order can be swapped. Defaults reproduce the previous behaviour exactly (Codex, then the API fallback).
@@ -79,7 +95,7 @@ public static class SharedReviewerRunner
         var codexAttempts = 0;
         var queueWait = TimeSpan.Zero;
 
-        if (!codexEnabled && !apiEnabled)
+        if (!codexEnabled && !apiEnabled && backup is null)
             throw new InvalidOperationException("Shared reviewer has no enabled step.");
 
         if (apiFirst && apiEnabled)
@@ -169,15 +185,36 @@ public static class SharedReviewerRunner
             apiLast = last;
         }
 
+        Exception? backupLast = null;
+        if (backup is not null)
+        {
+            logger.LogWarning(
+                "reviewer.backup.started assessmentType={AssessmentType} assessmentId={AssessmentId} reason={Reason}",
+                assessmentType, assessmentId, fallbackReason);
+            using var window = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            window.CancelAfter(TimeSpan.FromSeconds(Math.Max(1, backupSeconds ?? options.ApiAttemptSeconds)));
+            try
+            {
+                var value = await backup(window.Token);
+                metrics.ReviewCompleted(assessmentType, usedApiFallback: true, (long)(DateTimeOffset.UtcNow - started).TotalMilliseconds);
+                return (value, new SharedReviewerRunInfo(true, fallbackReason, BackupProvider(), codexAttempts, queueWait, DateTimeOffset.UtcNow - started));
+            }
+            catch (Exception ex) when (IsFailoverable(ex, ct))
+            {
+                backupLast = ex;
+                logger.LogWarning(
+                    "reviewer.backup.failed assessmentType={AssessmentType} assessmentId={AssessmentId} errorClass={ErrorClass}",
+                    assessmentType, assessmentId, ErrorClassOf(ex));
+            }
+        }
+
         metrics.ReviewCompleted(assessmentType, usedApiFallback: apiEnabled, (long)(DateTimeOffset.UtcNow - started).TotalMilliseconds);
         throw new InvalidOperationException(
             $"Shared reviewer failed on every enabled step ({fallbackReason}).",
-            codexLast is null && apiLast is null
+            codexLast is null && apiLast is null && backupLast is null
                 ? null
                 : new AggregateException(
-                    (codexLast is null ? Array.Empty<Exception>() : new[] { codexLast })
-                        .Concat(apiLast is null ? Array.Empty<Exception>() : new[] { apiLast })
-                        .ToArray()));
+                    new[] { codexLast, apiLast, backupLast }.OfType<Exception>().ToArray()));
 
         async Task<(bool Ok, T? Value, Exception? Last)> RunApiPhaseAsync()
         {

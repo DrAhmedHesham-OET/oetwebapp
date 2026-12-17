@@ -93,6 +93,8 @@ public static class SpeakingGradeReviewer
         var apiProvider = apiHop?.Provider ?? shared.ApiFallbackProvider;
         var apiModel = string.IsNullOrWhiteSpace(apiHop?.Model) ? shared.ApiFallbackModel : apiHop!.Model;
         var template = ReviewRequest(primaryRequest);
+        // The backup reviewer account (admin ai.reviewer_backup_provider), asked only when every step above failed.
+        var backupProvider = SharedReviewerRunner.BackupProvider();
 
         try
         {
@@ -154,7 +156,11 @@ public static class SpeakingGradeReviewer
                 codexEnabled: codexOn,
                 apiEnabled: apiOn,
                 apiFirst: apiFirst,
-                codexHopCount: codexHops.Count);
+                codexHopCount: codexHops.Count,
+                backup: backupProvider is null
+                    ? null
+                    : token => AttemptAsync(gateway, template, primary, backupProvider,
+                        OetLearner.Api.Services.TunableConfig.Tunables.AiReviewerApiFallbackModel.Value, token));
 
             // The account that actually answered (set per attempt) wins; the runner's FinalProvider names only the
             // first Codex account, which would credit every success to account 1.

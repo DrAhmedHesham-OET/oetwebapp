@@ -253,6 +253,11 @@ public sealed class WritingGradeReviewer(
             notes.Flags.Add("codex_api_fallback");
         }
 
+        if (passes.Any(p => string.Equals(p.Provider, SharedReviewerRunner.BackupProvider(), StringComparison.OrdinalIgnoreCase)))
+        {
+            notes.Flags.Add("claude_max_backup_review");
+        }
+
         var tutorReasons = final.TutorReasons.ToList();
         if (unresolved)
         {
@@ -395,6 +400,8 @@ public sealed class WritingGradeReviewer(
         // the account a live letter reaches last (each account is one serial lane).
         int? unhurriedSeconds = request.Unhurried ? Tunables.WritingReReviewAttemptSeconds.Value : null;
         IEnumerable<OetLearner.Api.Services.AiPipeline.AiPipelineResolvedHop> codexWalk = request.Unhurried ? codexHops.Reverse() : codexHops;
+        // The backup reviewer account (admin ai.reviewer_backup_provider), asked only when every step above failed.
+        var backupProvider = SharedReviewerRunner.BackupProvider();
         var (runResult, _) = await SharedReviewerRunner.RunAsync(
             shared,
             CodexReviewerGate.Default,
@@ -482,7 +489,25 @@ public sealed class WritingGradeReviewer(
             priority: request.PriorityLane,
             codexHopCount: codexHops.Count,
             codexBudgetSeconds: unhurriedSeconds is { } seconds ? seconds * Math.Max(1, codexHops.Count) : Tunables.WritingReviewPhaseSeconds.Value,
-            isolated: request.Unhurried);
+            isolated: request.Unhurried,
+            backup: backupProvider is null
+                ? null
+                : async token =>
+                {
+                    // What is left of the lease NOW: the earlier steps have spent part of it.
+                    using var lease = CancellationTokenSource.CreateLinkedTokenSource(token);
+                    lease.CancelAfter(TimeSpan.FromSeconds(Math.Max(1, StageBudget(request).TotalSeconds)));
+                    return ParseResult(await gateway.CompleteAsync(
+                        template with
+                        {
+                            Provider = backupProvider,
+                            Model = Tunables.WritingReviewApiModelFallback.Value,
+                            // Its own operation slot, clear of every saved API step of this pass.
+                            ResourceVersion = WritingGradeChain.ReviewApiResourceVersion(request.GradeEpoch, pass) + 32,
+                        },
+                        lease.Token));
+                },
+            backupSeconds: unhurriedSeconds);
 
         return runResult;
     }

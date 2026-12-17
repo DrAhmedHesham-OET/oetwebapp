@@ -138,10 +138,11 @@ public static partial class Tunables
         "writing.grade,speaking.grade,writing.sample_score");
 
     // Owner in chat, 15 Dec 2026 ("Move to Claude Max"): the house-style notes may retry on Claude Max although their code names writing.
+    // Owner in chat, 17 Dec 2026 (choice C16): the Writing helper tools may too, so they do not fail while there is no API credit.
     public static readonly Tunable<IReadOnlyList<string>> AiClaudeMaxRetryAlwaysFeatures = Csv(
         "ai.claude_max_retry_always_features", AreaAiCore, "Writing and Speaking features that still retry on Claude Max",
-        "Comma-separated AI feature codes that retry on Claude Max when the paid API fails, although the Claude Max retry excludes Writing and Speaking. Default: writing.canon.detect.v1 (the house-style notes on Writing letters). Enter none to switch this off.",
-        "writing.canon.detect.v1");
+        "Comma-separated AI feature codes that retry on Claude Max when the paid API fails, although the Claude Max retry excludes Writing and Speaking. Default: the house-style notes and the Writing helper tools (coach, Ask, rewrite, paraphrase, outline, drill marking). Enter none to switch this off.",
+        "writing.canon.detect.v1,writing.coach.v1,writing.coach.suggest,writing.coach.explain,writing.ask.v1,writing.rewrite.v1,writing.paraphrase.v1,writing.outline.v1,writing.drill.grade.v1");
 
     public static readonly Tunable<string> AiClaudeMaxRetryAlwaysEffort = Choice(
         "ai.claude_max_retry_always_effort", AreaAiCore, "Reasoning effort of those Writing and Speaking retries",
@@ -245,6 +246,12 @@ public static partial class Tunables
         "ai.reviewer_api_attempt_seconds", AreaAiCore, "API fallback attempt budget",
         "Wall-clock budget of one API fallback attempt.",
         240, 30, 1800, "seconds", configKey: "Reviewer:Shared:ApiAttemptSeconds");
+
+    // Owner in chat, 17 Dec 2026 (choice C17): a last reviewer step when the Codex accounts and every API step fail.
+    public static readonly Tunable<string> AiReviewerBackupProvider = Text(
+        "ai.reviewer_backup_provider", AreaAiCore, "Backup reviewer account",
+        "Claude subscription provider row the Writing and Speaking reviewer asks last, when the Codex accounts and every API step have failed. It is less independent, because the same account also marks. It uses the API fallback model and time limit. Enter none to switch this off.",
+        "writing-claude-sub");
 
     public static readonly Tunable<string> AiReviewerApiFallbackProvider = Text(
         "ai.reviewer_api_fallback_provider", AreaAiCore, "API fallback provider",

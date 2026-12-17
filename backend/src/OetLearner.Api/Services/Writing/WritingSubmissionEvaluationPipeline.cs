@@ -1676,7 +1676,8 @@ public sealed partial class WritingSubmissionEvaluationPipeline(
     {
         if (reviewerRuns is null) return;
         var notes = outcome.Notes;
-        var usedFallback = notes.Flags.Contains("codex_api_fallback")
+        var usedBackup = notes.Flags.Contains("claude_max_backup_review");
+        var usedFallback = usedBackup || notes.Flags.Contains("codex_api_fallback")
             || string.Equals(notes.Provider, OetLearner.Api.Services.Writing.WritingSubscriptionProviders.ClaudeApi, StringComparison.OrdinalIgnoreCase);
         var status = outcome.Status == WritingReviewStatus.Shadowed ? "shadowed"
             : outcome.Status == WritingReviewStatus.Skipped ? "skipped"
@@ -1687,7 +1688,7 @@ public sealed partial class WritingSubmissionEvaluationPipeline(
             AssessmentId: null,
             ReviewerProvider: notes.Provider,
             UsedApiFallback: usedFallback,
-            FallbackReason: usedFallback ? "codex_api_fallback" : null,
+            FallbackReason: usedBackup ? "claude_max_backup_review" : usedFallback ? "codex_api_fallback" : null,
             StartedAt: startedAt,
             CompletedAt: DateTimeOffset.UtcNow,
             DurationMs: durationMs,
