@@ -99,6 +99,14 @@ public partial class AdminService(
     private void EnsureOwnerAccountMutationAllowed(string actorId, string? targetAuthAccountId, string operation)
         => OwnerAgentAccountProtection.EnsureMutationAllowed(ownerAgentOptions?.Value, actorId, targetAuthAccountId, operation);
 
+    /// <summary>users:write must not reach admin accounts: creating one or setting its password would be a way into full admin.</summary>
+    private async Task EnsureSystemAdminForAdminAccountAsync(string actorId, string? targetRole, CancellationToken ct)
+    {
+        if (!string.Equals(targetRole, ApplicationUserRoles.Admin, StringComparison.Ordinal)) return;
+        if (await db.AdminPermissionGrants.AnyAsync(g => g.AdminUserId == actorId && g.Permission == AdminPermissions.SystemAdmin, ct)) return;
+        throw ApiException.Forbidden("system_admin_required", "Only a system admin can create an admin or set another admin's password.");
+    }
+
     private async Task LogAuditAsync(string actorId, string actorName, string action,
         string resourceType, string? resourceId, string? details, CancellationToken ct)
     {

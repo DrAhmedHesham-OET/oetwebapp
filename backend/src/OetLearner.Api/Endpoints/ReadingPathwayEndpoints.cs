@@ -104,7 +104,7 @@ public static class ReadingPathwayEndpoints
                 return new ApiErrorResult(400, "invalid_session_type", "Unsupported Reading practice session type.");
 
             // Estimate question count from target minutes (~1.2 q/min, minimum 5).
-            int targetCount = Math.Max(5, (int)Math.Round(request.TargetMinutes * 1.2));
+            int targetCount = (int)Math.Clamp(Math.Round(request.TargetMinutes * 1.2), 5, 40);
 
             string questionIdsJson;
             int questionCount;
@@ -174,7 +174,7 @@ public static class ReadingPathwayEndpoints
                 return new ApiErrorResult(400, "session_already_submitted", "Session already submitted.");
 
             var sessionQuestionIds = JsonSerializer.Deserialize<List<string>>(session.QuestionIdsJson) ?? [];
-            if (sessionQuestionIds.Count > 0 && !sessionQuestionIds.Contains(request.QuestionId, StringComparer.OrdinalIgnoreCase))
+            if (!sessionQuestionIds.Contains(request.QuestionId, StringComparer.OrdinalIgnoreCase))
                 return new ApiErrorResult(400, "question_not_in_session", "Question is not part of this session.");
 
             // ReadingQuestion.Id is a string PK in the canonical authoring schema.

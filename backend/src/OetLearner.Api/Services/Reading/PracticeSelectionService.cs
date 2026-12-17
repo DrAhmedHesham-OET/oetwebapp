@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
+using OetLearner.Api.Services.Content;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -57,7 +58,7 @@ public interface IPracticeSelectionService
         CancellationToken ct);
 }
 
-public sealed class PracticeSelectionService(LearnerDbContext db) : IPracticeSelectionService
+public sealed class PracticeSelectionService(LearnerDbContext db, IContentEntitlementService entitlements) : IPracticeSelectionService
 {
     private static int SeenRecentlyDays => OetLearner.Api.Services.TunableConfig.Tunables.ContentLeftReadingSeenRecentlyDays.Value;
 
@@ -96,27 +97,30 @@ public sealed class PracticeSelectionService(LearnerDbContext db) : IPracticeSel
             .ToListAsync(ct);
         var recentSet = recentQuestionIds.ToHashSet();
 
-        // 3. Fetch candidate questions
-        var candidates = await db.ReadingQuestions
+        // 3. Candidate questions, only from papers this learner may open. Free-practice attempts are rationed, so they do not unlock drills.
+        var tagged = await db.ReadingQuestions
             .AsNoTracking()
-            .Where(q => q.SkillTag == focusSkill
-                    && q.ReviewState == ReadingReviewState.Published)
-            .Select(q => q.Id)
+            .Where(q => q.SkillTag == focusSkill && q.ReviewState == ReadingReviewState.Published)
+            .Select(q => new { q.Id, PaperId = q.Part!.PaperId })
             .ToListAsync(ct);
-        candidates = candidates
-            .Where(id => !recentSet.Contains(StableGuidFromQuestionId(id)))
-            .ToList();
+        var paperIds = tagged.Select(q => q.PaperId).Distinct().ToList();
+        var papers = await db.ContentPapers
+            .AsNoTracking()
+            .WhereCandidateVisible()
+            .Where(p => paperIds.Contains(p.Id))
+            .ToListAsync(ct);
+        var openPapers = new HashSet<string>();
+        foreach (var paper in papers)
+        {
+            var access = await entitlements.AllowAccessAsync(userId, paper, ct);
+            if (access.Allowed && !access.Reason.StartsWith("free_practice", StringComparison.Ordinal)) openPapers.Add(paper.Id);
+        }
+
+        var open = tagged.Where(q => openPapers.Contains(q.PaperId)).Select(q => q.Id).ToList();
+        var candidates = open.Where(id => !recentSet.Contains(StableGuidFromQuestionId(id))).ToList();
 
         // Fallback: relax recency constraint if pool is empty
-        if (candidates.Count == 0)
-        {
-            candidates = await db.ReadingQuestions
-                .AsNoTracking()
-                .Where(q => q.SkillTag == focusSkill
-                    && q.ReviewState == ReadingReviewState.Published)
-                .Select(q => q.Id)
-                .ToListAsync(ct);
-        }
+        if (candidates.Count == 0) candidates = open;
 
         if (candidates.Count == 0) return [];
 

@@ -153,8 +153,10 @@ public static class SpeakingLiveRoomEndpoints
         }
 
         var userId = http.LiveRoomUserId();
+        // Trim before the admin check: the service trims too, so "observer " must not slip past it.
+        var roleName = request.Role.Trim();
 
-        if (string.Equals(request.Role, "observer", StringComparison.OrdinalIgnoreCase) && !IsAdmin(http.User))
+        if (string.Equals(roleName, "observer", StringComparison.OrdinalIgnoreCase) && !IsAdmin(http.User))
         {
             // Observer tokens are admin-only. Respond 404 (not 403) so the live
             // room and its observer capability are not revealed to non-admin
@@ -164,7 +166,7 @@ public static class SpeakingLiveRoomEndpoints
 
         try
         {
-            var result = await service.IssueTokenAsync(userId, id, request.Role, ct);
+            var result = await service.IssueTokenAsync(userId, id, roleName, ct);
             var capPayload = new SpeakingLiveRoomCapabilitiesPayload(
                 result.Capabilities.CanPublishAudio,
                 result.Capabilities.CanPublishVideo,

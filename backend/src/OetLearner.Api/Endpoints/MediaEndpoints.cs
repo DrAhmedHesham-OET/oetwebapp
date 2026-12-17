@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Net.Http.Headers;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
+using OetLearner.Api.Security;
 using OetLearner.Api.Services;
 using OetLearner.Api.Services.Content;
 using OetLearner.Api.Services.Writing;
@@ -183,9 +184,12 @@ public static class MediaEndpoints
         if (asset is null)
             return Results.NotFound(new { code = "media_not_found", message = "Media asset not found." });
 
-        var isAdmin = string.Equals(role, ApplicationUserRoles.Admin, StringComparison.OrdinalIgnoreCase);
+        var isContentAdmin = string.Equals(role, ApplicationUserRoles.Admin, StringComparison.OrdinalIgnoreCase)
+            && AdminPermissionEvaluator.HasAny(
+                http.User.FindFirstValue(AuthTokenService.AdminPermissionsClaimType),
+                AdminPermissions.ContentWrite, AdminPermissions.SystemAdmin);
         var isOwner = string.Equals(asset.UploadedBy, userId, StringComparison.OrdinalIgnoreCase);
-        if (!isAdmin && !isOwner)
+        if (!isContentAdmin && !isOwner)
             return Results.Json(new { code = "forbidden", message = "You can only delete your own media." }, statusCode: StatusCodes.Status403Forbidden);
 
         var isInUse = await db.ContentPaperAssets.AnyAsync(link => link.MediaAssetId == asset.Id, ct)

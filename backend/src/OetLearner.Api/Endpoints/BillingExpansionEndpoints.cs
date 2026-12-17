@@ -62,7 +62,7 @@ public static class BillingExpansionEndpoints
         var adminFul = v1.MapGroup("/admin/billing/fulfilment");
         adminFul.MapGet("/", ListPendingFulfilment).RequireAuthorization("AdminBillingRead");
         adminFul.MapPost("/subscriptions/{id}/mark-fulfilled", MarkSubscriptionFulfilled).WithAdminWrite("AdminBillingMarkPaidWrite");
-        adminFul.MapPost("/subscriptions/{id}/ensure-invoice", EnsureSubscriptionInvoice).RequireAuthorization("AdminBillingRead");
+        adminFul.MapPost("/subscriptions/{id}/ensure-invoice", EnsureSubscriptionInvoice).WithAdminWrite("AdminBillingMarkPaidWrite");
 
         // Admin: existing-buyer access audit (read-only) and its guarded repair
         var adminAccessAudit = v1.MapGroup("/admin/billing/access-audit");
@@ -94,7 +94,7 @@ public static class BillingExpansionEndpoints
 
         var adminMetrics = v1.MapGroup("/admin/billing/metrics");
         adminMetrics.MapGet("/", ReadMetrics).RequireAuthorization("AdminBillingRead");
-        adminMetrics.MapPost("/rollup", RollupMetrics).WithAdminWrite("AdminBillingRead");
+        adminMetrics.MapPost("/rollup", RollupMetrics).WithAdminWrite("AdminBillingCatalogWrite");
 
         return app;
     }

@@ -348,6 +348,8 @@ public partial class AdminService
             throw ApiException.Validation("invalid_role", "Role must be learner, expert, or admin.");
         }
 
+        await EnsureSystemAdminForAdminAccountAsync(adminId, role, ct);
+
         var email = AuthEmailAddress.TrimAndValidateOrThrow(request.Email);
         var normalizedEmail = email.ToUpperInvariant();
         if (await db.ApplicationUserAccounts.AnyAsync(a => a.NormalizedEmail == normalizedEmail, ct))
@@ -520,6 +522,8 @@ public partial class AdminService
         {
             throw ApiException.Validation("invalid_role", "Role must be learner, expert, or admin.");
         }
+
+        await EnsureSystemAdminForAdminAccountAsync(adminId, role, ct);
 
         var email = AuthEmailAddress.TrimAndValidateOrThrow(request.Email);
         var normalizedEmail = email.ToUpperInvariant();
@@ -1710,6 +1714,7 @@ public partial class AdminService
         }
 
         EnsureOwnerAccountMutationAllowed(adminId, target.AuthAccountId, "set the password");
+        await EnsureSystemAdminForAdminAccountAsync(adminId, target.Role, ct);
 
         await GetPasswordPolicyService().EnsurePasswordAcceptableAsync(request.Password, target.Email, ct);
 
