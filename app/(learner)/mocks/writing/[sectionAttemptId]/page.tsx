@@ -72,7 +72,8 @@ export default function MockWritingSectionPage() {
             sectionAttemptId,
             wordCount,
             submittedAt: new Date().toISOString(),
-            contentPreview: content.slice(0, 400),
+            // The whole letter: this evidence is the only server copy of it.
+            content,
           },
         });
       }
