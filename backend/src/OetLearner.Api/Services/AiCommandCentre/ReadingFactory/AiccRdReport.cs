@@ -183,6 +183,17 @@ public static class AiccRdReport
         return accepted.Append(key).Any(x => AiccRdText.Normalise(x).TrimEnd('.') == given);
     }
 
+    /// <summary>A written answer printed in its own question is a cue, whatever the blind reader replied ("36 months" for a "3 years" key).</summary>
+    public static bool PrintedInStem(JsonObject item)
+    {
+        if (item["revised"] is not JsonObject revised || revised["options"] is JsonObject
+            || string.Equals(AiccRdText.Str(item, "type"), AiccRd.Matching, StringComparison.OrdinalIgnoreCase)) return false;
+        var stem = AiccRdText.Normalise(AiccRdText.Str(revised, "stem"));
+        var accepted = revised["accepted"] is JsonArray a ? a.Select(x => x?.ToString()) : Enumerable.Empty<string?>();
+        return accepted.Append(AiccRdText.Str(revised, "key")).Select(x => AiccRdText.Normalise(x).TrimEnd('.'))
+            .Any(x => x.Length > 0 && Regex.IsMatch(stem, $@"(?<!\w){Regex.Escape(x)}(?!\w)", RegexOptions.None, TimeSpan.FromSeconds(1)));
+    }
+
     /// <summary>The structural problems of a paper that need no source file.</summary>
     public static List<AiccRdProblem> PaperProblems(JsonObject paper)
     {
@@ -263,7 +274,8 @@ public static class AiccRdReport
             .Select(i => AiccRdText.Str(i, "number") ?? "?").ToList();
         var matched = items.Where(i => AiccRdText.Str((i["gs"] as JsonObject)?["leakage"], "guessed") == "true").ToList();
         // A blind pick of one option in three or four is right by chance; only a guess the reader was sure of is a cue worth a person's time.
-        var guessed = matched.Where(i => part.ChoiceType is null || !string.Equals(AiccRdText.Str((i["gs"] as JsonObject)?["leakage"], "confidence"), "low", StringComparison.OrdinalIgnoreCase))
+        var guessed = items.Where(i => PrintedInStem(i)
+                || (matched.Contains(i) && (part.ChoiceType is null || !string.Equals(AiccRdText.Str((i["gs"] as JsonObject)?["leakage"], "confidence"), "low", StringComparison.OrdinalIgnoreCase))))
             .Select(i => AiccRdText.Str(i, "number") ?? "?").ToList();
 
         var checks = new List<AiccRdCheck>();
@@ -282,7 +294,7 @@ public static class AiccRdReport
         checks.Add(new("solver_agreement", disputed.Count == 0 ? Pass : Hold,
             disputed.Count == 0 ? "The no-key solver agreed on every item." : "Disagreement or a second defensible answer on question(s) " + string.Join(", ", disputed) + "."));
         checks.Add(new("leakage_diagnostic", guessed.Count == 0 ? Pass : Hold,
-            (guessed.Count == 0 ? "No answer was guessed from the questions alone." : "Guessed without the texts: question(s) " + string.Join(", ", guessed) + ".")
+            (guessed.Count == 0 ? "No answer was guessed from the questions alone." : "Guessed without the texts, or printed in the question: question(s) " + string.Join(", ", guessed) + ".")
             + (part.ChoiceType is null ? "" : $" {matched.Count} of {items.Count} blind picks matched in all.")));
 
         var structureFailed = problems.Any(x => x.Check == "texts");

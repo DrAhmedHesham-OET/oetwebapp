@@ -1358,6 +1358,8 @@ async function speakingCards() {
 // shown afterwards, and three tasks are added to the Free Practice catalogue (confirm_vet_approve=yes).
 const flatText = (text) => String(text ?? '').replace(/[’‘]/g, "'").replace(/\s+/g, ' ').toLowerCase();
 const answerLines = (answer) => String(answer ?? '').split(/(?<=[.!?])\s+/).map(flatText).filter((s) => s.length > 40);
+// A Model Answer sentence counts only from a word boundary: "our clinic lacks…" must not match the notes' "your clinic lacks…".
+const holdsLine = (text, line) => new RegExp(`(?<![\\p{L}\\p{N}])${line.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'u').test(text);
 
 async function vetAccept() {
   const cases = vetCases();
@@ -1390,8 +1392,8 @@ async function vetAccept() {
       writeFileSync(file, bytes);
       const pdfText = flatText(execFileSync('pdftotext', ['-enc', 'UTF-8', file, '-'], { encoding: 'utf8' }));
       const lines = answerLines(item.answer);
-      const inView = lines.filter((l) => flatText(JSON.stringify(view.json ?? {})).includes(l)).length;
-      const inPdf = lines.filter((l) => pdfText.includes(l)).length;
+      const inView = lines.filter((l) => holdsLine(flatText(JSON.stringify(view.json ?? {})), l)).length;
+      const inPdf = lines.filter((l) => holdsLine(pdfText, l)).length;
       const notes = c.lines.filter((l) => l.length > 40);
       const carried = notes.filter((l) => pdfText.includes(flatText(l))).length;
       entry.stimulus = { status: res.status, bytes: bytes.length, mediaAssetId: full.stimulusPdfMediaAssetId, sha256: createHash('sha256').update(bytes).digest('hex'), noteLinesCarried: `${carried}/${notes.length}` };
@@ -1430,7 +1432,7 @@ async function vetAccept() {
       const r = entry.report ?? {};
       const criteria = (r.criteria ?? []).map((x) => `${x.criterionCode} ${x.score}/${x.maximumScore}`);
       const shown = flatText(JSON.stringify(view.json ?? {}));
-      const answerShown = answerLines(item.answer).some((l) => shown.includes(l));
+      const answerShown = answerLines(item.answer).some((l) => holdsLine(shown, l));
       entry.answerShownAfter = answerShown;
       check(`AV5-${item.c.id}`, `${item.c.id}: ${status} after ${entry.minutes} min (${entry.seconds}s from ${entry.submittedAt.slice(11, 19)}); score ${r.estimatedPracticeScore ?? '-'}/500 (${r.gradeBand ?? '-'}); ${criteria.length} criteria: ${criteria.join(', ')}; review ${r.reviewStatus ?? r.status ?? '-'}; Model Answer shown after submission: ${answerShown}`,
         released && criteria.length === 6 && answerShown);
@@ -4477,7 +4479,7 @@ async function taskAccess() {
       const view = await learner.call('GET', `/v1/writing/scenarios/${plan.scenarioId}`);
       const model = await admin.get(`/v1/admin/writing/tasks/${plan.scenarioId}/model-answer`);
       const lines = answerLines(model?.modelAnswerText ?? model?.text ?? model?.answer?.modelAnswerText ?? '');
-      const shown = lines.filter((l) => flatText(JSON.stringify(view.json ?? {})).includes(l)).length;
+      const shown = lines.filter((l) => holdsLine(flatText(JSON.stringify(view.json ?? {})), l)).length;
       const listed = JSON.stringify(list.json ?? {}).includes(plan.scenarioId);
       out[versionId] = { profession, taskId: plan.scenarioId, list: list.status, listed, view: view.status, answerSentences: lines.length, shown };
       check('TA1', `${profession}: the new task is in the learner's list: ${listed} (HTTP ${list.status}); opens HTTP ${view.status}; Model Answer sentences shown before submission: ${shown} of ${lines.length}`,
