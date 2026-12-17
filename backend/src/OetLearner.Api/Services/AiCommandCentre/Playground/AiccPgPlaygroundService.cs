@@ -109,7 +109,6 @@ public sealed class AiccPgPlaygroundService(
             .ToListAsync(ct);
         var agentOptions = agentRows.Select(a => new AiccPgAgentOption(a.Id, a.DisplayName, a.Skill, a.Activation)).ToList();
         var playable = new List<string> { AiccSkills.Writing, AiccSkills.Speaking };
-        if (agentRows.Any(a => a.Id == AiccAgentTypes.ListeningFactory && a.Activation == AiccActivation.Active)) playable.Add(AiccSkills.Listening);
 
         var spent = await guard.SpentTodayAsync(ct);
         var profiles = new List<AiccPgSmartProfileView>
@@ -417,19 +416,15 @@ public sealed class AiccPgPlaygroundService(
             throw ApiException.Conflict("aicc_provider_not_allowed", $"The provider '{provider}' is not in the allowed list (Tunables: Providers the Command Centre may call).");
     }
 
-    /// <summary>The Playground never generates Reading (Part A has its own factory tab). Listening generation is NOT BUILT: its factory is PLANNED until the owner supplies and approves
-    /// the rulebook, so the Playground refuses it until the factory agent is activated (which itself needs the owner's dependencies to be cleared).</summary>
-    private async Task EnsureSkillPlayableAsync(string skill, CancellationToken ct)
+    /// <summary>The Playground never generates Reading or Listening: each has its own factory tab, fed by its own source pack. This holds even while
+    /// that factory agent is active.</summary>
+    private static Task EnsureSkillPlayableAsync(string skill, CancellationToken ct)
     {
-        // An active Reading factory means Part A on its own tab (from its own source pack), never free generation here.
         if (skill == AiccSkills.Reading)
-            throw ApiException.Conflict("aicc_pg_skill_planned", "The Playground does not generate Reading. Part A drafts are made on the Reading Factory tab.");
-        var factory = skill == AiccSkills.Listening ? AiccAgentTypes.ListeningFactory : null;
-        if (factory is null) return;
-        var activation = await db.AiccAgents.AsNoTracking().Where(a => a.Id == factory).Select(a => a.Activation).FirstOrDefaultAsync(ct);
-        if (activation != AiccActivation.Active)
-            throw ApiException.Conflict("aicc_pg_skill_planned",
-                "Listening generation is not built: its factory stays PLANNED until you supply and approve its rulebook and source package. The Playground does not generate it.");
+            throw ApiException.Conflict("aicc_pg_skill_planned", "The Playground does not generate Reading. Drafts are made on the Reading Factory tab.");
+        if (skill == AiccSkills.Listening)
+            throw ApiException.Conflict("aicc_pg_skill_planned", "The Playground does not generate Listening. Drafts are made on the Listening Factory tab.");
+        return Task.CompletedTask;
     }
 
     /// <summary>Normalises the requested effort. Returns the effort as requested (null for blank or "none", for display) and the effort that is actually sent: only an

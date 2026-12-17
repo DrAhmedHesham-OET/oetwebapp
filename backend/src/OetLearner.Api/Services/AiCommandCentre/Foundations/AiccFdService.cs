@@ -108,7 +108,7 @@ public sealed class AiccFdService(
         var anyActive = skills.Any(x => x.Agent is { } a && a.Activation == AiccActivation.Active);
         var factoryNote = anyActive
             ? "A factory agent is registered as ACTIVE (the owner's decision); this module still never generates or publishes anything, and the content-specific rules below are still not approved. "
-            : "Reading and Listening generation is NOT BUILT and stays disabled. ";
+            : "No Reading or Listening factory agent is active. ";
         return new AiccFdReadiness(skills,
             "Foundations only. " + factoryNote + "Every content-specific rule and every expert-content test is PENDING SOURCE until the owner supplies and approves the rulebooks, blueprints and exemplar exams. Nothing here is a rule the owner has approved.");
     }

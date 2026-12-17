@@ -50,22 +50,25 @@ public static class AiccRdText
     }
 
     /// <summary>True when the quote's fragments (split on an ellipsis) appear in order in the text.</summary>
-    public static bool QuoteInText(string? quote, string? text)
+    public static bool QuoteInText(string? quote, string? text) => QuoteStart(quote, text) >= 0;
+
+    /// <summary>Where the quote begins in the normalised text, or -1 when its fragments are not all there in order.</summary>
+    public static int QuoteStart(string? quote, string? text)
     {
         var haystack = Normalise(text);
         var at = 0;
-        var any = false;
+        var start = -1;
         foreach (var part in (quote ?? "").Split(new[] { "...", "\u2026" }, StringSplitOptions.RemoveEmptyEntries))
         {
             var needle = Normalise(part);
             if (needle.Length == 0) continue;
             var found = haystack.IndexOf(needle, at, StringComparison.Ordinal);
-            if (found < 0) return false;
+            if (found < 0) return -1;
+            if (start < 0) start = found;
             at = found + needle.Length;
-            any = true;
         }
 
-        return any;
+        return start;
     }
 
     public static string? TextLetter(string? answer)
@@ -166,8 +169,9 @@ public static class AiccRdReport
     public const string Hold = "HOLD";
     public const string NotRun = "NOT RUN";
 
-    /// <summary>A draft holds one part; its items name it.</summary>
-    public static AiccRdPart PartOf(JsonObject paper) => AiccRdPart.Of(AiccRdText.Str(AiccRdText.Objects(paper["items"]).FirstOrDefault(), "part"));
+    /// <summary>A draft holds one part; its items name it, and the paper names its skill.</summary>
+    public static AiccRdPart PartOf(JsonObject paper)
+        => AiccRdPart.Of(AiccRdText.Str(AiccRdText.Objects(paper["items"]).FirstOrDefault(), "part"), AiccRdText.Str(paper, "skill"));
 
     /// <summary>True when the answer matches the item's key (a letter for matching and multiple choice; otherwise the key or an accepted variant).</summary>
     public static bool Agrees(JsonObject item, string? answer)
@@ -215,7 +219,9 @@ public static class AiccRdReport
         if (!numbers.SequenceEqual(Enumerable.Range(part.FirstNumber, part.Items)))
             problems.Add(new AiccRdProblem("numbering", null, $"Part {part.Letter} needs {part.Items} questions numbered {part.FirstNumber} to {part.FirstNumber + part.Items - 1} without gaps or repeats."));
 
-        foreach (var item in items)
+        // A recording is heard once, so the questions on one script must follow the order in which their answers are said.
+        var heard = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in items.OrderBy(i => AiccRdText.Int(i, "number")))
         {
             var id = AiccRdText.Str(item, "id");
             var number = AiccRdText.Str(item, "number");
@@ -240,8 +246,15 @@ public static class AiccRdReport
                 continue;
             }
 
-            if (!AiccRdText.QuoteInText(AiccRdText.Str(item["evidence"], "quote"), text))
+            var position = AiccRdText.QuoteStart(AiccRdText.Str(item["evidence"], "quote"), text);
+            if (position < 0)
                 problems.Add(new AiccRdProblem("evidence", id, $"Question {number}: the evidence quote is not in text {reference.ToUpperInvariant()}."));
+            else if (part.Listening)
+            {
+                if (heard.TryGetValue(reference, out var before) && position < before)
+                    problems.Add(new AiccRdProblem("cue_order", id, $"Question {number}: its answer is heard before the answer to the question before it."));
+                heard[reference] = position;
+            }
             if (!matching && part.ChoiceType is null && !string.IsNullOrEmpty(key) && !AiccRdText.QuoteInText(key, text))
                 problems.Add(new AiccRdProblem("evidence", id, $"Question {number}: the answer is not word for word in text {reference.ToUpperInvariant()}."));
         }
@@ -283,7 +296,10 @@ public static class AiccRdReport
         checks.Add(new("schema_required_fields", missing.Count == 0 ? Pass : Fail, missing.Count == 0 ? "All required fields are present." : "Missing: " + string.Join(", ", missing)));
         checks.Add(new("item_counts", mix is null ? Hold : mixOk ? Pass : Fail,
             string.Join(", ", counts.Select(c => c.Key + " " + c.Value)) + (mix is null ? "; the blueprint states no mix." : "; blueprint: " + string.Join(", ", mix.Select(m => m.Key + " " + m.Value)))));
-        foreach (var key in new[] { "texts", "numbering", "keys", "evidence", "candidate_wording" })
+        string[] structural = part.Listening
+            ? ["texts", "numbering", "keys", "evidence", "cue_order", "candidate_wording"]
+            : ["texts", "numbering", "keys", "evidence", "candidate_wording"];
+        foreach (var key in structural)
         {
             var found = problems.Where(x => x.Check == key).Select(x => x.Detail).ToList();
             checks.Add(new(key, found.Count == 0 ? Pass : Fail, string.Join(" ", found)));
@@ -313,7 +329,7 @@ public static class AiccRdReport
             string method = "code", result, note;
             if (status != "in force") (method, result, note) = ("none", NotRun, "Rule status: " + status + ".");
             else if (scope is "workflow" or "release" || scope.StartsWith("part ", StringComparison.Ordinal) && scope != "part " + part.Letter)
-                (method, result, note) = ("none", NotRun, $"Outside this Part {part.Letter} draft.");
+                (method, result, note) = ("none", NotRun, $"Outside this {part.SkillName} Part {part.Letter} draft.");
             else
                 switch (id)
                 {
@@ -360,7 +376,8 @@ public sealed class AiccRdValidator : IAiccAssetValidator
 {
     public string Name => "reading_part_a_marking";
 
-    public bool Handles(string skill, string assetType) => assetType.StartsWith(AiccRd.AssetTypePrefix, StringComparison.Ordinal);
+    public bool Handles(string skill, string assetType)
+        => assetType.StartsWith(AiccRd.AssetTypePrefix, StringComparison.Ordinal) || assetType.StartsWith(AiccRd.ListeningAssetTypePrefix, StringComparison.Ordinal);
 
     public IReadOnlyList<AiccValidationIssue> Validate(AiccAsset asset, string contentJson)
     {
@@ -373,7 +390,7 @@ public sealed class AiccRdValidator : IAiccAssetValidator
         {
         }
 
-        if (paper is null) return [new AiccValidationIssue(AiccSeverities.Critical, "other", "$", "", "The content is not a Reading paper.")];
+        if (paper is null) return [new AiccValidationIssue(AiccSeverities.Critical, "other", "$", "", "The content is not a factory paper.")];
         return AiccRdReport.PaperProblems(paper)
             .Select(p => new AiccValidationIssue(AiccSeverities.High, p.Check == "keys" ? AiccFindingCategories.WrongAnswerKey : "other", p.ItemId ?? p.Check, "", p.Detail))
             .ToList();

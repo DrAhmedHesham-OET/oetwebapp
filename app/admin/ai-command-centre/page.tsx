@@ -40,7 +40,8 @@ const TABS: HubTab[] = [
   { id: 'ledger', label: 'Usage ledger', permissions: VIEW, render: () => <Ledger /> },
   { id: 'writing', label: 'Writing Factory', permissions: VIEW, render: () => <WritingStudio /> },
   { id: 'speaking', label: 'Speaking Factory', permissions: VIEW, render: () => <SpeakingStudio /> },
-  { id: 'reading', label: 'Reading Factory', permissions: VIEW, render: () => <ReadingFactory /> },
+  { id: 'reading', label: 'Reading Factory', permissions: VIEW, render: () => <ReadingFactory key="reading" /> },
+  { id: 'listening', label: 'Listening Factory', permissions: VIEW, render: () => <ReadingFactory key="listening" skill="listening" /> },
   { id: 'bulk', label: 'Bulk upload and review', permissions: VIEW, render: () => <Bulk /> },
   { id: 'voice', label: 'Voice Studio', permissions: VIEW, render: () => <VoiceStudio /> },
   { id: 'foundations', label: 'Reading and Listening', permissions: VIEW, render: () => <Foundations /> },
@@ -63,7 +64,7 @@ export default function AdminAiCommandCentrePage() {
     <AdminPageShell>
       <PageHeader
         title="AI Command Centre"
-        description="Agents, release bundles, jobs, content versions, human approval and the audit trail. The Reading Factory makes supervised Part A drafts; the Listening factory is PLANNED until its rulebook is approved."
+        description="Agents, release bundles, jobs, content versions, human approval and the audit trail. The Reading and Listening factories make supervised drafts; nothing is published to learners, and no Listening audio is produced."
       />
       <Suspense fallback={null}>
         <HubTabs tabs={TABS} />

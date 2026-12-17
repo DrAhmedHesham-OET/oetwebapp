@@ -195,17 +195,17 @@ public static partial class Tunables
         false);
 
     public static readonly Tunable<string> AiccReadingSolverProvider = Text(
-        "aicc.reading.solver_provider", AreaAiCommandCentre, "Reading Factory: provider of the no-key solver",
+        "aicc.reading.solver_provider", AreaAiCommandCentre, "Reading and Listening factories: provider of the no-key solver",
         "Provider code that answers a new Reading paper without seeing its key. It must be a different model family from the writer and never a Claude provider, and it must be on the allowed providers list. Default gemini-text.",
         "gemini-text");
 
     public static readonly Tunable<string> AiccReadingSolverModel = Text(
-        "aicc.reading.solver_model", AreaAiCommandCentre, "Reading Factory: model of the no-key solver",
+        "aicc.reading.solver_model", AreaAiCommandCentre, "Reading and Listening factories: model of the no-key solver",
         "Model id used on the solver provider. Default gemini-3.5-flash.",
         "gemini-3.5-flash");
 
     public static readonly Tunable<int> AiccReadingMaxOutputTokens = Int(
-        "aicc.reading.max_output_tokens", AreaAiCommandCentre, "Reading Factory: writer output ceiling",
+        "aicc.reading.max_output_tokens", AreaAiCommandCentre, "Reading and Listening factories: writer output ceiling",
         "The max_tokens sent on a Reading Factory writer call that thinks (thinking tokens count against it). A reply that does not fit is cut and the step fails. Default 128000, the Claude 5 output maximum.",
         128000, 16000, 200000, "tokens");
 }

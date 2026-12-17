@@ -90,8 +90,9 @@ function SkillCard({ s, canEdit, onRan }: { s: FdSkillReadiness; canEdit: boolea
             </p>
             <p className="text-xs text-admin-fg-muted">
               {s.agent.activation === 'active'
-                ? 'This factory agent is registered as ACTIVE (the owner’s decision). This screen still never generates or publishes anything. The dependencies still recorded as missing:'
-                : 'NOT BUILT. Generation, voice casting and publication stay disabled until the owner supplies and approves these. Each is a named dependency, not a thing that exists yet:'}
+                ? 'This factory agent is registered as ACTIVE (the owner’s decision). This screen still never generates or publishes anything.'
+                : 'Not active. Activate it on the Agents and bundles tab after its source pack is uploaded on its factory tab.'}
+              {s.agent.missingDependencies.length > 0 ? ' Still recorded as missing:' : ''}
             </p>
             <ul className="list-disc space-y-0.5 pl-5 text-xs">
               {s.agent.missingDependencies.map((d) => (

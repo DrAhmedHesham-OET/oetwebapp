@@ -5,11 +5,25 @@ import { Badge } from '@/components/admin/ui/badge';
 import { Button } from '@/components/admin/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/admin/ui/card';
 import { aiCommandCentreApi } from '@/lib/api/ai-command-centre';
-import { aiccReadingApi, type RdAudience, type RdFormat, type RdJob, type RdPart, type RdVersion } from '@/lib/api/aicc-reading';
+import { aiccFactoryApi, type RdApi, type RdAudience, type RdFormat, type RdJob, type RdPart, type RdSkill, type RdVersion } from '@/lib/api/aicc-reading';
 import { saveBlob } from '@/lib/api/aicc-library';
 import { Notice, StatusBadge, errorText, fieldClass, formatTime, tableClass, tdClass, thClass, useAccData, useCanEdit, useIsSuperAdmin } from './shared';
 
 type Msg = { tone: 'error' | 'ok'; text: string } | null;
+
+const SKILLS = {
+  reading: {
+    name: 'Reading',
+    about: 'Supervised prototype. Parts A, B and C are drafted one at a time. Nothing here is published or imported into the learner Reading platform.',
+    parts: { A: 'four texts, 20 questions', B: 'six extracts, 6 questions', C: 'two texts, 16 questions' },
+  },
+  listening: {
+    name: 'Listening',
+    about:
+      'Supervised drafts of scripts, questions and keys. Parts A, B and C are drafted one at a time. No audio is produced here, and nothing is published or imported into the learner Listening platform.',
+    parts: { A: 'two consultations, 24 questions', B: 'six extracts, 6 questions', C: 'two presentations, 12 questions' },
+  },
+} as const;
 
 const resultTone = (result: string | null) =>
   result === 'PASS' ? 'success' : result === 'FAIL' ? 'danger' : result === 'HOLD' ? 'warning' : 'muted';
@@ -33,7 +47,7 @@ function useAction() {
   return { busy, message, act };
 }
 
-function BlueprintEditor({ job, onAccepted }: { job: RdJob; onAccepted: () => void }) {
+function BlueprintEditor({ api, job, onAccepted }: { api: RdApi; job: RdJob; onAccepted: () => void }) {
   const [text, setText] = useState(job.blueprintJson ?? '');
   const { busy, message, act } = useAction();
   return (
@@ -48,7 +62,7 @@ function BlueprintEditor({ job, onAccepted }: { job: RdJob; onAccepted: () => vo
         loading={busy === 'accept'}
         onClick={() =>
           void act('accept', 'Writing started. Its steps appear below.', async () => {
-            await aiccReadingApi.accept(job.id, text);
+            await api.accept(job.id, text);
             onAccepted();
           })
         }
@@ -65,7 +79,7 @@ const HUMAN_STAGES = [
   ['09', 'Final acceptance (Super Admin)'],
 ] as const;
 
-function SignOffs({ version, onSaved }: { version: RdVersion; onSaved: () => void }) {
+function SignOffs({ api, version, onSaved }: { api: RdApi; version: RdVersion; onSaved: () => void }) {
   const [stage, setStage] = useState('06');
   const [decision, setDecision] = useState('pass');
   const [name, setName] = useState('');
@@ -114,7 +128,7 @@ function SignOffs({ version, onSaved }: { version: RdVersion; onSaved: () => voi
             disabled={!name.trim()}
             onClick={() =>
               void act('signoff', 'Sign-off recorded.', async () => {
-                await aiccReadingApi.signOff(version.versionId, { stage, decision, name, note });
+                await api.signOff(version.versionId, { stage, decision, name, note });
                 setNote('');
                 onSaved();
               })
@@ -129,8 +143,9 @@ function SignOffs({ version, onSaved }: { version: RdVersion; onSaved: () => voi
   );
 }
 
-function ResultCard({ versionId }: { versionId: string }) {
-  const version = useAccData<RdVersion>(() => aiccReadingApi.version(versionId), versionId);
+function ResultCard({ skill, versionId }: { skill: RdSkill; versionId: string }) {
+  const api = aiccFactoryApi[skill];
+  const version = useAccData<RdVersion>(() => api.version(versionId), versionId);
   const { busy, message, act } = useAction();
   const data = version.data?.versionId === versionId ? version.data : null;
 
@@ -143,8 +158,8 @@ function ResultCard({ versionId }: { versionId: string }) {
 
   const download = (audience: RdAudience, format: RdFormat) =>
     void act(`${audience}-${format}`, '', async () => {
-      const blob = await aiccReadingApi.exportFile(versionId, audience, format);
-      saveBlob(blob, `reading-part-${(items[0]?.part ?? 'A').toLowerCase()}-${audience === 'tutor' ? 'tutor-pack' : 'question-paper'}.${format}`);
+      const blob = await api.exportFile(versionId, audience, format);
+      saveBlob(blob, `${skill}-part-${(items[0]?.part ?? 'A').toLowerCase()}-${audience === 'tutor' ? 'tutor-pack' : 'question-paper'}.${format}`);
     });
 
   return (
@@ -223,7 +238,7 @@ function ResultCard({ versionId }: { versionId: string }) {
               ))}
             </ul>
 
-            <SignOffs version={data} onSaved={version.reload} />
+            <SignOffs api={api} version={data} onSaved={version.reload} />
 
             <details>
               <summary className="cursor-pointer">Rule coverage matrix ({data.matrix.length} rules)</summary>
@@ -264,12 +279,14 @@ function ResultCard({ versionId }: { versionId: string }) {
   );
 }
 
-export default function ReadingPanel() {
+export default function ReadingPanel({ skill = 'reading' }: { skill?: RdSkill }) {
+  const api = aiccFactoryApi[skill];
+  const about = SKILLS[skill];
   const canEdit = useCanEdit();
   const isSuper = useIsSuperAdmin();
-  const readiness = useAccData(() => aiccReadingApi.readiness());
-  const source = useAccData(() => aiccReadingApi.source());
-  const jobs = useAccData(() => aiccReadingApi.jobs());
+  const readiness = useAccData(() => api.readiness());
+  const source = useAccData(() => api.source());
+  const jobs = useAccData(() => api.jobs());
   const { busy, message, act } = useAction();
   const [part, setPart] = useState<RdPart>('A');
   const [topic, setTopic] = useState('');
@@ -293,10 +310,8 @@ export default function ReadingPanel() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Reading Factory</CardTitle>
-          <CardDescription>
-            Supervised prototype. Parts A, B and C are drafted one at a time. Nothing here is published or imported into the learner Reading platform.
-          </CardDescription>
+          <CardTitle>{about.name} Factory</CardTitle>
+          <CardDescription>{about.about}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-1 text-sm">
           {readiness.error ? <Notice tone="error">{readiness.error}</Notice> : null}
@@ -329,7 +344,7 @@ export default function ReadingPanel() {
                 loading={busy === 'upload'}
                 onClick={() =>
                   void act('upload', 'Uploaded.', async () => {
-                    await aiccReadingApi.upload(files);
+                    await api.upload(files);
                     source.reload();
                     readiness.reload();
                   })
@@ -384,9 +399,11 @@ export default function ReadingPanel() {
               Part
             </label>
             <select id="rd-part" className={fieldClass} value={part} onChange={(e) => setPart(e.target.value as RdPart)}>
-              <option value="A">Part A: four texts, 20 questions</option>
-              <option value="B">Part B: six extracts, 6 questions</option>
-              <option value="C">Part C: two texts, 16 questions</option>
+              {(['A', 'B', 'C'] as const).map((p) => (
+                <option key={p} value={p}>
+                  Part {p}: {about.parts[p]}
+                </option>
+              ))}
             </select>
             <label className="block text-xs font-medium text-admin-fg-muted" htmlFor="rd-topic">
               Topic
@@ -406,7 +423,7 @@ export default function ReadingPanel() {
               loading={busy === 'plan'}
               onClick={() =>
                 void act('plan', 'Planning started.', async () => {
-                  await aiccReadingApi.plan({ part, topic: topic.trim(), paperId: paperId.trim() || undefined, notes: notes.trim() || undefined });
+                  await api.plan({ part, topic: topic.trim(), paperId: paperId.trim() || undefined, notes: notes.trim() || undefined });
                   jobs.reload();
                 })
               }
@@ -424,12 +441,12 @@ export default function ReadingPanel() {
         </CardHeader>
         <CardContent className="space-y-3 text-sm">
           {jobs.error ? <Notice tone="error">{jobs.error}</Notice> : null}
-          {list.length === 0 && !jobs.loading ? <p className="text-admin-fg-muted">No Reading jobs yet.</p> : null}
+          {list.length === 0 && !jobs.loading ? <p className="text-admin-fg-muted">No {about.name} jobs yet.</p> : null}
           {list.map((job) => (
             <div key={job.id} className="space-y-2 rounded-admin-lg border border-admin-border p-3">
               <p className="flex flex-wrap items-center gap-2">
                 <span className="font-medium">
-                  Part {job.part} {job.kind === 'reading_part_a_plan' ? 'blueprint' : 'draft'}: {job.topic}
+                  Part {job.part} {job.kind.endsWith('_plan') ? 'blueprint' : 'draft'}: {job.topic}
                 </span>
                 <StatusBadge status={job.status} />
                 {job.verdict ? <Badge variant={resultTone(job.verdict)}>{job.verdict}</Badge> : null}
@@ -458,7 +475,7 @@ export default function ReadingPanel() {
                   Resume
                 </Button>
               ) : null}
-              {canEdit && job.status === 'completed' && job.blueprintStatus === 'proposed' ? <BlueprintEditor job={job} onAccepted={jobs.reload} /> : null}
+              {canEdit && job.status === 'completed' && job.blueprintStatus === 'proposed' ? <BlueprintEditor api={api} job={job} onAccepted={jobs.reload} /> : null}
               {job.resultAssetVersionId ? (
                 <Button variant="outline" size="sm" onClick={() => setOpenVersion(job.resultAssetVersionId)}>
                   Open result
@@ -469,7 +486,7 @@ export default function ReadingPanel() {
         </CardContent>
       </Card>
 
-      {openVersion ? <ResultCard versionId={openVersion} /> : null}
+      {openVersion ? <ResultCard skill={skill} versionId={openVersion} /> : null}
     </div>
   );
 }

@@ -27,7 +27,7 @@ public static class AiccRdModels
         var provider = Tunables.AiccReadingSolverProvider.Value.Trim();
         if (Family(provider) == "claude" || Family(provider) == Family(writerProvider))
             throw ApiException.Conflict("aicc_rd_solver_family",
-                $"The no-key solver '{provider}' must be a different model family from the writer and must not be a Claude provider. Change 'Reading Factory: provider of the no-key solver' on the Tunables page.");
+                $"The no-key solver '{provider}' must be a different model family from the writer and must not be a Claude provider. Change 'Reading and Listening factories: provider of the no-key solver' on the Tunables page.");
         return new AiccWrModelConfig(provider, Tunables.AiccReadingSolverModel.Value.Trim(), null);
     }
 }
@@ -40,9 +40,11 @@ public abstract class AiccRdStepBase(IAiccRdSourceService source, IAiccModelCall
 
     public async Task<AiccStepResult> ExecuteAsync(AiccStepContext context, CancellationToken ct)
     {
+        var skill = AiccSkills.Reading;
         try
         {
-            return await RunAsync(context, await source.LoadAsync(ct), ct);
+            skill = PartOf(State(context)).Skill;
+            return await RunAsync(context, await source.LoadAsync(skill, ct), ct);
         }
         catch (ApiException ex)
         {
@@ -50,7 +52,7 @@ public abstract class AiccRdStepBase(IAiccRdSourceService source, IAiccModelCall
         }
         catch (Exception ex) when (ex is RulebookNotFoundException or PromptNotGroundedException)
         {
-            return new AiccStepResult(false, null, $"No platform Reading rulebook can ground this call: {ex.Message}", Retryable: false);
+            return new AiccStepResult(false, null, $"No platform {AiccRd.Name(skill)} rulebook can ground this call: {ex.Message}", Retryable: false);
         }
     }
 
@@ -74,7 +76,7 @@ public abstract class AiccRdStepBase(IAiccRdSourceService source, IAiccModelCall
         for (var call = 1; call <= 2; call++)
         {
             // Unique per run, attempt and call: the gateway refuses a repeated (resource, version), so a retried or resumed step must not reuse one.
-            var reply = await caller.CallAsync(new AiccModelCallRequest(purpose, ctx.Job.AgentId, AiccSkills.Reading, null, null, null, role,
+            var reply = await caller.CallAsync(new AiccModelCallRequest(purpose, ctx.Job.AgentId, PartOf(State(ctx)).Skill, null, null, null, role,
                 cfg.Provider, cfg.Model, cfg.Effort, prompt, ctx.Job.CreatedBy, $"rd:{ctx.Job.Id}:{role}", ctx.Job.Id, ctx.Step.Id,
                 CallNumber: ctx.Job.Version * 100 + ctx.Step.AttemptCount * 10 + call, UserCachePrefixChars: cachePrefix,
                 MaxOutputTokens: Tunables.AiccReadingMaxOutputTokens.Value), ct);
@@ -92,7 +94,7 @@ public abstract class AiccRdStepBase(IAiccRdSourceService source, IAiccModelCall
     protected static bool AnswersEvery(JsonArray answers, JsonArray questions)
         => Objects(questions).All(q => Objects(answers).Any(a => Str(a, "id") == Str(q, "id")));
 
-    protected static AiccRdPart PartOf(JsonObject state) => AiccRdPart.Of(Str(state, "part"));
+    protected static AiccRdPart PartOf(JsonObject state) => AiccRdPart.Of(Str(state, "part"), Str(state, "skill"));
 
     /// <param name="labels">Passage labels by id, for the parts whose questions are printed under their own text. Never given for Part A,
     /// where the text is the answer.</param>
@@ -107,6 +109,8 @@ public abstract class AiccRdStepBase(IAiccRdSourceService source, IAiccModelCall
             ["options"] = (item["revised"] as JsonObject)?["options"]?.DeepClone(),
         };
         if (labels is not null && labels.TryGetValue(Str(item, "text_ref") ?? "", out var label)) question["text"] = label;
+        // A note-completion line is printed under its heading.
+        if ((item["revised"] as JsonObject)?["heading"] is { } heading) question["heading"] = heading.DeepClone();
         return question;
     }
 }
@@ -121,7 +125,8 @@ public sealed class AiccRdPlanStep(IAiccRdSourceService source, IAiccModelCaller
     {
         var commission = State(ctx);
         var part = PartOf(commission);
-        var registers = await db.AiccAssets.AsNoTracking().Where(a => a.AssetType.StartsWith(AiccRd.AssetTypePrefix))
+        var typePrefix = AiccRd.TypePrefix(part.Skill);
+        var registers = await db.AiccAssets.AsNoTracking().Where(a => a.AssetType.StartsWith(typePrefix))
             .OrderByDescending(a => a.CreatedAt).Take(200).Select(a => new { a.Title, a.Topic }).ToListAsync(ct);
         var prefix = RulebookPrefix(pack);
         var prompt = prefix
@@ -129,7 +134,8 @@ public sealed class AiccRdPlanStep(IAiccRdSourceService source, IAiccModelCaller
                          .Replace("{COMMISSION}", commission.ToJsonString())
                          .Replace("{REGISTERS}", JsonSupport.Serialize(registers))
                      + $"\n\nThis run builds Part {part.Letter} only: {part.Shape}. Plan only Part {part.Letter}: give blueprint.{part.BlueprintKey} with word_range and per_text_range as two numbers each and item_mix "
-                     + $"as a count per item type ({part.ChoiceType ?? "MatchingTextReference, ShortAnswer, SentenceCompletion"}), and a source plan for the Part {part.Letter} texts.";
+                     + $"as a count per item type ({part.ChoiceType ?? (part.Listening ? AiccRd.Gap : "MatchingTextReference, ShortAnswer, SentenceCompletion")}), "
+                     + $"and a source plan for the Part {part.Letter} {(part.Listening ? "scripts" : "texts")}.";
 
         var plan = await AskAsync(ctx, AiccPurposes.Generation, "rd_planner", AiccRdModels.Writer(ctx.Bundle), prompt, pack[AiccRdFiles.PlannerIo], prefix.Length, reply =>
             ParseObject(reply.Completion) is { } o
@@ -137,8 +143,8 @@ public sealed class AiccRdPlanStep(IAiccRdSourceService source, IAiccModelCaller
             && AiccRdBlueprint.Usable(o["blueprint"], part) ? o : null, ct);
 
         var paperId = Str(commission, "paperId") is { Length: > 0 } given ? given : Str(plan["blueprint"], "paper_id");
-        if (string.IsNullOrWhiteSpace(paperId)) paperId = $"READING-{part.Letter}-" + ctx.Job.Id[..Math.Min(8, ctx.Job.Id.Length)];
-        var body = new JsonObject
+        if (string.IsNullOrWhiteSpace(paperId)) paperId = $"{part.SkillName.ToUpperInvariant()}-{part.Letter}-" + ctx.Job.Id[..Math.Min(8, ctx.Job.Id.Length)];
+        var planned = new JsonObject
         {
             ["part"] = part.Letter,
             ["topic"] = Str(commission, "topic"),
@@ -146,7 +152,9 @@ public sealed class AiccRdPlanStep(IAiccRdSourceService source, IAiccModelCaller
             ["blueprint"] = plan["blueprint"]?.DeepClone(),
             ["sourcePlan"] = plan["source_plan"]?.DeepClone(),
             ["clashesChecked"] = plan["clashes_checked"]?.DeepClone(),
-        }.ToJsonString();
+        };
+        if (part.Listening) planned["skill"] = part.Skill;
+        var body = planned.ToJsonString();
 
         var doc = await db.AiccDocuments.FirstOrDefaultAsync(d => d.Kind == AiccRd.DocBlueprint && d.RefId == ctx.Job.Id, ct);
         if (doc is null)
@@ -178,7 +186,8 @@ public sealed class AiccRdPassagesStep(IAiccRdSourceService source, IAiccModelCa
                      + PromptBody(pack[AiccRdFiles.PassagePrompt])
                          .Replace("{BLUEPRINT}", state["blueprint"]?.ToJsonString() ?? "{}")
                          .Replace("{SOURCE_PLAN}", state["sourcePlan"]?.ToJsonString() ?? "[]")
-                     + $"\n\nThis run builds Part {part.Letter} only. Return exactly {part.TextKeys.Count} passages with part \"{part.Letter}\", labelled {part.TextLabel(0)} to {part.TextLabel(part.TextKeys.Count - 1)}.";
+                     + $"\n\nThis run builds Part {part.Letter} only. Return exactly {part.TextKeys.Count} passages with part \"{part.Letter}\", labelled {part.TextLabel(0)} to {part.TextLabel(part.TextKeys.Count - 1)}."
+                     + (part.Listening ? " Each passage is the script of one recording: its body holds one speaker turn per line, written as 'Speaker: words'." : "");
 
         var written = await AskAsync(ctx, AiccPurposes.Generation, "rd_passage_writer", AiccRdModels.Writer(ctx.Bundle), prompt, pack[AiccRdFiles.PassageIo], prefix.Length, reply =>
         {
@@ -229,12 +238,12 @@ public sealed class AiccRdItemsStep(IAiccRdSourceService source, IAiccModelCalle
             .Select(p => new JsonObject { ["id"] = Str(p, "id"), ["label"] = Str(p, "label"), ["title"] = Str(p, "title"), ["body"] = Str(p, "body") }).ToList();
         var prefix = RulebookPrefix(pack) + "RUBRIC\n" + pack[AiccRdFiles.Rubric] + "\n\nLABELLED EXAMPLES\n" + pack[AiccRdFiles.Exemplars] + "\n\n";
 
-        // ponytail: Part C goes one text per call because sixteen four-option items with their reasons do not fit one reply; a failed second call repeats the first.
-        var batches = part == AiccRdPart.C
-            ? texts.Select((t, i) => (Texts: new[] { t }, First: part.FirstNumber + i * 8, Count: 8, Role: $"rd_item_writer_{i + 1}")).ToList()
+        // ponytail: a long part goes one text per call because all its items with their reasons do not fit one reply; a failed second call repeats the first.
+        var batches = part.PerText > 0
+            ? texts.Select((t, i) => (Texts: new[] { t }, First: part.FirstNumber + i * part.PerText, Count: part.PerText, Role: $"rd_item_writer_{i + 1}")).ToList()
             : new[] { (Texts: texts.ToArray(), First: part.FirstNumber, Count: part.Items, Role: "rd_item_writer") }.ToList();
 
-        var paperId = Str(state, "paperId") ?? "READING-" + part.Letter;
+        var paperId = Str(state, "paperId") ?? part.SkillName.ToUpperInvariant() + "-" + part.Letter;
         var items = new JsonArray();
         foreach (var batch in batches)
         {
@@ -254,7 +263,7 @@ public sealed class AiccRdItemsStep(IAiccRdSourceService source, IAiccModelCalle
                 // Numbers must be distinct: they become the item ids the solver answers by.
                 if (own.Count == 0 || own.Any(i => Int(i, "number") is null || string.IsNullOrWhiteSpace(Str(i["revised"], "stem")) || string.IsNullOrWhiteSpace(Str(i["revised"], "key")))
                     || own.Select(i => Int(i, "number")).Distinct().Count() != own.Count) return null;
-                if (part.ChoiceType is null) return own;
+                if (part.ChoiceType is null) return !part.Listening || own.Count == batch.Count ? own : null;
                 return own.Count == batch.Count && own.All(i => i["revised"] is JsonObject r && r["options"] is JsonObject options && options.Count == part.Options
                     && TextLetter(Str(r, "key")) is { } letter && options.ContainsKey(letter)) ? own : null;
             }, ct);
@@ -264,14 +273,14 @@ public sealed class AiccRdItemsStep(IAiccRdSourceService source, IAiccModelCalle
                 var i = written[n];
                 var revised = i["revised"]?.DeepClone().AsObject() ?? new JsonObject();
                 if (part.ChoiceType is not null) revised["key"] = TextLetter(Str(revised, "key"));
-                // Part A keeps the writer's numbers; a choice part is numbered by the code, in the writer's order.
-                var number = part.ChoiceType is null ? Int(i, "number")!.Value : batch.First + n;
+                // Reading Part A keeps the writer's numbers; every other part is numbered by the code, in the writer's order.
+                var number = part.ChoiceType is null && !part.Listening ? Int(i, "number")!.Value : batch.First + n;
                 items.Add(new JsonObject
                 {
                     ["id"] = $"{paperId}-{part.Letter}{number:00}",
                     ["part"] = part.Letter,
                     ["number"] = number,
-                    ["type"] = part.ChoiceType ?? Str(i, "type"),
+                    ["type"] = part.ChoiceType ?? (part.Listening ? AiccRd.Gap : Str(i, "type")),
                     ["text_ref"] = Str(i, "text_ref"),
                     ["revised"] = revised,
                     ["evidence"] = i["evidence"]?.DeepClone(),
@@ -288,6 +297,12 @@ public sealed class AiccRdItemsStep(IAiccRdSourceService source, IAiccModelCalle
 
     private static string ItemBrief(AiccRdPart part, int first, int count)
     {
+        if (part.ChoiceType is null && part.Listening)
+            return $"\n\nThis run builds Part A only. Return exactly {count} items numbered {first} to {first + count - 1}, all on the one script given. text_ref is the id of that script. "
+                   + "type is NoteCompletion. revised is {\"heading\": the note heading the line sits under, \"stem\": the printed note line with the gap written as ______, "
+                   + "\"key\": the word or short phrase that fills the gap, \"accepted\": [other accepted written forms]}. The key is copied word for word from the script, "
+                   + "the gaps follow the order in which the answers are heard, and no stem contains its own key. "
+                   + "evidence is {\"quote\": words copied exactly from that script, \"location\": where they are}.";
         if (part.ChoiceType is null)
             return "\n\nThis run builds Part A only. Return only Part A items, numbered from 1. text_ref is the id of the passage the item rests on. "
                    + "type is MatchingTextReference, ShortAnswer or SentenceCompletion, in the numbers the blueprint's item_mix gives. "
@@ -296,7 +311,7 @@ public sealed class AiccRdItemsStep(IAiccRdSourceService source, IAiccModelCalle
                    + "evidence is {\"quote\": words copied exactly from that passage, \"location\": where they are}.";
 
         var letters = string.Join(", ", "ABCD".Take(part.Options).Select(l => $"\"{l}\": option text"));
-        var coverage = part == AiccRdPart.B ? "exactly one item for each extract, in extract order" : "all on the one passage given, in the order their evidence appears in it";
+        var coverage = part.Letter == "B" ? "exactly one item for each extract, in extract order" : "all on the one passage given, in the order their evidence appears in it";
         return $"\n\nThis run builds Part {part.Letter} only. Return exactly {count} items numbered {first} to {first + count - 1}: {coverage}. "
                + $"type is {part.ChoiceType}. text_ref is the id of the passage the item rests on. "
                + "revised is {\"stem\": the printed question, \"options\": {" + letters + "}, \"key\": the letter of the one correct option}. "
@@ -316,7 +331,8 @@ public sealed class AiccRdSolveStep(IAiccRdSourceService source, IAiccModelCalle
         var state = State(ctx);
         var solver = AiccRdModels.Solver(AiccRdModels.Writer(ctx.Bundle).Provider);
         var texts = string.Join("\n\n", Objects(state["passages"]).Select(p => $"{Str(p, "label")}: {Str(p, "title")}\n{Str(p, "body")}"));
-        var labels = PartOf(state).ChoiceType is null ? null
+        // Reading Part A never says which text a question is on: that is its answer. A listening gap belongs to one recording.
+        var labels = PartOf(state) is { ChoiceType: null, Listening: false } ? null
             : Objects(state["passages"]).ToDictionary(p => Str(p, "id") ?? "", p => Str(p, "label") ?? "");
         var questions = new JsonArray(Objects(state["items"]).Select(i => (JsonNode?)Question(i, labels)).ToArray());
         var prompt = PromptBody(pack[AiccRdFiles.SolverPrompt]).Replace("{TEXTS}", texts).Replace("{QUESTIONS}", questions.ToJsonString())
@@ -388,13 +404,13 @@ public sealed class AiccRdValidateStep(
 
         var part = PartOf(state);
         var topic = Str(state, "topic") ?? "Part " + part.Letter;
-        var title = $"Reading Part {part.Letter}: " + topic;
+        var title = $"{part.SkillName} Part {part.Letter}: " + topic;
         // The job was created and run by a person who held the Content Editor role. This actor cannot approve, stage or publish.
-        var actor = new AiccActor(ctx.Job.CreatedBy, "Reading Factory", AiccActor.RoleContentEditor);
+        var actor = new AiccActor(ctx.Job.CreatedBy, part.SkillName + " Factory", AiccActor.RoleContentEditor);
         var result = await tx.RunAsync(async () =>
         {
             var detail = await assets.CreateAssetAsync(new AiccCreateAssetRequest(
-                AiccSkills.Reading, null, part.AssetType, topic.Length > 256 ? topic[..256] : topic, null, title.Length > 256 ? title[..256] : title,
+                part.Skill, null, part.AssetType, topic.Length > 256 ? topic[..256] : topic, null, title.Length > 256 ? title[..256] : title,
                 paper.ToJsonString(), ctx.Bundle.Id, matrix.FirstOrDefault()?.Version ?? ctx.Bundle.RulebookVersion, false), actor, ct);
             var saving = new AiccRdResult(detail.Asset.Id, detail.Versions.OrderBy(v => v.VersionNumber).First().Id, verdict, checks, matrix);
             db.AiccDocuments.Add(new AiccDocument
@@ -455,9 +471,9 @@ public sealed class AiccRdValidateStep(
         var topic = Str(state, "topic") ?? "Part " + part.Letter;
         var paper = new JsonObject
         {
-            ["paper_id"] = Str(state, "paperId") ?? "READING-" + part.Letter,
-            ["skill"] = "Reading",
-            ["title"] = $"Reading Part {part.Letter}: " + topic,
+            ["paper_id"] = Str(state, "paperId") ?? part.SkillName.ToUpperInvariant() + "-" + part.Letter,
+            ["skill"] = part.SkillName,
+            ["title"] = $"{part.SkillName} Part {part.Letter}: " + topic,
             ["version"] = "draft-1",
             ["previous_version"] = null,
             ["topics"] = new JsonObject { [part.BlueprintKey] = topic },

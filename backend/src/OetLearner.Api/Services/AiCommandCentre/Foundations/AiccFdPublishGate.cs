@@ -21,6 +21,10 @@ public sealed class AiccFdPublishGate(LearnerDbContext db) : IAiccPublishGate
         if (asset.Skill == AiccSkills.Reading)
             return "Reading publication is not built: the Reading factory makes supervised drafts only and nothing is published or imported into the learner Reading platform.";
 
+        // The Listening factory can likewise be activated to make drafts; publishing them is not built either.
+        if (asset.AssetType.StartsWith(ReadingFactory.AiccRd.ListeningAssetTypePrefix, StringComparison.Ordinal))
+            return "Listening publication of factory drafts is not built: nothing is published or imported into the learner Listening platform.";
+
         if (asset.Skill == AiccSkills.Listening)
         {
             var activation = await db.AiccAgents.AsNoTracking().Where(a => a.Id == AiccAgentTypes.ListeningFactory).Select(a => a.Activation).FirstOrDefaultAsync(ct);

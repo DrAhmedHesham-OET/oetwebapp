@@ -729,7 +729,7 @@ export default function PlaygroundPanel() {
               {cat.skills.map((s) => (
                 <option key={s} value={s}>
                   {s}
-                  {cat.playableSkills.includes(s) ? '' : ' (not built)'}
+                  {cat.playableSkills.includes(s) ? '' : ' (factory tab)'}
                 </option>
               ))}
             </select>
@@ -803,8 +803,7 @@ export default function PlaygroundPanel() {
           {skillBlocked ? (
             <div className="md:col-span-3">
               <Notice tone="info">
-                {form.skill === 'reading' ? 'Reading' : 'Listening'} generation is not built: its factory stays PLANNED until you supply and approve its rulebook and source package, so the
-                Playground refuses it.
+                The Playground does not generate {form.skill === 'reading' ? 'Reading' : 'Listening'}. Make drafts on the {form.skill === 'reading' ? 'Reading' : 'Listening'} Factory tab.
               </Notice>
             </div>
           ) : null}

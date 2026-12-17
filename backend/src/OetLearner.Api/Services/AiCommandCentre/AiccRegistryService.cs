@@ -71,12 +71,10 @@ public sealed class AiccRegistryService(LearnerDbContext db, IAiccTransaction tx
             "Creates structured Speaking scenarios and paired cards, runs simulations, assigns voices from the current live voices (OpenAI GPT-Live primary, Gemini Live fallback) and publishes to mocks and the Live Virtual Patient. Test this card live is a real spoken conversation with the patient on the live voice provider; it does not touch the live Speaking system or any candidate record."),
         new(AiccAgentTypes.ReadingFactory, AiccSkills.Reading, "Reading Exam Factory", AiccActivation.Planned, AiccRuntimeBinding.NotApplicable,
             [],
-            "Part A supervised prototype only: draft Part A papers made from the source pack uploaded on the Reading Factory tab. It can be activated only with a complete source pack. Parts B and C are not built, and nothing is published or imported into the learner Reading platform."),
+            "Supervised drafts of Parts A, B and C, made from the source pack uploaded on the Reading Factory tab. It can be activated only with a complete source pack. Nothing is published or imported into the learner Reading platform."),
         new(AiccAgentTypes.ListeningFactory, AiccSkills.Listening, "Listening Factory and Audio Lab", AiccActivation.Planned, AiccRuntimeBinding.NotApplicable,
-            ["owner: final approved Listening rulebook", "owner: Listening examination blueprint (Part A 24, Part B 6, Part C 12)",
-             "owner: expert-authored scripts, source transcripts and audio", "owner: audio requirements and approved ElevenLabs voice presets",
-             "owner: approval of the content-production and review policies"],
-            "NOT BUILT. Foundations only: audio-segment schemas, voice-adapter readiness and QA interfaces. Generation, voice casting and audio production stay disabled until activation."),
+            [],
+            "Text side only: supervised draft scripts, questions and keys for Parts A, B and C, made from the source pack uploaded on the Listening Factory tab. It can be activated only with a complete source pack. Audio is not produced (the ElevenLabs spend and voices need written approval), and nothing is published or imported into the learner Listening platform."),
     ];
 
     public async Task EnsureSeededAsync(CancellationToken ct)
@@ -150,13 +148,15 @@ public sealed class AiccRegistryService(LearnerDbContext db, IAiccTransaction tx
                     throw ApiException.Conflict("aicc_build_dependencies_open",
                         $"{agent.DisplayName} still has unbuilt parts and cannot be activated: {string.Join("; ", build)}.");
 
-                // The Reading factory's dependency is its uploaded source pack, so it is checked against what is stored now.
-                if (agent.Id == AiccAgentTypes.ReadingFactory)
+                // The Reading and Listening factories depend on their uploaded source pack, so it is checked against what is stored now.
+                if (agent.Id == AiccAgentTypes.ReadingFactory || agent.Id == AiccAgentTypes.ListeningFactory)
                 {
-                    var files = await db.AiccDocuments.AsNoTracking().Where(d => d.Kind == ReadingFactory.AiccRd.DocSource).Select(d => d.RefId).ToListAsync(ct);
+                    var listening = agent.Id == AiccAgentTypes.ListeningFactory;
+                    var kind = listening ? ReadingFactory.AiccRd.DocListeningSource : ReadingFactory.AiccRd.DocSource;
+                    var files = await db.AiccDocuments.AsNoTracking().Where(d => d.Kind == kind).Select(d => d.RefId).ToListAsync(ct);
                     var absent = ReadingFactory.AiccRdFiles.Missing(files);
                     if (absent.Count > 0)
-                        throw ApiException.Conflict("aicc_reading_source_incomplete",
+                        throw ApiException.Conflict(listening ? "aicc_listening_source_incomplete" : "aicc_reading_source_incomplete",
                             $"{agent.DisplayName} cannot be activated until its source pack is complete. Upload: {string.Join(", ", absent)}.");
                 }
             }

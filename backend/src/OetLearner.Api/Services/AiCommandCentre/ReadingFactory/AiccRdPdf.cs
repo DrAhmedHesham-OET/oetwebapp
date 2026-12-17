@@ -19,11 +19,37 @@ internal static class AiccRdPdf
     {
         var title = Str(candidate, "title") ?? "Reading";
         var questions = Objects(candidate["questions"]);
+        // A listening candidate file never carries the script: it holds the question paper and the answer sheet only.
+        var listening = AiccRd.IsListening(Str(candidate, "skill"));
         // Parts B and C print each text followed by its own questions; Part A keeps the separate text booklet.
         var paired = questions.Any(q => Str(q, "text") is not null);
         return Document.Create(document =>
         {
-            if (paired)
+            if (listening)
+            {
+                document.Page(page => Frame(page, title + " - Question paper", draft, column =>
+                {
+                    foreach (var recording in questions.GroupBy(q => Str(q, "text") ?? ""))
+                    {
+                        column.Item().PaddingTop(10).Text(recording.Key).FontSize(12).Bold();
+                        column.Item().Text(Instruction(Str(recording.First(), "type") ?? "", listening: true)).Italic();
+                        var heading = "";
+                        foreach (var question in recording)
+                        {
+                            if (Str(question, "heading") is { Length: > 0 } next && next != heading)
+                            {
+                                heading = next;
+                                column.Item().PaddingTop(6).Text(next).Bold();
+                            }
+
+                            Ask(column, question);
+                            // Room to write while the recording plays.
+                            column.Item().Height(8);
+                        }
+                    }
+                }));
+            }
+            else if (paired)
             {
                 document.Page(page => Frame(page, title, draft, column =>
                 {
@@ -111,6 +137,7 @@ internal static class AiccRdPdf
                 }
 
                 column.Item().PageBreak();
+                if (AiccRd.IsListening(Str(paper, "skill"))) column.Item().Text("Scripts (never shown to candidates)").Bold();
                 foreach (var text in Objects(paper["texts"])) Passage(column, text);
             }));
             if (result is not null)
@@ -122,9 +149,11 @@ internal static class AiccRdPdf
                 }));
         }).GeneratePdf();
 
-    private static string Instruction(string type) => type switch
+    private static string Instruction(string type, bool listening = false) => type switch
     {
         AiccRd.Matching => "Write the letter of the text (A, B, C or D) that answers each question.",
+        AiccRd.Gap => "Complete the notes with the word or short phrase you hear.",
+        "MultipleChoice3" when listening => "Choose the answer (A, B or C) that fits best according to what you hear.",
         "MultipleChoice3" => "Choose the answer (A, B or C) that fits best according to the text.",
         "MultipleChoice4" => "Choose the answer (A, B, C or D) that fits best according to the text.",
         "SentenceCompletion" => "Complete each sentence with a word or short phrase from one of the texts.",

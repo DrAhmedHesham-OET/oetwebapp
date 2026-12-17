@@ -1,7 +1,5 @@
-/** Typed client for the Reading Factory (`/v1/admin/ai-command-centre/reading`). The server enforces every permission and check. */
+/** Typed client for the Reading and Listening factories (`/v1/admin/ai-command-centre/{reading,listening}`). The server enforces every permission and check. */
 import { apiClient, fetchAuthorizedBlob } from '@/lib/api';
-
-const base = '/v1/admin/ai-command-centre/reading';
 
 export interface RdReadiness {
   ready: boolean;
@@ -15,7 +13,7 @@ export interface RdSourceList {
 
 export interface RdJob {
   id: string;
-  kind: 'reading_part_a_plan' | 'reading_part_a_write';
+  kind: 'reading_part_a_plan' | 'reading_part_a_write' | 'listening_plan' | 'listening_write';
   part: RdPart;
   status: string;
   errorMessage: string | null;
@@ -53,7 +51,7 @@ export type RdPart = 'A' | 'B' | 'C';
 export type RdAudience = 'candidate' | 'tutor';
 export type RdFormat = 'pdf' | 'json';
 
-export const aiccReadingApi = {
+const factoryApi = (base: string) => ({
   readiness: () => apiClient.get<RdReadiness>(`${base}/readiness`),
   source: () => apiClient.get<RdSourceList>(`${base}/source`),
   upload: (files: File[]) => {
@@ -70,4 +68,12 @@ export const aiccReadingApi = {
     apiClient.post<RdVersion>(`${base}/versions/${encodeURIComponent(versionId)}/signoff`, input),
   exportFile: (versionId: string, audience: RdAudience, format: RdFormat) =>
     fetchAuthorizedBlob(`${base}/versions/${encodeURIComponent(versionId)}/export?audience=${audience}&format=${format}`),
+});
+
+export type RdSkill = 'reading' | 'listening';
+export type RdApi = ReturnType<typeof factoryApi>;
+
+export const aiccFactoryApi: Record<RdSkill, RdApi> = {
+  reading: factoryApi('/v1/admin/ai-command-centre/reading'),
+  listening: factoryApi('/v1/admin/ai-command-centre/listening'),
 };
