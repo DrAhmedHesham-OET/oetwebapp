@@ -292,6 +292,11 @@ public static partial class Tunables
         "With no active API-credit grant on record, leave the paid API hop out of grading and reviewer runs (Claude Max, then Gemini, serve) instead of assuming the API is free. Recording a grant with usable credit brings the API back first on the next run.",
         true, configKey: "AiPipeline:CreditGuard:GuardUnverifiedCredit");
 
+    public static readonly Tunable<bool> AiCreditGuardAllFeatures = Bool(
+        "ai.credit_guard_all_features", AreaAiCore, "Skip the paid API in every AI feature",
+        "While the API credit is exhausted, expired or unverified, no AI feature calls the paid API. A feature with a Claude Max retry or its own fallback uses that; one without fails as it does with no credit. Off: only grading and reviewer runs skip it. Default: on.",
+        true);
+
     public static readonly Tunable<IReadOnlyList<string>> AiRetiredProviderCodes = Csv(
         "ai.retired_provider_codes", AreaAiCore, "Retired provider accounts",
         "Provider codes that no AI pipeline stage may run, even when a saved order still lists them. Default: writing-claude-sub-2, because the owner authorises ONE Claude Max account (writing-claude-sub) only. The record, its history and the saved hop are kept; clear the value only on the owner's written word.",

@@ -77,6 +77,10 @@ public interface IAiCreditGuard
 {
     Task<AiCreditGuardState> GetStateAsync(CancellationToken ct);
     Task<AiPipelinePlan> ApplyAsync(AiPipelinePlan plan, ILogger logger, CancellationToken ct);
+
+    /// <summary>True when no call may go to this provider: it is the guarded paid API and its credit is exhausted,
+    /// expired or unverified. Covers the features outside the grading and reviewer stages (owner, 17 Dec 2026).</summary>
+    Task<bool> BlocksAsync(string providerCode, CancellationToken ct);
 }
 
 /// <summary>
@@ -175,6 +179,22 @@ public sealed class AiCreditGuard(
             CachedAt = clock.GetUtcNow();
         }
         return state;
+    }
+
+    public async Task<bool> BlocksAsync(string providerCode, CancellationToken ct)
+    {
+        if (!OetLearner.Api.Services.TunableConfig.Tunables.AiCreditGuardAllFeatures.Value
+            || !string.Equals(providerCode, Options.ProviderCode, StringComparison.OrdinalIgnoreCase)) return false;
+        try
+        {
+            return (await GetStateAsync(ct)).Mode is AiCreditGuardMode.Skipped or AiCreditGuardMode.Unverified;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // An unreadable guard never switches a feature off; the API's own credit error still fails over.
+            logger.LogWarning(ex, "Credit guard state could not be read for {Provider}; the call goes ahead.", providerCode);
+            return false;
+        }
     }
 
     /// <summary>Drops the cached snapshot (used after an admin edits grants).</summary>

@@ -62,7 +62,8 @@ public sealed class AiGatewayService(
     ITypeSafeJudgmentService? judgments = null,
     Microsoft.Extensions.Options.IOptions<OetLearner.Api.Configuration.TypeSafeOptions>? judgmentOptions = null,
     OetLearner.Api.Services.AiPipeline.ISubscriptionAccountPool? subscriptionAccountPool = null,
-    OetLearner.Api.Services.Ai.IAiResultCacheService? resultCache = null)
+    OetLearner.Api.Services.Ai.IAiResultCacheService? resultCache = null,
+    OetLearner.Api.Services.AiPipeline.IAiCreditGuard? creditGuard = null)
     : IAiGatewayService, IAiGatewayCoreExecutor
 {
     private readonly RulebookPromptBuilder _promptBuilder = new(loader);
@@ -918,6 +919,22 @@ public sealed class AiGatewayService(
         var circuitCredentialKey = resolution?.CredentialId;
         probe.ProviderCode = circuitProviderKey;
         probe.PlatformKey = prospectiveKeySource == AiKeySource.Platform;
+
+        // Owner, 17 Dec 2026: no feature calls the paid API while its credit is exhausted or unverified. It is thrown as
+        // the same quota failure the API would return, so the Claude Max retry and each caller's own fallback behave as
+        // before. Placed after the result cache, so a stored answer is still served; a batch already submitted is collected.
+        if (creditGuard is not null
+            && prospectiveKeySource == AiKeySource.Platform
+            && await creditGuard.BlocksAsync(circuitProviderKey, ct)
+            && (request.Batch is null || await request.Batch.LoadAsync(ct) is null))
+        {
+            if (budgetService is not null)
+                await budgetService.ReleaseAsync(budgetReservation, CancellationToken.None);
+            probe.ProviderFailed = true;
+            logger?.LogWarning("Credit guard: {Provider} not called for {FeatureCode}; no usable API credit.", circuitProviderKey, featureCode);
+            throw new AiProviderHttpException(circuitProviderKey, 402, "no usable API credit (credit guard)");
+        }
+
         if (circuitBreaker is not null && prospectiveKeySource == AiKeySource.Platform)
         {
             var providerAllowed = await circuitBreaker.AllowAsync(
