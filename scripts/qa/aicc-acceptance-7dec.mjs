@@ -1958,18 +1958,14 @@ const examSection = (q) => {
 async function listeningSitting() {
   const out = (report.data.listeningSittings = []);
   const ids = VERSION_ID ? VERSION_ID.split(',').map((x) => x.trim()).filter(Boolean) : SITTING_PAPERS;
+  // Started first so its clock runs while the two sittings are walked.
+  let expiry = null;
+  await section('LSX-start', async () => { expiry = await startExpiry(ids[0]); });
   for (const [i, paperId] of ids.entries()) await section(`LS${i + 1}`, () => sitPaper(`LS${i + 1}`, paperId, out));
+  if (expiry) await section('LSX-expiry', () => finishExpiry(expiry));
 }
 
-async function sitPaper(ref, paperId, out) {
-  const row = { ref, paperId, stamps: [], refusals: {} };
-  out.push(row);
-  const paper = await adminTry(`/v1/admin/papers/${paperId}`);
-  row.audioSeconds = Object.fromEntries((paper.assets ?? []).filter((a) => a.media?.durationSeconds).map((a) => [a.part || 'all', a.media.durationSeconds]));
-  const structure = await admin.get(`/v1/admin/papers/${paperId}/listening/structure`);
-  const answerKey = new Map((structure.questions ?? []).map((q) => [q.number, q]));
-
-  const learner = await qaLearner(`lis-${ref}`.toLowerCase(), 'medicine');
+async function grantListeningPack(learner) {
   await grantPlan(learner, 'full-practice-medicine');
   await patient(() => admin.post(ENDPOINTS.adminCreditsAdjust(learner.userId), {
     sharedCreditsDelta: 0, flexibleCreditsDelta: 0, writingOnlyCreditsDelta: 0, speakingOnlyCreditsDelta: 0,
@@ -1978,6 +1974,70 @@ async function sitPaper(ref, paperId, out) {
     listeningTestsSet: 4, readingTestsSet: null, mockExamsSet: 0,
     expiresAt: iso(Date.now() + 2 * 86_400_000), reason: 'Final QA checklist of 16 Dec 2026 (disposable account)',
   }));
+}
+
+/** The value to send for a question, right or deliberately wrong, from the admin answer key. */
+function answerFor(answerKey, q, right) {
+  const item = answerKey.get(q.number);
+  const keys = q.optionKeys ?? [];
+  if (!keys.length) return right ? String(item?.correctAnswer ?? '') : 'zzz';
+  const stored = String(item?.correctAnswer ?? '').trim();
+  const correct = keys.find((k) => k.toLowerCase() === stored.toLowerCase())
+    ?? keys[(item?.options ?? []).findIndex((o) => String(o).trim() === stored)] ?? stored;
+  return right ? correct : keys.find((k) => k !== correct);
+}
+
+async function answerKeyOf(paperId) {
+  const structure = await admin.get(`/v1/admin/papers/${paperId}/listening/structure`);
+  return new Map((structure.questions ?? []).map((q) => [q.number, q]));
+}
+
+/** Expiry on the shortest fixed clock (Part B practice, 12 minutes): the same server rule that closes a strict attempt. */
+async function startExpiry(paperId) {
+  const answerKey = await answerKeyOf(paperId);
+  const learner = await qaLearner('lis-expiry', 'medicine');
+  await grantListeningPack(learner);
+  const started = await learner.call('POST', `/v1/listening-papers/papers/${paperId}/practice/parts/B`, {});
+  if (!started.ok) throw new Error(`the practice attempt did not start: HTTP ${started.status} ${started.json?.code ?? ''}`);
+  const { attemptId, startedAt, expiresAt, serverNow } = started.json;
+  const view = await learner.call('GET', `/v1/listening-papers/papers/${paperId}/session?mode=practice&attemptId=${attemptId}`);
+  const questions = (view.json?.questions ?? []).filter((q) => examSection(q) === 'B').sort((a, b) => a.number - b.number);
+  const attempt = `/v1/listening-papers/attempts/${attemptId}`;
+  const save = (q) => learner.call('PUT', `${attempt}/answers/${encodeURIComponent(q.id)}`, { userAnswer: answerFor(answerKey, q, true) });
+  let inTime = 0;
+  for (const q of questions.slice(0, 2)) if ((await save(q)).ok) inTime += q.points ?? 1;
+  return { learner, answerKey, attemptId, attempt, startedAt, expiresAt, skew: serverNow ? Date.parse(serverNow) - Date.now() : 0, late: questions[2], save, inTime };
+}
+
+async function finishExpiry(e) {
+  const wait = Date.parse(e.expiresAt) + 20_000 - (Date.now() + e.skew);
+  say(`    waiting ${Math.max(0, Math.round(wait / 1000))} s for the practice attempt to expire`);
+  if (wait > 0) await sleep(wait);
+  // The first sign-in is old by now; a new one may be asked for a device code again.
+  try {
+    await patient(() => e.learner.call.signIn());
+  } catch (error) {
+    if (!/device_verification/.test(message(error))) throw error;
+    await exempted(e.learner, () => patient(() => e.learner.call.signIn()));
+  }
+  const late = await e.save(e.late);
+  const submit = await e.learner.call('POST', `${e.attempt}/submit`, { answers: { [e.late.id]: answerFor(e.answerKey, e.late, true) } }, { 'Idempotency-Key': `listening-submit:${e.attemptId}` });
+  const review = await e.learner.call('GET', `${e.attempt}/review`);
+  const code = late.ok ? `accepted (HTTP ${late.status})` : late.json?.code ?? `HTTP ${late.status}`;
+  report.data.listeningExpiry = { attemptId: e.attemptId, startedAt: e.startedAt, expiresAt: e.expiresAt, lateSave: code, submit: submit.status, raw: submit.json?.rawScore, review: review.json?.rawScore, savedInTime: e.inTime };
+  check('LSX-expiry', `Part B practice attempt ${e.attemptId}, open ${e.startedAt} to ${e.expiresAt}: a save after the deadline: ${code}; submit afterwards HTTP ${submit.status}, score ${submit.json?.rawScore} from ${e.inTime} saved in time (the late answer sent with it ignored), review ${review.json?.rawScore}`,
+    code === 'listening_attempt_deadline_passed' && submit.ok && e.inTime > 0 && submit.json?.rawScore === e.inTime && review.json?.rawScore === e.inTime);
+}
+
+async function sitPaper(ref, paperId, out) {
+  const row = { ref, paperId, stamps: [], refusals: {} };
+  out.push(row);
+  const paper = await adminTry(`/v1/admin/papers/${paperId}`);
+  row.audioSeconds = Object.fromEntries((paper.assets ?? []).filter((a) => a.media?.durationSeconds).map((a) => [a.part || 'all', a.media.durationSeconds]));
+  const answerKey = await answerKeyOf(paperId);
+
+  const learner = await qaLearner(`lis-${ref}`.toLowerCase(), 'medicine');
+  await grantListeningPack(learner);
 
   const base = `/v1/listening-papers/papers/${paperId}`;
   const before = await learner.call('GET', `${base}/session?mode=exam`);
@@ -2006,17 +2066,7 @@ async function sitPaper(ref, paperId, out) {
   check(`${ref}-start`, `without a sound check: ${row.refusals.noSoundCheck}; after it the attempt ${attemptId} started at ${row.startedAt}`, row.refusals.noSoundCheck === 'listening_audio_check_required');
   check(`${ref}-deadline`, `the server closes the attempt ${allowed} s after the start; the five section clocks add up to ${clocks} s (${allowed - clocks >= 0 ? `${allowed - clocks} s spare` : `${clocks - allowed} s SHORT`})`, allowed >= clocks);
 
-  const answer = (q, right) => {
-    const item = answerKey.get(q.number);
-    const keys = q.optionKeys ?? [];
-    if (keys.length) {
-      const stored = String(item?.correctAnswer ?? '').trim();
-      const byKey = keys.find((k) => k.toLowerCase() === stored.toLowerCase());
-      const correct = byKey ?? keys[(item?.options ?? []).findIndex((o) => String(o).trim() === stored)] ?? stored;
-      return right ? correct : keys.find((k) => k !== correct);
-    }
-    return right ? String(item?.correctAnswer ?? '') : 'zzz';
-  };
+  const answer = (q, right) => answerFor(answerKey, q, right);
   const save = (q, value) => learner.call('PUT', `${attempt}/answers/${encodeURIComponent(q.id)}`, { userAnswer: value });
   const advance = (cursor) => learner.call('POST', `${attempt}/advance-section`, { sectionCursor: cursor });
   const refused = (res) => (res.ok ? `accepted (HTTP ${res.status})` : res.json?.code ?? `HTTP ${res.status}`);
