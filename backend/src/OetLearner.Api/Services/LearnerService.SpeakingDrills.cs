@@ -75,7 +75,7 @@ public partial class LearnerService
         var drillIds = drillRows.Select(d => d.Id).ToArray();
         var drillAttempts = await db.SpeakingDrillAttempts.AsNoTracking()
             .Where(a => a.UserId == userId && drillIds.Contains(a.DrillItemId))
-            .Select(a => new { a.DrillItemId, a.CompletedAt, a.Score })
+            .Select(a => new { a.DrillItemId, a.CompletedAt })
             .ToListAsync(ct);
         var attemptStatsByDrillId = drillAttempts
             .GroupBy(a => a.DrillItemId)
@@ -84,7 +84,8 @@ public partial class LearnerService
                 g => new
                 {
                     Completed = g.Any(a => a.CompletedAt != null),
-                    BestScore = g.Where(a => a.Score.HasValue).Select(a => (int?)a.Score!.Value).Max(),
+                    // Stored drill scores all came from the removed placeholder scorer; never show them.
+                    BestScore = (int?)null,
                 },
                 StringComparer.Ordinal);
 

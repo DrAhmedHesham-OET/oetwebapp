@@ -85,7 +85,7 @@ export default function SpeakingDrillPlayerPage() {
           <>
             {feedback ? (
               <InlineAlert variant="success">
-                Drill scored. You can re-record below or return to the catalogue for another target.
+                Recording saved. You can re-record below or return to the catalogue for another target.
               </InlineAlert>
             ) : null}
             <DrillPlayer

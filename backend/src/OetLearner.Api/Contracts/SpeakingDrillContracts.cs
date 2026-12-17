@@ -75,7 +75,7 @@ public record DrillAttemptDetail(
 /// `<DrillPlayer />` renders to the learner.</summary>
 public record DrillScoringResponse(
     string AttemptId,
-    int Score,
+    int? Score,
     string Summary,
     string[] SpecificComments,
     string[] NextRecommendations);

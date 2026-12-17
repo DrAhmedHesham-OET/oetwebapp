@@ -72,11 +72,12 @@ public sealed class SpeakingDrillService(
             .Take(500)
             .ToListAsync(ct);
 
-        // Per-learner attempt index for HasAttempted/BestScore.
+        // Per-learner attempt index for HasAttempted. Every stored drill score came from the removed
+        // placeholder scorer, so BestScore stays empty until a real scorer exists.
         var drillIds = rows.Select(r => r.drill.Id).ToArray();
         var attempts = await db.SpeakingDrillAttempts.AsNoTracking()
             .Where(a => a.UserId == userId && drillIds.Contains(a.DrillItemId))
-            .Select(a => new { a.DrillItemId, a.Score })
+            .Select(a => new { a.DrillItemId })
             .ToListAsync(ct);
         var byDrill = attempts
             .GroupBy(a => a.DrillItemId)
@@ -85,7 +86,7 @@ public sealed class SpeakingDrillService(
                 g => new
                 {
                     HasAttempted = true,
-                    BestScore = g.Where(x => x.Score.HasValue).Select(x => (int?)x.Score!.Value).Max(),
+                    BestScore = (int?)null,
                 });
 
         // Recommended-drills slice: pick the 3 drills whose criteria
@@ -222,9 +223,8 @@ public sealed class SpeakingDrillService(
         await db.SaveChangesAsync(ct);
     }
 
-    /// <summary>Score a completed drill attempt. Phase 5 ships a stub
-    /// scorer so the UI can light up end-to-end; Phase 7 wires the real
-    /// Whisper + rubric pipeline through `IAiGatewayService`.</summary>
+    /// <summary>Close a drill attempt once its recording is uploaded. No drill scorer exists yet, so this
+    /// returns no score and no comments: a score must come from real evidence, never from a placeholder.</summary>
     public async Task<DrillScoringResponse> ScoreAttemptAsync(
         string userId,
         string attemptId,
@@ -247,58 +247,28 @@ public sealed class SpeakingDrillService(
         var drill = await db.SpeakingDrillItems.AsNoTracking()
             .FirstOrDefaultAsync(d => d.Id == attempt.DrillItemId, ct)
             ?? throw ApiException.NotFound("speaking_drill_not_found", "That drill no longer exists.");
-        var content = await db.ContentItems.AsNoTracking()
-            .FirstOrDefaultAsync(c => c.Id == drill.ContentItemId, ct);
-
-        // TODO(P7): replace stub with real IAiGatewayService call. The
-        // gateway dependency is injected today so the wiring + DI graph
-        // is correct; we just don't yet call .CompleteAsync here.
-        // `aiGateway` is intentionally referenced via `_ = aiGateway` so
-        // the unused-field analyser doesn't drop it from the build.
+        // `aiGateway` is kept for the real scorer (not built).
         _ = aiGateway;
 
-        // Stub scorer — 70 base + small bump if the drill kind is one of
-        // the higher-frequency criteria. Always returns the same shape
-        // so frontend tests can target stable payloads.
-        var baseScore = 70;
-        var criteria = ParseTargetCriteria(drill.TargetCriteriaJson);
-        var bonus = criteria.Contains("appropriateness", StringComparer.OrdinalIgnoreCase) ? 5 : 0;
-        var score = Math.Clamp(baseScore + bonus, 0, 100);
-
-        var summary = $"Solid attempt on the '{content?.Title ?? drill.DrillKind.ToString()}' drill. "
-                  + "The scorer heard a clear opening and at least one structural marker. Keep building on that.";
-        var specificComments = new[]
-        {
-            $"You hit the {drill.DrillKind} focus in your opening. Keep that structure.",
-            "Pace was steady; one or two natural pauses would lift the fluency score further.",
-            "Pronunciation of the key clinical terms was intelligible.",
-        };
-        var nextRecommendations = new[]
-        {
-            "Retry this drill aiming to add one explicit empathy phrase.",
-            "Pair this drill with the matching role-play card before your next mock.",
-        };
+        const string summary = "Your recording is saved. Drills are not scored yet, so listen back and check it against the drill instructions.";
 
         var now = DateTimeOffset.UtcNow;
-        attempt.Score = score;
+        attempt.Score = null;
         attempt.CompletedAt = now;
         attempt.AiFeedbackJson = JsonSupport.Serialize(new
         {
-            score,
             summary,
-            specificComments,
-            nextRecommendations,
-            modelVersion = "deterministic-v0",
-            scoredAt = now,
+            modelVersion = "not-scored",
+            savedAt = now,
         });
         await db.SaveChangesAsync(ct);
 
         return new DrillScoringResponse(
             AttemptId: attempt.Id,
-            Score: score,
+            Score: null,
             Summary: summary,
-            SpecificComments: specificComments,
-            NextRecommendations: nextRecommendations);
+            SpecificComments: [],
+            NextRecommendations: []);
     }
 
     private async Task<IReadOnlyList<string>> ResolveLowestCriteriaAsync(

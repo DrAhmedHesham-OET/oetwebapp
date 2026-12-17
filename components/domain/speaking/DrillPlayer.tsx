@@ -13,14 +13,13 @@
  *   │ [Record / Stop]   mm:ss   [audio waveform]   │
  *   │   • after stop: <audio> playback + Submit    │
  *   ├──────────────────────────────────────────────┤
- *   │ Feedback panel (score + comments + retry)    │
+ *   │ Saved message + retry (score when one exists)│
  *   └──────────────────────────────────────────────┘
  *
  * Recording uses the native `MediaRecorder` API directly (no native
  * dependency). The resulting blob is uploaded via FormData against
- * `/v1/speaking/drills/attempts/{aid}/recordings`. Scoring then
- * triggers `/score` and renders the AI feedback inline so the learner
- * never leaves the page.
+ * `/v1/speaking/drills/attempts/{aid}/recordings`. `/score` then closes
+ * the attempt; no drill scorer exists yet, so no score is shown.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
@@ -236,12 +235,12 @@ export function DrillPlayer({ drill, attemptId, maxSeconds = DEFAULT_MAX_SECONDS
             data-testid="drill-player-submit"
             variant="primary"
           >
-            Submit for feedback
+            Save recording
           </Button>
         )}
         {state === 'submitting' && (
           <InlineAlert variant="info">
-            Scoring your drill. This only takes a few seconds.
+            Saving your recording.
           </InlineAlert>
         )}
       </section>
@@ -249,12 +248,14 @@ export function DrillPlayer({ drill, attemptId, maxSeconds = DEFAULT_MAX_SECONDS
       {/* Feedback */}
       {feedback && (
         <section className="space-y-3 border-t pt-4" data-testid="drill-player-feedback">
-          <div className="flex items-baseline gap-3">
-            <span className="text-3xl font-black text-navy" data-testid="drill-player-score">
-              {feedback.score}
-            </span>
-            <span className="text-sm text-muted">/ 100</span>
-          </div>
+          {feedback.score != null && (
+            <div className="flex items-baseline gap-3">
+              <span className="text-3xl font-black text-navy" data-testid="drill-player-score">
+                {feedback.score}
+              </span>
+              <span className="text-sm text-muted">/ 100</span>
+            </div>
+          )}
           <p className="text-sm">{feedback.summary}</p>
           {feedback.specificComments.length > 0 && (
             <div>

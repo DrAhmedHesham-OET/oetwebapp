@@ -86,7 +86,7 @@ export interface DrillAttemptDetail {
 
 export interface DrillScoringResponse {
   attemptId: string;
-  score: number;
+  score: number | null;
   summary: string;
   specificComments: string[];
   nextRecommendations: string[];
