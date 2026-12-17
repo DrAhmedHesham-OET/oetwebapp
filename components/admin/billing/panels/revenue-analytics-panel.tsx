@@ -31,12 +31,7 @@ import {
   YAxis,
 } from '@/components/charts/dynamic-recharts';
 
-/**
- * Admin billing analytics — MRR, churn, LTV trends. Wave B4 is expected
- * to publish the underlying `/v1/admin/billing/analytics` endpoint. If
- * the service is not ready, we surface a graceful "data not yet
- * available" alert and show empty charts.
- */
+/** Admin billing analytics: stored daily MRR and churn for the chosen dates, plus current lifetime value. */
 export default function AdminAnalyticsPage() {
   const { user } = useAuth();
   const canRead = hasPermission(user?.adminPermissions, AdminPermission.BillingRead, AdminPermission.BillingWrite);
@@ -74,8 +69,6 @@ export default function AdminAnalyticsPage() {
   if (!user) return null;
   if (!canRead) return <NoBillingPermission />;
 
-  const available = Boolean(data?.available);
-
   return (
     <AdminPageShell>
       <PageHeader
@@ -98,13 +91,6 @@ export default function AdminAnalyticsPage() {
       <Card>
         <CardContent className="space-y-3 pt-6">
           {error ? <InlineAlert variant="error">{error}</InlineAlert> : null}
-          {!loading && !available ? (
-            <InlineAlert variant="info" title="Analytics not yet available">
-              Wave B4 is publishing the consolidated analytics service. Daily rollups are still
-              visible on the Metrics page; this dashboard will populate as soon as the underlying
-              endpoint ships.
-            </InlineAlert>
-          ) : null}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <Input label="From" type="date" value={from} onChange={(event) => setFrom(event.target.value)} />
             <Input label="To" type="date" value={to} onChange={(event) => setTo(event.target.value)} />
@@ -115,7 +101,7 @@ export default function AdminAnalyticsPage() {
       <div className="grid gap-6 lg:grid-cols-2">
         <ChartCard
           title="Monthly recurring revenue"
-          subtitle={`Trailing series in ${data?.currency ?? 'AUD'}.`}
+          subtitle="Stored daily values, added up without currency conversion."
           loading={loading}
           empty={!loading && (data?.mrr.length ?? 0) === 0}
         >
@@ -132,7 +118,7 @@ export default function AdminAnalyticsPage() {
 
         <ChartCard
           title="Churn rate"
-          subtitle="Percentage of active subscriptions lost over the period."
+          subtitle="Percentage of active subscriptions cancelled on each day."
           loading={loading}
           empty={!loading && (data?.churnRate.length ?? 0) === 0}
         >
@@ -150,7 +136,7 @@ export default function AdminAnalyticsPage() {
 
         <ChartCard
           title="Customer lifetime value"
-          subtitle="Estimated LTV across active subscribers."
+          subtitle="Current average paid per paying learner, all time. The dates above do not apply."
           loading={loading}
           empty={!loading && (data?.ltv.length ?? 0) === 0}
           className="lg:col-span-2"
@@ -165,9 +151,9 @@ export default function AdminAnalyticsPage() {
               <Line
                 type="monotone"
                 dataKey="value"
-                name={`LTV (${data?.currency ?? 'AUD'})`}
+                name="LTV"
                 stroke="var(--admin-success-active)"
-                dot={false}
+                dot
               />
             </LineChart>
           </ResponsiveContainer>

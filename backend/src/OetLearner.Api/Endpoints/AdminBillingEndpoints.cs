@@ -409,15 +409,26 @@ public static class AdminBillingEndpoints
             (fromTs, toTs) = (toTs, fromTs);
         }
 
-        var mrr = (await GetMrr(db, ct)).Value!;
-        var churn = (await GetChurn(null, db, ct)).Value!;
+        // MRR and churn are the daily values BillingMetricsRollupWorker stored; LTV has no history, so it is today's figure.
+        var fromDay = DateOnly.FromDateTime(fromTs.UtcDateTime);
+        var toDay = DateOnly.FromDateTime(toTs.UtcDateTime);
+        var stored = await db.BillingMetricDailies.AsNoTracking()
+            .Where(m => m.Region == "GLOBAL" && (m.MetricCode == "mrr" || m.MetricCode == "churn_rate")
+                        && m.MetricDate >= fromDay && m.MetricDate <= toDay)
+            .OrderBy(m => m.MetricDate)
+            .ToListAsync(ct);
+        List<AdminBillingAnalyticsSeriesPoint> Series(string code) => stored
+            .Where(m => m.MetricCode == code)
+            .Select(m => new AdminBillingAnalyticsSeriesPoint(new DateTimeOffset(m.MetricDate.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero), m.Value))
+            .ToList();
         var ltv = (await GetLtv(null, db, ct)).Value!;
 
         return TypedResults.Ok(new AdminBillingAnalyticsResponse(
-            Mrr: [new AdminBillingAnalyticsSeriesPoint(toTs, decimal.Round(mrr.MrrCents / 100m, 2))],
-            ChurnRate: [new AdminBillingAnalyticsSeriesPoint(toTs, churn.ChurnPercent)],
-            Ltv: [new AdminBillingAnalyticsSeriesPoint(toTs, ltv.AverageLtv)],
-            Currency: "AUD",
+            Mrr: Series("mrr"),
+            ChurnRate: Series("churn_rate"),
+            Ltv: [new AdminBillingAnalyticsSeriesPoint(DateTimeOffset.UtcNow, ltv.AverageLtv)],
+            // ponytail: amounts are summed across currencies without conversion; convert here and in the rollup if more than one is sold.
+            Currency: "mixed",
             Available: true));
     }
 
