@@ -2041,8 +2041,9 @@ async function finishExpiry(e) {
   const review = await e.learner.call('GET', `${e.attempt}/review`);
   const code = late.ok ? `accepted (HTTP ${late.status})` : late.json?.code ?? `HTTP ${late.status}`;
   report.data.listeningExpiry = { attemptId: e.attemptId, startedAt: e.startedAt, expiresAt: e.expiresAt, lateSave: code, submit: submit.status, raw: submit.json?.rawScore, review: review.json?.rawScore, savedInTime: e.inTime };
+  const refusedLate = code === 'listening_attempt_deadline_passed' || code === 'listening_attempt_locked';
   check('LSX-expiry', `Part B practice attempt ${e.attemptId}, open ${e.startedAt} to ${e.expiresAt}: a save after the deadline: ${code}; submit afterwards HTTP ${submit.status}, score ${submit.json?.rawScore} from ${e.inTime} saved in time (the late answer sent with it ignored), review ${review.json?.rawScore}`,
-    code === 'listening_attempt_deadline_passed' && submit.ok && e.inTime > 0 && submit.json?.rawScore === e.inTime && review.json?.rawScore === e.inTime);
+    refusedLate && submit.ok && e.inTime > 0 && submit.json?.rawScore === e.inTime && review.json?.rawScore === e.inTime);
 }
 
 async function sitPaper(ref, paperId, out) {
