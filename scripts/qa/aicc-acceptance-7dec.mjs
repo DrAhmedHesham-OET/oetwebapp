@@ -1031,7 +1031,10 @@ async function publishLetter(label, versionId, entry, mine, signOffNote) {
   const so = plan.signOff;
   say(`    sign-off: state ${so?.state}, allows ${so?.allowsPublishing}, reader ${so?.readerRelationship}, suggested ${so?.suggestedRelationship || '-'} / ${so?.suggestedFunction || '-'}, flags ${(so?.flags ?? []).map((f) => `${f.key}:${f.code}`).join(', ') || 'none'}`);
   for (const b of plan.publishBlockers ?? []) say(`    blocker: ${b.length > 160 ? `${b.slice(0, 160)}...` : b}`);
-  if (so && !so.allowsPublishing) {
+  // With the sign-off switch off (so.required false) a version the Factory evidence cannot sign off is published without one, never with an invented one.
+  if (so && !so.allowsPublishing && so.required === false && !so.canRecord) {
+    check('PB2', `${label}: published without a website sign-off: ${so.refusal}`, 'INFO');
+  } else if (so && !so.allowsPublishing) {
     const relationship = mine.relationship || so.suggestedRelationship;
     const fn = mine.function || so.suggestedFunction;
     const flags = so.flags ?? [];
@@ -4391,19 +4394,42 @@ async function profPublish() {
   const out = (report.data.profPublish = {});
   let choices = {};
   try { choices = JSON.parse(process.env.QA_PUBLISH_CHOICES || '{}') ?? {}; } catch { choices = {}; }
-  for (const versionId of listedVersions()) {
-    await section(`PP ${versionId}`, async () => {
+  // Owner override (chat, 17 Dec 2026): QA_PUBLISH_CHOICES._owner carries the owner's words. A review that is not a PASS is then approved through the
+  // platform's own audited override (the server still refuses an open serious clinical finding), and the website sign-off switch is off for this run only.
+  const owner = String(choices._owner ?? '').trim();
+  const SWITCH = 'writing.model_answer_signoff_required';
+  const stored = owner ? (await tunableRows([SWITCH]))[SWITCH]?.storedValue ?? '' : '';
+  try {
+    if (owner) { await setTunable(SWITCH, 'false'); await sleep(30_000); check('PP0', 'website sign-off switch off for this run', 'INFO'); }
+    for (const versionId of listedVersions()) {
+      await section(`PP ${versionId}`, async () => {
+        await profPublishOne(versionId, (out[versionId] = {}), choices[versionId] ?? {}, owner);
+      });
+    }
+  } finally {
+    if (owner) {
+      await setTunable(SWITCH, stored);
+      const now = (await tunableRows([SWITCH]))[SWITCH]?.effectiveValue;
+      check('PP9', `website sign-off switch restored: ${now}`, String(now).toLowerCase() === 'true');
+    }
+  }
+}
+
+async function profPublishOne(versionId, entry, mine, owner) {
       const v = await skillOf(versionId);
       const label = `${v.profession} ${v.skill}`;
-      const entry = (out[versionId] = { label });
+      entry.label = label;
       if (['pass', 'pass_with_minor_findings'].includes(v.version.status)) {
         const outcome = await admin.post(`${AICC}/versions/${versionId}/approve`, {});
         check('PP1', `${label}: ${outcome?.version?.status}, override ${outcome?.isOverride}`, outcome?.isOverride === false);
+      } else if (owner && ['needs_revision', 'blocked'].includes(v.version.status)) {
+        const outcome = await admin.post(`${AICC}/versions/${versionId}/approve`, { overrideReason: owner });
+        check('PP1', `${label}: ${outcome?.version?.status}, override ${outcome?.isOverride}`, outcome?.version?.status === 'approved');
       } else if (!['approved', 'staged', 'published'].includes(v.version.status)) {
         check('PP1', `${label}: status ${v.version.status}, not a review PASS; not published`, 'BLOCKED');
         return;
       }
-      if (v.skill !== 'speaking') { await publishLetter(label, versionId, entry, choices[versionId] ?? {}, OWNER_NOTE); return; }
+      if (v.skill !== 'speaking') { await publishLetter(label, versionId, entry, mine, OWNER_NOTE); return; }
       const path = `${AICC}/speaking/versions/${versionId}`;
       entry.plan = await admin.get(`${path}/publish-plan`);
       // The gate is read first: a refused version must not leave a draft card behind.
@@ -4412,8 +4438,6 @@ async function profPublish() {
       if ((await admin.get(`${AICC}/versions/${versionId}`)).version?.status === 'approved') await admin.post(`${AICC}/versions/${versionId}/stage`, {});
       const published = await admin.post(`${AICC}/versions/${versionId}/publish`, { targets: [{ kind: 'speaking_card', ref: entry.plan.cardId }] });
       check('PP2', `${label}: ${published?.status}; card ${entry.plan.cardId}`, published?.status === 'published');
-    });
-  }
 }
 
 // prof-card-test: "run:<versionId>" holds the text card test with the candidate lines in QA_PUBLISH_CHOICES[versionId].turns and leaves it open;
