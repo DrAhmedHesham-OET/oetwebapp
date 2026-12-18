@@ -13,7 +13,7 @@ import tempfile
 import threading
 import time
 import urllib.request
-from zen import complete, verify_next
+from zen import complete, verify_next, scheduled_status, scheduled_step
 
 ROOT = Path("/opt/oet-qa")
 DEPLOY = Path("/opt/oetwebapp/.deploy")
@@ -247,6 +247,8 @@ def run(live, settings, job):
 
 
 def main():
+    if scheduled_status():
+        print("Zen VPS retest " + scheduled_status(), flush=True)
     settings = None
     clean = False
     last_status = None
@@ -257,7 +259,7 @@ def main():
                 cleanup(dict(image_env(live), QA_TEMP="/run/oetqa"))
                 clean = True
             wait = capacity(settings) if settings else "Checking resources"
-            settings = call("poll", {"release": live["RELEASE_SHA"], "detail": wait or "QA worker ready",
+            settings = call("poll", {"release": live["RELEASE_SHA"], "detail": wait or scheduled_status() or "QA worker ready",
                                      "ready": not wait})
             status = "QA connected: " + (wait or "ready")
             if status != last_status:
@@ -270,6 +272,9 @@ def main():
                 continue
             if not wait and not settings.get("paused") and Path("/run/oetqa/verify-zen").exists():
                 verify_next(image_env(live)["BROWSER_IMAGE"], call)
+                time.sleep(3)
+                continue
+            if not wait and not settings.get("paused") and scheduled_step(live, image_env, call):
                 time.sleep(3)
                 continue
         except Exception as error:

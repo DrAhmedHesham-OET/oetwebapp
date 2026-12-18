@@ -1,5 +1,7 @@
 """Disposable official client. No host mounts or access to the QA network."""
 import base64
+from datetime import datetime
+import time
 import json
 from pathlib import Path
 import re
@@ -85,29 +87,39 @@ def all_zero(x):
     return type(x) in (int, float) and x == 0
 
 
+def free_pairs():
+    go = {m["id"] for m in catalog("go/")}
+    pairs = []
+    for m in catalog(""):
+        cost = m.get("cost") or {}
+        price = cost.get("text", {})
+        if (m.get("type") != "chat" or m["id"] in go or not all_zero(cost)
+                or any(price.get(k, {}).get("price") != 0 for k in ("input", "output"))):
+            continue
+        levels = ((m.get("capabilities") or {}).get("reasoning") or {}).get("effort")
+        pairs.extend((m["id"], level) for level in levels or ["default"])
+    return sorted(pairs)
+
+
+def check_pair(image, model, effort, call):
+    reply, signal = complete(image, model, effort, SAMPLE, call)
+    valid = False
+    try:
+        action = json.loads(re.sub(r"^\x60{3}(?:json)?|\x60{3}$", "", reply.get("action", "").strip()))
+        valid = isinstance(action, dict) and action.get("op") == "click" and str(action.get("target")) == "7"
+    except ValueError:
+        pass
+    return valid, signal, bool(reply.get("retry"))
+
+
 def verify_next(image, call):
     try:
-        go = {m["id"] for m in catalog("go/")}
-        pairs = []
-        for m in catalog(""):
-            cost = m.get("cost") or {}
-            price = cost.get("text", {})
-            if (m.get("type") != "chat" or m["id"] in go or not all_zero(cost)
-                    or any(price.get(k, {}).get("price") != 0 for k in ("input", "output"))):
-                continue
-            levels = ((m.get("capabilities") or {}).get("reasoning") or {}).get("effort")
-            pairs.extend((m["id"], level) for level in levels or ["default"])
+        pairs = free_pairs()
         done = RESULTS.read_text() if RESULTS.exists() else ""
         for model, effort in pairs:
             if f"{model} {effort} " in done:
                 continue
-            reply, signal = complete(image, model, effort, SAMPLE, call)
-            valid = False
-            try:
-                action = json.loads(re.sub(r"^\x60{3}(?:json)?|\x60{3}$", "", reply.get("action", "").strip()))
-                valid = isinstance(action, dict) and action.get("op") == "click" and str(action.get("target")) == "7"
-            except ValueError:
-                pass
+            valid, signal, _ = check_pair(image, model, effort, call)
             with RESULTS.open("a") as stream:
                 print(model, effort, "PASS" if valid else "FAIL", signal, file=stream)
                 if MARK.read_text().strip() == "probe":
@@ -120,3 +132,83 @@ def verify_next(image, call):
         with RESULTS.open("a") as stream:
             print("Interrupted", type(exc).__name__, getattr(exc, "code", ""), file=stream)
     MARK.unlink()
+
+
+# Mounted by systemd independently of RuntimeDirectory, including after a reboot.
+PLAN = Path("/var/lib/oetqa/zen-retest.json")
+
+
+def save_plan(plan):
+    tmp = PLAN.with_suffix(".tmp")
+    tmp.write_text(json.dumps(plan))
+    tmp.replace(PLAN)
+
+
+def schedule(start):
+    if PLAN.exists():
+        previous = json.loads(PLAN.read_text())
+        if previous["start"] == start:
+            return
+        if not previous.get("finished"):
+            raise RuntimeError("A Zen retest is already scheduled")
+    pairs = free_pairs()
+    if not pairs:
+        raise RuntimeError("No free Zen options available")
+    save_plan({"start": start, "due": start, "pairs": pairs, "rounds": [[]]})
+    print("Scheduled Zen combinations", len(pairs))
+
+
+def scheduled_status():
+    if not PLAN.exists():
+        return ""
+    plan = json.loads(PLAN.read_text())
+    rows = plan["rounds"][-1]
+    total = len(plan["pairs"])
+    passed = sum(r["passed"] for r in rows)
+    limited = sum(r["limited"] for r in rows)
+    if plan.get("finished"):
+        if time.time() - plan["finished"] > 86400:
+            return ""
+        return f"Zen retest complete · {passed}/{total} passed · {limited} limited · {total-passed-limited} other failures"
+    if plan["due"] > time.time():
+        when = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(plan["due"]))
+        label = "quota retry" if len(plan["rounds"]) > 1 else "retest"
+        return f"Zen {label} · {total} checks scheduled for {when}"
+    return f"Zen retest · {len(rows)}/{total} checked · {passed} passed · {limited} limited"
+
+
+def scheduled_step(live, image_env, call):
+    if not PLAN.exists():
+        return False
+    plan = json.loads(PLAN.read_text())
+    if plan.get("finished") or time.time() < plan["due"]:
+        return False
+    rows = plan["rounds"][-1]
+    model, effort = plan["pairs"][len(rows)]
+    try:
+        # The API checks current price, model and effort again before releasing a session.
+        valid, signal, limited = check_pair(image_env(live)["BROWSER_IMAGE"], model, effort, call)
+    except Exception as error:
+        failures = plan.get("errors", 0) + 1
+        if failures < 4:
+            plan.update(errors=failures, due=int(time.time()) + 60)
+            save_plan(plan)
+            return False
+        valid, signal, limited = False, type(error).__name__, False
+    plan.pop("errors", None)
+    rows.append(dict(model=model, effort=effort, passed=valid, signal=signal, limited=limited, at=int(time.time())))
+    if len(rows) == len(plan["pairs"]):
+        if len(plan["rounds"]) == 1 and all(r["limited"] for r in rows):
+            # Wait for the next UTC day and any later provider retry hint.
+            due = (plan["start"] // 86400 + 1) * 86400 + 300
+            for row in rows:
+                if " next=" in row["signal"]:
+                    stamp = row["signal"].split(" next=")[1]
+                    due = max(due, int(datetime.fromisoformat(stamp.replace("Z", "+00:00")).timestamp()) + 120)
+            plan.update(due=max(due, int(time.time()) + 300))
+            plan["rounds"].append([])
+        else:
+            plan["finished"] = int(time.time())
+    save_plan(plan)
+    print("Zen VPS retest " + scheduled_status(), flush=True)
+    return True

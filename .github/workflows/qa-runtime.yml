@@ -8,6 +8,10 @@ on:
       - '.github/workflows/qa-runtime.yml'
   workflow_dispatch:
     inputs:
+      zen_after:
+        description: Schedule one VPS retest at a UTC Unix timestamp, with one quota fallback
+        type: string
+        required: false
       probe_zen:
         description: Check one Zen action and report the client retry time
         type: boolean
@@ -73,6 +77,7 @@ jobs:
           SSH_KEY: ${{ secrets.PROD_SSH_KEY }}
           GHCR_TOKEN: ${{ github.token }}
           IMAGE: ${{ needs.package.outputs.image }}
+          ZEN_AFTER: ${{ github.actor == github.repository_owner && inputs.zen_after || 'none' }}
           VERIFY: ${{ github.actor == github.repository_owner && (inputs.probe_zen && 'probe' || inputs.verify_zen && 'verify') || 'skip' }}
         run: |
           set -euo pipefail
@@ -84,4 +89,5 @@ jobs:
           remote=$("${ssh_cmd[@]}" 'mktemp -d /tmp/oetqa.XXXXXXXX')
           [[ "$remote" =~ ^/tmp/oetqa\.[[:alnum:]]+$ ]]
           tar -C qa -cf - worker.py zen.py nginx.conf compose.yml oetqa.slice oet-qa.service deploy.sh | "${ssh_cmd[@]}" "tar -xf - -C '$remote'"
-          printf '%s\n' "$GHCR_TOKEN" | "${ssh_cmd[@]}" "cd '$remote' && bash deploy.sh '$IMAGE' '$GITHUB_ACTOR' '$VERIFY'"
+          [[ "$ZEN_AFTER" == none || "$ZEN_AFTER" =~ ^[0-9]{10}$ ]]
+          printf '%s\n' "$GHCR_TOKEN" | "${ssh_cmd[@]}" "cd '$remote' && bash deploy.sh '$IMAGE' '$GITHUB_ACTOR' '$VERIFY' '$ZEN_AFTER'"

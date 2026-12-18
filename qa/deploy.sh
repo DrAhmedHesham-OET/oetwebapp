@@ -35,6 +35,10 @@ if [[ ! -s "$key" ]]; then
 fi
 chown root:10001 "$key"
 chmod 0640 "$key"
+install -d -m 0700 /var/lib/oetqa
+if [[ ${4:-none} != none ]]; then
+  python3 -B -c 'import sys, zen; zen.schedule(int(sys.argv[1]))' "$4"
+fi
 systemctl stop oet-qa.service 2>/dev/null || true
 openssl genpkey -quiet -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out /opt/oet-qa/zen.pem
 chmod 0600 /opt/oet-qa/zen.pem
@@ -57,6 +61,10 @@ for _ in {1..18}; do
   if [[ "$state" == "QA connected: "* && "$state" != "QA connected: Checking resources" ]]; then break; fi
 done
 echo "${state:-Waiting for the first worker heartbeat}"
+systemctl is-enabled oet-qa.service
+if [[ ${4:-none} != none ]]; then
+  journalctl --since "@$since" -u oet-qa.service -o cat --no-pager | grep '^Zen VPS retest ' | tail -1
+fi
 systemctl is-active oet-qa.service
 rm -f worker.py zen.py compose.yml nginx.conf images deploy.sh oet-qa.service oetqa.slice
 if [[ ${3:-skip} == verify || ${3:-skip} == probe ]]; then

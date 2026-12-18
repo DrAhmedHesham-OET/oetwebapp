@@ -41,6 +41,8 @@ An admin check inside the sandbox has six sample pending requests and one cancel
 
 ## Acceptance
 
+For a one-time unattended Zen check, the repository owner can set `zen_after` on Package owner QA runtime to the earliest start time in Unix seconds (UTC). The VPS stores the free model and effort list, schedule and sanitized results in `/var/lib/oetqa/zen-retest.json`. The enabled worker resumes on boot and checks one pair at a time when idle. The dashboard shows progress and the final count for 24 hours. The service waits during deployments, pauses and resource pressure. If all pairs hit free usage limits it makes one more pass after 00:05 UTC on the following day or later if required by the provider. A repeat deployment with the same timestamp does not reset progress.
+
 On 18 December 2026 the owner-authorized first request exercised the isolated thank-you page. The first queue inspection caught a missing TikTok Purchase mapping. After correction, the [rerun](https://github.com/DrAhmedHesham-OET/oetwebapp/actions/runs/50222536961) verified one browser event with the simulated order's shared ID and no event for the ineligible order. It ran for 102 seconds at 0.884 CPUs on average and peaked at 1,608 MiB sampled every 250 ms. These figures cover the private QA slice. The test did not send a live purchase.
 
 The [settings readback](https://github.com/DrAhmedHesham-OET/oetwebapp/actions/runs/50224260844) found 30 Go chat models and 9 additional zero-price Zen models, with 12 free choices overall. Automatic mode with High reasoning persisted after saving. Counts vary as the provider catalog changes. The one-time workflow was retired after verification.
