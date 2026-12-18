@@ -42,7 +42,34 @@ export function createAcceptance({ report, check }) {
     return { status: response.status, ok: response.ok, json, code: json?.errorCode ?? json?.code ?? json?.error?.code ?? null };
   }
 
+  // The device-exemption list is ONE shared setting of at most 2000 characters, so an account is on it only while it signs in: added right before the sign-in
+  // call and withdrawn at once in the finally block, which keeps this run's peak use at one entry. The exemption is read only at a fresh sign-in (the token it
+  // returns keeps working after the withdrawal), so every fresh sign-in of a learner goes through this wrapper. purge() withdraws again as an idempotent safety.
+  async function withDeviceExemption(learner, signIn) {
+    const path = `/v1/admin/users/${learner.userId}/security/device-exemption`;
+    learner.exempt = true;
+    try {
+      await admin.post(path, { exempt: true });
+      return await signIn();
+    } finally {
+      await admin.post(path, { exempt: false })
+        .then(() => { learner.exempt = false; })
+        .catch((e) => report.cleanup.push(`exemption NOT withdrawn for ${learner.key}: ${safe(e)}`));
+    }
+  }
+
+  // Read-only and counts only (never an address): how full the shared exemption list is when this run starts.
+  let exemptionSizeLogged = false;
+  async function logExemptionListSize() {
+    if (exemptionSizeLogged) return;
+    exemptionSizeLogged = true;
+    const rs = await admin.get('/v1/admin/runtime-settings').catch(() => null);
+    const csv = String(rs?.security?.deviceVerificationExemptEmails ?? '');
+    console.log(`INFO  device-exemption list: ${csv.split(',').filter((x) => x.trim()).length} entries, ${csv.length} of 2000 characters`);
+  }
+
   async function provision(key, { professionId = 'medicine', plan = null, deviceKey = null } = {}) {
+    await logExemptionListSize();
     const password = `Qa-${randomBytes(18).toString('base64url')}`;
     console.log(`::add-mask::${password}`);
     const email = syntheticEmail(RUN_KEY, key);
@@ -52,10 +79,8 @@ export function createAcceptance({ report, check }) {
     const learner = { key, userId, professionId, email };
     learners.push(learner);
     // Production now scores the GitHub runner's datacenter address as a high-risk network and challenges every first sign-in with an e-mail code, which a
-    // harness cannot read. The audited per-user device exemption (the same admin control support uses) is applied to THIS disposable synthetic account only
-    // and withdrawn again before the account is purged.
-    await admin.post(`/v1/admin/users/${userId}/security/device-exemption`, { exempt: true });
-    learner.exempt = true;
+    // harness cannot read. The audited per-user device exemption (the same admin control support uses) is applied to THIS disposable synthetic account only,
+    // around its sign-in (see withDeviceExemption).
     if (plan) {
       await admin.post(`/v1/admin/users/${userId}/access/packages`, {
         planCode: plan, makePrimary: true, grantIncludedCredits: false, overrideProfessionMismatch: false,
@@ -63,7 +88,7 @@ export function createAcceptance({ report, check }) {
       });
     }
     const deviceId = deriveDeviceId(`${RUN_KEY}:${deviceKey ?? key}`);
-    const signedIn = await http('POST', '/v1/auth/sign-in', { body: { email, password, rememberMe: false }, headers: { 'X-OET-Device-Id': deviceId } });
+    const signedIn = await withDeviceExemption(learner, () => http('POST', '/v1/auth/sign-in', { body: { email, password, rememberMe: false }, headers: { 'X-OET-Device-Id': deviceId } }));
     if (!signedIn.ok && signedIn.code === 'device_verification_required') {
       const rs = await admin.get('/v1/admin/runtime-settings').catch(() => null);
       const sec = rs?.security ?? {};
@@ -687,7 +712,7 @@ export function createAcceptance({ report, check }) {
         // Read with the learner's first session BEFORE the fresh sign-in (a new sign-in rotates the first token), then prove the second session sees the same wallet.
         const sAfter = await status(A);
         const dA = await account(A);
-        const reSign = await http('POST', '/v1/auth/sign-in', { body: { email: A.email, password: A.password, rememberMe: false }, headers: { 'X-OET-Device-Id': A.deviceId } });
+        const reSign = await withDeviceExemption(A, () => http('POST', '/v1/auth/sign-in', { body: { email: A.email, password: A.password, rememberMe: false }, headers: { 'X-OET-Device-Id': A.deviceId } }));
         const again = reSign.json?.accessToken ? await http('GET', '/v1/free-trial', { token: reSign.json.accessToken, headers: { 'X-OET-Device-Id': A.deviceId } }) : null;
         const allocations = (dA?.ledger ?? []).filter((e) => e.kind === 'allocation').length;
         hard('CO-11', 'repeat claims, a refresh and a fresh sign-in keep one allocation of 600', sAfter?.balance === 600 && sAfter?.allocation === 600 && allocations === 1 && again?.json?.balance === 600,
@@ -784,9 +809,9 @@ export function createAcceptance({ report, check }) {
     // The trial allows ONE active free activity per wallet (free_trial_active_attempt), so each skill is started, finished and settled before the next.
     // The access token is short-lived and the assessment holds the letter for about 15 minutes, so the same learner signs in again (same device) before it is read again.
     const renew = async (l) => {
-      const si = await http('POST', '/v1/auth/sign-in', { body: { email: l.email, password: l.password, rememberMe: false }, headers: { 'X-OET-Device-Id': l.deviceId } });
-      if (si.json?.accessToken) l.token = si.json.accessToken;
-      return si.ok;
+      const si = await withDeviceExemption(l, () => http('POST', '/v1/auth/sign-in', { body: { email: l.email, password: l.password, rememberMe: false }, headers: { 'X-OET-Device-Id': l.deviceId } })).catch(() => null);
+      if (si?.json?.accessToken) l.token = si.json.accessToken;
+      return !!si?.ok;
     };
     const settled = async (l, want) => { let s = null; for (let i = 0; i < 12; i += 1) { s = await status(l); if ((s?.reserved ?? 0) === want) break; await sleep(5_000); } return s; };
 
@@ -913,7 +938,7 @@ export function createAcceptance({ report, check }) {
     check('PS-2', 'the learner claims 600 free credits', claimed ? true : 'BLOCKED', `HTTP ${claim.status} ${claim.code ?? ''}`);
     // The web app refreshes by cookie; this harness has no cookie jar, so it uses a native-style session whose refresh token is in the body.
     const nativeHeaders = { 'X-OET-Device-Id': fresh.deviceId, 'X-OET-Client-Platform': 'desktop' };
-    const native = await http('POST', '/v1/auth/sign-in', { body: { email: fresh.email, password: fresh.password, rememberMe: false }, headers: nativeHeaders });
+    const native = await withDeviceExemption(fresh, () => http('POST', '/v1/auth/sign-in', { body: { email: fresh.email, password: fresh.password, rememberMe: false }, headers: nativeHeaders }));
     if (native.json?.accessToken) fresh.token = native.json.accessToken;
     await saveAndRead('PS-3', fresh, 'physiotherapy');
     const rotated = native.json?.refreshToken ? await http('POST', '/v1/auth/refresh', { body: { refreshToken: native.json.refreshToken }, headers: nativeHeaders }) : null;

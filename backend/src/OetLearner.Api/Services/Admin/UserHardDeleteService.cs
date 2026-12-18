@@ -29,8 +29,12 @@ public sealed class UserHardDeleteService(
     IFileStorage? fileStorage = null,
     UserStateCache? userStateCache = null,
     OetLearner.Api.Services.Speaking.IRemoteSpeakingJoin? remoteSpeakingJoin = null,
-    OetLearner.Api.Services.Placement.Engine.PlacementErasureService? placementErasure = null)
+    OetLearner.Api.Services.Placement.Engine.PlacementErasureService? placementErasure = null,
+    OetLearner.Api.Services.Settings.IRuntimeSettingsProvider? runtimeSettingsProvider = null)
 {
+    /// <summary>Key in the purge report when the account's e-mail was removed from the device exemption list.</summary>
+    public const string DeviceExemptionReportKey = "RuntimeSettingsRow.SecurityDeviceVerificationExemptEmails";
+
     // Column-name suffixes (lower-cased) that denote a reference to a user/account.
     private static readonly string[] UserRefSuffixes =
     {
@@ -173,10 +177,25 @@ public sealed class UserHardDeleteService(
 
         var ordered = DependentsFirstOrder();
 
+        // The device exemption list is a free-text CSV the id-column purge below cannot reach, so the account's own e-mail
+        // addresses are read here and removed from it in the same transaction, before the identity rows disappear.
+        var exemptionEmails = new List<string?> { learner?.Email, expert?.Email };
+        if (!string.IsNullOrWhiteSpace(authAccountId))
+        {
+            exemptionEmails.Add(await db.ApplicationUserAccounts.AsNoTracking()
+                .Where(a => a.Id == authAccountId)
+                .Select(a => a.Email)
+                .FirstOrDefaultAsync(ct));
+        }
+        var exemptionRemoved = false;
+
         var supportsTx = db.Database.IsRelational();
         await using var tx = supportsTx ? await db.Database.BeginTransactionAsync(ct) : null;
         try
         {
+            exemptionRemoved = await AdminSecurityService.RemoveFromDeviceExemptionListAsync(db, exemptionEmails, ct);
+            if (exemptionRemoved) report[DeviceExemptionReportKey] = 1;
+
             foreach (var et in ordered)
             {
                 var clr = et.ClrType;
@@ -224,6 +243,9 @@ public sealed class UserHardDeleteService(
             if (tx is not null) await tx.RollbackAsync(ct);
             throw;
         }
+
+        // Same settings-cache invalidation as AdminSecurityService.SetDeviceExemptionAsync, after the commit so no reader caches the old list.
+        if (exemptionRemoved) runtimeSettingsProvider?.Invalidate();
 
         // The purge above is bulk SQL (ExecuteDelete), which the EF save interceptor behind the
         // short-lived user-state cache cannot see: evict the purged identities explicitly so a

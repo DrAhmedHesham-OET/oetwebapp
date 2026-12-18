@@ -71,18 +71,20 @@ async function adm(fn, attempt = 0) {
   }
 }
 
-async function learnerSession(email, password, deviceId) {
+// `around` wraps every sign-in this session makes (the first and each renewal): a disposable learner that needs the device exemption passes a
+// wrapper that adds the exemption just before the sign-in and withdraws it right after, so it is on the shared list only while it signs in.
+async function learnerSession(email, password, deviceId, around = (run) => run()) {
   const base = { 'Content-Type': 'application/json', 'X-OET-Client-Platform': 'web', 'X-OET-Device-Id': deviceId };
   let token = null;
   let signingIn = null;
-  const signIn = () => (signingIn ??= (async () => {
+  const signIn = () => (signingIn ??= around(async () => {
     const response = await fetch(`${API_URL}/v1/auth/sign-in`, {
       method: 'POST', headers: base, body: JSON.stringify({ email, password, rememberMe: false }),
     });
     const body = await response.json().catch(() => null);
     if (!response.ok || !body?.accessToken) throw new Error(`learner sign-in HTTP ${response.status} ${body?.code ?? ''}`.trim());
     token = body.accessToken;
-  })().finally(() => { signingIn = null; }));
+  }).finally(() => { signingIn = null; }));
   await signIn();
   // A rate limit waits; an expired access token signs in again once (the run outlives it).
   async function send(method, path, payload, extra) {
@@ -235,6 +237,22 @@ export async function main() {
     const changed = qA.filter((q, i) => i % 3 === 0).find((q) => typeof parse(q.correctAnswerJson) === 'string');
     if (!check('S7', 'a Part A question exists to change the key of', Boolean(changed))) return;
 
+    /** Puts the lane's learner on the device exemption list only while `run` (its sign-in) executes, and withdraws it at once.
+     * The exemption is read only at a fresh sign-in (the token it returns keeps working), and the list is one shared setting of 2000 characters. */
+    async function withDeviceExemption(lane, run) {
+      const path = `/v1/admin/users/${lane.userId}/security/device-exemption`;
+      lane.exempt = true;
+      try {
+        const added = await adm(() => admin.post(path, { exempt: true }));
+        if (!added.ok) throw new Error(`device exemption not applied: ${added.err}`);
+        return await run();
+      } finally {
+        const withdrawn = await adm(() => admin.post(path, { exempt: false }));
+        if (withdrawn.ok) lane.exempt = false;
+        else report.cleanup.push(`EXEMPTION NOT WITHDRAWN ${lane.userId}: ${withdrawn.err}`);
+      }
+    }
+
     /** A disposable learner, optionally with the full-practice plan, signed in. */
     async function provision(lane) {
       const password = `Qa-${randomBytes(18).toString('base64url')}`;
@@ -260,12 +278,11 @@ export async function main() {
         if ((process.env.RRH_EXEMPT_DISPOSABLE ?? '').trim().toLowerCase() !== 'yes') {
           throw new Error('device_verification_required: a fresh disposable learner met the device step; re-dispatch with exempt_disposable_accounts=yes only with the owner approval');
         }
-        // Exempt THIS run's own synthetic account through the audited admin action. The exemption is a saved list of addresses that
-        // the account purge does not touch, so the cleanup withdraws it first.
-        lane.exempt = true;
-        const exempt = await adm(() => admin.post(`/v1/admin/users/${userId}/security/device-exemption`, { exempt: true }));
-        check('L1b', `${lane.key}: disposable learner exempted from the device gate (audited admin action)`, exempt.ok, exempt.err);
-        lane.call = await learnerSession(email, password, lane.deviceId);
+        // Exempt THIS run's own synthetic account through the audited admin action, but only around each of its sign-ins (this one, RES-1,
+        // FREE-3 and any renewal after a 401). The saved list is not touched by the account purge, so the cleanup still withdraws as a safety.
+        lane.around = (run) => withDeviceExemption(lane, run);
+        lane.call = await learnerSession(email, password, lane.deviceId, lane.around);
+        check('L1b', `${lane.key}: disposable learner signed in under a sign-in-scoped device exemption (audited admin action)`, lane.exempt === false, lane.exempt ? 'still on the exemption list' : '');
       }
     }
 
@@ -442,7 +459,7 @@ export async function main() {
       check('H1', `${lane.key}: admin revision check sees the moved revision with a usable snapshot`, hold.ok,
         hold.ok ? Object.entries(hold.json ?? {}).filter(([, v]) => typeof v === 'boolean').map(([k, v]) => `${k}=${v}`).join(' ') : hold.err);
 
-      lane.call = await learnerSession(lane.email, lane.password, lane.deviceId);
+      lane.call = await learnerSession(lane.email, lane.password, lane.deviceId, lane.around);
       const landing = await lane.call('GET', `/v1/reading-papers/papers/${testPaper}/structure`);
       const resumed = await lane.call('GET', `/v1/reading-papers/attempts/${lane.attemptId}`);
       check('RES-1', `${lane.key}: after a fresh sign-in the paper offers the same attempt with every saved answer`,
@@ -570,7 +587,7 @@ export async function main() {
         steps.push(await free.call('POST', `/v1/reading-papers/attempts/${id}/break/resume`));
         steps.push(await put(free, id, b[0]?.id, 'A'));
         check('FREE-2', 'free: autosave and the move from Part A to Parts B and C work', steps.every((r) => r.ok), steps.map((r) => r.status).join(','));
-        free.call = await learnerSession(free.email, free.password, free.deviceId);
+        free.call = await learnerSession(free.email, free.password, free.deviceId, free.around);
         const back = await view(free, id);
         check('FREE-3', 'free: resumes after a fresh sign-in with the saved answers',
           back?.status === 'InProgress' && back?.answers?.length === 3, `answered=${back?.answeredCount}`);

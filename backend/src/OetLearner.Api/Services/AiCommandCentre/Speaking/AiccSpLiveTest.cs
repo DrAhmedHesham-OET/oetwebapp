@@ -38,23 +38,30 @@ public sealed record AiccSpLiveEvidence(int Exchanges, int TesterLines, int Pati
 /// <summary>One line of a live test as the provider's own transcription events reported it in the browser (speaker "patient" or "tester").</summary>
 public sealed record AiccSpLiveTurn(string Speaker, string Text);
 
-/// <summary>One saved real-audio PASS as the coverage view shows it (owner handover, 10 Dec 2026, "evidence per microphone sample"): profession, card and exact
-/// version, the provider/model route, voice, time, length and exchange count. Never the transcript. <paramref name="Counts"/> = it is the card's pass on the
-/// current route, one of the cards the two-card rule counts.</summary>
+/// <summary>One saved real-audio check (PASS or FAIL) as the coverage view shows it (owner handover, 10 Dec 2026, "evidence per microphone sample"; the QA
+/// register of 18 Dec 2026 adds failed checks, the attempt number and the estimated cost): profession, card and exact version, the provider/model route,
+/// voice, time, length, exchange count and result. Never the transcript or audio. <paramref name="Counts"/> = it is the card's pass on the current route, one of
+/// the cards the two-card rule counts (a failed check never counts). <paramref name="AttemptNumber"/> = the ordinal of this check among the card's finished
+/// checks, oldest first. <paramref name="EstimatedCostUsd"/> = an ESTIMATE (minutes x the assumed live-voice rate), never provider billing.</summary>
 public sealed record AiccSpMicSample(
     string TestId, string Profession, string AssetId, string CardTitle, string VersionId, int? VersionNumber, string ContentHash, string Route, string Model,
-    string Voice, string Profile, DateTimeOffset? FinishedAt, int DurationSeconds, int Exchanges, string EndReason, bool OnCurrentRoute, bool Counts);
+    string Voice, string Profile, DateTimeOffset? FinishedAt, int DurationSeconds, int Exchanges, string EndReason, bool OnCurrentRoute, bool Counts,
+    bool Passed, int AttemptNumber, string ProviderSessionId, decimal? EstimatedCostUsd, int? FirstReplyMs, IReadOnlyList<string> Blockers);
 
 public sealed record AiccSpMicProfession(string Profession, int Needed, int Have, bool Satisfied, IReadOnlyList<AiccSpMicSample> Samples);
 
-public sealed record AiccSpMicCoverage(string Route, bool Required, int Needed, IReadOnlyList<AiccSpMicProfession> Professions);
+/// <summary><paramref name="CostRatePerMinuteUsd"/> is the assumed live-voice rate the cost estimates use (setting ai.rate.live_voice_openai_per_minute_usd).</summary>
+public sealed record AiccSpMicCoverage(string Route, bool Required, int Needed, IReadOnlyList<AiccSpMicProfession> Professions, double CostRatePerMinuteUsd = 0);
 
-/// <summary>Transcript (optional, last): the lines the browser captured from the provider's events during the call; null on records written before it existed.</summary>
+/// <summary>Transcript (optional): the lines the browser captured from the provider's events during the call; null on records written before it existed.
+/// EstimatedCostUsd (optional): the call's length x the assumed live-voice rate when it finished (an estimate, not provider billing). FirstReplyMs (optional):
+/// the browser's own measure of the wait between the tester's last transcribed words and the patient's first. Both are null on earlier records.</summary>
 public sealed record AiccSpLiveTestBody(
     string VersionId, string AssetId, string ContentHash, string Tester, string TesterName, DateTimeOffset StartedAt, DateTimeOffset? FinishedAt,
     string Voice, string VoiceSource, string Model, string ProviderSessionId, int DurationSeconds, bool Passed, AiccSpLiveChecklist? Checklist,
     string? Notes, bool? AdminSaysPass, List<string> Blockers, List<AiccSpLiveTurn>? Transcript = null,
-    string? Profile = null, string? RouteSignature = null, string? Profession = null, AiccSpLiveEvidence? Evidence = null);
+    string? Profile = null, string? RouteSignature = null, string? Profession = null, AiccSpLiveEvidence? Evidence = null,
+    decimal? EstimatedCostUsd = null, int? FirstReplyMs = null);
 
 public static class AiccSpLive
 {
@@ -168,6 +175,15 @@ public static class AiccSpLive
     // Payload sanity bounds for a browser-sent transcript (not owner knobs: a 5-minute call is far below them).
     private const int MaxTurns = 400;
     private const int MaxTurnChars = 4000;
+    private const int MaxFirstReplyMs = 300_000;
+
+    /// <summary>What a call of this length would cost at the assumed OpenAI live-voice rate (ai.rate.live_voice_openai_per_minute_usd): an ESTIMATE for the
+    /// QA register, never provider billing (this check runs outside the AI usage ledger).</summary>
+    public static decimal EstimateCostUsd(int durationSeconds) =>
+        Math.Round(Math.Max(0, durationSeconds) / 60m * (decimal)Tunables.AiRateLiveVoiceOpenAiPerMinuteUsd.Value, 4);
+
+    /// <summary>The browser-reported wait for the patient's first words, kept only when it is a believable figure.</summary>
+    public static int? CleanFirstReplyMs(int? ms) => (ms is >= 0 and <= MaxFirstReplyMs) ? ms : null;
 
     /// <summary>The longest a call may run. When the call ends itself at the speaking countdown (aicc.speaking.live_test_end_at_time), the limit is
     /// never shorter than preparation + speaking + grace, so the hard cut can never land before the exam-style end.</summary>
@@ -198,11 +214,11 @@ public interface IAiccSpLiveTestService
 {
     Task<AiccSpLiveTestOffer> StartAsync(string versionId, string sdp, AiccActor actor, CancellationToken ct, string? profile = null);
     Task<AiccSpDocView> FinishAsync(string testId, bool passed, AiccSpLiveChecklist checklist, int durationSeconds, string? notes, AiccActor actor, CancellationToken ct,
-        IReadOnlyList<AiccSpLiveTurn>? transcript = null, string? endReason = null);
+        IReadOnlyList<AiccSpLiveTurn>? transcript = null, string? endReason = null, int? firstReplyMs = null);
     /// <summary>Discards an unfinished real-audio test (status abandoned, audited) so that a fresh one can be started. Never a pass or a fail.</summary>
     Task<AiccSpDocView> AbandonAsync(string testId, AiccActor actor, CancellationToken ct);
     Task<IReadOnlyList<AiccSpDocView>> ListAsync(string versionId, CancellationToken ct);
-    /// <summary>Per profession, the cards with a saved real-audio PASS and whether the two-card rule is met on the current live voice route (read only).</summary>
+    /// <summary>Per profession, the cards with a saved real-audio check (passed or failed) and whether the two-card rule is met on the current live voice route (read only).</summary>
     Task<AiccSpMicCoverage> CoverageAsync(CancellationToken ct);
 }
 
@@ -327,7 +343,7 @@ public sealed class AiccSpLiveTestService(
     }
 
     public async Task<AiccSpDocView> FinishAsync(string testId, bool passed, AiccSpLiveChecklist checklist, int durationSeconds, string? notes, AiccActor actor, CancellationToken ct,
-        IReadOnlyList<AiccSpLiveTurn>? transcript = null, string? endReason = null)
+        IReadOnlyList<AiccSpLiveTurn>? transcript = null, string? endReason = null, int? firstReplyMs = null)
     {
         if (!actor.CanEdit) throw ApiException.Forbidden("aicc_forbidden", "Testing a card needs the Content Editor role.");
         if ((notes?.Length ?? 0) > 1000) throw ApiException.Validation("aicc_sp_notes_long", "Notes may be at most 1000 characters.");
@@ -354,13 +370,14 @@ public sealed class AiccSpLiveTestService(
             {
                 FinishedAt = DateTimeOffset.UtcNow, DurationSeconds = seconds, Passed = result, Checklist = checklist, Notes = notes?.Trim(), AdminSaysPass = passed, Blockers = blockers,
                 Transcript = cleaned, Profile = profile, Evidence = evidence,
+                EstimatedCostUsd = AiccSpLive.EstimateCostUsd(seconds), FirstReplyMs = AiccSpLive.CleanFirstReplyMs(firstReplyMs),
             };
             doc.BodyJson = JsonSupport.Serialize(finished);
             doc.Status = result ? AiccSp.StatusPassed : AiccSp.StatusFailed;
             doc.UpdatedAt = AiccHash.NowMicros();
             await audit.AppendAsync(actor, "speaking.live_test_finished", "asset_version", body.VersionId, null,
                 new { testId = doc.Id, body.ContentHash, passed = result, adminSaysPass = passed, blockers, seconds, transcriptLines = finished.Transcript?.Count ?? 0,
-                    profile, evidence.Exchanges, evidence.EndReason, route = body.RouteSignature }, notes, ct);
+                    profile, evidence.Exchanges, evidence.EndReason, route = body.RouteSignature, estimatedCostUsd = finished.EstimatedCostUsd, finished.FirstReplyMs }, notes, ct);
             await db.SaveChangesAsync(ct);
             return AiccSpDocs.View(doc);
         }, ct);
@@ -411,15 +428,14 @@ public sealed class AiccSpLiveTestService(
         var docs = await db.AiccDocuments.AsNoTracking()
             .Where(d => d.Kind == AiccSpLive.DocKind && (d.Status == AiccSp.StatusPassed || d.Status == AiccSp.StatusFailed))
             .OrderByDescending(d => d.CreatedAt).Take(2000).ToListAsync(ct);
-        var passes = new List<(string TestId, AiccSpLiveTestBody Body)>();
-        var failures = new List<AiccSpLiveTestBody>();
+        // Every finished check, passed or failed (an abandoned one is never listed).
+        var all = new List<(string TestId, AiccSpLiveTestBody Body)>();
         foreach (var doc in docs)
         {
             try
             {
                 var body = JsonSerializer.Deserialize<AiccSpLiveTestBody>(doc.BodyJson, JsonSupport.Options);
-                if (body is { Passed: true }) passes.Add((doc.Id, body));
-                else if (body is not null) failures.Add(body);
+                if (body is not null) all.Add((doc.Id, body));
             }
             catch (JsonException)
             {
@@ -427,32 +443,41 @@ public sealed class AiccSpLiveTestService(
             }
         }
 
-        var assetIds = passes.Select(p => p.Body.AssetId).Distinct().ToList();
-        var versionIds = passes.Select(p => p.Body.VersionId).Distinct().ToList();
+        // Attempt number: the ordinal of a check among the finished checks of the same card, oldest first (only the newest 2,000 checks are read).
+        var attempts = all.GroupBy(c => c.Body.AssetId, StringComparer.Ordinal)
+            .SelectMany(g => g.OrderBy(c => c.Body.FinishedAt ?? c.Body.StartedAt).Select((c, i) => (TestId: c.TestId, Attempt: i + 1)))
+            .ToDictionary(x => x.TestId, x => x.Attempt, StringComparer.Ordinal);
+
+        var assetIds = all.Select(c => c.Body.AssetId).Distinct().ToList();
+        var versionIds = all.Select(c => c.Body.VersionId).Distinct().ToList();
         var titles = await db.AiccAssets.AsNoTracking().Where(a => assetIds.Contains(a.Id)).ToDictionaryAsync(a => a.Id, a => a.Title, ct);
         var numbers = await db.AiccAssetVersions.AsNoTracking().Where(v => versionIds.Contains(v.Id)).ToDictionaryAsync(v => v.Id, v => v.VersionNumber, ct);
 
-        // Every profession the generation form offers, plus any profession that has a pass; spelled as the card's own profession.
-        var names = Tunables.AiccSpProfessions.Value.Concat(passes.Select(p => p.Body.Profession ?? "")).Where(n => !string.IsNullOrWhiteSpace(n))
+        // Every profession the generation form offers, plus any profession that has a saved check; spelled as the card's own profession.
+        var names = Tunables.AiccSpProfessions.Value.Concat(all.Select(c => c.Body.Profession ?? "")).Where(n => !string.IsNullOrWhiteSpace(n))
             .GroupBy(n => n, StringComparer.OrdinalIgnoreCase).Select(g => g.First()).ToList();
         var result = new List<AiccSpMicProfession>();
         foreach (var name in names)
         {
-            var mine = passes.Where(p => string.Equals(p.Body.Profession ?? "", name, StringComparison.OrdinalIgnoreCase)).ToList();
-            var counted = AiccSpLive.PassingCards(mine.Select(p => (AiccSpLiveTestBody?)p.Body).Concat(failures), name, route).Select(b => b.ProviderSessionId + "|" + b.AssetId).ToHashSet(StringComparer.Ordinal);
-            var samples = mine.OrderByDescending(p => p.Body.FinishedAt ?? DateTimeOffset.MinValue).Select(p =>
+            var mine = all.Where(c => string.Equals(c.Body.Profession ?? "", name, StringComparison.OrdinalIgnoreCase)).ToList();
+            var counted = AiccSpLive.PassingCards(mine.Select(c => (AiccSpLiveTestBody?)c.Body), name, route).Select(b => b.ProviderSessionId + "|" + b.AssetId).ToHashSet(StringComparer.Ordinal);
+            var samples = mine.OrderByDescending(c => c.Body.FinishedAt ?? DateTimeOffset.MinValue).Select(c =>
             {
-                var b = p.Body;
+                var b = c.Body;
                 return new AiccSpMicSample(
-                    p.TestId, name, b.AssetId, titles.GetValueOrDefault(b.AssetId, ""), b.VersionId, numbers.TryGetValue(b.VersionId, out var n) ? n : null,
+                    c.TestId, name, b.AssetId, titles.GetValueOrDefault(b.AssetId, ""), b.VersionId, numbers.TryGetValue(b.VersionId, out var n) ? n : null,
                     b.ContentHash.Length > 12 ? b.ContentHash[..12] : b.ContentHash, b.RouteSignature ?? "(not recorded)", b.Model, b.Voice, b.Profile ?? AiccSpLive.ProfileShort,
                     b.FinishedAt, b.DurationSeconds, b.Evidence?.Exchanges ?? 0, b.Evidence?.EndReason ?? "unknown",
-                    string.Equals(b.RouteSignature, route, StringComparison.Ordinal), counted.Contains(b.ProviderSessionId + "|" + b.AssetId));
+                    string.Equals(b.RouteSignature, route, StringComparison.Ordinal), b.Passed && counted.Contains(b.ProviderSessionId + "|" + b.AssetId),
+                    b.Passed, attempts.GetValueOrDefault(c.TestId, 1), b.ProviderSessionId,
+                    // A check saved after this register existed keeps the cost frozen when it finished; an older one is priced from its saved length at the current rate.
+                    b.EstimatedCostUsd ?? AiccSpLive.EstimateCostUsd(b.DurationSeconds), b.FirstReplyMs, b.Blockers ?? []);
             }).ToList();
             var have = samples.Count(s => s.Counts);
             result.Add(new AiccSpMicProfession(name, needed, have, have >= needed, samples));
         }
 
-        return new AiccSpMicCoverage(route, Tunables.AiccSpLiveTestRequired.Value, needed, result.OrderBy(p => p.Profession, StringComparer.OrdinalIgnoreCase).ToList());
+        return new AiccSpMicCoverage(route, Tunables.AiccSpLiveTestRequired.Value, needed, result.OrderBy(p => p.Profession, StringComparer.OrdinalIgnoreCase).ToList(),
+            Tunables.AiRateLiveVoiceOpenAiPerMinuteUsd.Value);
     }
 }

@@ -1517,6 +1517,18 @@ public partial class AdminService
             details: $"Permanently deleted {target.Role} account; purged {report.Values.Sum()} rows across {report.Count} tables."
                 + (string.IsNullOrWhiteSpace(request.Reason) ? string.Empty : $" Reason: {request.Reason}"),
             ct: ct);
+        if (report.ContainsKey(OetLearner.Api.Services.Admin.UserHardDeleteService.DeviceExemptionReportKey))
+        {
+            // The purge removed this account's address from the device exemption list in the same transaction (a pure tightening).
+            await LogAuditAsync(
+                adminId,
+                adminName,
+                "Revoked Device Security Exemption",
+                "User",
+                resourceId: null,
+                details: "Removed the device security exemption of a permanently deleted account.",
+                ct: ct);
+        }
 
         return new
         {

@@ -215,9 +215,19 @@ public static partial class Tunables
         false);
 
     public static readonly Tunable<int> AiccListeningAudioMaxChars = Int(
-        "aicc.listening.audio_max_chars", AreaAiCommandCentre, "Listening factory: longest programme voiced",
-        "A production run whose narrator lines and scripts are longer than this many characters is refused before anything is sent (default 80000, 1000 to 300000).",
+        "aicc.listening.audio_max_chars", AreaAiCommandCentre, "Listening factory: absolute ceiling on any programme voiced",
+        "A production run, sample or full, whose narrator lines and scripts are longer than this many characters is refused before anything is sent. It applies on top of the sample and full ceilings below: the lower limit wins (default 80000, 1000 to 300000).",
         80000, 1000, 300000, "characters");
+
+    public static readonly Tunable<int> AiccListeningAudioSampleMaxChars = Int(
+        "aicc.listening.audio_sample_max_chars", AreaAiCommandCentre, "Listening factory: longest sample voiced",
+        "A sample run (the cast and programme sheet says sample) whose narrator lines and scripts are longer than this many characters is refused before anything is sent (default 20000, 1000 to 300000).",
+        20000, 1000, 300000, "characters");
+
+    public static readonly Tunable<int> AiccListeningAudioFullMaxChars = Int(
+        "aicc.listening.audio_full_max_chars", AreaAiCommandCentre, "Listening factory: longest full programme voiced",
+        "A full run (not a sample) whose narrator lines and scripts are longer than this many characters is refused before anything is sent (default 45000, 1000 to 300000).",
+        45000, 1000, 300000, "characters");
 
     public static readonly Tunable<int> AiccListeningAudioEncodeTimeoutSeconds = Int(
         "aicc.listening.audio_encode_timeout_seconds", AreaAiCommandCentre, "Listening factory: time limit for each audio encode",

@@ -160,6 +160,9 @@ export default function SpeakingLiveTest({ versionId, versionStatus, ownerReview
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const cleanupRef = useRef<(() => void) | null>(null);
   const startedAtRef = useRef(0);
+  // First-reply time, measured here from the provider's transcript fragments: the tester's latest fragment before the patient's first fragment (an estimate of the
+  // wait, since transcription adds its own delay). `replyMs` stays null when the patient's first words came before any tester fragment.
+  const timingRef = useRef<{ testerAt: number; replySeen: boolean; replyMs: number | null }>({ testerAt: 0, replySeen: false, replyMs: null });
   const prepTimerRef = useRef<number | undefined>(undefined);
   const prepEndsAtRef = useRef(0);
   const testable = TESTABLE.has(versionStatus) || ownerReviewed;
@@ -245,6 +248,7 @@ export default function SpeakingLiveTest({ versionId, versionStatus, ownerReview
     setPhase('connecting');
     setBusy(true);
     setTurns([]);
+    timingRef.current = { testerAt: 0, replySeen: false, replyMs: null };
     let mic: MediaStream | null = null;
     const peer = new RTCPeerConnection();
     let timer: number | undefined;
@@ -277,6 +281,13 @@ export default function SpeakingLiveTest({ versionId, versionStatus, ownerReview
       const events = peer.createDataChannel('oai-events');
       events.onmessage = (event) => {
         if (closed) return;
+        const eventType = typeof event.data === 'string' ? /"type"\s*:\s*"([^"]+)"/.exec(event.data)?.[1] : undefined;
+        const timing = timingRef.current;
+        if (eventType === 'session.input_transcript.delta') timing.testerAt = Date.now();
+        else if (eventType === 'session.output_transcript.delta' && !timing.replySeen) {
+          timing.replySeen = true;
+          if (timing.testerAt > 0) timing.replyMs = Date.now() - timing.testerAt;
+        }
         setTurns((all) => {
           const merged = addLiveFragment(all, event.data);
           if (merged) return merged;
@@ -321,6 +332,7 @@ export default function SpeakingLiveTest({ versionId, versionStatus, ownerReview
         notes: notes.trim() || undefined,
         transcript: turns.length > 0 ? saved(turns) : undefined,
         endReason,
+        firstReplyMs: timingRef.current.replyMs ?? undefined,
       });
       const body = done.body;
       setMessage(
@@ -551,7 +563,10 @@ export default function SpeakingLiveTest({ versionId, versionStatus, ownerReview
                       ) : null}
                     </td>
                     <td className={tdClass}>{t.body.voice}</td>
-                    <td className={tdClass}>{t.body.durationSeconds ? `${Math.floor(t.body.durationSeconds / 60)}:${String(t.body.durationSeconds % 60).padStart(2, '0')}` : 'Not recorded'}</td>
+                    <td className={tdClass}>
+                      {t.body.durationSeconds ? `${Math.floor(t.body.durationSeconds / 60)}:${String(t.body.durationSeconds % 60).padStart(2, '0')}` : 'Not recorded'}
+                      {t.body.estimatedCostUsd != null ? <span className="block text-xs text-admin-fg-muted">est. cost USD {t.body.estimatedCostUsd.toFixed(3)}</span> : null}
+                    </td>
                     <td className={tdClass}>
                       <StatusBadge status={t.status} />
                       {t.body.blockers.length > 0 ? <span className="block text-xs text-admin-fg-muted">{t.body.blockers.join(' ')}</span> : null}

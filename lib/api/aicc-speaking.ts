@@ -271,8 +271,10 @@ export interface SpLiveOffer {
   minSeconds?: number;
 }
 
-/** One saved real-audio PASS (owner handover, 10 Dec 2026): card and exact version, route, voice, time, length and exchanges; never the transcript.
- *  `counts` = it is the card's pass on the current route, one of the cards the two-card rule counts. */
+/** One saved real-audio check, passed or failed (owner handover, 10 Dec 2026; QA register, 18 Dec 2026): card and exact version, route, voice, time, length,
+ *  exchanges, result, attempt number and estimated cost; never the transcript or audio. `counts` = it is the card's pass on the current route, one of the
+ *  cards the two-card rule counts (a failed check never counts). `attemptNumber` = the ordinal among the card's finished checks, oldest first.
+ *  `estimatedCostUsd` is an estimate (minutes x the assumed live-voice rate), never provider billing. `firstReplyMs` is the browser's own measure, when reported. */
 export interface SpMicSample {
   testId: string;
   profession: string;
@@ -291,6 +293,13 @@ export interface SpMicSample {
   endReason: string;
   onCurrentRoute: boolean;
   counts: boolean;
+  passed: boolean;
+  attemptNumber: number;
+  providerSessionId: string;
+  estimatedCostUsd: number | null;
+  firstReplyMs: number | null;
+  /** Why a failed check failed (the verdict rules' own sentences); empty for a pass. */
+  blockers: string[];
 }
 
 export interface SpMicProfession {
@@ -306,6 +315,8 @@ export interface SpMicCoverage {
   required: boolean;
   needed: number;
   professions: SpMicProfession[];
+  /** The assumed live-voice rate (USD per minute) the cost estimates use. */
+  costRatePerMinuteUsd: number;
 }
 
 export interface SpLiveTestBody {
@@ -333,6 +344,10 @@ export interface SpLiveTestBody {
   routeSignature?: string | null;
   profession?: string | null;
   evidence?: SpLiveEvidence | null;
+  /** Estimate of the call's cost (length x the assumed live-voice rate), not provider billing; absent on older records. */
+  estimatedCostUsd?: number | null;
+  /** The browser's own measure of the wait for the patient's first words, in milliseconds; absent when not reported. */
+  firstReplyMs?: number | null;
 }
 
 /** One captured line of a live test: `patient` is the voice, `tester` is the person speaking as the candidate. */
@@ -527,7 +542,7 @@ export const speakingApi = {
   liveCoverage: () => apiClient.get<SpMicCoverage>(`${base}/speaking/live-coverage`),
   /** `endReason`: `tester` (ended by the tester) or `time` (ended at the check's length); anything else is not a normal finish. */
   liveFinish: (testId: string, body: {
-    passed: boolean; checklist: SpLiveChecklist; durationSeconds: number; notes?: string; transcript?: SpLiveTurn[]; endReason?: string;
+    passed: boolean; checklist: SpLiveChecklist; durationSeconds: number; notes?: string; transcript?: SpLiveTurn[]; endReason?: string; firstReplyMs?: number;
   }) =>
     jsonPost<SpDoc<SpLiveTestBody>>(`${base}/speaking/live-tests/${enc(testId)}/finish`, body),
   /** Discards an unfinished real-audio test: it is closed as abandoned with no verdict, so a new one can start. */

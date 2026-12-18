@@ -58,18 +58,19 @@ const rawToScaled = (raw) => Math.round(raw <= 30 ? (raw * 350) / 30 : 350 + ((r
 const reported = (scaled) => Math.round(scaled / 10) * 10;
 const gradeOf = (s) => (s >= 450 ? 'A' : s >= 350 ? 'B' : s >= 300 ? 'C+' : s >= 200 ? 'C' : s >= 100 ? 'D' : 'E');
 
-/** One signed-in session (admin or learner) with JSON and multipart calls; renews itself on 401. */
-async function session(email, password, deviceId) {
+/** One signed-in session (admin or learner) with JSON and multipart calls; renews itself on 401. `around` wraps every sign-in it makes
+ *  (the first and each renewal): the disposable approver passes a wrapper that is on the device exemption list only while it signs in. */
+async function session(email, password, deviceId, around = (run) => run()) {
   const base = { 'X-OET-Client-Platform': 'web', 'X-OET-Device-Id': deviceId };
   let token = null;
-  async function signIn() {
+  const signIn = () => around(async () => {
     const r = await fetch(`${API_URL}${ENDPOINTS.signIn}`, {
       method: 'POST', headers: { ...base, 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password, rememberMe: false }),
     });
     const body = await r.json().catch(() => null);
     if (!r.ok || !body?.accessToken) throw new Error(`sign-in HTTP ${r.status} ${body?.code ?? ''}`.trim());
     token = body.accessToken;
-  }
+  });
   await signIn();
   async function raw(method, path, init) {
     for (let attempt = 0; ; attempt += 1) {
@@ -172,7 +173,13 @@ export async function main() {
   const restore = [];
   let setId = null;
   let approverId = null;
-  const exemptedEmails = [];
+  const exemptedLearnerIds = [];
+  // Declared outside the try so the cleanup in the finally block can use them too.
+  const EXEMPT_DISPOSABLE = process.env.MEC_EXEMPT_DISPOSABLE === 'yes';
+  const exemptList = async () => {
+    const rs = await must(await admin('GET', '/v1/admin/runtime-settings'), 'read the device exemption list');
+    return String(rs.security?.deviceVerificationExemptEmails ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+  };
   try {
     const status = await (await fetch(`${API_URL}/v1/mock-exams/status`)).json().catch(() => null);
     report.info.mode = status?.releaseMode ?? null;
@@ -183,21 +190,37 @@ export async function main() {
     // read mail, so the run can only proceed if its own disposable e-mail is on the device-verification exemption list. That list is a
     // security setting, so it is changed ONLY when the dispatcher chose exempt_disposable_accounts=yes (the owner's decision); each added
     // address is removed again in the cleanup. Without the choice the run stops at the first fresh sign-in and says so.
-    const EXEMPT_DISPOSABLE = process.env.MEC_EXEMPT_DISPOSABLE === 'yes';
-    const exemptList = async () => {
-      const rs = await must(await admin('GET', '/v1/admin/runtime-settings'), 'read the device exemption list');
-      return String(rs.security?.deviceVerificationExemptEmails ?? '').split(',').map((x) => x.trim()).filter(Boolean);
-    };
-    const exemptDeviceGate = async (email) => {
+    // The saved list is ONE setting of at most 2000 characters. Learners go on it through the audited per-account control (one entry, one lock, no
+    // rewrite of the rest of the list) and stay for the run, because their flows sign in fresh many times at once (every signIn call and each renewal
+    // after a 401) and the exemption is read at every fresh sign-in; the cleanup withdraws them one at a time. The disposable approver is an admin, which
+    // the per-account control does not cover, so it is put on the list by address and only while it signs in.
+    if (EXEMPT_DISPOSABLE) {
+      // Read only, counts only (never an address): how full the shared list is when the run starts.
+      const csv = (await exemptList()).join(',');
+      console.log(`INFO  device-exemption list: ${csv ? csv.split(',').length : 0} entries, ${csv.length} of 2000 characters`);
+    }
+    const exemptLearner = async (userId) => {
       if (!EXEMPT_DISPOSABLE) return;
-      const list = await exemptList();
-      if (!list.some((x) => x.toLowerCase() === email.toLowerCase())) list.push(email);
-      await must(await admin('PUT', '/v1/admin/runtime-settings', { security: { deviceVerificationExemptEmails: list.join(',') } }), 'add the disposable device exemption');
-      exemptedEmails.push(email);
+      exemptedLearnerIds.push(userId); // recorded first, so the cleanup also withdraws a half-applied add
+      await must(await admin('POST', `/v1/admin/users/${userId}/security/device-exemption`, { exempt: true }), 'add the disposable device exemption');
     };
-    const signInExplained = async (email, password, deviceId) => {
+    const approverOnList = (email) => async (run) => {
+      if (!EXEMPT_DISPOSABLE) return run();
+      const edit = async (add) => {
+        const list = (await exemptList()).filter((x) => x.toLowerCase() !== email.toLowerCase());
+        if (add) list.push(email);
+        await must(await admin('PUT', '/v1/admin/runtime-settings', { security: { deviceVerificationExemptEmails: list.join(',') } }), `${add ? 'add' : 'withdraw'} the approver device exemption`);
+      };
       try {
-        return await session(email, password, deviceId);
+        await edit(true);
+        return await run();
+      } finally {
+        await edit(false).catch((e) => report.cleanup.push(`APPROVER DEVICE EXEMPTION NOT WITHDRAWN: ${String(e?.message ?? e).slice(0, 120)}`));
+      }
+    };
+    const signInExplained = async (email, password, deviceId, around) => {
+      try {
+        return await session(email, password, deviceId, around);
       } catch (e) {
         if (!/device_verification_required/.test(String(e.message))) throw e;
         const rs = await admin('GET', '/v1/admin/runtime-settings');
@@ -230,8 +253,7 @@ export async function main() {
       }), 'approver account');
       approverId = u.id;
       await must(await admin('PUT', `/v1/admin/permissions/${u.id}`, { permissions: ['mock_exams:manage'] }), 'approver permission');
-      await exemptDeviceGate(email);
-      const second = await signInExplained(email, password, deriveDeviceId(`${RUN_KEY}:mec-approver`));
+      const second = await signInExplained(email, password, deriveDeviceId(`${RUN_KEY}:mec-approver`), approverOnList(email));
       const t = await second('POST', `/v1/admin/mock-exams/sets/${id}/transition`, { action: 'approve' });
       check('C5', 'test set approved by a disposable second admin (four-eyes kept)', t.ok, brief(t) + (t.ok ? '' : ` ${t.json?.message ?? ''}`));
       if (!t.ok) throw new Error('second-admin approval refused');
@@ -283,7 +305,7 @@ export async function main() {
         name: `WQA mock-exam ${key} ${RUN_KEY}`, email, role: 'learner', professionId: 'medicine', mobileNumber: null, targetExamDate, password, sendInvite: false,
       }), `create learner ${key}`);
       users.push(u.id);
-      await exemptDeviceGate(email);
+      await exemptLearner(u.id);
       return { key, id: u.id, email, password };
     };
     const L = {};
@@ -1088,12 +1110,26 @@ export async function main() {
       const st = await admin('POST', `/v1/admin/users/${id}/sessions/revoke`, {});
       report.cleanup.push(p.ok && st.ok ? 'approver admin stripped of every permission, sessions revoked' : `APPROVER NOT CLOSED ${id}: ${brief(p)} / ${brief(st)}`);
     }
-    if (exemptedEmails.length) {
-      const rs = await admin('GET', '/v1/admin/runtime-settings');
-      const keep = String(rs.json?.security?.deviceVerificationExemptEmails ?? '').split(',').map((x) => x.trim()).filter(Boolean)
-        .filter((x) => !exemptedEmails.some((e) => e.toLowerCase() === x.toLowerCase()));
-      const put = await admin('PUT', '/v1/admin/runtime-settings', { security: { deviceVerificationExemptEmails: keep.join(',') } });
-      report.cleanup.push(put.ok ? `${exemptedEmails.length} disposable device exemptions removed` : `DEVICE EXEMPTIONS NOT REMOVED ${brief(put)}`);
+    // One entry at a time through the audited per-account control (never a rewrite of the whole list); each account still exists here, the purge comes next.
+    let withdrawn = 0;
+    for (const id of exemptedLearnerIds) {
+      const r = await admin('POST', `/v1/admin/users/${id}/security/device-exemption`, { exempt: false }).catch((e) => ({ ok: false, status: 0, json: { code: String(e?.message ?? e).slice(0, 80) } }));
+      if (r.ok) withdrawn += 1;
+      else report.cleanup.push(`DEVICE EXEMPTION NOT WITHDRAWN ${id}: ${brief(r)}`);
+    }
+    if (exemptedLearnerIds.length) report.cleanup.push(`${withdrawn} of ${exemptedLearnerIds.length} disposable device exemptions withdrawn`);
+    // Safety net for the disposable approver (an admin address, handled through the whole-list save): if its own withdrawal failed, remove any leftover wqa-mec-approver- entry now.
+    if (EXEMPT_DISPOSABLE) {
+      try {
+        const left = (await exemptList()).filter((x) => x.toLowerCase().startsWith('wqa-mec-approver-'));
+        if (left.length) {
+          const keep = (await exemptList()).filter((x) => !x.toLowerCase().startsWith('wqa-mec-approver-'));
+          const r = await admin('PUT', '/v1/admin/runtime-settings', { security: { deviceVerificationExemptEmails: keep.join(',') } });
+          report.cleanup.push(r.ok ? `${left.length} leftover approver device exemption(s) withdrawn` : `APPROVER DEVICE EXEMPTION STILL LISTED: ${brief(r)}`);
+        }
+      } catch (e) {
+        report.cleanup.push(`APPROVER DEVICE EXEMPTION CHECK FAILED: ${String(e?.message ?? e).slice(0, 120)}`);
+      }
     }
     if (setId) {
       await admin('POST', `/v1/admin/mock-exams/sets/${setId}/transition`, { action: 'retire' })

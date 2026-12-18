@@ -255,6 +255,9 @@ export function PlainField({ label, hint, tip, type = 'text', options, value, on
 
 export const DEVICE_EXEMPTION_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+/** The stored list is one comma-separated string. Mirrors AdminSecurityService.DeviceExemptionMaxCharacters on the server. */
+export const DEVICE_EXEMPTION_MAX_CHARACTERS = 2000;
+
 export function parseDeviceExemptionEmails(value: string | null | undefined): string[] {
   const seen = new Set<string>();
   return (value ?? '')
@@ -281,6 +284,7 @@ export function DeviceExemptionEmailTable({ value, onChange }: DeviceExemptionEm
   const [addError, setAddError] = useState<string | null>(null);
 
   const emails = useMemo(() => parseDeviceExemptionEmails(value), [value]);
+  const usedCharacters = emails.join(',').length;
   const visibleEmails = useMemo(() => {
     const query = search.trim().toLowerCase();
     return query ? emails.filter((email) => email.includes(query)) : emails;
@@ -301,6 +305,11 @@ export function DeviceExemptionEmailTable({ value, onChange }: DeviceExemptionEm
       return;
     }
 
+    if ([...emails, email].join(',').length > DEVICE_EXEMPTION_MAX_CHARACTERS) {
+      setAddError(`The list would be longer than ${DEVICE_EXEMPTION_MAX_CHARACTERS} characters. Delete an entry first.`);
+      return;
+    }
+
     replaceEmails([...emails, email]);
     setNewEmail('');
     setAddError(null);
@@ -315,7 +324,12 @@ export function DeviceExemptionEmailTable({ value, onChange }: DeviceExemptionEm
             These addresses skip device OTP and risk step-up checks on every device and location. Staged until you click Save All.
           </p>
         </div>
-        <Badge variant="default">{emails.length} email{emails.length === 1 ? '' : 's'}</Badge>
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge variant="default">{emails.length} email{emails.length === 1 ? '' : 's'}</Badge>
+          <span className={usedCharacters > DEVICE_EXEMPTION_MAX_CHARACTERS ? 'text-xs text-admin-danger' : 'text-xs text-admin-fg-muted'}>
+            {usedCharacters} of {DEVICE_EXEMPTION_MAX_CHARACTERS} characters used
+          </span>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">

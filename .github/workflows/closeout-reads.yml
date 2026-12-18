@@ -1,0 +1,66 @@
+name: closeout-reads
+
+# Owner-ordered 18 Dec 2026 (Consolidated Final Engineering Closeout): READ-ONLY reads of production for the closeout, one phase per
+# run, through the audited admin API with the stored admin login (AGENTS.md "closeout reads" carve-out). Manual dispatch only: never
+# add a push, pull_request or schedule trigger. No model call, no write, no payment, no learner. The log carries shortened ids,
+# statuses, timestamps, counts, hashes and codes only; every text (the Writing export) is in the evidence file, encrypted for the
+# dispatcher (evidence_public_key) and kept one day. marketing-state calls the purchase reconcile endpoint in preview mode only.
+on:
+  workflow_dispatch:
+    inputs:
+      phase:
+        description: 'One phase per run'
+        required: true
+        type: choice
+        default: whop-state
+        options:
+          - whop-state
+          - order-trace
+          - marketing-state
+          - tunables
+          - writing-export
+      order_suffix:
+        description: 'order-trace: the last 6 characters of an order or quote id'
+        required: false
+        default: ''
+      tunable_keys:
+        description: 'tunables: comma-separated tunable keys (a key containing secret, key, token or password is refused)'
+        required: false
+        default: ''
+      evidence_public_key:
+        description: 'Base64 of the PEM public key the evidence file is encrypted for'
+        required: true
+
+permissions:
+  contents: read
+
+# One admin session at a time: a second admin sign-in revokes the first.
+concurrency:
+  group: writing-qa-admin-singleton
+  cancel-in-progress: false
+
+jobs:
+  reads:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - name: Closeout reads (read-only)
+        env:
+          QA_PHASE: ${{ github.event.inputs.phase }}
+          QA_ORDER_SUFFIX: ${{ github.event.inputs.order_suffix }}
+          QA_TUNABLE_KEYS: ${{ github.event.inputs.tunable_keys }}
+          QA_EVIDENCE_PUBLIC_KEY: ${{ github.event.inputs.evidence_public_key }}
+          OET_ADMIN_EMAIL: ${{ secrets.OET_ADMIN_EMAIL }}
+          OET_ADMIN_PASSWORD: ${{ secrets.OET_ADMIN_PASSWORD }}
+        run: node scripts/qa/closeout-reads.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: closeout-reads-evidence
+          path: closeout-reads-evidence.enc.json
+          retention-days: 1
+          if-no-files-found: ignore

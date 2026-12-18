@@ -108,24 +108,22 @@ public sealed class AdminSecurityService(
 
         var normalizedEmail = AuthEmailAddress.NormalizeOrThrow(emailToToggle);
 
+        // The list is one shared CSV: take the settings row lock (Postgres) for the whole read-modify-write so two concurrent
+        // changes cannot overwrite each other (a lost add, or a withdrawn exemption coming back). Same lock as WithPresentationLockAsync.
+        var ownsTx = db.Database.CurrentTransaction is null && !db.Database.IsInMemory();
+        await using var tx = ownsTx ? await db.Database.BeginTransactionAsync(ct) : null;
+        await LockSettingsRowAsync(db, ct);
+
         var row = await db.RuntimeSettings.FirstOrDefaultAsync(ct)
             ?? new RuntimeSettingsRow { Id = "default" };
 
-        var currentList = (row.SecurityDeviceVerificationExemptEmails ?? string.Empty)
-            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Select(e => e.Trim().ToUpperInvariant())
-            .Distinct()
-            .ToList();
+        var currentList = ParseDeviceExemptionList(row.SecurityDeviceVerificationExemptEmails);
 
         if (exempt)
         {
             if (!currentList.Contains(normalizedEmail, StringComparer.OrdinalIgnoreCase))
             {
                 currentList.Add(normalizedEmail);
-            }
-            if (authAccountId is not null)
-            {
-                await trustedDeviceService.ResetDeviceAsync(authAccountId, "admin_exemption_granted", ct);
             }
         }
         else
@@ -134,7 +132,7 @@ public sealed class AdminSecurityService(
         }
 
         var updatedCsv = string.Join(',', currentList);
-        if (updatedCsv.Length > 2000)
+        if (updatedCsv.Length > DeviceExemptionMaxCharacters)
         {
             throw ApiException.Validation("device_exemption_list_full", "The device exemption list is full. Remove an account that no longer needs it, then try again.");
         }
@@ -145,12 +143,92 @@ public sealed class AdminSecurityService(
             db.RuntimeSettings.Add(row);
         }
         await db.SaveChangesAsync(ct);
+        if (tx is not null)
+        {
+            await tx.CommitAsync(ct);
+        }
         runtimeSettingsProvider.Invalidate();
 
         await LogAuditAsync(adminId, adminName, exempt ? "Granted Device Security Exemption" : "Revoked Device Security Exemption",
             "User", userId, $"Set 'Too Many Device Changes' security exemption to {exempt} for {normalizedEmail}.", ct);
 
+        // A newly exempt account signs in fresh. The reset opens its own transaction, so it runs after the commit above (and after the
+        // audit row, so a failure here never leaves a granted exemption without its audit event).
+        if (exempt && authAccountId is not null)
+        {
+            await trustedDeviceService.ResetDeviceAsync(authAccountId, "admin_exemption_granted", ct);
+        }
+
         return exempt;
+    }
+
+    /// <summary>The device exemption list is one comma-separated string in a varchar(2000) column. The whole-list save in
+    /// <c>AdminRuntimeSettingsEndpoints.Apply.cs</c> enforces the same 2000.</summary>
+    public const int DeviceExemptionMaxCharacters = 2000;
+
+    /// <summary>Serialises writers of the settings row inside the current transaction (Postgres only; a no-op elsewhere).</summary>
+    private static async Task LockSettingsRowAsync(LearnerDbContext db, CancellationToken ct)
+    {
+        if (db.Database.CurrentTransaction is null
+            || db.Database.ProviderName?.Contains("Npgsql", StringComparison.OrdinalIgnoreCase) != true)
+        {
+            return;
+        }
+
+        var lockedRowId = "default";
+        await db.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT \"Id\" FROM \"RuntimeSettings\" WHERE \"Id\" = {lockedRowId} FOR UPDATE",
+            ct);
+    }
+
+    /// <summary>The stored list as upper-cased, distinct entries (the form this service and the settings save both write).</summary>
+    internal static List<string> ParseDeviceExemptionList(string? csv)
+        => (csv ?? string.Empty)
+            .Split([',', ';', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(e => e.Trim().ToUpperInvariant())
+            .Distinct()
+            .ToList();
+
+    /// <summary>Removes the given addresses from the device exemption list and saves. Returns true when an entry was removed.
+    /// Used by the permanent account delete, inside its transaction (so it cannot leave a standing exemption for an address that no
+    /// longer has an account). A pure tightening: it never adds an entry. The caller invalidates the settings cache after its
+    /// commit, exactly as <see cref="SetDeviceExemptionAsync"/> does after its save.</summary>
+    internal static async Task<bool> RemoveFromDeviceExemptionListAsync(
+        LearnerDbContext db, IEnumerable<string?> emails, CancellationToken ct)
+    {
+        var targets = emails
+            .Where(e => !string.IsNullOrWhiteSpace(e))
+            .Select(e => e!.Trim().ToUpperInvariant())
+            .ToHashSet(StringComparer.Ordinal);
+        if (targets.Count == 0)
+        {
+            return false;
+        }
+
+        // Most deletions are for accounts that are not on the list: look first without a lock, and take the row lock only when an entry must go.
+        var stored = await db.RuntimeSettings.AsNoTracking().Select(r => r.SecurityDeviceVerificationExemptEmails).FirstOrDefaultAsync(ct);
+        if (string.IsNullOrWhiteSpace(stored) || !ParseDeviceExemptionList(stored).Any(targets.Contains))
+        {
+            return false;
+        }
+
+        await LockSettingsRowAsync(db, ct);
+        var row = await db.RuntimeSettings.FirstOrDefaultAsync(ct);
+        if (row is null || string.IsNullOrWhiteSpace(row.SecurityDeviceVerificationExemptEmails))
+        {
+            return false;
+        }
+
+        var list = ParseDeviceExemptionList(row.SecurityDeviceVerificationExemptEmails);
+        if (list.RemoveAll(e => targets.Contains(e)) == 0)
+        {
+            return false;
+        }
+
+        var csv = string.Join(',', list);
+        row.SecurityDeviceVerificationExemptEmails = csv.Length > 0 ? csv : null;
+        await db.SaveChangesAsync(ct);
+        return true;
     }
 
     public async Task ClearDeviceCooldownAsync(

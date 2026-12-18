@@ -101,15 +101,17 @@ function netChanges(q, proposed) {
 const tally = (list) => list.reduce((acc, k) => { acc[k] = (acc[k] ?? 0) + 1; return acc; }, {});
 
 // ── learner helpers (only used for the optional marking check) ───────────────────────────────────────────────
-async function learnerSession(email, password, deviceId) {
+// `around` wraps every sign-in this session makes (the first and each renewal after a 401): an exempted disposable learner passes a wrapper that
+// adds the device exemption just before the sign-in and withdraws it right after, so it is on the shared list only while it signs in.
+async function learnerSession(email, password, deviceId, around = (run) => run()) {
   const base = { 'Content-Type': 'application/json', 'X-OET-Client-Platform': 'web', 'X-OET-Device-Id': deviceId };
   let token = null;
-  const signIn = async () => {
+  const signIn = () => around(async () => {
     const response = await fetch(`${API_URL}/v1/auth/sign-in`, { method: 'POST', headers: base, body: JSON.stringify({ email, password, rememberMe: false }) });
     const body = await response.json().catch(() => null);
     if (!response.ok || !body?.accessToken) throw new Error(`learner sign-in HTTP ${response.status} ${body?.code ?? ''}`.trim());
     token = body.accessToken;
-  };
+  });
   await signIn();
   async function call(method, path, payload) {
     let renewed = false;
@@ -257,10 +259,23 @@ async function learnerFor(admin, professionId, ref) {
   } catch (e) {
     if (!/device_verification_required/.test(String(e.message))) { lane.error = String(e.message); return lane; }
     if (!EXEMPT) { lane.error = 'device_verification_required (the exemption is a security setting and needs the owner approval)'; return lane; }
-    lane.exempt = true;
-    const ex = await adm(() => admin.post(`/v1/admin/users/${userId}/security/device-exemption`, { exempt: true }));
-    check(`${ref}b`, `${professionId}: disposable learner exempted from the device gate (audited admin action)`, ex.ok, ex.err);
-    try { lane.call = await learnerSession(email, password, lane.deviceId); } catch (e2) { lane.error = String(e2.message); }
+    // Exempt only around each of this account's sign-ins (this one and any renewal after a 401): the list is one shared setting of 2000
+    // characters, and the exemption is read only at a fresh sign-in (the token it returns keeps working). The cleanup withdraws again as a safety.
+    const path = `/v1/admin/users/${userId}/security/device-exemption`;
+    const around = async (run) => {
+      lane.exempt = true;
+      try {
+        const added = await adm(() => admin.post(path, { exempt: true }));
+        if (!added.ok) throw new Error(`device exemption not applied: ${added.err}`);
+        return await run();
+      } finally {
+        const withdrawn = await adm(() => admin.post(path, { exempt: false }));
+        if (withdrawn.ok) lane.exempt = false;
+        else report.cleanup.push(`EXEMPTION NOT WITHDRAWN ${userId}: ${withdrawn.err}`);
+      }
+    };
+    try { lane.call = await learnerSession(email, password, lane.deviceId, around); } catch (e2) { lane.error = String(e2.message); }
+    check(`${ref}b`, `${professionId}: disposable learner signed in under a sign-in-scoped device exemption (audited admin action)`, !lane.error && lane.exempt === false, lane.error ?? (lane.exempt ? 'still on the exemption list' : ''));
   }
   return lane;
 }

@@ -170,8 +170,10 @@ internal static class AiccRdAudioLayout
         if (segments.Where(s => s.Kind == "silence").Sum(s => s.Seconds) > 3600) issues.Add("The sheet's pauses add up to more than an hour.");
         if (plan.Lufs is < -70 or > -5 || plan.TruePeakDb is < -9 or > 0) issues.Add("The sheet's lufs must be -70 to -5 and truePeakDb -9 to 0.");
         var characters = Characters(segments);
-        if (characters > Tunables.AiccListeningAudioMaxChars.Value)
-            issues.Add($"The script is {characters} characters, above the limit of {Tunables.AiccListeningAudioMaxChars.Value}.");
+        // Owner ceilings (18 Dec 2026): sample and full runs have their own limit; the older single limit stays as the absolute cap above both.
+        var limit = Math.Min(plan.Sample ? Tunables.AiccListeningAudioSampleMaxChars.Value : Tunables.AiccListeningAudioFullMaxChars.Value, Tunables.AiccListeningAudioMaxChars.Value);
+        if (characters > limit)
+            issues.Add($"The script is {characters} characters, above the limit of {limit} for a {(plan.Sample ? "sample" : "full")} run (the lower of the {(plan.Sample ? "sample" : "full")} limit {(plan.Sample ? Tunables.AiccListeningAudioSampleMaxChars.Value : Tunables.AiccListeningAudioFullMaxChars.Value)} and the absolute ceiling {Tunables.AiccListeningAudioMaxChars.Value}; both are on Admin > Settings > All backend tunables).");
         return (segments, issues.Distinct().ToList());
     }
 

@@ -3717,7 +3717,7 @@ async function micEvidence() {
   for (const p of cov.professions ?? []) {
     check('M1', `${p.profession}: ${p.have}/${p.needed} card(s) with a passing check on the current route: ${p.satisfied ? 'covered, a real-audio check of any other card is optional' : 'not covered yet'}`, p.satisfied ? 'PASS' : 'INFO');
     for (const sample of p.samples ?? []) {
-      say(`    ${sample.counts ? 'counts' : 'does not count'}: "${clip(sample.cardTitle, 60)}" v${sample.versionNumber ?? '?'} (version ${mask(sample.versionId)}), ${sample.profile}, ${sample.onCurrentRoute ? 'current route' : 'EARLIER route'} ${sample.route}, model ${sample.model || '-'}, voice ${sample.voice || '-'}, ${sample.durationSeconds}s, ${sample.exchanges} exchanges, ended ${sample.endReason || '-'}, ${sample.finishedAt ?? '-'}`);
+      say(`    ${sample.passed === false ? 'FAIL, ' : ''}${sample.counts ? 'counts' : 'does not count'}: "${clip(sample.cardTitle, 60)}" v${sample.versionNumber ?? '?'} (version ${mask(sample.versionId)}), ${sample.profile}, ${sample.onCurrentRoute ? 'current route' : 'EARLIER route'} ${sample.route}, model ${sample.model || '-'}, voice ${sample.voice || '-'}, ${sample.durationSeconds}s, ${sample.exchanges} exchanges, ended ${sample.endReason || '-'}, ${sample.finishedAt ?? '-'}`);
     }
   }
 }

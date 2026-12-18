@@ -27,7 +27,7 @@ public static class AiccSpeakingEndpoints
     public sealed record FinishRequest(bool Passed, string? Notes);
     public sealed record LiveStartRequest(string Sdp, string? Profile = null);
     public sealed record LiveFinishRequest(bool Passed, AiccSpLiveChecklist Checklist, int DurationSeconds, string? Notes, List<AiccSpLiveTurn>? Transcript = null,
-        string? EndReason = null);
+        string? EndReason = null, int? FirstReplyMs = null);
     public sealed record ReplayRequest(string SourceTranscriptId, string VersionId);
     public sealed record VoiceIdRequest(string VoiceId);
     public sealed record PreviewRequest(string VoiceId, string Text);
@@ -169,8 +169,8 @@ public static class AiccSpeakingEndpoints
                 }))
             .WithAdminRead("AdminAiccReview");
 
-        // Per profession: the cards with a saved real-audio PASS (card, exact version, route, voice, time, length, exchanges; never the transcript) and whether the
-        // two-card rule is met on the live voice route learners get now.
+        // Per profession: every saved real-audio check, passed or failed (card, exact version, route, voice, attempt, time, length, exchanges, result, estimated cost; never the
+        // transcript or audio) and whether the two-card rule is met on the live voice route learners get now (only a PASS counts).
         g.MapGet("/speaking/live-coverage", async (IAiccSpLiveTestService live, CancellationToken ct)
                 => Results.Ok(await live.CoverageAsync(ct)))
             .WithAdminRead("AdminAiccReview");
@@ -183,7 +183,7 @@ public static class AiccSpeakingEndpoints
 
         g.MapPost("/speaking/live-tests/{testId}/finish", async (string testId, LiveFinishRequest body, HttpContext http, IAiccSpLiveTestService live, CancellationToken ct)
                 => Results.Ok(await live.FinishAsync(testId, body.Passed, body.Checklist, body.DurationSeconds, body.Notes, AiccActor.FromPrincipal(http.User), ct, body.Transcript,
-                    body.EndReason)))
+                    body.EndReason, body.FirstReplyMs)))
             .WithAdminWrite("AdminAiccEdit");
 
         g.MapPost("/speaking/live-tests/{testId}/abandon", async (string testId, HttpContext http, IAiccSpLiveTestService live, CancellationToken ct)
