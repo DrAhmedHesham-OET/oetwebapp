@@ -1,0 +1,30 @@
+name: Reading draft production
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        type: choice
+        required: true
+        options: [inventory, advance, restore]
+        default: inventory
+permissions:
+  contents: read
+concurrency:
+  group: writing-qa-admin-singleton
+  cancel-in-progress: false
+jobs:
+  drafts:
+    if: github.repository == 'DrAhmedHesham-OET/oetwebapp' && github.ref == 'refs/heads/main' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Process the authorised Reading drafts
+        env:
+          OET_ADMIN_EMAIL: ${{ secrets.OET_ADMIN_EMAIL }}
+          OET_ADMIN_PASSWORD: ${{ secrets.OET_ADMIN_PASSWORD }}
+          READING_PACKET: ${{ secrets.READING_R26_PRIVATE_PACKET }}
+          ACTION: ${{ inputs.action }}
+        run: node scripts/reading/draft-production.mjs
