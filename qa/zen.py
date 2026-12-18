@@ -55,7 +55,8 @@ def complete(image, model, effort, prompt):
 
 
 def catalog(path):
-    with urllib.request.urlopen("https://opencode.ai/zen/" + path + "v1/models", timeout=12) as response:
+    request = urllib.request.Request("https://opencode.ai/zen/" + path + "v1/models", headers={"User-Agent": "OET-QA/1.0"})
+    with urllib.request.urlopen(request, timeout=12) as response:
         return json.load(response)["data"]
 
 
@@ -95,5 +96,5 @@ def verify_next(image):
             print("DONE" if pairs else "EMPTY", len(pairs), file=stream)
     except Exception as exc:
         with RESULTS.open("a") as stream:
-            print("Interrupted", type(exc).__name__, file=stream)
+            print("Interrupted", type(exc).__name__, getattr(exc, "code", ""), file=stream)
     MARK.unlink()

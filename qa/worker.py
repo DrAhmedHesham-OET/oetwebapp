@@ -170,7 +170,8 @@ def run(live, settings, job):
         threading.Thread(target=sample, daemon=True).start()
         monitor.start()
         try:
-            progress[0] = "Selecting latest DeepSeek Flash High on Go"
+            progress[0] = ("Selecting latest DeepSeek Flash High on Go" if job.get("channel", "auto") == "auto"
+                           else "Selecting the saved QA model")
             label = job["model"]
             with contextlib.suppress(OSError, ValueError, KeyError, AttributeError, TypeError, http.client.HTTPException):
                 request = urllib.request.Request("https://opencode.ai/zen/go/v1/models", headers={"User-Agent": "OET-QA/1.0"})
