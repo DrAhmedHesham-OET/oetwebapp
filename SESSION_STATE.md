@@ -3,9 +3,9 @@
 Session: reading-listening
 Goal: Complete Reading and Listening exam generation and independent acceptance
 Mode: execute
-Updated: 2026-12-18T11:27:00Z
+Updated: 2026-12-18T14:10:54Z
 Branch: main
-HEAD: c3e638c35
+HEAD: 464487e0f
 
 ## Objective
 
@@ -30,7 +30,8 @@ Generate validated, original exam papers from the verified private reference mat
 
 | Gate | Command / workflow | Evidence | Result |
 | --- | --- | --- | --- |
-| release | production-deploy.yml | Pending ship | NOT RUN |
+| initial release | production-deploy.yml | 50287005976, web and API serving 464487e0f | LIVE |
+| duplicate check across papers | production-deploy.yml | Awaiting release evidence | PENDING |
 | academic | Independent review | Pending source and pilot validation | NOT RUN |
 
 ## Blockers

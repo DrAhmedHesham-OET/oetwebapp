@@ -2,6 +2,20 @@
 
 ## Reading and Listening, 18 December 2026
 
+### Live controls and source comparison
+
+Release 464487e0f reached production in [deployment 50287005976](https://github.com/DrAhmedHesham-OET/oetwebapp/actions/runs/50287005976). The watcher verified both serving images and health. Owner QA remains open.
+
+On 18 December 2026, Codex changed the daily limit from zero (unlimited) to USD 100 through Admin Settings. The monthly and job values already showed USD 600 and USD 20. The stored sample and programme budgets showed 20,000 and 45,000 characters. Those values do not establish provider balances or cash spent. No generation or audio calls were initiated during this comparison.
+
+When recording a new difficulty pass, compare normalised passage and script bodies and multiple-choice stems with their sorted options across the three parts and other loaded, unarchived factory papers for the same skill. Exclude copies of the same three versions. A blocked submission leaves the previous decision unchanged. Later imports do not trigger a new review. Reviewers still need to check paraphrases, answer patterns and material outside the factory, including legacy imports.
+
+Both factories remained planned. Admin showed 17 files each. All 17 displayed Reading hash prefixes matched the private master index, including full digest matches for the rulebook and rules file. None of the 17 Listening prefixes matched the master inventory directly. The earlier report describes a derived text pack. Verify its transformation and coverage separately before use. This comparison used recorded digests and did not independently hash the archives.
+
+The four existing Listening imports, trial corrections, new papers, rule matrix, voice work, learner evidence and independent sign-offs remain open. No learner paper was released.
+
+### Remaining acceptance work
+
 **PARTIAL.** Keep generation supervised and drafts hidden. The original Listening master and the Reading source package have been located. Independent archive and file verification, reconciliation of all rules, repairs to the 24 flagged questions and independent academic acceptance remain open.
 
 | Area | Controls and remaining evidence |

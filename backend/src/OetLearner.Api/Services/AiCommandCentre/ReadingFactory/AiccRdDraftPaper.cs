@@ -160,6 +160,9 @@ public sealed class AiccRdDraftPaperService(
             if (source?.Status != Loaded || link is null || link.Skill != skill)
                 throw ApiException.Conflict("aicc_difficulty_paper", "Choose a fully loaded paper for this skill.");
             var revision = await AiccRdPaperGate.RevisionAsync(db, paperId, link, ct);
+            var passed = review.PartA && review.PartB && review.PartC && review.Whole;
+            if (passed)
+                await EnsureNoDuplicateFactoryContentAsync(skill, paperId, link.VersionIds, ct);
             var doc = await db.AiccDocuments.SingleOrDefaultAsync(d => d.Kind == AiccRdPaperGate.Difficulty && d.RefId == paperId, ct);
             var now = DateTimeOffset.UtcNow;
             if (doc is null)
@@ -167,7 +170,7 @@ public sealed class AiccRdDraftPaperService(
                 doc = new AiccDocument { Id = Guid.NewGuid().ToString("N"), Kind = AiccRdPaperGate.Difficulty, RefId = paperId, CreatedAt = now, CreatedBy = actor.Id };
                 db.AiccDocuments.Add(doc);
             }
-            doc.Status = review.PartA && review.PartB && review.PartC && review.Whole ? "pass" : "hold";
+            doc.Status = passed ? "pass" : "hold";
             doc.UpdatedAt = now;
             doc.BodyJson = JsonSupport.Serialize(new AiccDifficultyRecord(revision, review));
             await audit.AppendAsync(actor, skill + ".difficulty_review", "content_paper", paperId, null,
@@ -175,6 +178,97 @@ public sealed class AiccRdDraftPaperService(
             await db.SaveChangesAsync(ct);
         }, ct);
     }
+
+    private async Task EnsureNoDuplicateFactoryContentAsync(string skill, string paperId, IReadOnlyList<string> versionIds, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(skill) || versionIds is null || versionIds.Count != 3 ||
+            versionIds.Any(string.IsNullOrWhiteSpace) || versionIds.Distinct(StringComparer.Ordinal).Count() != versionIds.Count)
+            throw ApiException.Conflict("aicc_difficulty_duplicate", "The factory paper is missing its source versions.");
+
+        var rows = await (
+            from d in db.AiccDocuments.AsNoTracking()
+            join p in db.ContentPapers.AsNoTracking() on d.RefId equals p.Id
+            where d.Kind == AiccRd.DocPaper && d.Status == Loaded && p.Status != ContentStatus.Archived
+            select new { PaperId = p.Id, d.BodyJson }).ToListAsync(ct);
+
+        var peerIds = new HashSet<string>(StringComparer.Ordinal);
+        var own = false;
+        foreach (var row in rows)
+        {
+            var link = JsonSupport.Deserialize<AiccRdPaperLink?>(row.BodyJson, null);
+            if (link is not null && !string.IsNullOrWhiteSpace(link.Skill) && link.Skill != skill) continue;
+            if (link is null || string.IsNullOrWhiteSpace(link.Skill) || link.VersionIds is null ||
+                link.VersionIds.Count != 3 || link.VersionIds.Any(string.IsNullOrWhiteSpace))
+                throw ApiException.Conflict("aicc_difficulty_duplicate", "A loaded factory paper link is missing its source versions.");
+            if (row.PaperId == paperId)
+            {
+                if (!link.VersionIds.SequenceEqual(versionIds, StringComparer.Ordinal))
+                    throw ApiException.Conflict("aicc_difficulty_duplicate", "The factory paper source does not match.");
+                own = true;
+            }
+            else if (!link.VersionIds.SequenceEqual(versionIds, StringComparer.Ordinal))
+                peerIds.UnionWith(link.VersionIds);
+        }
+        if (!own)
+            throw ApiException.Conflict("aicc_difficulty_duplicate", "The factory paper source is missing.");
+
+        if (peerIds.Overlaps(versionIds))
+            throw ApiException.Conflict("aicc_difficulty_duplicate", "Another paper uses one of these parts. Check the selected versions.");
+
+        var ids = versionIds.Concat(peerIds).ToList();
+        var versions = await db.AiccAssetVersions.AsNoTracking().Where(v => ids.Contains(v.Id)).Select(v => new { v.Id, v.ContentJson, v.ContentHash }).ToListAsync(ct);
+        if (versions.Count != ids.Count)
+            throw ApiException.Conflict("aicc_difficulty_duplicate", "A factory source version is missing.");
+        foreach (var v in versions)
+            if (AiccHash.Sha256Hex(v.ContentJson) != v.ContentHash)
+                throw ApiException.Conflict("aicc_difficulty_duplicate", "A factory source version could not be verified.");
+        var byId = versions.ToDictionary(v => v.Id);
+
+        List<string> KeysFor(string id)
+        {
+            static ApiException InvalidPart() => ApiException.Conflict("aicc_difficulty_duplicate", "A factory part is incomplete. Check its texts and questions before recording a pass.");
+            var paper = ParseObject(byId[id].ContentJson) ?? throw InvalidPart();
+            var part = AiccRdReport.PartOf(paper);
+            var keys = new List<string>();
+            foreach (var text in Objects(paper["texts"]))
+            {
+                var body = Normalise(Str(text, "body"));
+                if (body.Length > 0) keys.Add("T:" + body);
+            }
+            if (keys.Count != part.TextKeys.Count) throw InvalidPart();
+            if (part.ChoiceType is null) return keys;
+            foreach (var item in Objects(paper["items"]))
+            {
+                if (item["revised"] is not JsonObject revised || revised["options"] is not JsonObject options) throw InvalidPart();
+                var stem = Normalise(Str(revised, "stem"));
+                if (stem.Length == 0) throw InvalidPart();
+                var values = new SortedSet<string>(StringComparer.Ordinal);
+                foreach (var label in "ABCD")
+                {
+                    if (options[label.ToString()] is JsonValue value && value.TryGetValue<string>(out var raw))
+                    {
+                        var option = Normalise(raw);
+                        if (option.Length > 0) values.Add(option);
+                    }
+                }
+                if (values.Count != part.Options) throw InvalidPart();
+                keys.Add("Q:" + JsonSerializer.Serialize(new { stem, values }));
+            }
+            if (keys.Count != part.TextKeys.Count + part.Items) throw InvalidPart();
+            return keys;
+        }
+
+        var candidateKeys = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var id in versionIds)
+            foreach (var key in KeysFor(id))
+                if (!candidateKeys.Add(key))
+                    throw ApiException.Conflict("aicc_difficulty_duplicate", "This paper repeats factory content.");
+
+        foreach (var id in peerIds)
+            if (candidateKeys.Overlaps(KeysFor(id)))
+                throw ApiException.Conflict("aicc_difficulty_duplicate", "Another paper uses the same passage, script or multiple-choice question.");
+    }
+
     internal const string Loaded = "loaded";
     private const string Instructions = "AI Command Centre draft. Not approved. Not for learners.";
 
