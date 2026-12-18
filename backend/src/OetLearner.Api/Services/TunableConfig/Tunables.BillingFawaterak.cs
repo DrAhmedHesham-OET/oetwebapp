@@ -37,8 +37,8 @@ public static partial class Tunables
 
     public static readonly Tunable<int> BillingFawaterakPendingSweepMaxAgeHours = Int(
         "billing.fawaterak_pending_sweep_max_age_hours", "Billing", "Fawaterak pending sweep maximum age",
-        "A pending Fawaterak payment older than this is left to the daily reconciliation. Default 72 hours; 1-720.",
-        72, 1, 720, "hours");
+        "A pending Fawaterak payment older than this is left to the daily reconciliation. Owner decision DEC-029 (18 Dec 2026): Fawaterak-only look-back 30 days. Default 720 hours; 1-720.",
+        720, 1, 720, "hours");
 
     public static readonly Tunable<int> BillingFawaterakPendingSweepBatch = Int(
         "billing.fawaterak_pending_sweep_batch", "Billing", "Fawaterak pending sweep batch size",

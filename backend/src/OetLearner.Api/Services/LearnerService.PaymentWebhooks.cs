@@ -748,6 +748,24 @@ public partial class LearnerService
                 return lookupResult;
             }
 
+            // Owner decision DEC-029 (18 Dec 2026): provider-confirmed paid is not enough when the amount,
+            // currency or reference is missing or differs. Park the evidence as a visible mismatch and grant nothing.
+            var expectedAmount = transaction.PayableAmount ?? transaction.Amount;
+            var expectedCurrency = string.IsNullOrWhiteSpace(transaction.PayableCurrency)
+                ? transaction.Currency
+                : transaction.PayableCurrency!;
+            if (invoiceStatus.Amount is null || string.IsNullOrWhiteSpace(invoiceStatus.Currency))
+            {
+                await StampPollVerifyAsync(transaction.Id, null, "lastFawaterakVerifyResult", FawaterakSweepOutcome.AmountUnverifiable, ct);
+                return FawaterakSweepOutcome.AmountUnverifiable;
+            }
+            if (Math.Round(invoiceStatus.Amount.Value, 2) != Math.Round(expectedAmount, 2)
+                || !string.Equals(invoiceStatus.Currency, expectedCurrency, StringComparison.OrdinalIgnoreCase))
+            {
+                await StampPollVerifyAsync(transaction.Id, null, "lastFawaterakVerifyResult", FawaterakSweepOutcome.AmountMismatch, ct);
+                return FawaterakSweepOutcome.AmountMismatch;
+            }
+
             var now = DateTimeOffset.UtcNow;
             var eventId = $"fawaterak-verify-{transaction.GatewayTransactionId}";
             var webhookEvent = await db.PaymentWebhookEvents
