@@ -30,8 +30,12 @@ const empty = {
 function Screenshot({ id }: { id: string }) {
   const [src, setSrc] = useState('');
   useEffect(() => {
+    let active = true;
+    setSrc('');
     void apiClient.get<{ jpeg: string }>(qa + '/images/' + id)
-      .then(r => setSrc('data:image/jpeg;base64,' + r.jpeg)).catch(() => setSrc('expired'));
+      .then(r => { if (active) setSrc('data:image/jpeg;base64,' + r.jpeg); })
+      .catch(() => { if (active) setSrc('expired'); });
+    return () => { active = false; };
   }, [id]);
   if (!src || src === 'expired') return <p>{src ? 'Screenshot unavailable' : 'Loading screenshot…'}</p>;
   return <Image unoptimized width={1280} height={800} src={src} alt="Browser evidence" className="h-auto w-full rounded-admin border border-admin-border" />;
@@ -143,7 +147,7 @@ function ModelSettings() {
     <Button disabled={saving || !current || !choice || !current.efforts.includes(choice.effort) ||
       (saved?.model === choice.model && saved.channel === choice.channel && saved.effort === choice.effort)}
       onClick={() => void save()}>{saving ? 'Saving…' : 'Save'}</Button>
-    <Button variant="outline" aria-label="Refresh models" disabled={saving} onClick={() => setReload(n => n+1)}><RefreshCw size={15}/></Button>
+    <Button variant="outline" aria-label="Refresh models" disabled={saving} onClick={() => setReload(n => n+1)}><RefreshCw size={15} aria-hidden="true" /></Button>
     <span className="self-end pb-2 text-admin-fg-muted tabular-nums">Refresh in {Math.floor(remaining/60)}:{String(remaining%60).padStart(2,'0')}</span>
     {choice && (!current || !current.efforts.includes(choice.effort)) &&
       <p className="w-full" role="alert">This model or reasoning level is unavailable. Select another combination or refresh.</p>}
@@ -214,15 +218,15 @@ export default function OwnerQaPage() {
   function actions(id: string, title: string) {
     return <div className="flex shrink-0 gap-2">
       <button title="Allow" aria-label={'Allow ' + title} disabled={busy} onClick={() => void decide('allow', [id])}
-        className={'grid size-11 place-items-center rounded-admin bg-admin-success/10 hover:bg-admin-success/20 disabled:opacity-50 ' + tone('passed')}><Check size={20} /></button>
+        className={'grid size-11 place-items-center rounded-admin bg-admin-success/10 hover:bg-admin-success/20 disabled:opacity-50 ' + tone('passed')}><Check size={20} aria-hidden="true" /></button>
       <button title="Cancel" aria-label={'Cancel ' + title} disabled={busy} onClick={() => setConfirm({ action: 'cancel', ids: [id] })}
-        className={'grid size-11 place-items-center rounded-admin bg-admin-danger/10 hover:bg-admin-danger/20 disabled:opacity-50 ' + tone('failed')}><X size={20} /></button>
+        className={'grid size-11 place-items-center rounded-admin bg-admin-danger/10 hover:bg-admin-danger/20 disabled:opacity-50 ' + tone('failed')}><X size={20} aria-hidden="true" /></button>
     </div>;
   }
   const alert = error && <p role="alert" className={'text-sm ' + tone('failed')}>{error}</p>;
   if (!owner) return <p className="p-6 text-sm">QA is restricted to the owner.</p>;
   return (
-    <AdminOperationsLayout title="QA" actions={<Button onClick={() => setCreating(true)}><Plus size={16} />New QA request</Button>}>
+    <AdminOperationsLayout title="QA" actions={<Button onClick={() => setCreating(true)}><Plus size={16} aria-hidden="true" />New QA request</Button>}>
       <div className="space-y-4">
         <ModelSettings />
         <ZenReport paused={!!list?.paused} />
@@ -230,7 +234,7 @@ export default function OwnerQaPage() {
           {tabs.map(({ id, icon: Icon, label }) => (
             <button key={id} disabled={busy} aria-pressed={tab === id} onClick={() => change(id)}
               className={'rounded-admin-lg border bg-admin-bg-surface p-3 text-left sm:p-4 ' + (tab === id ? 'border-admin-primary ring-1 ring-admin-primary' : 'border-admin-border')}>
-              <span className="flex items-center gap-2 text-xs font-medium sm:text-sm"><Icon className="hidden sm:block" size={16} />{label}</span>
+              <span className="flex items-center gap-2 text-xs font-medium sm:text-sm"><Icon className="hidden sm:block" size={16} aria-hidden="true" />{label}</span>
               <span className="mt-1 block text-2xl font-semibold tabular-nums">{list?.counts[id] ?? '…'}</span>
             </button>
           ))}
@@ -242,10 +246,10 @@ export default function OwnerQaPage() {
         </div>
         <section className="divide-y divide-admin-border overflow-hidden rounded-admin-lg border border-admin-border bg-admin-bg-surface">
           <div className="flex flex-wrap items-center gap-3 p-3">
-            <label className="relative min-w-40 flex-1"><Search className="absolute left-3 top-3" size={15}/>
+            <label className="relative min-w-40 flex-1"><Search className="absolute left-3 top-3" size={15} aria-hidden="true" />
               <input aria-label="Search requests" type="search" disabled={busy} maxLength={150} value={query} onChange={e => change(tab, e.target.value)}
                 className={field + ' w-full pl-9'} placeholder="Search requests or status" /></label>
-            <Button variant="outline" aria-label="Refresh" onClick={() => { setError(''); reload(); }}><RefreshCw size={15} /></Button>
+            <Button variant="outline" aria-label="Refresh" onClick={() => { setError(''); reload(); }}><RefreshCw size={15} aria-hidden="true" /></Button>
           </div>
           {pending && total > 0 && <div className="flex flex-wrap items-center gap-3 p-3 text-sm">
             <label className="mr-auto flex items-center gap-2">
@@ -274,9 +278,9 @@ export default function OwnerQaPage() {
           ))}
           {!total && <p className="p-8 text-center text-sm text-admin-fg-muted">{!list ? (error ? 'Refresh to load requests.' : 'Loading…') : query ? 'No matching requests. Try a different search.' : empty[tab]}</p>}
           {total > 40 && <div className="flex items-center justify-end gap-3 p-3 text-sm">
-            <Button variant="outline" disabled={!page} onClick={() => setPage(page - 1)} aria-label="Previous page"><ArrowLeft size={16}/></Button>
+            <Button variant="outline" disabled={!page} onClick={() => setPage(page - 1)} aria-label="Previous page"><ArrowLeft size={16} aria-hidden="true" /></Button>
             {page + 1} / {Math.ceil(total / 40)}
-            <Button variant="outline" disabled={(page + 1) * 40 >= total} onClick={() => setPage(page + 1)} aria-label="Next page"><ArrowRight size={16}/></Button>
+            <Button variant="outline" disabled={(page + 1) * 40 >= total} onClick={() => setPage(page + 1)} aria-label="Next page"><ArrowRight size={16} aria-hidden="true" /></Button>
           </div>}
         </section>
       </div>

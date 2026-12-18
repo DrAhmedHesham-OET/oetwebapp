@@ -254,7 +254,7 @@ export default function AdminSpeakingPage() {
       key: 'script',
       header: 'Script',
       render: (row) =>
-        row.hasInterlocutorScript ? <Check className="h-4 w-4 text-emerald-600" /> : <Minus className="h-4 w-4 text-muted" />,
+        row.hasInterlocutorScript ? <Check className="h-4 w-4 text-[var(--admin-success-active)]" aria-label="Has script" /> : <Minus className="h-4 w-4 text-muted" aria-label="No script" />,
     },
     {
       key: 'status',

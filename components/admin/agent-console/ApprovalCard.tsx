@@ -141,7 +141,7 @@ export function ApprovalCard({ approval, onDecide, resolution, context, classNam
         ) : null}
 
         {analysis.hidden > 0 || analysis.rtl || analysis.nonAscii > 0 ? (
-          <div className="flex items-start gap-2 rounded-lg border border-red-300 bg-red-50 p-2 text-red-800 dark:border-red-800 dark:bg-red-950 dark:text-red-200" role="alert">
+          <div className="flex items-start gap-2 rounded-lg border border-[var(--admin-danger-tint-strong)] bg-[var(--admin-danger-tint)] p-2 text-[var(--admin-danger-active)]" role="alert">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
             <div className="space-y-0.5">
               {analysis.hidden > 0 ? <p>{analysis.hidden} hidden or control character(s) shown as markers.</p> : null}

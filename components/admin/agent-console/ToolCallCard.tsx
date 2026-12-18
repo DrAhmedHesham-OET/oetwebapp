@@ -51,7 +51,7 @@ export function ToolCallCard({ tool, awaitingApproval = false }: ToolCallCardPro
     <div
       className={cn(
         'rounded-lg border bg-admin-bg-surface text-xs',
-        tool.status === 'error' ? 'border-red-300 dark:border-red-800' : 'border-admin-border',
+        tool.status === 'error' ? 'border-[var(--admin-danger-tint-strong)]' : 'border-admin-border',
       )}
       data-testid="tool-call-card"
     >

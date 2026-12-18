@@ -40,7 +40,7 @@ export function NotInstrumentedPanel({
   if (signals.length === 0) return null;
 
   return (
-    <Card data-slot="not-instrumented" className="border-amber-300 dark:border-amber-900/60">
+    <Card data-slot="not-instrumented" className="border-[var(--admin-warning-tint-strong)]">
       <CardHeader className="items-start gap-3">
         <div className="min-w-0">
           <CardTitle className="flex items-center gap-2 text-sm">

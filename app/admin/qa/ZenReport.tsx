@@ -128,7 +128,7 @@ export function ZenReport({ paused }: { paused: boolean }) {
               </td>
               <td className="p-2">{evidence === 'observed' ? 'Reported' : evidence === 'unreported' ? 'Not reported' : 'Unverified'}</td>
               <td className="min-w-48 p-2">{row ? reason(row) : 'Waiting for check'}</td>
-              <td className="p-2 tabular-nums">{row?.at ? when(row.at * 1000) : row ? 'Run time only' : '—'}</td>
+              <td className="p-2 tabular-nums">{row?.at ? when(row.at * 1000) : row ? 'Run time only' : 'No timestamp'}</td>
             </tr>;
           })}</tbody>
         </table>

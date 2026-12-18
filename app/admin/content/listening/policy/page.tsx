@@ -344,15 +344,15 @@ export default function ListeningPolicyPage() {
             attempts within 15 seconds; an attempt already in progress keeps the window it started with.
           </p>
           <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <SecondsField label="Part A1 — reading window (s)" valueMs={policy.previewWindowMsA1} onChangeMs={field('previewWindowMsA1')} />
-            <SecondsField label="Part A2 — reading window (s)" valueMs={policy.previewWindowMsA2} onChangeMs={field('previewWindowMsA2')} />
-            <SecondsField label="Part C1 — reading window (s)" valueMs={policy.previewWindowMsC1} onChangeMs={field('previewWindowMsC1')} />
-            <SecondsField label="Part C2 — reading window (s)" valueMs={policy.previewWindowMsC2} onChangeMs={field('previewWindowMsC2')} />
-            <SecondsField label="Part A1 — review window (s)" valueMs={policy.reviewWindowMsA1} onChangeMs={field('reviewWindowMsA1')} />
-            <SecondsField label="Part A2 — review window (s)" valueMs={policy.reviewWindowMsA2} onChangeMs={field('reviewWindowMsA2')} />
-            <SecondsField label="Part C1 — review window (s)" valueMs={policy.reviewWindowMsC1} onChangeMs={field('reviewWindowMsC1')} />
-            <SecondsField label="Part C2 — review window, computer (s)" valueMs={policy.reviewWindowMsC2FinalCbt} onChangeMs={field('reviewWindowMsC2FinalCbt')} />
-            <SecondsField label="Part C2 — review window, paper (s)" valueMs={policy.reviewWindowMsC2FinalPaper} onChangeMs={field('reviewWindowMsC2FinalPaper')} />
+            <SecondsField label="Part A1: reading window (s)" valueMs={policy.previewWindowMsA1} onChangeMs={field('previewWindowMsA1')} />
+            <SecondsField label="Part A2: reading window (s)" valueMs={policy.previewWindowMsA2} onChangeMs={field('previewWindowMsA2')} />
+            <SecondsField label="Part C1: reading window (s)" valueMs={policy.previewWindowMsC1} onChangeMs={field('previewWindowMsC1')} />
+            <SecondsField label="Part C2: reading window (s)" valueMs={policy.previewWindowMsC2} onChangeMs={field('previewWindowMsC2')} />
+            <SecondsField label="Part A1: review window (s)" valueMs={policy.reviewWindowMsA1} onChangeMs={field('reviewWindowMsA1')} />
+            <SecondsField label="Part A2: review window (s)" valueMs={policy.reviewWindowMsA2} onChangeMs={field('reviewWindowMsA2')} />
+            <SecondsField label="Part C1: review window (s)" valueMs={policy.reviewWindowMsC1} onChangeMs={field('reviewWindowMsC1')} />
+            <SecondsField label="Part C2: review window, computer (s)" valueMs={policy.reviewWindowMsC2FinalCbt} onChangeMs={field('reviewWindowMsC2FinalCbt')} />
+            <SecondsField label="Part C2: review window, paper (s)" valueMs={policy.reviewWindowMsC2FinalPaper} onChangeMs={field('reviewWindowMsC2FinalPaper')} />
             <SecondsField label="Between-section transition (s)" valueMs={policy.betweenSectionTransitionMs} onChangeMs={field('betweenSectionTransitionMs')} />
             <SecondsField label="Part B question window (s)" valueMs={policy.partBQuestionWindowMs} onChangeMs={field('partBQuestionWindowMs')} />
           </div>

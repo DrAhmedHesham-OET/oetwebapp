@@ -49,9 +49,9 @@ function lineClass(line: string): string | false {
   if (line.startsWith('+++') || line.startsWith('---') || line.startsWith('diff --git') || line.startsWith('index ')) {
     return 'text-admin-fg-muted';
   }
-  if (line.startsWith('+')) return 'bg-emerald-500/10 text-success-strong';
-  if (line.startsWith('-')) return 'bg-red-500/10 text-danger-strong';
-  if (line.startsWith('@@')) return 'text-sky-700 dark:text-sky-300';
+  if (line.startsWith('+')) return 'bg-[var(--admin-success-tint)] text-success-strong';
+  if (line.startsWith('-')) return 'bg-[var(--admin-danger-tint)] text-danger-strong';
+  if (line.startsWith('@@')) return 'text-[var(--admin-info-active)]';
   return false;
 }
 
@@ -134,7 +134,7 @@ export function SessionDiffViewer({ diff, loading = false, error, onRefresh }: S
         </p>
       ) : null}
       {diff?.truncated ? (
-        <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-950 dark:text-amber-200">
+        <p className="rounded-lg bg-[var(--admin-warning-tint)] px-3 py-2 text-xs text-[var(--admin-warning-active)]">
           The patch was truncated at 2 MB. The file list is complete.
         </p>
       ) : null}

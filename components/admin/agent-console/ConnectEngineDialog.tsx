@@ -158,7 +158,7 @@ export function ConnectEngineDialog({ flow: initialFlow, onClose, onFinished }: 
                 <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               </a>
             ) : (
-              <p className="rounded-lg bg-red-50 p-2 text-xs text-red-800 dark:bg-red-950 dark:text-red-200" role="alert">
+              <p className="rounded-lg bg-[var(--admin-danger-tint)] p-2 text-xs text-[var(--admin-danger-active)]" role="alert">
                 The sign-in URL is not an approved https link, so it is not clickable:{' '}
                 <span className="font-mono"><VisibleText text={flow.verificationUrl} /></span>
               </p>

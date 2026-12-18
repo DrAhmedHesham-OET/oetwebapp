@@ -1842,7 +1842,7 @@ function ModelCheck({
   const ok = wrongSaved.length === 0 && wrongRecent.length === 0;
 
   return (
-    <div className={`mb-4 rounded-admin-lg border p-3 text-sm ${ok ? 'border-emerald-600/40 bg-emerald-500/5' : 'border-amber-500/50 bg-amber-500/10'}`}>
+    <div className={`mb-4 rounded-admin-lg border p-3 text-sm ${ok ? 'border-[var(--admin-success-tint-strong)] bg-[var(--admin-success-tint)]' : 'border-[var(--admin-warning-tint-strong)] bg-[var(--admin-warning-tint)]'}`}>
       <p className="flex flex-wrap items-center gap-2 font-semibold text-admin-fg-strong">
         Model check
         {ok ? <Badge variant="success">Claude API uses {approved}</Badge> : <Badge variant="warning">Not the approved model</Badge>}
@@ -2182,7 +2182,7 @@ function QuotaBar({ pct, used, cap, unitLabel }: { pct: number | null; used: num
       <div className="h-2 w-full overflow-hidden rounded-full bg-admin-bg-subtle" role="progressbar" aria-valuenow={clamped ?? undefined} aria-valuemin={0} aria-valuemax={100}>
         {clamped !== null && (
           <div
-            className={`h-full rounded-full ${clamped >= 90 ? 'bg-admin-danger' : clamped >= 80 ? 'bg-amber-500' : 'bg-emerald-500'}`}
+            className={`h-full rounded-full ${clamped >= 90 ? 'bg-admin-danger' : clamped >= 80 ? 'bg-[var(--admin-warning)]' : 'bg-[var(--admin-success)]'}`}
             style={{ width: `${clamped}%` }}
           />
         )}

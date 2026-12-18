@@ -114,7 +114,7 @@ export function MockItemAnalysisActions({
             void submit();
           }}
         >
-          <div className="flex gap-3 rounded-2xl border border-amber-200/60 bg-amber-50/50 p-3 text-sm text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-200">
+          <div className="flex gap-3 rounded-2xl border border-[var(--admin-warning-tint-strong)] bg-[var(--admin-warning-tint)] p-3 text-sm text-[var(--admin-warning-active)]">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
             <div>
               <p className="font-bold">This is a soft-retire.</p>

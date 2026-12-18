@@ -183,7 +183,7 @@ function PageCard({ card, index, total, locked, dragging, state, readEstimateUsd
         onDrop(card.id);
       }}
       onDragEnd={() => onDragEnd()}
-      className={`space-y-2 rounded-admin-lg border p-2 ${card.status === 'failed' ? 'border-red-400 dark:border-red-700' : 'border-admin-border'} ${dragging ? 'opacity-50' : ''}`}
+      className={`space-y-2 rounded-admin-lg border p-2 ${card.status === 'failed' ? 'border-[var(--admin-danger-tint-strong)]' : 'border-admin-border'} ${dragging ? 'opacity-50' : ''}`}
     >
       <div className="relative flex h-36 items-center justify-center overflow-hidden rounded-admin-lg bg-admin-bg-muted/40">
         <span className="absolute left-1 top-1 z-10 rounded-full border border-admin-border bg-admin-bg-surface px-1.5 text-xs font-medium text-admin-fg-default">Page {number}</span>

@@ -89,7 +89,7 @@ export function CodexAccessTokenPanel({
   // stored ChatGPT device-code login, which the Codex CLI refreshes. It never falls back to another seat's login.
   const tokenOnly = providerCode.toLowerCase().endsWith('-4');
   const badge = current.state === 'none' && tokenOnly
-    ? { variant: 'warning' as const, label: () => 'No access token — stored login allowed' }
+    ? { variant: 'warning' as const, label: () => 'No access token: stored login allowed' }
     : STATE_BADGE[current.state];
 
   async function save() {

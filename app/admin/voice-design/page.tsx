@@ -961,7 +961,7 @@ function VoiceDesignPageInner() {
             </div>
           </div>
 
-          <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-3">
+          <div className="rounded-xl border border-[var(--admin-warning-tint-strong)] bg-[var(--admin-warning-tint)] p-3">
             <p className="text-xs text-warning-strong">
               This will regenerate audio for {dryRunResult?.count.toLocaleString() ?? 0} items. Existing audio will be overwritten. This action cannot be undone.
             </p>

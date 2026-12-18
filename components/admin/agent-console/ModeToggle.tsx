@@ -71,7 +71,7 @@ export function ModeToggle({
                 'inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors disabled:opacity-50',
                 selected
                   ? mode === 'autopilot'
-                    ? 'bg-amber-500 text-slate-950'
+                    ? 'bg-[var(--admin-warning)] text-[var(--admin-warning-fg)]'
                     : 'bg-admin-bg-surface text-admin-fg-strong shadow-sm'
                   : 'text-admin-fg-muted hover:text-admin-fg-default',
               )}

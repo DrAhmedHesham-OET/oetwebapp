@@ -262,7 +262,7 @@ export default function AdminConversationSettingsPage() {
               </Section>
 
               <Section title="Realtime STT">
-                <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-100">
+                <div className="flex items-start gap-2 rounded-xl border border-[var(--admin-warning-tint-strong)] bg-[var(--admin-warning-tint)] px-3 py-2 text-sm text-[var(--admin-warning-active)]">
                   <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                   <span>ElevenLabs realtime STT uses the backend-held encrypted key only. Production use requires legal/privacy approval, topology/region proof, spend cap approval, and protected smoke evidence.</span>
                 </div>
@@ -366,7 +366,7 @@ export default function AdminConversationSettingsPage() {
               </Section>
 
               <Section title="TTS (Text → Speech)">
-                <div className="flex items-start gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-900 dark:border-blue-800/60 dark:bg-blue-950/30 dark:text-blue-100">
+                <div className="flex items-start gap-2 rounded-xl border border-[var(--admin-info-tint-strong)] bg-[var(--admin-info-tint)] px-3 py-2 text-sm text-[var(--admin-info-active)]">
                   <Volume2 className="mt-0.5 h-4 w-4 shrink-0" />
                   <span>
                     ElevenLabs is the platform&rsquo;s only TTS provider. Browse and audition voices, manage the

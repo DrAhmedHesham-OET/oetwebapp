@@ -497,7 +497,7 @@ export function CostBreakdownPanel() {
           </div>
 
           {anyAssumed && (
-            <p className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm" role="status">
+            <p className="rounded-md border border-[var(--admin-warning-tint-strong)] bg-[var(--admin-warning-tint)] px-3 py-2 text-sm" role="status">
               <strong className="font-semibold">Live voice is priced with an assumed starting rate.</strong>{' '}
               Realtime audio does not pass through this server, so no per-session cost is reported. Divide the
               provider&apos;s live voice invoice by the metered minutes and enter that rate in &ldquo;Live voice
@@ -547,7 +547,7 @@ export function CostBreakdownPanel() {
               </div>
               <ComponentTable component={b.speaking.liveVoice} emptyText="No live voice sessions in this window." />
               {b.speaking.liveVoiceUnpricedMinutes > 0 && (
-                <p className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm" role="status">
+                <p className="rounded-md border border-[var(--admin-warning-tint-strong)] bg-[var(--admin-warning-tint)] px-3 py-2 text-sm" role="status">
                   <strong className="font-semibold">Total Speaking cost is partial.</strong>{' '}
                   {b.speaking.liveVoiceUnpricedMinutes.toFixed(1)} of {b.speaking.liveVoiceMinutes.toFixed(1)} live voice minutes
                   belong to sessions older than the retention window whose provider was erased before it was kept, so they

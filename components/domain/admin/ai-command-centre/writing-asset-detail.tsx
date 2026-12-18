@@ -421,7 +421,7 @@ export default function WritingAssetDetail({ versionId, versions, canEdit, isSup
                                 aria-pressed={selected === s.id}
                                 onClick={() => setSelected(selected === s.id ? null : s.id)}
                                 className={`mr-1 rounded px-1 text-left align-baseline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--admin-primary)] ${
-                                  selected === s.id ? 'bg-[var(--admin-primary-tint)]' : bad ? 'bg-red-50 dark:bg-red-950' : 'hover:bg-admin-bg-surface'
+                                  selected === s.id ? 'bg-[var(--admin-primary-tint)]' : bad ? 'bg-[var(--admin-danger-tint)]' : 'hover:bg-admin-bg-surface'
                                 }`}
                                 title={`${s.id}, ${s.paragraphRole}, cites ${(s.sourceRefs ?? []).join(', ') || 'no lines'}`}
                               >

@@ -96,7 +96,7 @@ function money(value: number): string {
 }
 
 function when(iso: string | null | undefined): string {
-  return iso ? new Date(iso).toLocaleString() : '—';
+  return iso ? new Date(iso).toLocaleString() : 'No timestamp';
 }
 
 function toLocalInput(iso: string): string {
@@ -130,7 +130,7 @@ const GRANT_BADGE: Record<string, { label: string; variant: 'success' | 'warning
 
 const STANDING_BADGE: Record<string, { label: string; variant: 'success' | 'warning' | 'muted' | 'danger' }> = {
   serving: { label: 'Serving', variant: 'success' },
-  parked: { label: 'Parked — high estimate', variant: 'warning' },
+  parked: { label: 'Parked: high estimate', variant: 'warning' },
   cooldown: { label: 'Quota cooldown', variant: 'danger' },
   drained: { label: 'Drained by admin', variant: 'muted' },
   unknown: { label: 'Unknown', variant: 'muted' },
@@ -344,7 +344,7 @@ export default function OpenAiPoolPage() {
   }
 
   const accountOptions = useMemo(
-    () => (data?.apiAccounts ?? []).map((a) => ({ value: a.id, label: `${a.label} (…${a.apiKeyHint || '????'})${a.isActive ? '' : ' — inactive'}` })),
+    () => (data?.apiAccounts ?? []).map((a) => ({ value: a.id, label: `${a.label} (…${a.apiKeyHint || '????'})${a.isActive ? '' : ' (inactive)'}` })),
     [data],
   );
 
@@ -677,7 +677,7 @@ export default function OpenAiPoolPage() {
       <SettingsSection
         id="settings"
         title="Pool switches and alerts"
-        description={`Every control here is a backend tunable and applies within about 20 seconds. Quota alerts go to one recipient only — no CC, BCC, admin broadcast or fallback. Changes are audited.`}
+        description="Every control here is a backend tunable and applies within about 20 seconds. Quota alerts go to one recipient only. No CC, BCC, admin broadcast or fallback. Changes are audited."
       >
         {tunablesError ? (
           <Card surface="tinted-warning"><CardContent className="p-4 text-sm">Could not load tunables: {tunablesError}. <Link href="/admin/settings/tunables" className="font-semibold underline">Open All backend tunables</Link>.</CardContent></Card>

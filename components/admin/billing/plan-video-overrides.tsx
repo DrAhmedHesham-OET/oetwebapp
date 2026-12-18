@@ -60,7 +60,7 @@ export function PlanVideoOverrides({ value, onChange, disabled }: PlanVideoOverr
     <div className="space-y-3">
       {loadError ? <p className="text-xs text-[var(--admin-warning-active)]">{loadError}</p> : null}
 
-      <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3">
+      <div className="rounded-xl border border-[var(--admin-success-tint-strong)] bg-[var(--admin-success-tint)] p-3">
         <p className="mb-2 text-sm font-semibold text-navy">Always include</p>
         <p className="mb-2 text-xs text-muted">Unlocked for every buyer of this plan, whatever their profession or subtests.</p>
         <VideoScopePicker
@@ -73,7 +73,7 @@ export function PlanVideoOverrides({ value, onChange, disabled }: PlanVideoOverr
         />
       </div>
 
-      <div className="rounded-xl border border-red-500/30 bg-red-500/5 p-3">
+      <div className="rounded-xl border border-[var(--admin-danger-tint-strong)] bg-[var(--admin-danger-tint)] p-3">
         <p className="mb-2 text-sm font-semibold text-navy">Always exclude</p>
         <p className="mb-2 text-xs text-muted">Locked for every buyer of this plan, even if the subtest/profession scope would unlock them.</p>
         <VideoScopePicker

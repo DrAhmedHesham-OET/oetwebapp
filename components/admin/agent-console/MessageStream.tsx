@@ -118,9 +118,9 @@ const StreamItem = memo(function StreamItem({
                   key={index}
                   className={cn(
                     'block',
-                    line.startsWith('+') && !line.startsWith('+++') && 'bg-emerald-500/10 text-success-strong',
-                    line.startsWith('-') && !line.startsWith('---') && 'bg-red-500/10 text-danger-strong',
-                    line.startsWith('@@') && 'text-sky-700 dark:text-sky-300',
+                    line.startsWith('+') && !line.startsWith('+++') && 'bg-[var(--admin-success-tint)] text-success-strong',
+                    line.startsWith('-') && !line.startsWith('---') && 'bg-[var(--admin-danger-tint)] text-danger-strong',
+                    line.startsWith('@@') && 'text-[var(--admin-info-active)]',
                   )}
                 >
                   <VisibleText text={line || ' '} level="prose" />
@@ -152,7 +152,7 @@ const StreamItem = memo(function StreamItem({
       );
     case 'taint':
       return (
-        <p className="flex items-center gap-2 rounded-lg bg-red-50 px-3 py-1.5 text-xs text-red-800 dark:bg-red-950 dark:text-red-200" role="status">
+        <p className="flex items-center gap-2 rounded-lg bg-[var(--admin-danger-tint)] px-3 py-1.5 text-xs text-[var(--admin-danger-active)]" role="status">
           <Siren className="h-3.5 w-3.5" aria-hidden="true" />
           Turn tainted by <span className="font-mono">{item.source}</span>: <VisibleText text={item.reason} level="prose" />
         </p>
@@ -175,7 +175,7 @@ const StreamItem = memo(function StreamItem({
       );
     case 'error':
       return (
-        <div className="flex items-start gap-2 rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-800 dark:border-red-800 dark:bg-red-950 dark:text-red-200" role="alert">
+        <div className="flex items-start gap-2 rounded-lg border border-[var(--admin-danger-tint-strong)] bg-[var(--admin-danger-tint)] px-3 py-2 text-xs text-[var(--admin-danger-active)]" role="alert">
           <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span>
             <span className="font-mono">{item.code}</span>: <VisibleText text={item.message} level="prose" />

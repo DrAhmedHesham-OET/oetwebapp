@@ -29,8 +29,8 @@ type Tone = 'start' | 'step' | 'backup' | 'result' | 'warn' | 'off';
 const TONE_CLASS: Record<Tone, string> = {
   start: 'border-admin-border bg-admin-bg-subtle',
   step: 'border-[var(--admin-primary)] bg-[var(--admin-primary-tint)]',
-  backup: 'border-amber-500/60 bg-amber-500/10',
-  result: 'border-emerald-600/60 bg-emerald-500/10',
+  backup: 'border-[var(--admin-warning-tint-strong)] bg-[var(--admin-warning-tint)]',
+  result: 'border-[var(--admin-success-tint-strong)] bg-[var(--admin-success-tint)]',
   warn: 'border-[var(--admin-danger)] bg-[var(--admin-danger-tint)]',
   off: 'border-dashed border-admin-border bg-transparent opacity-70',
 };
@@ -99,9 +99,9 @@ function Steps({ items }: { items: ReactNode[] }) {
 
 function Callout({ tone = 'info', title, children }: { tone?: 'info' | 'warn' | 'ok'; title: string; children: ReactNode }) {
   const cls = tone === 'warn'
-    ? 'border-amber-500/50 bg-amber-500/10'
+    ? 'border-[var(--admin-warning-tint-strong)] bg-[var(--admin-warning-tint)]'
     : tone === 'ok'
-      ? 'border-emerald-600/50 bg-emerald-500/10'
+      ? 'border-[var(--admin-success-tint-strong)] bg-[var(--admin-success-tint)]'
       : 'border-admin-border bg-admin-bg-subtle';
   return (
     <div className={`rounded-admin-lg border p-3 text-sm ${cls}`} role="note">
@@ -162,7 +162,7 @@ function ScreenTour() {
             <p className="mt-1 flex items-center gap-2 text-admin-fg-default">Claude API (claude-opus-5-5) <Mark n={4} /></p>
           </div>
         </div>
-        <div className="mt-3 flex flex-wrap items-center gap-2 rounded-admin-lg border border-emerald-600/40 bg-emerald-500/5 p-2">
+        <div className="mt-3 flex flex-wrap items-center gap-2 rounded-admin-lg border border-[var(--admin-success-tint-strong)] bg-[var(--admin-success-tint)] p-2">
           <span className="font-semibold text-admin-fg-strong">Model check</span>
           <Badge variant="success">Claude API uses claude-opus-5-5</Badge>
           <Mark n={5} />

@@ -212,7 +212,7 @@ export default function WritingImportPanel({ readiness, canEdit, onOpenVersion, 
                 </thead>
                 <tbody>
                   {lines.map((l, i) => (
-                    <tr key={l.key} className={l.flags.length > 0 ? 'bg-red-50 dark:bg-red-950' : undefined}>
+                    <tr key={l.key} className={l.flags.length > 0 ? 'bg-[var(--admin-danger-tint)]' : undefined}>
                       <td className={`${tdClass} w-10 font-mono text-xs`}>{i + 1}</td>
                       <td className={tdClass}>
                         <input

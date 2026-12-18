@@ -576,7 +576,7 @@ export default function CompanionQualityPage() {
             </Card>
 
             {missingFeatureCodes.length > 0 && (
-              <Card className="border-amber-300 dark:border-amber-900/60">
+              <Card className="border-[var(--admin-warning-tint-strong)]">
                 <CardContent className="p-4 sm:p-5">
                   <p className="text-sm font-semibold text-admin-fg-strong">
                     <Ban
