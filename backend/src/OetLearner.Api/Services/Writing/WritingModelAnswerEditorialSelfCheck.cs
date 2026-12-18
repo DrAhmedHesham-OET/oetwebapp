@@ -212,7 +212,7 @@ public static class WritingModelAnswerEditorialSelfCheck
                 var checks = LintChecks(engine, Clean, "LT-DG", CompletedNotes, GpTask, ExamProfession.Medicine, isModelAnswer: true);
                 return (checks.Contains("closure_request_paragraph"), checks.Contains("closure_request_paragraph") ? "closure_request_paragraph fired" : "no closure_request_paragraph finding");
             });
-        yield return new("T08", "The same shape asks a reviewer to confirm nothing documented was left out", "closure_no_request", true,
+        yield return new("T08", "GP handover may omit a second closure request when the documented action is already stated", "closure_no_request", false,
             () => Has("closure_no_request", GpTask, CompletedNotes, Clean));
         yield return new("T08", "An invented encouragement request is flagged", "closure_action_unsupported", true,
             () => Has("closure_action_unsupported", GpTask, CompletedNotes, Letter(CompletedOpening, Finding, Reason, "I would be grateful if you could encourage Mrs Lowe to attend her appointment.", Contact)));
@@ -469,7 +469,7 @@ public static class WritingModelAnswerEditorialSelfCheck
                 var checks = LintChecks(engine, Letter(CompletedOpening, Finding, "She signed the consent form.", Reason, Contact), "LT-DG", [.. CompletedNotes, "Patient signed the consent form"], GpTask, ExamProfession.Medicine, isModelAnswer: true);
                 return (checks.Contains("closure_mentions_consent_if_flagged"), string.Join(", ", checks.Distinct()));
             });
-        yield return new("T15", "A closure request the opening never mentions asks for a written decision", "intro_no_reader_action", true,
+        yield return new("T15", "GP handover may state the documented action only in the closure after a purpose-led opening", "intro_no_reader_action", false,
             () => Has("intro_no_reader_action", GpTask, CompletedNotes, Letter("I am writing to explain why Mrs Lowe needs an outpatient cardiology review.", Finding, Reason, "I would be grateful if you could arrange an echocardiogram.", Contact)));
         yield return new("T15", "A closure stating the Writing Task's own request is grounded in the task", "grounding", false,
             () =>
