@@ -13,8 +13,8 @@ public static partial class Tunables
 
     public static readonly Tunable<string> OpenAiPoolResetAlertEmail = Text(
         "openai.pool.reset_alert_email", AreaOpenAiPool, "Quota-reset alert recipient",
-        "The ONLY recipient of OpenAI pool quota alerts. No CC, BCC, admin broadcast or fallback recipient exists. Change it only with a deliberate Super Admin edit; every change is audited.",
-        "mindreader420123@gmail.com");
+        "The ONLY recipient of OpenAI pool quota alerts. No CC, BCC, admin broadcast or fallback recipient exists. Default is the monitored role mailbox (owner decision DEC-013, 18 Dec 2026); the live saved value is changed only after a receipt check, with a deliberate Super Admin edit; every change is audited.",
+        "support@oetwithdrhesham.co.uk");
 
     public static readonly Tunable<int> OpenAiPoolResetAlertRepeatHours = Int(
         "openai.pool.reset_alert_repeat_hours", AreaOpenAiPool, "Repeat a quota alert after (hours)",
