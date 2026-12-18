@@ -216,8 +216,9 @@ function metaParams(name: MarketingEventName, p: TrackParams): Record<string, un
   };
 }
 
-/** TikTok standard events: never a browser purchase (the server owns the paid-order event). */
+/** Purchase uses the same identifier as the server's confirmed payment. */
 const TIKTOK_EVENT: Partial<Record<MarketingEventName, string>> = {
+  purchase: 'Purchase',
   view_item: 'ViewContent',
   sign_up: 'CompleteRegistration',
   begin_checkout: 'InitiateCheckout',
@@ -243,7 +244,7 @@ export function trackMarketing(name: MarketingEventName, params: TrackParams = {
       window.fbq('track', metaName, metaParams(name, params), eventId ? { eventID: eventId } : undefined);
     }
     const tiktokName = TIKTOK_EVENT[name];
-    if (consent?.marketing && state.tiktokLoaded && tiktokName && window.ttq) {
+    if (consent?.marketing && state.tiktokLoaded && tiktokName && window.ttq && (name !== 'purchase' || eventId)) {
       // The same event id the server sends to TikTok, so the browser and server Purchase are counted once.
       window.ttq.track(tiktokName, tiktokParams(params), eventId ? { event_id: eventId } : undefined);
     }

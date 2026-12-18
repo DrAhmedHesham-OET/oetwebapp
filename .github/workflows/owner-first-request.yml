@@ -47,7 +47,7 @@ jobs:
           if (!row) throw Error('First change unavailable');
           console.log('First change', row.sha, row.state);
           console.log('Worker', (await call('?tab=running')).counts.runner);
-          if (row.state==='blocked') {
+          if (row.state==='blocked' || row.state==='failed') {
             row=await call('/'+row.id+'/rerun',{});
             console.log('Approved retry',(await call('/decide',{ids:[row.id],action:'allow'})).count);
           }
