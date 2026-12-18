@@ -14,7 +14,8 @@ desktop-backend-runtime/
 output/
 output/playwright/
 .tmp-*.png
-.agents/
+.agents/*
+!.agents/skills.json
 # Agent-local memory + scratch state (never part of the product).
 .workbuddy-ai/
 .tools-state/

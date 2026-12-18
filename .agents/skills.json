@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "path": ".claude/skills",
+      "include_only": [
+        "antislop",
+        "antislop-ui",
+        "antislop-copywriting",
+        "antislop-human",
+        "antislop-layoutmobile",
+        "antislop-code"
+      ]
+    }
+  ]
+}

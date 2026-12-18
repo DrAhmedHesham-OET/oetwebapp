@@ -562,6 +562,15 @@ async function main(argv) {
     process.exit(1);
   }
 
+  // Anti-slop guard: blocks new UI/seed em dashes and decorative comment banners beyond the frozen baseline.
+  const { antiSlopFailures } = await import('../anti-slop/verify-anti-slop.mjs');
+  const slopFailures = antiSlopFailures(root);
+  for (const failure of slopFailures) console.error(`anti-slop: ${failure}`);
+  if (slopFailures.length) {
+    console.error('ship-gate FAILED (anti-slop) - fix the reported violation or see scripts/anti-slop/verify-anti-slop.mjs');
+    process.exit(1);
+  }
+
   if (!ci && !process.env.CI && !process.env.GITHUB_ACTIONS) {
     // Owner directive 2026-10-07: stale agent worktrees/branches are a hard failure.
     const { sweep } = await import('./branch-hygiene.mjs');
