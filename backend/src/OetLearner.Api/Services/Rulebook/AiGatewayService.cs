@@ -525,7 +525,14 @@ public sealed class AiGatewayService(
             resolution = await credentialResolver.ResolveAsync(
                 request.UserId, featureCode, selectedProviderCode ?? request.Provider, ct);
         }
-        var prospectiveKeySource = resolution?.KeySource ?? AiKeySource.Platform;
+        // A funding-pool key is an alternative non-paid key chosen by the Speaking audio judge (owner decision
+        // DEC-009). It is not a learner's BYOK key, but for the existing paid guards it has the same meaning: the
+        // platform's configured paid key and budget are not used. Keep the source non-paid so no budget or
+        // credit guard blocks the gift account, and use the same override for the actual provider request below.
+        var fundingKeyOverride = request.FundingKeyOverride;
+        var prospectiveKeySource = !string.IsNullOrWhiteSpace(fundingKeyOverride)
+            ? AiKeySource.Byok
+            : resolution?.KeySource ?? AiKeySource.Platform;
         if (prospectiveKeySource == AiKeySource.None)
         {
             await RecordRefusalAsync(request, featureCode, stopwatch, startedAt,
@@ -994,7 +1001,7 @@ public sealed class AiGatewayService(
                         UserPrompt = userPrompt,
                         Temperature = request.Temperature,
                         MaxTokens = GradingMaxReasoning(featureCode) ? Math.Max(request.MaxTokens ?? 0, GradingMaxTokens) : request.MaxTokens,
-                        ApiKeyOverride = qaKey ?? resolution?.ApiKeyPlaintext,
+                        ApiKeyOverride = fundingKeyOverride ?? qaKey ?? resolution?.ApiKeyPlaintext,
                         BaseUrlOverride = qaUrl ?? resolution?.BaseUrlOverride,
                         MinimalProviderOptions = request.QaProtocol is not null,
                         OwnerQaCatalogModel = request.QaProtocol is not null,
@@ -2770,6 +2777,10 @@ public sealed record AiGatewayRequest
     public AiGroundedPrompt? Prompt { get; init; }
     public string? UserInput { get; init; }
     public string Provider { get; init; } = "";
+    /// <summary>Optional non-paid funding-account key used only by the Speaking acoustic judge's approved funding
+    /// pool (DEC-009). It takes the same non-paid gates as BYOK but is recorded in its API audit/log at the caller.
+    /// Never populated from a browser request.</summary>
+    public string? FundingKeyOverride { get; init; }
     public string Model { get; init; } = "";
     public double Temperature { get; init; } = 0.2;
 

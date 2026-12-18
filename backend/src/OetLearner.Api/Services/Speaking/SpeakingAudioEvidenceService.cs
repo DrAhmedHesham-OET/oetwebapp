@@ -379,7 +379,7 @@ public sealed class SpeakingAudioEvidenceService(
             try
             {
                 var result = await gateway.CompleteAsync(
-                    funding is null ? request : request with { ApiKeyOverride = funding.ApiKey }, ct);
+                    funding is null ? request : request with { FundingKeyOverride = funding.ApiKey }, ct);
                 if (paidFallback && poolAlerts is not null)
                     await poolAlerts.NotePaidFallbackAsync("speaking.audio_judge", ct);
                 return result;
