@@ -2487,8 +2487,10 @@ async function checklistChecks() {
   for (const c of aiccFailed.slice(0, 12)) say(`    FAIL ${c.group}: ${c.name} - ${clip(c.detail, 160)}`);
 
   const validator = await admin.post('/v1/admin/writing/validator-self-check', {});
-  out.validator = { total: validator?.total ?? null, passed: validator?.passed ?? null, failed: validator?.failed ?? null, version: validator?.validatorVersion ?? null };
+  const validatorFailing = (validator?.cases ?? []).filter((c) => !c.ok).map((c) => ({ group: c.group, name: c.name, detail: c.detail }));
+  out.validator = { total: validator?.total ?? null, passed: validator?.passed ?? null, failed: validator?.failed ?? null, version: validator?.validatorVersion ?? null, failing: validatorFailing };
   check('CC-validator', `Writing validator self-check ${validator?.passed}/${validator?.total} passed (validator ${validator?.validatorVersion})`, (validator?.failed ?? 0) === 0 && validator?.total > 0);
+  for (const row of validatorFailing) say(`    FAIL [${row.group}] ${row.name}`);
 
   const fp = await admin.post('/v1/admin/free-practice/self-check', {});
   const fpRows = fp?.rows ?? [];

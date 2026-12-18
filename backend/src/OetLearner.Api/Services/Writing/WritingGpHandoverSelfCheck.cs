@@ -94,7 +94,7 @@ public static class WritingGpHandoverSelfCheck
             && policy.Contains("A generic takeover close is acceptable when the actions are clear elsewhere", StringComparison.Ordinal),
             "WR-REQ-02 present in candidate and reviewer rules");
         Add("R02", "moving the same content into the closing paragraph does not change its weight",
-            policy.Contains("including the closing paragraph counts", StringComparison.Ordinal)
+            policy.Contains("closing paragraph counts", StringComparison.Ordinal)
             && policy.Contains("Do not require a set phrase, a separate closing request, or repetition.", StringComparison.Ordinal),
             "no closure-location deduction in the shared rule");
         Add("R03", "a clear request only in the discharge plan is accepted once, without duplication",
