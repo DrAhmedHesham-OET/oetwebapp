@@ -1,5 +1,5 @@
 // Runs inside a disposable container. Only the signed-out OpenCode provider is eligible.
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 
 const [model, effort] = process.argv.slice(2);
@@ -13,22 +13,69 @@ if (!block) process.exit(42);
 const item = JSON.parse(block.slice(model.length));
 if (item.id !== model || item.providerID !== 'opencode' || item.cost?.input !== 0 || item.cost?.output !== 0)
   process.exit(43);
-const args = ['run', '--pure', '--format', 'json', '--model', id, '--thinking', '--title', 'QA action'];
-if (effort !== 'default') {
-  if (!Object.hasOwn(item.variants ?? {}, effort)) process.exit(44);
-  args.push('--variant', effort);
+if (effort !== 'default' && !Object.hasOwn(item.variants ?? {}, effort)) process.exit(44);
+
+const prompt = readFileSync(0,'utf8');
+const server = spawn('opencode', ['serve', '--hostname', '127.0.0.1', '--port', '4096'], { stdio: 'ignore' });
+const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+const api = async (path, body, timeout = 5000) => {
+  const res = await fetch('http://127.0.0.1:4096' + path, {
+    method: body ? 'POST' : 'GET', headers: {'content-type': 'application/json'},
+    body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(timeout)
+  });
+  if (!res.ok) throw new Error('http-' + res.status);
+  return res.json();
+};
+function fail(status) {
+  console.log(JSON.stringify({type:'failure', status}));
+  process.exitCode = 1;
 }
-const input = readFileSync(0);
-console.error('catalog-ready');
-const result = spawnSync('opencode', [...args, '--print-logs', '--log-level', 'DEBUG'], {
-  input, timeout: 42000, killSignal: 'SIGKILL', maxBuffer: 4194304,
-});
-// Never forward provider logs, which may contain private inputs.
-const logs = result.stderr?.toString().toLowerCase() ?? '';
-for (const tag of ['429', 'rate limit', 'quota', '403', '401', '502', '503', 'retry', 'certificate',
-                   'eacces', 'erofs', 'permission denied', 'connection', 'service=llm', 'session.created']) {
-  if (logs.includes(tag)) console.error(tag);
+function classify(error) {
+  const msg = JSON.stringify(error ?? '').toLowerCase();
+  return ['429', 'rate limit', 'quota', 'free usage', 'region', '403', '401', '502', '503',
+    'unavailable', 'overload', 'api key', 'unsupported', 'capacity', 'not found',
+    'permission', 'invalid', 'timeout', 'connection', 'certificate'].find(s => msg.includes(s)) ?? 'unknown';
 }
-if (result.stdout) process.stdout.write(result.stdout);
-if (result.error?.code === 'ETIMEDOUT') process.exit(46);
-process.exit(result.status ?? 45);
+let stage = 'startup';
+try {
+  for (let attempt = 0; attempt < 50; attempt++) {
+    if (await api('/global/health').catch(() => false)) break;
+    await delay(200);
+  }
+  stage = 'session';
+  const session = await api('/session', {title:'QA action'});
+  if (!session.id) throw new Error('missing');
+  stage = 'prompt';
+  const answer = api('/session/' + session.id + '/message', {
+    model: {providerID:'opencode', modelID:model},
+    variant: effort === 'default' ? undefined : effort,
+    parts:[{type:'text',text:prompt}]
+  }, 42000).then(result => ({result}), error => ({error}));
+  while (true) {
+    const response = await Promise.race([answer, delay(1500)]);
+    if (!response) {
+      const status = (await api('/session/status'))[session.id];
+      if (status?.type === 'retry') {
+        fail('retry-' + classify(status));
+        break;
+      }
+      stage = status?.type === 'busy' ? 'busy' : 'waiting';
+      continue;
+    }
+    if (response.error) throw response.error;
+    const {info, parts} = response.result;
+    if (info?.error) fail('provider-' + classify(info.error));
+    else if (info?.modelID !== model || info?.providerID !== 'opencode') fail('unexpected-model');
+    else {
+      const text = parts.filter(p => p.type === 'text').map(p => p.text).join('');
+      const observed = parts.some(p => p.type === 'reasoning' && p.text) || info.tokens?.reasoning > 0;
+      if (!text) fail('empty');
+      else console.log(JSON.stringify({type:'text', part:{text, tokens:{reasoning:observed ? 1 : 0}}}));
+    }
+    break;
+  }
+} catch (error) {
+  fail(stage + '-' + (/^http-\d+$/.test(error.message) ? error.message : error.name));
+} finally {
+  server.kill('SIGKILL');
+}
