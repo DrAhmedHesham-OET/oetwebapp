@@ -273,12 +273,12 @@ export default function AdminPaymentGatewaysPage() {
                             />
                           </div>
                           <div className="sm:col-span-2">
-                            <Label htmlFor={`${row.name}-webhook`}>Webhook secret (optional)</Label>
+                            <Label htmlFor={`${row.name}-webhook`}>Webhook signing secret (required)</Label>
                             <Input
                               id={`${row.name}-webhook`}
                               type="password"
                               autoComplete="off"
-                              placeholder={row.webhookSecretMasked || 'Optional signing secret'}
+                              placeholder={row.webhookSecretMasked || 'Paste signing secret'}
                               value={draft.webhookSecret}
                               onChange={(event) => update({ webhookSecret: event.target.value })}
                             />

@@ -88,6 +88,9 @@ public sealed class PaymentGatewayCatalog : IPaymentGatewayCatalog
 {
     public const string SecretMask = "********";
 
+    /// <summary>Shown instead of the mask when a saved Whop signing secret cannot be decrypted. Never a value: an echo of it is ignored on save.</summary>
+    public const string UnreadableSecretDisplay = "Unreadable, re-enter";
+
     private readonly LearnerDbContext _db;
     private readonly IRuntimeSettingsProvider _runtimeSettings;
     private readonly IOptions<BillingOptions> _billing;
@@ -389,7 +392,7 @@ public sealed class PaymentGatewayCatalog : IPaymentGatewayCatalog
 
     private bool TryProtect(string? input, Action<string?> setter)
     {
-        if (input is null || input == SecretMask)
+        if (input is null || input == SecretMask || input == UnreadableSecretDisplay)
         {
             return false;
         }
@@ -436,7 +439,7 @@ public sealed class PaymentGatewayCatalog : IPaymentGatewayCatalog
             Mask(row.Name is PaymentGatewayNames.Whop ? effective.Whop.ApiKey : null),
             Mask(row.Name is PaymentGatewayNames.Fawaterak ? effective.Fawaterak.HashApiKey : null),
             row.Name is PaymentGatewayNames.Fawaterak ? effective.Fawaterak.ProviderKey : row.Name is PaymentGatewayNames.Whop ? effective.Whop.CompanyId : null,
-            Mask(row.Name is PaymentGatewayNames.Whop ? effective.Whop.WebhookSecret : null),
+            row.Name is PaymentGatewayNames.Whop ? WhopWebhookSecretDisplay(effective.Whop.WebhookSecret) : string.Empty,
             row.Name is PaymentGatewayNames.Whop ? effective.Whop.CompanyId : null,
             row.Name is PaymentGatewayNames.Fawaterak ? effective.Fawaterak.V3ClientId : null,
             Mask(row.Name is PaymentGatewayNames.Fawaterak ? effective.Fawaterak.V3ClientSecret : null),
@@ -444,6 +447,19 @@ public sealed class PaymentGatewayCatalog : IPaymentGatewayCatalog
 
     private static string Mask(string? value)
         => string.IsNullOrWhiteSpace(value) ? string.Empty : SecretMask;
+
+    /// <summary>
+    /// Masked secret, or an "unreadable" label when a saved Whop webhook secret cannot be decrypted (the key ring
+    /// changed or was lost), so a missing signature check is visible to the admin. Display only; no value is shown.
+    /// </summary>
+    private string WhopWebhookSecretDisplay(string? effectiveSecret)
+    {
+        var cipher = _runtimeSettings.CurrentSnapshot?.Raw.WhopWebhookSecretEncrypted;
+        // Unreadable only while nothing else (a deployment fallback) is verifying signatures either.
+        return !string.IsNullOrEmpty(cipher) && _runtimeSettings.Unprotect(cipher) is null && string.IsNullOrWhiteSpace(effectiveSecret)
+            ? UnreadableSecretDisplay
+            : Mask(effectiveSecret);
+    }
 
     /// <summary>The admin screens have two sections; any legacy region value other than egypt sits in global.</summary>
     private static string SectionOf(string? rowRegion)

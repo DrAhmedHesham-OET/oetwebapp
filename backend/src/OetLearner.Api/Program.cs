@@ -1791,6 +1791,8 @@ builder.Services.AddSingleton<OetLearner.Api.Services.Billing.BillingReconciliat
 // Records refunds made in the Whop dashboard (a refund row only; never touches a payment or access).
 builder.Services.AddHostedService<OetLearner.Api.Services.Billing.WhopRefundSweepWorker>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<OetLearner.Api.Services.Billing.BillingReconciliationWorker>());
+// Completes pending Fawaterak payments Fawaterak itself reports as paid (same checks as the status poll); alerts on the ones it cannot.
+builder.Services.AddHostedService<OetLearner.Api.Services.Billing.FawaterakPendingSweepWorker>();
 builder.Services.AddScoped<OetLearner.Api.Services.Marketing.MarketingAnalyticsService>();
 builder.Services.AddScoped<OetLearner.Api.Services.Marketing.MarketingSecretStore>();
 // Singleton as well as hosted so the admin "send now" button runs the same pass as the timer.

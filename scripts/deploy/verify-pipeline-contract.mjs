@@ -31,10 +31,13 @@
  *      BEGIN/END REMOTE FLEET ROLLOUT markers, stays BUILD-ONLY (rule 3 plus no
  *      benchmark/parity/conformance runner); platform/** never carries private
  *      keys or node/fleet token literals and fleet code never weakens SSH host-key
- *      trust; the release stays exactly four components.
+ *      trust; the release stays exactly four components;
+ *  11. no tracked text file carries a high-confidence credential (private key block, live
+ *      Stripe key, webhook signing secret, AWS access key id, GitHub token); see repoSecretFailures.
  *
- * Compute policy: static file reads only.
+ * Compute policy: static file reads only (plus a read-only `git ls-files`).
  */
+import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -246,6 +249,74 @@ export function platformSourceFailures(files, readFile) {
     });
   }
   return failures;
+}
+
+/**
+ * Repo-wide secret guard (owner request 18 Dec 2026). The repository is public while work ships, so a
+ * committed credential is exposed. Only high-confidence token shapes are checked, over every tracked text
+ * file; platformSourceFailures above stays the stricter rule for platform/**. No pattern matches its own
+ * source (each is broken by a character class). A deliberate fixture opts out per line with the same
+ * `secret-scan:allow` marker. Values are never printed, only file and line.
+ */
+const REPO_SECRET_PATTERNS = [
+  // Header plus a base64 body: a bare header (a UI placeholder, a PEM parser constant) is not a key.
+  { label: 'a private key block', pattern: /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----(?:\s|\\[rn])*[A-Za-z0-9+\/]{40,}/g, placeholders: false },
+  { label: 'a live Stripe key', pattern: /\b[sr]k_live_[A-Za-z0-9]{20,}/g },
+  { label: 'a webhook signing secret', pattern: /\bwhsec_[A-Za-z0-9+\/=]{24,}/g },
+  { label: 'an AWS access key id', pattern: /\bAKIA[0-9A-Z]{16}\b/g },
+  { label: 'a GitHub token', pattern: /\b(?:gh[po]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9]{22}_[A-Za-z0-9]{59})/g },
+];
+// Documentation and example values: a run of one repeated character, or an obvious stand-in word.
+const SECRET_PLACEHOLDER = /(.)\1{7,}|example|placeholder|your|change-?me|dummy|fake|sample|redacted/i;
+// Example env files and lockfiles are not scanned (binary files are skipped by extension, size and NUL bytes).
+const SECRET_SCAN_SKIP_FILE =
+  /(?:^|\/)(?:[^/]*\.example(?:\.[^/]*)?|[^/]*\.lock|pnpm-lock\.yaml|package-lock\.json|npm-shrinkwrap\.json|packages\.lock\.json)$/i;
+
+export function repoSecretFailures(files, readText) {
+  const failures = [];
+  for (const file of files) {
+    if (SECRET_SCAN_SKIP_FILE.test(file) || SCAN_BINARY.test(file)) continue;
+    const text = readText(file);
+    if (!text) continue;
+    for (const { label, pattern, placeholders = true } of REPO_SECRET_PATTERNS) {
+      for (const match of text.matchAll(pattern)) {
+        if (placeholders && SECRET_PLACEHOLDER.test(match[0])) continue;
+        const line = text.slice(0, match.index).split('\n').length;
+        if (/secret-scan:allow/.test(text.split('\n')[line - 1])) continue;
+        failures.push(`${file}:${line}: ${label} must never be committed (the repository is public while work ships)`);
+        break;
+      }
+    }
+  }
+  return failures;
+}
+
+/** Tracked files (git ls-files), so ignored local files such as .env never fail the gate. */
+export function listTrackedFiles(rootDir) {
+  try {
+    return execFileSync('git', ['ls-files', '-z'], {
+      cwd: rootDir,
+      encoding: 'utf8',
+      maxBuffer: 64 * 1024 * 1024,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).split('\0').filter(Boolean);
+  } catch {
+    // ponytail: without git, scan every file on disk (stricter, never weaker); use git ls-files whenever it works.
+    return listTextFiles(rootDir, '.').map((file) => file.replace(/^\.\//, ''));
+  }
+}
+
+/** File text, or null for a missing (deleted but still indexed), oversized or binary file. */
+export function readTrackedText(rootDir, file) {
+  try {
+    const path = join(rootDir, file);
+    const stats = statSync(path);
+    if (!stats.isFile() || stats.size > SCAN_MAX_BYTES) return null;
+    const bytes = readFileSync(path);
+    return bytes.subarray(0, 8000).includes(0) ? null : bytes.toString('utf8');
+  } catch {
+    return null;
+  }
 }
 
 export function checkContract({ readWorkflow, listWorkflows, readFile, listFiles = () => [] }) {
@@ -854,7 +925,8 @@ export function scanRepo(rootDir = root) {
     readWorkflow: (file) => readFile(join('.github', 'workflows', file)),
     readFile,
     listFiles: (relativeDir) => listTextFiles(rootDir, relativeDir),
-  }), ...maxRouteFailures(rootDir), ...checkoutRouteFailures(rootDir), ...studyPlanRouteFailures(rootDir)];
+  }), ...maxRouteFailures(rootDir), ...checkoutRouteFailures(rootDir), ...studyPlanRouteFailures(rootDir),
+  ...repoSecretFailures(listTrackedFiles(rootDir), (file) => readTrackedText(rootDir, file))];
 }
 
 export function main() {

@@ -81,7 +81,9 @@ public sealed record PaymentRecoveryResult(
 /// individually guarded, and a mismatch is logged as a warning.
 ///
 /// Settings are admin tunables (Admin &gt; Settings &gt; All backend tunables), keys <c>billing.reconciliation_*</c>:
-/// enabled (true), sweep interval (24 h), pending age (60 min), lookback (30 d), batch size (200).
+/// enabled (true), sweep interval (24 h), pending age (60 min), lookback (30 d), batch size (200). The stale-pending direction
+/// works newest first within <c>billing.reconciliation_pending_max_age_days</c> (30 d). Pending Fawaterak payments are also
+/// checked every minute by <see cref="FawaterakPendingSweepWorker"/>, which records its findings through this class.
 /// </summary>
 public sealed class BillingReconciliationWorker(
     IServiceScopeFactory scopeFactory,
@@ -320,26 +322,22 @@ public sealed class BillingReconciliationWorker(
         CancellationToken ct)
     {
         var ageCutoff = now - _pendingAge;
+        var oldestCreated = now - TimeSpan.FromDays(Tunables.BillingReconciliationPendingMaxAgeDays.Value);
 
-        // Server-side narrow on the translatable predicates only; the timestamp
-        // comparison runs in memory so the query is valid on Postgres, the bundled
-        // SQLite desktop backend and the InMemory test provider alike (same
-        // limitation SubscriptionExpiryWorker works around).
+        // Newest first inside the look-back window: a backlog of old abandoned checkouts can no longer fill the batch and
+        // starve a recent paid one (the oldest-first query with no ceiling used to). The age window is part of the query so the
+        // batch only holds rows that are worth a provider call.
         var candidates = await db.PaymentTransactions
             .AsNoTracking()
-            .Where(t => t.Status == "pending" && ProviderGateways.Contains(t.Gateway))
-            .OrderBy(t => t.CreatedAt)
+            .Where(t => t.Status == "pending" && ProviderGateways.Contains(t.Gateway)
+                && t.CreatedAt <= ageCutoff && t.CreatedAt >= oldestCreated)
+            .OrderByDescending(t => t.CreatedAt)
             .Take(_batchSize)
             .ToListAsync(ct);
 
         var findings = 0;
         foreach (var txn in candidates)
         {
-            if (txn.CreatedAt > ageCutoff)
-            {
-                continue; // not old enough to reconcile yet
-            }
-
             try
             {
                 var status = await QueryProviderStatusAsync(gateways, db, txn.Gateway, txn.GatewayTransactionId, ct);
@@ -362,7 +360,8 @@ public sealed class BillingReconciliationWorker(
                         currency: txn.Currency,
                         detail: "Pending payment older than the reconciliation age; the provider could not "
                             + "confirm a settled payment (server-to-server lookup unsupported or unreachable).",
-                        ct: ct);
+                        ct: ct,
+                        quoteId: txn.QuoteId);
                 }
                 else if (status.Paid)
                 {
@@ -382,7 +381,8 @@ public sealed class BillingReconciliationWorker(
                         currency: txn.Currency,
                         detail: $"Provider reports this payment settled (provider status: {status.RawStatus ?? "paid"}) "
                             + $"but the local transaction was still pending. Automatic recovery: {recovery}.",
-                        ct: ct);
+                        ct: ct,
+                        quoteId: txn.QuoteId);
                 }
                 else
                 {
@@ -397,7 +397,8 @@ public sealed class BillingReconciliationWorker(
                         currency: txn.Currency,
                         detail: $"Pending payment older than the reconciliation age; provider reports it not paid "
                             + $"(provider status: {status.RawStatus ?? "unpaid"}).",
-                        ct: ct);
+                        ct: ct,
+                        quoteId: txn.QuoteId);
                 }
             }
             catch (Exception ex)
@@ -454,7 +455,8 @@ public sealed class BillingReconciliationWorker(
                     + "the difference, but the effective charge is not persisted, so equivalence cannot be proven.",
                 ct: ct,
                 providerAmount: providerAmount,
-                providerCurrency: status.Currency);
+                providerCurrency: status.Currency,
+                quoteId: txn.QuoteId);
         }
 
         if (recorded == reported)
@@ -475,7 +477,8 @@ public sealed class BillingReconciliationWorker(
                 + $"{recordedCurrency} in the same currency. The amount the provider took does not match the ledger.",
             ct: ct,
             providerAmount: providerAmount,
-            providerCurrency: status.Currency);
+            providerCurrency: status.Currency,
+            quoteId: txn.QuoteId);
     }
 
     /// <summary>
@@ -951,7 +954,7 @@ public sealed class BillingReconciliationWorker(
     /// per-day primary key so restarts and concurrent replicas never double-report.
     /// Returns 1 when a new finding row was inserted, 0 when it already existed.
     /// </summary>
-    private async Task<int> RecordFindingAsync(
+    internal async Task<int> RecordFindingAsync(
         LearnerDbContext db,
         string direction,
         string entityType,
@@ -963,7 +966,8 @@ public sealed class BillingReconciliationWorker(
         string detail,
         CancellationToken ct,
         decimal? providerAmount = null,
-        string? providerCurrency = null)
+        string? providerCurrency = null,
+        string? quoteId = null)
     {
         var now = clock.GetUtcNow();
         var dayKey = now.UtcDateTime.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
@@ -991,6 +995,7 @@ public sealed class BillingReconciliationWorker(
         {
             Id = eventId,
             UserId = Truncate(userId, 64),
+            QuoteId = Truncate(quoteId, 64),
             EventType = MismatchEventType,
             EntityType = Truncate(entityType, 64) ?? entityType,
             EntityId = Truncate(entityKey, 256),

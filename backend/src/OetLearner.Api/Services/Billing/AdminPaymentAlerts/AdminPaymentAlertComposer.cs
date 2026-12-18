@@ -28,6 +28,8 @@ public static class AdminPaymentAlertKinds
     public const string SlaReminder = "sla_reminder";
     /// <summary>A verified online payment whose customer has still not finished registration (docs/LANDING-PAGE-PAYMENTS-AND-TRACKING-2026-12-10.md).</summary>
     public const string RegistrationPending = "registration_pending";
+    /// <summary>A verified online payment whose order still waits for an admin to approve it (Master Catalogue Flow A). Reminder only; it never releases the order.</summary>
+    public const string ApprovalPending = "approval_pending";
     public const string Test = "test";
     public const string Watermark = "watermark";
 
@@ -229,6 +231,7 @@ public sealed class AdminPaymentAlertComposer(LearnerDbContext db)
             AdminPaymentAlertKinds.ReceiptRejected => $"Payment rejected - order {f.OrderId}",
             AdminPaymentAlertKinds.SlaReminder => $"Reminder: payment receipt still waiting for verification - order {f.OrderId}",
             AdminPaymentAlertKinds.RegistrationPending => $"Paid order still waiting for the customer to register - order {f.OrderId}",
+            AdminPaymentAlertKinds.ApprovalPending => $"Paid order still waiting for your approval - order {f.OrderId}",
             _ => "Test: admin payment alert",
         };
         if (subject.Length > 300) subject = subject[..297] + "...";
@@ -270,6 +273,10 @@ public sealed class AdminPaymentAlertComposer(LearnerDbContext db)
         if (f.Kind == AdminPaymentAlertKinds.RegistrationPending)
         {
             html.Append("<p style=\"margin:0 0 12px\">The payment is confirmed and recorded. Access is granted automatically when the customer finishes registration. Open the order to resend the registration e-mail.</p>");
+        }
+        if (f.Kind == AdminPaymentAlertKinds.ApprovalPending)
+        {
+            html.Append("<p style=\"margin:0 0 12px\">The payment is confirmed and recorded, but the purchased access has not been released yet. Open the order in Admin, check it and approve it. This reminder does not release anything.</p>");
         }
         html.Append("<table cellpadding=\"6\" cellspacing=\"0\" style=\"border-collapse:collapse;border:1px solid #ddd\">");
         foreach (var (label, value) in rows)

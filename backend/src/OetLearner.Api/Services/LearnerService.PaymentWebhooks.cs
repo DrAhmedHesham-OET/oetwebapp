@@ -671,47 +671,93 @@ public partial class LearnerService
     /// Fawaterak reconciliation: when a fawaterak payment transaction is still pending,
     /// query the provider's getInvoiceData endpoint server-to-server. If the provider
     /// reports the invoice paid, record an idempotent verified webhook event and run the
-    /// SAME fulfilment path a genuine callback uses. Returns true when the transaction
-    /// was (or already had been) completed by this verification.
+    /// SAME fulfilment path a genuine callback uses. Returns true only when the transaction
+    /// is completed afterwards (the apply result is read back, not assumed).
     /// </summary>
     private async Task<bool> TryReconcilePendingFawaterakPaymentAsync(PaymentTransaction transaction, CancellationToken ct)
+        => await ReconcilePendingFawaterakAsync(transaction, ct) == FawaterakSweepOutcome.PaidCompleted;
+
+    /// <summary>
+    /// Batch entry for <see cref="FawaterakPendingSweepWorker"/>: re-checks ONE pending Fawaterak payment through exactly the
+    /// lookup, verified event and apply path the learner's status poll uses (same throttle, amount, currency and reference
+    /// checks, same per-order lock). It can only complete a payment Fawaterak itself reports as paid, and a regular plan order
+    /// still parks for admin approval inside the apply. Returns a <see cref="FawaterakSweepOutcome"/> code; the caller guards
+    /// database errors.
+    /// </summary>
+    internal async Task<string> SweepPendingFawaterakPaymentAsync(Guid transactionId, CancellationToken ct)
+    {
+        var transaction = await db.PaymentTransactions.AsNoTracking().FirstOrDefaultAsync(x => x.Id == transactionId, ct);
+        if (transaction is null
+            || transaction.Status != "pending"
+            || transaction.Gateway != PaymentGatewayNames.Fawaterak
+            || string.IsNullOrWhiteSpace(transaction.GatewayTransactionId))
+        {
+            return FawaterakSweepOutcome.Skipped;
+        }
+
+        // A verify event that used up its retries is parked for an admin; the sweep does not keep re-applying it.
+        var verifyEventId = $"fawaterak-verify-{transaction.GatewayTransactionId}";
+        var verifyState = await db.PaymentWebhookEvents.AsNoTracking()
+            .Where(x => x.Gateway == PaymentGatewayNames.Fawaterak && x.GatewayEventId == verifyEventId)
+            .Select(x => x.ProcessingStatus)
+            .FirstOrDefaultAsync(ct);
+        if (verifyState == "dead_letter")
+        {
+            // Touching the row sends it to the back of the sweep's queue, so parked payments never crowd out the live ones.
+            await StampPollVerifyAsync(transaction.Id, null, "lastFawaterakVerifyResult", FawaterakSweepOutcome.DeadLetter, ct);
+            return FawaterakSweepOutcome.DeadLetter;
+        }
+
+        return await ReconcilePendingFawaterakAsync(transaction, ct);
+    }
+
+    /// <summary>Shared by the status poll and the sweep. Never throws; returns a <see cref="FawaterakSweepOutcome"/> code.</summary>
+    private async Task<string> ReconcilePendingFawaterakAsync(PaymentTransaction transaction, CancellationToken ct)
     {
         try
         {
             if (paymentGateways.GetGateway(PaymentGatewayNames.Fawaterak) is not OetLearner.Api.Services.Billing.Gateways.FawaterakGateway gateway)
             {
-                return false;
+                return FawaterakSweepOutcome.Skipped;
             }
 
-            // Throttle provider checks so rapid learner polls don't hammer Fawaterak.
+            // Throttle provider checks so rapid learner polls (and the sweep) don't hammer Fawaterak.
             var metadata = JsonSupport.Deserialize<Dictionary<string, object?>>(transaction.MetadataJson ?? "{}", new Dictionary<string, object?>());
             var lastVerifyRaw = metadata.TryGetValue("lastFawaterakVerifyAt", out var lastVerifyObj) ? lastVerifyObj?.ToString() : null;
             if (DateTimeOffset.TryParse(lastVerifyRaw, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var lastVerify)
-                && DateTimeOffset.UtcNow - lastVerify < TimeSpan.FromSeconds(15))
+                && DateTimeOffset.UtcNow - lastVerify < TimeSpan.FromSeconds(OetLearner.Api.Services.TunableConfig.Tunables.BillingFawaterakPollRecheckSeconds.Value))
             {
-                return false;
+                return FawaterakSweepOutcome.Skipped;
             }
 
             var invoiceStatus = await gateway.GetInvoiceStatusAsync(transaction.GatewayTransactionId!, ct);
 
-            var now = DateTimeOffset.UtcNow;
-            metadata["lastFawaterakVerifyAt"] = now.ToString("O", CultureInfo.InvariantCulture);
-            var tracked = await db.PaymentTransactions.FirstAsync(x => x.Id == transaction.Id, ct);
-            tracked.MetadataJson = JsonSerializer.Serialize(metadata);
-            tracked.UpdatedAt = now;
-            await db.SaveChangesAsync(ct);
+            // What Fawaterak answered, kept on the row so an admin can see why a payment is still pending.
+            var lookupResult = invoiceStatus switch
+            {
+                null => FawaterakSweepOutcome.LookupUnavailable,
+                { Paid: true } => FawaterakSweepOutcome.ProviderPaid,
+                { RawStatus: FawaterakSweepOutcome.AmountMismatch } => FawaterakSweepOutcome.AmountMismatch,
+                { RawStatus: FawaterakSweepOutcome.AmountUnverifiable } => FawaterakSweepOutcome.AmountUnverifiable,
+                _ => FawaterakSweepOutcome.Unpaid,
+            };
+            await StampPollVerifyAsync(transaction.Id, "lastFawaterakVerifyAt", "lastFawaterakVerifyResult", lookupResult, ct);
 
             if (invoiceStatus is null || !invoiceStatus.Paid)
             {
-                return false;
+                return lookupResult;
             }
 
+            var now = DateTimeOffset.UtcNow;
             var eventId = $"fawaterak-verify-{transaction.GatewayTransactionId}";
             var webhookEvent = await db.PaymentWebhookEvents
                 .FirstOrDefaultAsync(x => x.Gateway == PaymentGatewayNames.Fawaterak && x.GatewayEventId == eventId, ct);
             if (webhookEvent is not null && webhookEvent.ProcessingStatus is "completed" or "ignored")
             {
-                return string.Equals(webhookEvent.NormalizedStatus, "completed", StringComparison.OrdinalIgnoreCase);
+                // Already handled once: the transaction itself says whether it was fulfilled ("ignored" never means it was).
+                return await IsPaymentTransactionCompletedAsync(transaction.Id, ct)
+                    ? FawaterakSweepOutcome.PaidCompleted
+                    : FawaterakSweepOutcome.PaidNotApplied;
             }
 
             webhookEvent ??= new PaymentWebhookEvent
@@ -752,13 +798,54 @@ public partial class LearnerService
                 PaymentWebhookCategories.Payment,
                 webhookEvent.GatewayTransactionId,
                 ct);
-            return true;
+
+            // The apply parks a failed attempt on the event instead of throwing, so the transaction is read back rather than assumed.
+            if (await IsPaymentTransactionCompletedAsync(transaction.Id, ct))
+            {
+                return FawaterakSweepOutcome.PaidCompleted;
+            }
+
+            await StampPollVerifyAsync(transaction.Id, null, "lastFawaterakVerifyResult", FawaterakSweepOutcome.PaidNotApplied, ct);
+            return FawaterakSweepOutcome.PaidNotApplied;
         }
-        catch (Exception)
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
-            // Reconciliation is best-effort; never fail the status endpoint over it.
-            return false;
+            return FawaterakSweepOutcome.Skipped;
         }
+        catch (Exception ex)
+        {
+            // Reconciliation is best-effort and never fails the status endpoint, but a failure is no longer silent.
+            logger?.LogWarning(ex, "Fawaterak pending payment verification failed for transaction {TransactionId}.", transaction.Id);
+            return FawaterakSweepOutcome.Error;
+        }
+    }
+
+    private Task<bool> IsPaymentTransactionCompletedAsync(Guid transactionId, CancellationToken ct)
+        => db.PaymentTransactions.AsNoTracking().AnyAsync(x => x.Id == transactionId && x.Status == "completed", ct);
+
+    /// <summary>
+    /// Writes the poll bookkeeping keys (when the provider was last asked and what it answered) on a freshly read copy of the row,
+    /// so a slow provider call or a webhook that landed meanwhile is never overwritten by a stale metadata copy.
+    /// </summary>
+    private async Task StampPollVerifyAsync(Guid transactionId, string? atKey, string? resultKey, string? result, CancellationToken ct)
+    {
+        var tracked = await db.PaymentTransactions.FirstAsync(x => x.Id == transactionId, ct);
+        await db.Entry(tracked).ReloadAsync(ct);
+        var metadata = JsonSupport.Deserialize<Dictionary<string, object?>>(tracked.MetadataJson ?? "{}", new Dictionary<string, object?>());
+        var now = DateTimeOffset.UtcNow;
+        if (atKey is not null)
+        {
+            metadata[atKey] = now.ToString("O", CultureInfo.InvariantCulture);
+        }
+
+        if (resultKey is not null && result is not null)
+        {
+            metadata[resultKey] = result;
+        }
+
+        tracked.MetadataJson = JsonSerializer.Serialize(metadata);
+        tracked.UpdatedAt = now;
+        await db.SaveChangesAsync(ct);
     }
 
     /// <summary>
@@ -793,19 +880,32 @@ public partial class LearnerService
                 return false;
             }
 
-            var now = DateTimeOffset.UtcNow;
-            metadata["lastLivePollVerifyAt"] = now.ToString("O", CultureInfo.InvariantCulture);
-            var tracked = await db.PaymentTransactions.FirstAsync(x => x.Id == transaction.Id, ct);
-            tracked.MetadataJson = JsonSerializer.Serialize(metadata);
-            tracked.UpdatedAt = now;
-            await db.SaveChangesAsync(ct);
+            await StampPollVerifyAsync(transaction.Id, "lastLivePollVerifyAt", null, null, ct);
 
             var recovery = await billingReconciliation.RecoverPaymentAsync(transaction.Gateway, transaction.GatewayTransactionId!, ct);
-            return recovery.ProviderPaid == true;
+
+            // The recovery runs in its own scope, so what it did is read back: "provider paid" alone does not mean it was fulfilled.
+            if (await IsPaymentTransactionCompletedAsync(transaction.Id, ct))
+            {
+                return true;
+            }
+
+            await StampPollVerifyAsync(
+                transaction.Id,
+                null,
+                "lastLivePollVerifyResult",
+                recovery.ProviderPaid switch { true => "paid_not_applied", false => "unpaid", _ => "unverified" },
+                ct);
+            return false;
         }
-        catch (Exception)
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
-            // Reconciliation is best-effort; never fail the status endpoint over it.
+            return false;
+        }
+        catch (Exception ex)
+        {
+            // Reconciliation is best-effort and never fails the status endpoint, but a failure is no longer silent.
+            logger?.LogWarning(ex, "Live payment verification failed for {Gateway} transaction {TransactionId}.", transaction.Gateway, transaction.Id);
             return false;
         }
     }

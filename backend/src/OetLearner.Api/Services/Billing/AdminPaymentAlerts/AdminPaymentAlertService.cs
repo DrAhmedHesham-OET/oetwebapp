@@ -192,6 +192,45 @@ public sealed class AdminPaymentAlertService(
             }
         }
 
+        // (f) a verified online payment whose order still waits for an admin to approve it (Master Catalogue Flow A: payment alone
+        // never releases access). Reminder only, off by default (0): nothing here approves, releases or changes an order. The
+        // repeat spacing and the reminder cap are the same settings as the receipt reminders above.
+        var approvalSlaMinutes = Tunables.PaymentAlertsGatewayPendingVerificationSlaMinutes.Value;
+        if (approvalSlaMinutes > 0)
+        {
+            var approvalSla = TimeSpan.FromMinutes(approvalSlaMinutes);
+            var approvalOverdueBefore = now - approvalSla;
+            // An order that waited past its last reminder drops out, so long-waiting orders never fill the page.
+            var approvalWindowStart = approvalOverdueBefore - TimeSpan.FromMinutes(repeat * maxReminders) - TimeSpan.FromHours(1);
+            var approvalKnown = (await db.AdminPaymentAlerts.AsNoTracking()
+                    .Where(a => a.EventKind == AdminPaymentAlertKinds.ApprovalPending && a.CreatedAt >= approvalWindowStart)
+                    .Select(a => a.DedupeKey)
+                    .ToListAsync(ct))
+                .Select(EventKeyOf)
+                .ToHashSet(StringComparer.Ordinal);
+            var approvalWaiting = await db.PaymentTransactions.AsNoTracking()
+                .Where(t => t.Status == "completed" && t.Gateway != "manual" && t.Amount > 0m
+                    && PurchaseTransactionTypes.Contains(t.TransactionType)
+                    && t.UpdatedAt <= approvalOverdueBefore && t.UpdatedAt >= approvalWindowStart && t.UpdatedAt >= watermark
+                    && db.BillingQuotes.Any(q => q.Id == t.QuoteId && !q.ActivationHeldForSetup
+                        && db.Subscriptions.Any(s => s.Id == q.SubscriptionId && s.Status != SubscriptionStatus.Draft
+                            && s.FulfilmentStatus == FulfilmentStatuses.PendingVerification)))
+                .OrderBy(t => t.UpdatedAt)
+                .Take(MaxEventsPerScan)
+                .ToListAsync(ct);
+            foreach (var tx in approvalWaiting)
+            {
+                var waitedMinutes = (now - tx.UpdatedAt - approvalSla).TotalMinutes;
+                var n = repeat <= 0 ? 1 : (int)Math.Floor(waitedMinutes / repeat) + 1;
+                n = Math.Clamp(n, 1, maxReminders);
+                var key = $"approval:{tx.Id:N}:{n}";
+                var status = $"Paid - awaiting your approval ({AdminPaymentAlertComposer.WaitingFor(now - tx.UpdatedAt)}, reminder {n})";
+                if (!approvalKnown.Contains(key))
+                    events.Add(new(key, AdminPaymentAlertKinds.ApprovalPending, now,
+                        () => composer.ForTransactionAsync(tx, ct, AdminPaymentAlertKinds.ApprovalPending, status)));
+            }
+        }
+
         var queued = 0;
         foreach (var evt in events)
         {

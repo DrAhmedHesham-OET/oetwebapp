@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using OetLearner.Api.Configuration;
 using OetLearner.Api.Data;
@@ -56,9 +57,11 @@ public sealed class RuntimeSettingsProvider : IRuntimeSettingsProvider
     private readonly IOptionsMonitor<SmtpOptions> _smtp;
     private readonly IConfiguration _config;
     private readonly IHostEnvironment _environment;
+    private readonly ILogger<RuntimeSettingsProvider>? _logger;
     private readonly ConcurrentDictionary<long, Lazy<Task<RuntimeSettingsSnapshot>>> _snapshotLoads = new();
     private RuntimeSettingsSnapshot _currentSnapshot = null!;
     private long _snapshotGeneration;
+    private int _whopSecretUnreadableLogged;
 
     public RuntimeSettingsProvider(
         IServiceScopeFactory scopeFactory,
@@ -88,8 +91,10 @@ public sealed class RuntimeSettingsProvider : IRuntimeSettingsProvider
         IOptions<AuthTokenOptions> authTokens,
         IOptionsMonitor<SmtpOptions> smtp,
         IConfiguration config,
-        IHostEnvironment environment)
+        IHostEnvironment environment,
+        ILogger<RuntimeSettingsProvider>? logger = null)
     {
+        _logger = logger;
         _scopeFactory = scopeFactory;
         _cache = cache;
         _protector = dp.CreateProtector("RuntimeSettings.Secret.v1");
@@ -718,13 +723,24 @@ public sealed class RuntimeSettingsProvider : IRuntimeSettingsProvider
     }
 
     private WhopSettings ResolveWhop(RuntimeSettingsRow r, WhopOptions env)
-        => new(
+    {
+        var webhookSecret = Unprotect(r.WhopWebhookSecretEncrypted);
+        // A saved secret that cannot be decrypted (key ring changed or lost) must not pass as "not set" unnoticed:
+        // log once per process; the admin gateway list shows it as unreadable. No value is logged.
+        if (webhookSecret is null && !string.IsNullOrEmpty(r.WhopWebhookSecretEncrypted)
+            && Interlocked.Exchange(ref _whopSecretUnreadableLogged, 1) == 0)
+        {
+            _logger?.LogError("The saved Whop webhook signing secret cannot be decrypted. Re-enter it on Admin > Billing > Payments > Gateways.");
+        }
+
+        return new(
             ApiBaseUrl: Coalesce(r.WhopApiBaseUrl, env.ApiBaseUrl, "https://api.whop.com/api/v1")!,
             ApiKey: Unprotect(r.WhopApiKeyEncrypted) ?? NullIfEmpty(env.ApiKey),
             CompanyId: Coalesce(r.WhopCompanyId, env.CompanyId),
-            WebhookSecret: Unprotect(r.WhopWebhookSecretEncrypted) ?? NullIfEmpty(env.WebhookSecret),
+            WebhookSecret: webhookSecret ?? NullIfEmpty(env.WebhookSecret),
             SuccessUrl: Coalesce(r.WhopSuccessUrl, env.SuccessUrl),
             CancelUrl: Coalesce(r.WhopCancelUrl, env.CancelUrl));
+    }
 
     private FawaterakSettings ResolveFawaterak(RuntimeSettingsRow r, FawaterakOptions env)
         => new(
