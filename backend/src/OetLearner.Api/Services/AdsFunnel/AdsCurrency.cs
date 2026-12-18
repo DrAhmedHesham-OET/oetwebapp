@@ -211,6 +211,8 @@ public static class AdsAttribution
         // the browser held at checkout (so the server can send the purchase to Google only with consent and tie it to its session),
         // and the ORIGINAL acquisition kept apart from the checkout attribution above. All stored on the order before the gateway.
         "utm_id", "ga_client_id", "ga_session_id", "consent_analytics", "consent_marketing",
+        // When the visitor's consent choice was saved in the browser (UTC ISO-8601) and a short token saying how ("banner", "stored"). Absent = not recorded.
+        "consent_ts", "consent_src",
         "first_utm_source", "first_utm_medium", "first_utm_campaign", "first_utm_id", "first_landing", "first_referrer", "first_seen",
         "first_gclid", "first_gbraid", "first_wbraid", "first_fbclid", "first_ttclid",
         // Meta and TikTok browser ids (16 Dec 2026), stamped only while marketing consent is held, so the server purchase can be matched.
@@ -274,6 +276,28 @@ public static class AdsAttribution
         if (fresh.Keys.Any(k => CampaignIdentityKeys.Contains(k, StringComparer.Ordinal)))
         {
             foreach (var key in CampaignKeys) existing.Remove(key);
+        }
+        // A new consent decision replaces the old one whole: its time and source never survive next to a newer answer, and an identifier
+        // is dropped when the decision that allows it is now a refusal (an absent key stays "not recorded" and changes nothing).
+        if (fresh.ContainsKey("consent_analytics") || fresh.ContainsKey("consent_marketing"))
+        {
+            existing.Remove("consent_ts");
+            existing.Remove("consent_src");
+        }
+        if (fresh.TryGetValue("consent_analytics", out var analyticsConsent) && analyticsConsent != "1")
+        {
+            existing.Remove("ga_client_id");
+            existing.Remove("ga_session_id");
+            fresh.Remove("ga_client_id");
+            fresh.Remove("ga_session_id");
+        }
+        if (fresh.TryGetValue("consent_marketing", out var marketingConsent) && marketingConsent != "1")
+        {
+            foreach (var key in new[] { "fbp", "fbc", "ttp" })
+            {
+                existing.Remove(key);
+                fresh.Remove(key);
+            }
         }
         foreach (var (key, value) in fresh) existing[key] = value;
         return ToJson(existing.ToDictionary(p => p.Key, p => (string?)p.Value, StringComparer.Ordinal));

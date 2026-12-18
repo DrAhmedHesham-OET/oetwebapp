@@ -225,12 +225,18 @@ function isSponsorPortalEnabled(): boolean {
  * used to reach /register with every campaign tag gone. They are copied onto the redirect itself, where
  * `captureAttribution()` (lib/attribution.ts) reads them as the sign-up's first touch. A value already on the target wins.
  */
-const CAMPAIGN_PARAMS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'gclid', 'fbclid'] as const;
+const CAMPAIGN_PARAMS = [
+  'utm_source', 'utm_medium', 'utm_campaign', 'utm_id', 'utm_content', 'utm_term',
+  'gclid', 'gbraid', 'wbraid', 'fbclid', 'ttclid', 'msclkid',
+] as const;
 
 function carryCampaignParams(from: URLSearchParams, to: URL): void {
   for (const key of CAMPAIGN_PARAMS) {
     const value = from.get(key);
-    if (value && !to.searchParams.has(key)) to.searchParams.set(key, value.slice(0, 200));
+    if (!value || to.searchParams.has(key)) continue;
+    // A click id is carried whole (up to the server's 500) or not at all: a shortened one is useless to the ad platform.
+    if (!/(clid|clkid|braid)$/.test(key)) to.searchParams.set(key, value.slice(0, 200));
+    else if (value.length <= 500) to.searchParams.set(key, value);
   }
 }
 

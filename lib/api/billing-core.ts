@@ -237,6 +237,7 @@ export async function purchaseReviewCredits(count: number): Promise<{ success: b
       addOnCodes: null,
       quoteId: null,
       idempotencyKey: crypto.randomUUID?.() ?? String(Date.now()),
+      attribution: withOrderAttribution({}),
     }),
   });
   return { success: true, newBalance: billing.reviewCredits + count };
@@ -257,8 +258,9 @@ export async function fetchBillingChangePreview(targetPlanId: string): Promise<B
 }
 
 /**
- * Re-stamps the Google Analytics ids and consent the browser holds NOW on the learner's own unpaid order, just before the gateway redirect
- * (closeout 11 Dec 2026). The stored campaign is kept by the server. Best effort: it never blocks or delays a payment on failure.
+ * Re-stamps the Google Analytics ids, the consent and the current campaign touch the browser holds NOW on the learner's own unpaid order, just
+ * before the gateway redirect (closeout 11 Dec 2026). The checkout session request carries the same stamp in its own body and is the
+ * authoritative path; this earlier call is a harmless second path. Best effort: it never blocks or delays a payment on failure.
  */
 export async function stampQuoteAttribution(quoteId: string): Promise<void> {
   try {
@@ -297,6 +299,8 @@ export async function createBillingCheckoutSession(input: {
       gateway: input.gateway ?? null,
       beneficiary: input.beneficiary ?? null,
       idempotencyKey: input.idempotencyKey ?? crypto.randomUUID?.() ?? String(Date.now()),
+      // Bound to the order by the server before it opens the gateway session, so the order carries the current campaign and the consent held now.
+      attribution: withOrderAttribution({}),
     }),
   });
   return {

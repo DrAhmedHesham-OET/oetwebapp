@@ -7,7 +7,7 @@ import { useAuth } from '@/contexts/auth-context';
 import { captureAttribution } from '@/lib/attribution';
 import { onConsentChange, readConsent, readCookie } from '@/lib/consent';
 import { getAppRuntimeKind } from '@/lib/runtime-signals';
-import { rememberFirstTouch } from '@/lib/marketing/order-attribution';
+import { rememberFirstTouch, rememberSessionTouch } from '@/lib/marketing/order-attribution';
 import { cleanLocation, configureTags, gaClientId, gaSessionId, loadGa4, loadPixel, loadTikTok, marketingApi, setGaUserId, syncGoogleAdsConsent, tagsLoaded } from '@/lib/marketing/tags';
 
 /** A route whose address carries personal data (an email or token in the query) is never reported as a page view. */
@@ -62,6 +62,8 @@ export function MarketingTags() {
     // The visitor's first campaign touch is remembered once (consent-gated, shared across the OET sites) so the order can carry both its original
     // acquisition and its checkout attribution.
     rememberFirstTouch();
+    // The CURRENT campaign touch too (consent-gated, 30 days), so an order started inside the app, or on the ads page, carries the campaign that brought the buyer.
+    rememberSessionTouch();
     // Google Consent Mode for advertising follows the marketing choice, so ad clicks are recognised only with consent.
     syncGoogleAdsConsent(consent?.marketing === true);
 
@@ -97,15 +99,21 @@ export function MarketingTags() {
     if (readConsent()?.analytics) setGaUserId(user.userId);
     // A short wait lets the Google and Meta cookies be written before they are read.
     const timer = window.setTimeout(() => {
+      // A visitor who was never asked has no recorded choice: post nothing about consent, so a grant given elsewhere is never
+      // overwritten with a refusal. The server then only keeps the learner's snapshot from expiring.
       const consent = readConsent();
-      const body = {
-        analytics: consent?.analytics === true,
-        marketing: consent?.marketing === true,
-        fbp: readCookie('_fbp'),
-        fbc: readCookie('_fbc'),
-        gaClientId: gaClientId(),
-        gaSessionId: gaSessionId(),
-      };
+      const decidedAt = consent && consent.ts > 0 ? new Date(consent.ts) : null;
+      const body = consent
+        ? {
+            analytics: consent.analytics,
+            marketing: consent.marketing,
+            ...(decidedAt && !Number.isNaN(decidedAt.getTime()) ? { consentTs: decidedAt.toISOString() } : {}),
+            fbp: readCookie('_fbp'),
+            fbc: readCookie('_fbc'),
+            gaClientId: gaClientId(),
+            gaSessionId: gaSessionId(),
+          }
+        : {};
       const key = JSON.stringify(body);
       if (key === lastContext.current) return;
       lastContext.current = key;

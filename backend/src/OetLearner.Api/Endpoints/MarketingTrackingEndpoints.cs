@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.AspNetCore.Cors.Infrastructure;
@@ -10,9 +11,16 @@ using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Endpoints;
 
-public sealed record MarketingContextRequest(bool Analytics, bool Marketing, string? Fbp, string? Fbc, string? GaClientId, string? GaSessionId);
+/// <summary>
+/// Analytics and Marketing: true = granted, false = refused, null or left out = the visitor has not decided (the stored decision and ids stay as they are).
+/// ConsentTs is when the browser recorded that decision (UTC ISO-8601).
+/// </summary>
+public sealed record MarketingContextRequest(bool? Analytics, bool? Marketing, string? Fbp, string? Fbc, string? GaClientId, string? GaSessionId, string? ConsentTs = null);
 
 public sealed record MarketingSecretRequest(string? Value);
+
+/// <summary>Mode is "preview" (default) or "apply". Apply does something only with ConfirmApply and the setting marketing.reconcile_apply_enabled.</summary>
+public sealed record MarketingReconcileRequest(string? Mode, DateTimeOffset? FromUtc, DateTimeOffset? ToUtc, int? MaxOrders, bool ConfirmApply);
 
 /// <summary>
 /// Tracking plumbing for the Web App (owner brief 2026-11-01): the public tag IDs, the consent and click-identifier snapshot the browser
@@ -47,6 +55,12 @@ public static class MarketingTrackingEndpoints
         admin.MapPut("/secrets/{name}", SetSecret).WithAdminWrite("AdminSystemAdmin");
         admin.MapPost("/send-now", SendNow).WithAdminWrite("AdminSystemAdmin");
         admin.MapPost("/test-events", SendTestEvents).WithAdminWrite("AdminSystemAdmin");
+
+        // Purchase recovery report: it can queue revenue events to third parties, so it follows send-now and test-events (system admin), not the read-only reports.
+        var recovery = app.MapGroup("/v1/admin/marketing-analytics")
+            .RequireAuthorization("AdminSystemAdmin")
+            .RequireRateLimiting("PerUser");
+        recovery.MapPost("/reconcile-purchases", ReconcilePurchases).WithAdminWrite("AdminSystemAdmin");
         return app;
     }
 
@@ -87,26 +101,53 @@ public static class MarketingTrackingEndpoints
         return text.Length <= max ? text : text[..max];
     }
 
+    private static string? KeepWhileConsented(bool? consent, string? fresh, string? kept)
+        => consent == true ? (fresh ?? kept) : null;
+
     private static async Task<IResult> SaveContext(MarketingContextRequest body, HttpContext http, LearnerDbContext db, TimeProvider clock, CancellationToken ct)
     {
         var userId = http.User.FindFirstValue(ClaimTypes.NameIdentifier);
         if (string.IsNullOrWhiteSpace(userId)) return new ApiErrorResult(401, "unauthorized", "Sign in first.");
 
+        var now = clock.GetUtcNow();
+        var id = MarketingIds.ContextId(userId);
+
+        // A visitor who has not decided yet posts no decision: it changes nothing stored (a granted decision, its ids and its time stay).
+        // The date still moves forward, or the retention sweep deletes an active learner's consent snapshot.
+        if (body.Analytics is null && body.Marketing is null)
+        {
+            await db.AnalyticsEvents.Where(e => e.Id == id).ExecuteUpdateAsync(s => s.SetProperty(e => e.OccurredAt, now), ct);
+            return Results.NoContent();
+        }
+
+        var storedJson = await db.AnalyticsEvents.AsNoTracking().Where(e => e.Id == id).Select(e => e.PayloadJson).FirstOrDefaultAsync(ct);
+        var old = MarketingEventSender.ReadContext(storedJson);
+        var analytics = body.Analytics ?? old?.Analytics;
+        var marketing = body.Marketing ?? old?.Marketing;
+
+        // When the decision was made: the browser's own time (never in the future), else the stored time while the decision is unchanged.
+        DateTimeOffset? decidedAt = null;
+        if (DateTimeOffset.TryParse(body.ConsentTs, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var stamped))
+            decidedAt = stamped > now ? now : stamped;
+        else if (old is not null && old.Analytics == analytics && old.Marketing == marketing)
+            decidedAt = old.DecidedAt ?? old.UpdatedAt;
+
         // An identifier is kept only while the consent that allows it is on; withdrawing consent erases it on the next post.
+        // A post that leaves an identifier out keeps the stored one.
         var context = new MarketingContext
         {
-            Analytics = body.Analytics,
-            Marketing = body.Marketing,
-            Fbp = body.Marketing ? Token(body.Fbp, 64) : null,
-            Fbc = body.Marketing ? Token(body.Fbc, 128) : null,
-            GaClientId = body.Analytics ? Token(body.GaClientId, 64) : null,
-            GaSessionId = body.Analytics ? Token(body.GaSessionId, 64) : null,
-            UserAgent = body.Marketing ? Clip(http.Request.Headers.UserAgent.ToString(), 300) : null,
-            Ip = body.Marketing ? Clip(http.Connection.RemoteIpAddress?.ToString(), 64) : null,
-            UpdatedAt = clock.GetUtcNow(),
+            Analytics = analytics,
+            Marketing = marketing,
+            Fbp = KeepWhileConsented(marketing, Token(body.Fbp, 64), old?.Fbp),
+            Fbc = KeepWhileConsented(marketing, Token(body.Fbc, 128), old?.Fbc),
+            GaClientId = KeepWhileConsented(analytics, Token(body.GaClientId, 64), old?.GaClientId),
+            GaSessionId = KeepWhileConsented(analytics, Token(body.GaSessionId, 64), old?.GaSessionId),
+            UserAgent = KeepWhileConsented(marketing, Clip(http.Request.Headers.UserAgent.ToString(), 300), old?.UserAgent),
+            Ip = KeepWhileConsented(marketing, Clip(http.Connection.RemoteIpAddress?.ToString(), 64), old?.Ip),
+            UpdatedAt = now,
+            DecidedAt = decidedAt,
         };
         var json = JsonSerializer.Serialize(context);
-        var id = MarketingIds.ContextId(userId);
         // OccurredAt is part of the EF key on PostgreSQL, so a tracked row cannot change it: update in one statement.
         // It must still move forward, or the retention sweep deletes an active learner's consent snapshot.
         var updated = await db.AnalyticsEvents.Where(e => e.Id == id).ExecuteUpdateAsync(s => s
@@ -206,4 +247,54 @@ public static class MarketingTrackingEndpoints
 
     private static async Task<IResult> SendNow(MarketingEventSender sender, CancellationToken ct)
         => Results.Ok(await sender.RunOnceAsync(ct));
+
+    /// <summary>
+    /// Purchase recovery report (preview by default). Apply queues purchases only with confirmApply AND the setting
+    /// marketing.reconcile_apply_enabled; otherwise the answer is the preview with the reason Apply was held. Counts, order keys and
+    /// payment times only. A preview writes one audit event; an apply that runs writes a "started" event first and its result after.
+    /// </summary>
+    private static async Task<IResult> ReconcilePurchases(
+        MarketingReconcileRequest? body, HttpContext http, MarketingEventSender sender, MarketingAnalyticsService audit, TimeProvider clock, CancellationToken ct)
+    {
+        var request = body ?? new MarketingReconcileRequest(null, null, null, null, false);
+        var mode = (request.Mode ?? "preview").Trim().ToLowerInvariant();
+        if (mode is not ("preview" or "apply")) return new ApiErrorResult(400, "marketing_bad_mode", "Mode must be preview or apply.");
+
+        var to = (request.ToUtc ?? clock.GetUtcNow()).ToUniversalTime();
+        var from = (request.FromUtc ?? to.AddDays(-Tunables.MarketingSenderLookbackDays.Value)).ToUniversalTime();
+        if (from > to) return new ApiErrorResult(400, "marketing_bad_range", "fromUtc must not be after toUtc.");
+        if (to - from > TimeSpan.FromDays(Tunables.MarketingMaxRangeDays.Value))
+            return new ApiErrorResult(400, "marketing_range_too_long", $"A recovery run can cover at most {Tunables.MarketingMaxRangeDays.Value} days.");
+
+        var cap = Tunables.MarketingReconcileMaxOrdersPerRun.Value;
+        var maxOrders = Math.Clamp(request.MaxOrders ?? cap, 1, cap);
+
+        string? blocked = null;
+        if (mode == "apply")
+        {
+            if (!request.ConfirmApply) blocked = "Apply needs confirmApply set to true.";
+            else if (!Tunables.MarketingReconcileApplyEnabled.Value) blocked = "Apply is switched off (setting marketing.reconcile_apply_enabled).";
+        }
+
+        // An apply that fails part-way must still leave a record that it was attempted.
+        if (mode == "apply" && blocked is null)
+            await audit.RecordExportAsync(
+                http.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "unknown", http.User.FindFirstValue(ClaimTypes.Name) ?? "Admin",
+                "marketing.reconcile_apply_started", "reconcile", new { fromUtc = from, toUtc = to, maxOrders }, ct);
+
+        var result = await sender.ReconcileAsync(from, to, maxOrders, apply: mode == "apply" && blocked is null, ct);
+        if (blocked is not null) result = result with { ApplyBlockedReason = blocked };
+
+        await audit.RecordExportAsync(
+            http.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "unknown", http.User.FindFirstValue(ClaimTypes.Name) ?? "Admin",
+            "marketing.reconcile_" + result.Mode, "reconcile",
+            new
+            {
+                requested = mode, ran = result.Mode, blocked = blocked is not null, fromUtc = from, toUtc = to,
+                result.OrdersConsidered, result.Ga4SendableNow, result.Ga4SkippedBeyondBackdateLimit, result.Ga4AlreadySent,
+                result.MetaSendableNow, result.MetaAlreadySent, result.SkippedNoRecordedConsent, result.SkippedOtherReason,
+                result.UnrecoverableCount, result.Ga4Requeued, result.MetaRequeued,
+            }, ct);
+        return Results.Ok(result);
+    }
 }

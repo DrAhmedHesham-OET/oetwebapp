@@ -106,7 +106,10 @@ public record CheckoutSessionCreateRequest(
     string? IdempotencyKey = null,
     string? Gateway = null,
     string? ParentSubscriptionId = null,
-    CartBeneficiaryInput? Beneficiary = null);
+    CartBeneficiaryInput? Beneficiary = null,
+    // The buyer's order attribution (current campaign touch, Google Analytics ids, consent), merged onto the order by AdsAttribution.Merge
+    // before the gateway session opens. Optional and allow-listed by the server; an older client that sends none behaves as before.
+    Dictionary<string, string?>? Attribution = null);
 
 public record StudyPlanRescheduleRequest(DateOnly? DueDate);
 

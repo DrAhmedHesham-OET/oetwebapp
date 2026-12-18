@@ -865,6 +865,14 @@ public partial class LearnerService
             EnsureQuoteIsFulfillable(quoteEntity, DateTimeOffset.UtcNow);
         }
 
+        // Bind the buyer's attribution to the order in this same unit of work, before the provider call (a campaign-bearing request replaces the
+        // stored campaign, one without keeps it). Only the learner's own quote reaches here, so one learner can never stamp another's order.
+        if (request.Attribution is { Count: > 0 }
+            && OetLearner.Api.Services.AdsFunnel.AdsAttribution.Merge(quoteEntity.AttributionJson, request.Attribution) is { } mergedAttribution)
+        {
+            quoteEntity.AttributionJson = mergedAttribution;
+        }
+
         // Every online gateway is open on every ads order (owner, 2 Dec 2026, final payment fixes). A gateway that cannot take the order
         // currency charges the amount LOCKED on the order at a fresh live rate (the same figure the page showed before payment); with no
         // live rate it refuses instead of charging a guessed amount.

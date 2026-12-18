@@ -77,4 +77,24 @@ public static partial class Tunables
         "marketing.sender_context_wait_minutes", AreaMarketing, "Wait for the browser context before skipping a send",
         "When a purchase has no analytics consent or Google client ID recorded yet (the browser has not reported it), the send is held and retried every 10 minutes for this long after the payment instead of being skipped for good. 0 = skip at once. Default 120.",
         120, 0, 1440, "minutes");
+
+    public static readonly Tunable<int> MarketingGa4BackdateLimitHours = Int(
+        "marketing.ga4_backdate_limit_hours", AreaMarketing, "Google Analytics purchase age limit",
+        "A purchase is sent to Google Analytics only with its true payment time, and Google accepts a past time for at most 72 hours. A purchase older than this is not sent, is recorded as skipped with the reason and is listed as not recoverable in the purchase recovery report. Default 70, range 1 to 72.",
+        70, 1, 72, "hours");
+
+    public static readonly Tunable<int> MarketingMetaBackdateLimitHours = Int(
+        "marketing.meta_backdate_limit_hours", AreaMarketing, "Meta purchase age limit",
+        "Meta rejects a server event whose time is older than 7 days (168 hours). A purchase older than this is not sent, is recorded as skipped with the reason and is listed as not recoverable in the purchase recovery report. Default 160, range 1 to 168.",
+        160, 1, 168, "hours");
+
+    public static readonly Tunable<bool> MarketingReconcileApplyEnabled = Bool(
+        "marketing.reconcile_apply_enabled", AreaMarketing, "Allow purchase recovery to queue sends",
+        "The purchase recovery report (POST /v1/admin/marketing-analytics/reconcile-purchases) always previews. Only when this is on, and the request also confirms, does Apply put missing purchases back on the send queue. It never sends a purchase twice and never invents consent. Default off.",
+        false);
+
+    public static readonly Tunable<int> MarketingReconcileMaxOrdersPerRun = Int(
+        "marketing.reconcile_max_orders_per_run", AreaMarketing, "Purchase recovery orders per run",
+        "The most orders one purchase recovery call looks at, newest first. A request can ask for fewer, never more. Default 100, range 1 to 500.",
+        100, 1, 500, "orders");
 }
