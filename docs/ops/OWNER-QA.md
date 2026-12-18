@@ -35,4 +35,8 @@ An admin check inside the sandbox has six sample pending requests and one cancel
 
 ## Acceptance
 
+On 18 December 2026 the owner-authorized first request exercised the isolated thank-you page. The first queue inspection caught a missing TikTok Purchase mapping. After correction, the [rerun](https://github.com/DrAhmedHesham-OET/oetwebapp/actions/runs/50222536961) verified one browser event with the simulated order's shared ID and no event for the ineligible order. It ran for 102 seconds at 0.884 CPUs on average and peaked at 1,608 MiB sampled every 250 ms. These figures cover the private QA slice. The test did not send a live purchase.
+
+The [settings readback](https://github.com/DrAhmedHesham-OET/oetwebapp/actions/runs/50224260844) found 30 Go chat models and 9 additional zero-price Zen models, with 12 free choices overall. Automatic mode with High reasoning persisted after saving. Counts vary as the provider catalog changes. The one-time workflow was retired after verification.
+
 Verify a non-owner cannot read results or change decisions. Submit a learner request and a desktop/mobile request, select both, confirm a newly arriving request stays pending, then close the tab. Confirm results retain the actual release and evidence. Cancel another pending request and stop a running one. Verify repeated intake and expired leases do not duplicate work. Exercise a known incorrect fixture expectation and check one pending repair appears in Agent Console. Confirm the selected release, memory and CPU ceilings, deferred work under pressure and automatic disposal before declaring acceptance.
