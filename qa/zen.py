@@ -21,10 +21,7 @@ def complete(image, model, effort, prompt):
            "--read-only", "--tmpfs=/tmp:rw,nosuid,nodev,size=192m,mode=1777", "--workdir=/tmp",
            "--env=HOME=/tmp", "--env=OPENCODE_CONFIG_CONTENT=" + config,
            "--env=OPENCODE_DISABLE_AUTOUPDATE=1", "--log-driver=none", "--entrypoint=timeout",
-           image, "-k", "3", "85", "opencode", "run", "--standalone", "--format", "json",
-           "--model", "opencode/" + model, "--thinking", "--title", "QA action"]
-    if effort != "default":
-        cmd.extend(["--variant", effort])
+           image, "-k", "3", "85", "node", "/opt/browser/zen.mjs", model, effort]
     try:
         proc = subprocess.run(cmd, input=prompt, text=True, capture_output=True, timeout=100)
     except subprocess.TimeoutExpired:

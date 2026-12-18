@@ -4,6 +4,6 @@ RUN npm install --ignore-scripts --no-audit --no-fund --omit=dev playwright-core
 RUN npm install --ignore-scripts --no-audit --no-fund --omit=dev opencode-linux-x64@1.19.6 \
  && install -m 755 node_modules/opencode-linux-x64/bin/opencode /usr/local/bin/opencode \
  && opencode --version
-COPY browser.mjs ./
+COPY browser.mjs zen.mjs ./
 USER pwuser
 ENTRYPOINT ["node", "/opt/browser/browser.mjs"]
