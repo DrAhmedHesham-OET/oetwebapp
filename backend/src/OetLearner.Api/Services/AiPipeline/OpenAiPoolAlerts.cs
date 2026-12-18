@@ -136,7 +136,7 @@ public sealed class OpenAiPoolAlerts(
             var lines = string.Join("\r\n", exhaustedSeatLines.Select(line => " - " + line));
             await email.SendAsync(new EmailMessage(
                 To: recipient,
-                Subject: "OpenAI pool: every Codex seat is exhausted — manual reset decision needed",
+                Subject: "OpenAI pool: every Codex seat is exhausted: manual reset decision needed",
                 TextBody:
                     "Every active Codex seat in the OpenAI pool is rate-limited or drained.\r\n\r\n" +
                     $"{lines}\r\n\r\n" +

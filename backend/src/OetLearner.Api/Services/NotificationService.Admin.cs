@@ -504,8 +504,8 @@ public sealed partial class NotificationService
             new EmailMessage(
                 request.RecipientEmail,
                 subject,
-                BuildPlainTextEmailBody(subject, body, actionUrl),
-                BuildHtmlEmailBody(subject, body, actionUrl),
+                BuildPlainTextEmailBody(subject, body, actionUrl, NotificationCatalog.BuildActionLabel(eventKey)),
+                BuildHtmlEmailBody(subject, body, actionUrl, NotificationCatalog.BuildActionLabel(eventKey)),
                 Category: catalogEntry.Category,
                 EventKey: request.EventKey),
             ct);

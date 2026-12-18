@@ -208,7 +208,7 @@ public sealed class CompanionDocumentIndexer(
                     warnings.Add(
                         $"Material \"{item.File.Title}\" is restricted to {restrictedPlans.Count} plans, which one " +
                         "entitlement scope cannot express. It was indexed behind the Materials module instead, which " +
-                        "is broader than the folder restriction — narrow the folder or split it if that matters.");
+                        "is broader than the folder restriction. Narrow the folder or split it if that matters.");
                 }
 
                 scope = ModuleKeys.MaterialsLibrary;

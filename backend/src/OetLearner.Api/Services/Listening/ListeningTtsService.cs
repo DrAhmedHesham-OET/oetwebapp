@@ -170,7 +170,7 @@ public sealed class ListeningTtsService(
         {
             throw ApiException.Validation(
                 "listening_tts_no_segments",
-                "Extract has no authored transcript segments — synthesise after authoring is complete.");
+                "Extract has no authored transcript segments. Synthesise after authoring is complete.");
         }
 
         var ordered = segments.OrderBy(s => s.StartMs).ToList();

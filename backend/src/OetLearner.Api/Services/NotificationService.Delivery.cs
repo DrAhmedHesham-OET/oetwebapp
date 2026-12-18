@@ -203,7 +203,7 @@ public sealed partial class NotificationService
             digestEvents.Select(notificationEvent =>
                 $"- {notificationEvent.Title}{Environment.NewLine}{notificationEvent.Body}{Environment.NewLine}{platformLinks.BuildWebUrl(notificationEvent.ActionUrl ?? "/")}"));
         var htmlBody = "<ul>" + string.Join(string.Empty, digestEvents.Select(notificationEvent =>
-            $"<li><strong>{notificationEvent.Title}</strong><br />{notificationEvent.Body}<br /><a href=\"{platformLinks.BuildWebUrl(notificationEvent.ActionUrl ?? "/")}\">View details</a></li>")) + "</ul>";
+            $"<li><strong>{notificationEvent.Title}</strong><br />{notificationEvent.Body}<br /><a href=\"{platformLinks.BuildWebUrl(notificationEvent.ActionUrl ?? "/")}\">{System.Net.WebUtility.HtmlEncode(NotificationCatalog.TryParseKey(notificationEvent.EventKey, out var itemKey) ? NotificationCatalog.BuildActionLabel(itemKey) : "View details")}</a></li>")) + "</ul>";
 
         try
         {
@@ -601,8 +601,9 @@ public sealed partial class NotificationService
         }
         else
         {
-            textBody = BuildPlainTextEmailBody(subject, notificationEvent.Body, absoluteActionUrl);
-            htmlBody = BuildHtmlEmailBody(subject, notificationEvent.Body, absoluteActionUrl);
+            var actionLabel = NotificationCatalog.BuildActionLabel(eventKey);
+            textBody = BuildPlainTextEmailBody(subject, notificationEvent.Body, absoluteActionUrl, actionLabel);
+            htmlBody = BuildHtmlEmailBody(subject, notificationEvent.Body, absoluteActionUrl, actionLabel);
         }
 
         try

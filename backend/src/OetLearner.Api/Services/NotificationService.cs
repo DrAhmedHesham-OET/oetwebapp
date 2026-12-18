@@ -511,7 +511,7 @@ public sealed partial class NotificationService(
         return trimmed.StartsWith("/", StringComparison.Ordinal) ? trimmed : $"/{trimmed.TrimStart('~', '/')}";
     }
 
-    private static string BuildPlainTextEmailBody(string subject, string body, string? actionUrl)
+    private static string BuildPlainTextEmailBody(string subject, string body, string? actionUrl, string actionLabel = "View details")
     {
         var builder = new List<string>
         {
@@ -523,19 +523,20 @@ public sealed partial class NotificationService(
         if (!string.IsNullOrWhiteSpace(actionUrl))
         {
             builder.Add(string.Empty);
-            builder.Add($"View details: {actionUrl}");
+            builder.Add($"{actionLabel}: {actionUrl}");
         }
 
         return string.Join(Environment.NewLine, builder);
     }
 
-    private static string BuildHtmlEmailBody(string subject, string body, string? actionUrl)
+    private static string BuildHtmlEmailBody(string subject, string body, string? actionUrl, string actionLabel = "View details")
     {
         var encodedSubject = System.Net.WebUtility.HtmlEncode(subject);
         var encodedBody = System.Net.WebUtility.HtmlEncode(body).Replace(Environment.NewLine, "<br />", StringComparison.Ordinal);
+        var encodedLabel = System.Net.WebUtility.HtmlEncode(actionLabel);
         var ctaMarkup = string.IsNullOrWhiteSpace(actionUrl)
             ? string.Empty
-            : $"<p style=\"margin-top:24px;\"><a href=\"{System.Net.WebUtility.HtmlEncode(actionUrl)}\" style=\"display:inline-block;padding:12px 18px;background:#0f172a;color:#ffffff;text-decoration:none;border-radius:10px;font-weight:600;\">View details</a></p>";
+            : $"<p style=\"margin-top:24px;\"><a href=\"{System.Net.WebUtility.HtmlEncode(actionUrl)}\" style=\"display:inline-block;padding:12px 18px;background:#0f172a;color:#ffffff;text-decoration:none;border-radius:10px;font-weight:600;\">{encodedLabel}</a></p>";
 
         return $"""
                 <html>

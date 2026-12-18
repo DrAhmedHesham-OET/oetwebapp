@@ -417,6 +417,105 @@ public static class NotificationCatalog
             _ => BuildFallbackActionUrl(key)
         };
 
+    public static string BuildActionLabel(NotificationEventKey key)
+        => key switch
+        {
+            NotificationEventKey.LearnerEvaluationCompleted
+                or NotificationEventKey.LearnerEvaluationFailed
+                or NotificationEventKey.LearnerReviewRequested
+                or NotificationEventKey.LearnerReviewCompleted
+                or NotificationEventKey.LearnerReviewReworkRequested
+                or NotificationEventKey.LearnerWritingResultUpdated
+                or NotificationEventKey.LearnerReadingResultReleased
+                or NotificationEventKey.LearnerPlacementResultReady
+                or NotificationEventKey.LearnerPrivateSpeakingRecordingReceived => "View result",
+            NotificationEventKey.LearnerMockReportReady => "View report",
+            NotificationEventKey.LearnerWritingPaperCheckTranscript => "Check transcript",
+            NotificationEventKey.LearnerStudyPlanRegenerated
+                or NotificationEventKey.LearnerStudyPlanDueReminder
+                or NotificationEventKey.LearnerCompanionWeeklyProgress => "Open study plan",
+            NotificationEventKey.LearnerStreakReminder
+                or NotificationEventKey.LearnerCompanionReminder
+                or NotificationEventKey.LearnerAccessGranted
+                or NotificationEventKey.LearnerAccessGrantedEmail => "Open dashboard",
+            NotificationEventKey.LearnerCompanionPositiveMoment => "View achievements",
+            NotificationEventKey.LearnerReadinessUpdated => "View readiness",
+            NotificationEventKey.LearnerInvoiceFailed
+                or NotificationEventKey.LearnerSubscriptionChanged
+                or NotificationEventKey.LearnerPaymentSucceeded
+                or NotificationEventKey.LearnerPaymentFailed
+                or NotificationEventKey.LearnerRenewalComing
+                or NotificationEventKey.LearnerSubscriptionCancelled => "View billing",
+            NotificationEventKey.LearnerAccountStatusChanged => "Open settings",
+            NotificationEventKey.LearnerFreezeRequested
+                or NotificationEventKey.LearnerFreezeApproved
+                or NotificationEventKey.LearnerFreezeRejected
+                or NotificationEventKey.LearnerFreezeStarted
+                or NotificationEventKey.LearnerFreezeEnded => "View freeze status",
+            NotificationEventKey.LearnerPrivateSpeakingBooked
+                or NotificationEventKey.LearnerPrivateSpeakingReminder
+                or NotificationEventKey.LearnerPrivateSpeakingCancelled
+                or NotificationEventKey.LearnerPrivateSpeakingRescheduled
+                or NotificationEventKey.LearnerPrivateSpeakingNoShow
+                or NotificationEventKey.ExpertPrivateSpeakingAssigned
+                or NotificationEventKey.ExpertPrivateSpeakingReminder
+                or NotificationEventKey.ExpertPrivateSpeakingCancelled
+                or NotificationEventKey.ExpertPrivateSpeakingRescheduled
+                or NotificationEventKey.ExpertPrivateSpeakingNoShow => "View booking",
+            NotificationEventKey.LearnerMockScheduled
+                or NotificationEventKey.LearnerMockReminder24h
+                or NotificationEventKey.LearnerMockReminder2h
+                or NotificationEventKey.LearnerMockReminder1h
+                or NotificationEventKey.LearnerMockReminder30m
+                or NotificationEventKey.LearnerMockReminder15m
+                or NotificationEventKey.ExpertSpeakingSessionAssigned
+                or NotificationEventKey.ExpertMockReminder24h
+                or NotificationEventKey.ExpertMockReminder2h
+                or NotificationEventKey.ExpertMockReminder1h
+                or NotificationEventKey.ExpertMockReminder30m
+                or NotificationEventKey.ExpertMockReminder15m => "Open speaking room",
+            NotificationEventKey.LearnerClassBookingConfirmed
+                or NotificationEventKey.LearnerLiveClassReminder
+                or NotificationEventKey.LearnerClassEnrollmentConfirmed => "Open class",
+            NotificationEventKey.LearnerLiveClassRecordingReady => "Watch recording",
+            NotificationEventKey.LearnerLiveClassCancelled
+                or NotificationEventKey.LearnerClassCancelledByTutor
+                or NotificationEventKey.LearnerClassCancelledByUser => "View classes",
+            NotificationEventKey.LearnerClassWaitlistOpening => "View class",
+            NotificationEventKey.LearnerClassFeedbackRequest => "Share feedback",
+            NotificationEventKey.TutorClassStarting15Min
+                or NotificationEventKey.TutorRecordingReady
+                or NotificationEventKey.TutorFeedbackReceivedDigest => "Open live classes",
+            NotificationEventKey.ExpertReviewAssigned
+                or NotificationEventKey.ExpertReviewClaimed
+                or NotificationEventKey.ExpertReviewReassigned
+                or NotificationEventKey.ExpertReviewOverdue
+                or NotificationEventKey.ExpertReviewReworkRequested => "Open review",
+            NotificationEventKey.ExpertReviewReleased
+                or NotificationEventKey.ExpertPrivateSpeakingRecordingReady => "Open review queue",
+            NotificationEventKey.ExpertCalibrationAvailable
+                or NotificationEventKey.ExpertCalibrationResult => "Open calibration",
+            NotificationEventKey.ExpertScheduleChanged => "View schedule",
+            NotificationEventKey.AdminManualPaymentProofSubmitted
+                or NotificationEventKey.AdminOnlinePaymentVerified
+                or NotificationEventKey.AdminBillingFailureAlert => "Open billing",
+            NotificationEventKey.AdminWritingPaperWordReview => "Open word review",
+            NotificationEventKey.AdminWritingPaperHeldAlert => "Open paper Writing",
+            NotificationEventKey.AdminReviewOpsAction
+                or NotificationEventKey.AdminStuckJobAlert => "Open review ops",
+            NotificationEventKey.AdminUserLifecycleAction => "Open users",
+            NotificationEventKey.AdminAiBudgetAlert => "Open AI usage",
+            NotificationEventKey.AdminFeatureFlagChanged => "Open flags",
+            NotificationEventKey.AdminAiConfigChanged => "Open AI config",
+            NotificationEventKey.AdminNotificationDeliveryFailureAlert => "Open notifications",
+            NotificationEventKey.AdminFreezePolicyChanged
+                or NotificationEventKey.AdminFreezeLifecycleAction => "Open freeze settings",
+            NotificationEventKey.AdminSecurityRiskAlert => "Open security",
+            NotificationEventKey.AdminPlacementAlert => "Open placement",
+            NotificationEventKey.AdminPrivateSpeakingBooked => "Open bookings",
+            _ => "View details"
+        };
+
     private static IReadOnlyCollection<NotificationCatalogEntry> BuildEntries()
     {
         // Candidate groups (NotificationGroups): the built-in channel defaults below are the group defaults too. Study motivation
