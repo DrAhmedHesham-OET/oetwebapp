@@ -13,6 +13,7 @@ import tempfile
 import threading
 import time
 import urllib.request
+from zen import complete, verify_next
 
 ROOT = Path("/opt/oet-qa")
 DEPLOY = Path("/opt/oetwebapp/.deploy")
@@ -222,6 +223,9 @@ def run(live, settings, job):
                             result = {k: message[k] for k in ("outcome", "detail", "checks", "image") if k in message}
                             break
                         reply = call("action", {"lease": lease, "snapshot": message["snapshot"], "detail": progress[0]})
+                        if "zen" in reply:
+                            request = reply["zen"]
+                            reply, _ = complete(env["BROWSER_IMAGE"], request["model"], request["effort"], request["prompt"])
                         send(reply)
                 finally:
                     proc.terminate()
@@ -262,6 +266,10 @@ def main():
                 clean = False
                 run(live, settings, settings["job"])
                 clean = True
+                continue
+            if not wait and not settings.get("paused") and Path("/run/oetqa/verify-zen").exists():
+                verify_next(image_env(live)["BROWSER_IMAGE"])
+                time.sleep(3)
                 continue
         except Exception as error:
             reason = str(error) if re.fullmatch(r"QA API HTTP [0-9]{3}", str(error)) else type(error).__name__

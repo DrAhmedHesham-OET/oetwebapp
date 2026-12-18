@@ -36,7 +36,7 @@ fi
 chown root:10001 "$key"
 chmod 0640 "$key"
 systemctl stop oet-qa.service 2>/dev/null || true
-install -m 0644 worker.py compose.yml nginx.conf images /opt/oet-qa/
+install -m 0644 worker.py zen.py compose.yml nginx.conf images /opt/oet-qa/
 install -m 0644 oet-qa.service oetqa.slice /etc/systemd/system/
 systemctl daemon-reload
 since=$(date +%s)
@@ -53,4 +53,14 @@ for _ in {1..18}; do
 done
 echo "${state:-Waiting for the first worker heartbeat}"
 systemctl is-active oet-qa.service
-rm -f worker.py compose.yml nginx.conf images deploy.sh oet-qa.service oetqa.slice
+rm -f worker.py zen.py compose.yml nginx.conf images deploy.sh oet-qa.service oetqa.slice
+if [[ ${3:-skip} == verify ]]; then
+  touch /run/oetqa/verify-zen
+  for _ in {1..490}; do
+    [[ -e /run/oetqa/verify-zen ]] || break
+    sleep 5
+  done
+  cat /run/oetqa/zen-results
+  grep -q '^DONE' /run/oetqa/zen-results
+  ! grep -q ' FAIL ' /run/oetqa/zen-results || exit 1
+fi

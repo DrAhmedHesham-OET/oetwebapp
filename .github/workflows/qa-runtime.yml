@@ -7,6 +7,11 @@ on:
       - '!qa/register.mjs'
       - '.github/workflows/qa-runtime.yml'
   workflow_dispatch:
+    inputs:
+      verify_zen:
+        description: Check free Zen models on the idle QA worker
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -30,6 +35,7 @@ jobs:
           node --check qa/browser.mjs
           node --check qa/register.mjs
           python3 -m py_compile qa/worker.py
+          python3 -m py_compile qa/zen.py
           bash -n qa/deploy.sh
           docker compose -f qa/compose.yml config --no-interpolate --no-path-resolution --quiet
       - id: name
@@ -55,7 +61,7 @@ jobs:
     permissions:
       contents: read
       packages: read
-    timeout-minutes: 12
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
       - name: Install isolated worker
@@ -63,6 +69,7 @@ jobs:
           SSH_KEY: ${{ secrets.PROD_SSH_KEY }}
           GHCR_TOKEN: ${{ github.token }}
           IMAGE: ${{ needs.package.outputs.image }}
+          VERIFY: ${{ github.actor == github.repository_owner && inputs.verify_zen && 'verify' || 'skip' }}
         run: |
           set -euo pipefail
           host=$(awk -F'"' '/^          VPS_HOST: "/ {print $2;exit}' .github/workflows/production-deploy.yml)
@@ -72,5 +79,5 @@ jobs:
           ssh_cmd=(ssh -i "$RUNNER_TEMP/qa_key" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=accept-new "root@$host")
           remote=$("${ssh_cmd[@]}" 'mktemp -d /tmp/oetqa.XXXXXXXX')
           [[ "$remote" =~ ^/tmp/oetqa\.[[:alnum:]]+$ ]]
-          tar -C qa -cf - worker.py nginx.conf compose.yml oetqa.slice oet-qa.service deploy.sh | "${ssh_cmd[@]}" "tar -xf - -C '$remote'"
-          printf '%s\n' "$GHCR_TOKEN" | "${ssh_cmd[@]}" "cd '$remote' && bash deploy.sh '$IMAGE' '$GITHUB_ACTOR'"
+          tar -C qa -cf - worker.py zen.py nginx.conf compose.yml oetqa.slice oet-qa.service deploy.sh | "${ssh_cmd[@]}" "tar -xf - -C '$remote'"
+          printf '%s\n' "$GHCR_TOKEN" | "${ssh_cmd[@]}" "cd '$remote' && bash deploy.sh '$IMAGE' '$GITHUB_ACTOR' '$VERIFY'"
