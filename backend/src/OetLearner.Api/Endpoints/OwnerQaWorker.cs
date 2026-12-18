@@ -69,13 +69,6 @@ public static partial class OwnerQaEndpoints
                 """, ct);
             if (jobs.Length != 0) job = jobs[0];
         }
-        if (job is { } claimed)
-        {
-            var allowed = await db.AiProviders.Where(p => p.Code == "opencode").Select(p => p.AllowedModelsCsv).FirstOrDefaultAsync(ct);
-            var fields = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(claimed)!;
-            fields["allowed"] = JsonSerializer.SerializeToElement((allowed ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries));
-            job = JsonSerializer.SerializeToElement(fields);
-        }
         return Results.Ok(new { job, paused, freeRam = Tunables.QaFreeRam.Value, pressure = Tunables.QaPressure.Value,
             minutes = Tunables.QaDuration.Value });
     }
@@ -92,11 +85,10 @@ public static partial class OwnerQaEndpoints
     }
 
     private const string QaModel = "deepseek-v4.1-flash";
-    private static bool GoConfigured(AiProvider? row, string model)
+    private static bool GoConfigured(AiProvider? row)
         => row is { IsActive: true, Dialect: AiProviderDialect.OpenAiCompatible }
             && !string.IsNullOrWhiteSpace(row.EncryptedApiKey)
-            && string.Equals(row.BaseUrl.TrimEnd('/'), OpenCodeProviderDefaults.GoBaseUrl, StringComparison.OrdinalIgnoreCase)
-            && (row.AllowedModelsCsv.Length == 0 || row.AllowedModelsCsv.Split(',', StringSplitOptions.TrimEntries).Contains(model));
+            && string.Equals(row.BaseUrl.TrimEnd('/'), OpenCodeProviderDefaults.GoBaseUrl, StringComparison.OrdinalIgnoreCase);
 
     private static async Task<IResult> Action(Observation p, HttpContext ctx, LearnerDbContext db, IAiProviderRegistry registry,
         IAiGatewayService gateway, CancellationToken ct)
@@ -125,7 +117,7 @@ public static partial class OwnerQaEndpoints
                 return Results.Ok(new { error = "Selected model or reasoning unavailable. Check QA settings." });
             protocol = option.Protocol;
         }
-        if (!GoConfigured(row, model) || string.IsNullOrWhiteSpace(await registry.GetPlatformKeyAsync("opencode", ct)))
+        if (!GoConfigured(row) || string.IsNullOrWhiteSpace(await registry.GetPlatformKeyAsync("opencode", ct)))
             return Results.Ok(new { error = "OpenCode Go or the selected model is unavailable in AI Providers." });
 
         var prompt = gateway.BuildGroundedPrompt(new AiGroundingContext { Kind = RuleKind.Vocabulary, Task = AiTaskMode.ReviewContent });

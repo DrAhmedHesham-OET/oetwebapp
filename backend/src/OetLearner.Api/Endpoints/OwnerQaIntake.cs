@@ -68,7 +68,7 @@ public static partial class OwnerQaEndpoints
                 SELECT EXISTS (SELECT 1 FROM owner_qa_health WHERE seen>now()-interval '90 seconds')
                 """).ToListAsync(ct)).Single();
             var row = await db.AiProviders.AsNoTracking().FirstOrDefaultAsync(p => p.Code == "opencode", ct);
-            return Results.Ok(new { accepted = true, connected, configured = GoConfigured(row, QaModel) });
+            return Results.Ok(new { accepted = true, connected, configured = GoConfigured(row) });
         }
         if (input.Ancestors is { Length: > 0 } && input.Release is null)
         {

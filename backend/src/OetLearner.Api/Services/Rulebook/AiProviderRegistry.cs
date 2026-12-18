@@ -303,7 +303,10 @@ public sealed class RegistryBackedProvider(
             // The transcription endpoint's compatibility alias is not a chat
             // model and must never appear in the assistant's chooser.
             var transcriptionAlias = first.Code == "ubag" && request.AudioAttachments is { Count: > 0 } && request.Model == "whisper-1";
-            if (!transcriptionAlias && declaredModels.Length > 0 && !declaredModels.Contains(request.Model, StringComparer.OrdinalIgnoreCase))
+            // Owner QA validates a separate live chat catalog before each turn, including zero-cost Zen only.
+            var qaCatalog = request.OwnerQaCatalogModel && request.FeatureCode == AiFeatureCodes.OwnerQa &&
+                first.Code == OpenCodeProviderDefaults.ProviderCode && OpenCodeProviderDefaults.IsDirectGatewayBaseUrl(baseUrl ?? "");
+            if (!qaCatalog && !transcriptionAlias && declaredModels.Length > 0 && !declaredModels.Contains(request.Model, StringComparer.OrdinalIgnoreCase))
                 throw new InvalidOperationException(
                     $"Model '{request.Model}' is not in the allow-list for provider '{first.Code}'. Check /admin/ai-providers.");
             if (OpenCodeProviderDefaults.ProviderCode.Equals(first.Code, StringComparison.OrdinalIgnoreCase)

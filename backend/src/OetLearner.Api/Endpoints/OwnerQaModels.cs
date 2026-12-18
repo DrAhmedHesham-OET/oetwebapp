@@ -74,9 +74,7 @@ public static partial class OwnerQaEndpoints
             return result.ToArray();
         }
         var lists = await Task.WhenAll(Load("go", OpenCodeProviderDefaults.GoBaseUrl), Load("zen", OpenCodeProviderDefaults.ZenBaseUrl));
-        var allowed = await db.AiProviders.Where(p => p.Code == "opencode").Select(p => p.AllowedModelsCsv).FirstOrDefaultAsync(ct);
-        var ids = (allowed ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-        return [Automatic, .. lists.SelectMany(list => list).Where(x => ids.Length == 0 || ids.Contains(x.Id))
+        return [Automatic, .. lists.SelectMany(list => list)
             .DistinctBy(x => x.Id).OrderByDescending(x => x.Free).ThenBy(x => x.Label)];
     }
 

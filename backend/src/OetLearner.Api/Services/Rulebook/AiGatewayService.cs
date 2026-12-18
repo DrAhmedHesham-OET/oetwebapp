@@ -991,6 +991,7 @@ public sealed class AiGatewayService(
                         ApiKeyOverride = qaKey ?? resolution?.ApiKeyPlaintext,
                         BaseUrlOverride = qaUrl ?? resolution?.BaseUrlOverride,
                         MinimalProviderOptions = request.QaProtocol is not null,
+                        OwnerQaCatalogModel = request.QaProtocol is not null,
                         AudioAttachments = request.AudioAttachments,
                         Messages = messages,
                         Tools = tools.Count == 0 ? null : tools,
@@ -3052,6 +3053,7 @@ public interface IAiModelProvider
 
 public sealed class AiProviderRequest
 {
+    internal bool OwnerQaCatalogModel { get; init; }
     public string? ProviderCode { get; init; }
     public string Model { get; init; } = "";
     public string SystemPrompt { get; init; } = "";
