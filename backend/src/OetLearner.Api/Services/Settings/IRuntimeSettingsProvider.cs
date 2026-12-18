@@ -600,7 +600,10 @@ public sealed record WhopSettings(
     string? SuccessUrl,
     string? CancelUrl)
 {
-    public bool IsConfigured => !string.IsNullOrWhiteSpace(ApiKey);
+    // Owner decision DEC-001 (18 Dec 2026): Whop may only be offered while BOTH the API key and the
+    // readable webhook-signing secret are available. An unreadable saved secret is projected as null
+    // by the settings provider, so it closes this gate until an admin re-enters it.
+    public bool IsConfigured => !string.IsNullOrWhiteSpace(ApiKey) && !string.IsNullOrWhiteSpace(WebhookSecret);
 
     public static WhopSettings Unconfigured { get; } =
         new("https://api.whop.com/api/v1", null, null, null, null, null);

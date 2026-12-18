@@ -70,8 +70,8 @@ public static partial class Tunables
 
     public static readonly Tunable<IReadOnlyList<string>> AiGeminiAlertPcts = Csv(
         "ai.gemini.alert_pcts", AreaAiSpendAlerts, "Gemini alert thresholds (percent of the cap)",
-        "Comma-separated whole percentages of the monthly cap above. One alert e-mail per threshold per month goes to the quota-alert recipient when the month-to-date estimate reaches it. The estimate is the platform's own figure (recorded Gemini text usage plus Gemini Live minutes at the live voice rate); the figure shown in AI Studio always prevails. Default 70,85,95. Only the first ten distinct values are used.",
-        "70,85,95");
+        "Comma-separated whole percentages of the monthly cap above. One alert e-mail per threshold per month goes to the quota-alert recipient when the month-to-date estimate reaches it. The estimate is the platform's own figure (recorded Gemini text usage plus Gemini Live minutes at the live voice rate); the figure shown in AI Studio always prevails. Default 70,80,95 (owner decision DEC-010, 18 Dec 2026: review at 80%). Only the first ten distinct values are used.",
+        "70,80,95");
 
     public static readonly Tunable<int> AiPoolMaxWindowAlertPct = Int(
         "ai.pool.max_window_alert_pct", AreaAiSpendAlerts, "Claude Max window alert (percent used)",

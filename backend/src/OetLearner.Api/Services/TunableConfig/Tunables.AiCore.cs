@@ -326,6 +326,6 @@ public static partial class Tunables
 
     public static readonly Tunable<string> AiCreditGuardStaleAction = Choice(
         "ai.credit_guard_stale_action", AreaAiCore, "When the credit reading is stale",
-        "alert: only mark it stale and alert the admins, routing is unchanged (default). unverified: also treat the balance as unverified, so the paid API hop is left out of grading, reviewer and other AI runs until a fresh Console reading is recorded.",
-        "alert", new[] { "alert", "unverified" });
+        "alert: only mark it stale and alert the admins, routing is unchanged. unverified (default, owner decision DEC-011, 18 Dec 2026): also treat the balance as unverified, so the paid API hop is left out of grading, reviewer and other AI runs until a fresh Console reading is recorded.",
+        "unverified", new[] { "alert", "unverified" });
 }

@@ -1515,12 +1515,13 @@ public sealed class WritingPaperProcessingService(
         }
 
         var now = clock.GetUtcNow();
-        // The candidate waits from the upload, so the result window (SubmittedAt + 15 min) counts from there; capped, and only ever moved earlier.
+        // Owner decision DEC-022 (18 Dec 2026): the candidate's result window counts from the uploaded
+        // submission, not from when OCR finished. Anchor on UploadCompletedAt whichever OCR/transcription
+        // work happened afterwards. 0 keeps the old "when handwriting was read" anchor.
         var head = Tunables.WritingPaperReleaseHeadStartMinutes.Value;
         if (head > 0 && attempt.UploadCompletedAt is { } uploaded)
         {
-            var capped = now.AddMinutes(-head);
-            var anchor = uploaded > capped ? uploaded : capped;
+            var anchor = uploaded < now ? uploaded : now;
             await db.WritingSubmissions.Where(s => s.Id == response.Id && s.SubmittedAt > anchor)
                 .ExecuteUpdateAsync(set => set.SetProperty(s => s.SubmittedAt, anchor), ct);
         }

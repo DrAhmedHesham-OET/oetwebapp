@@ -296,9 +296,11 @@ public partial class LearnerService : IOfflineOrderFulfilment
 
         if (!string.IsNullOrWhiteSpace(quote.PlanCode) && string.Equals(transaction.TransactionType, "subscription_payment", StringComparison.OrdinalIgnoreCase))
         {
+            // Owner decision DEC-002 (18 Dec 2026): a provider-verified online payment activates access
+            // immediately for every package. Manual payment approvals keep their separate admin path.
             await ApplyPlanLineAsync(
                 transaction.LearnerUserId, quote, user, subscription, catalogSnapshot?.Plan,
-                quote.PlanCode, quote.PlanVersionId, now, isPrimary: true, verified: false, ct);
+                quote.PlanCode, quote.PlanVersionId, now, isPrimary: true, verified: !offlineApproval, ct);
 
             // Further course packages of a multi-package cart (owner brief 14 Nov 2026): each is its own subscription, created
             // under an id derived from the quote (so a replay finds it) and put through the same plan logic as the first plan.
@@ -330,7 +332,7 @@ public partial class LearnerService : IOfflineOrderFulfilment
 
                 await ApplyPlanLineAsync(
                     transaction.LearnerUserId, quote, user, extraSubscription, extra,
-                    extra.Code, extra.VersionId, now, isPrimary: false, verified: false, ct);
+                    extra.Code, extra.VersionId, now, isPrimary: false, verified: !offlineApproval, ct);
             }
 
             // Tutor Book "Digital edition coming soon" offer (owner brief 8 Dec 2026): a paid £45 Tutor Book order placed from the

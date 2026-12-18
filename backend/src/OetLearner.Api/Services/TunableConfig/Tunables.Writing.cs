@@ -392,7 +392,7 @@ public static partial class Tunables
 
     public static readonly Tunable<int> WritingPaperReleaseHeadStartMinutes = Int(
         "writing.paper_release_head_start_minutes", AreaWriting, "Paper letter: count the result window from the upload",
-        "The result window of a handwritten letter starts when the candidate uploads the pages, not when the handwriting has been read. This caps how far back the start may move, so a slowly read letter still has time for its second review. 0 = start when the handwriting has been read. Default 5.", 5, 0, 14, "minutes");
+        "On (any value 1-14, default 5): owner decision DEC-022, 18 Dec 2026 - the result window starts at the uploaded submission timestamp, not when the handwriting was read; OCR time no longer caps the lookback. 0 = old behaviour: start when the handwriting has been read.", 5, 0, 14, "minutes");
 
     public static readonly Tunable<int> WritingPaperFeedbackGateMaxRegrades = Int(
         "writing.paper_feedback_gate_max_regrades", AreaWriting, "Feedback check: fresh grades before holding",

@@ -303,6 +303,9 @@ public static class WritingAssessmentReportBuilder
                 // coaching-only status travel with the audit record.
                 provenanceTag = x.ProvenanceTag,
                 candidateBehavior = x.CandidateBehavior,
+                // Internal GP-handover evidence stays in the admin audit record, never candidate text.
+                sourceEvidence = x.SourceEvidence,
+                internalReason = x.InternalReason,
             }),
             // Admin-only: which findings took the Top Priority slots, with their rule ids.
             topPriorities = priorities.Select(p => new { ruleId = p.RuleId, criterion = p.Criterion, severity = p.Severity }),

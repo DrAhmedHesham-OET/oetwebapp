@@ -557,6 +557,9 @@ public static class WritingValidatorSelfCheck
         // The owner's P0 Model Answer handover (6 Nov 2026): regression matrix T01-T15.
         results.AddRange(WritingModelAnswerEditorialSelfCheck.Run(engine));
 
+        // Owner GP-handover addendum (18 Dec 2026): the deterministic contract/reader/evidence probes.
+        results.AddRange(WritingGpHandoverSelfCheck.Run());
+
         var passed = results.Count(r => r.Ok);
         return new SelfCheckReport(now, WritingRuleEngine.ValidatorVersion, results.Count, passed, results.Count - passed, results);
     }
