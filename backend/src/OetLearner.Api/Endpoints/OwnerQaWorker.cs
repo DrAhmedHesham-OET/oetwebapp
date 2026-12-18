@@ -55,14 +55,14 @@ public static partial class OwnerQaEndpoints
             var jobs = await Rows(db, $"""
                 UPDATE owner_qa SET state='running',started=now(),expires=now()+interval '3 minutes',
                     attempts=attempts+1,lease={Guid.NewGuid()},release={p.Release},progress='Preparing private app',
-                    model={Tunables.QaModel.Value},effort={Tunables.QaEffort.Value}
+                    model={QaModel},effort='high'
                 WHERE id=(
                   SELECT q.id FROM owner_qa q WHERE state='queued' AND ready<=now()
                     AND NOT EXISTS (SELECT 1 FROM owner_qa WHERE state='running')
                     AND (change_sha IS NULL OR EXISTS
                         (SELECT 1 FROM owner_qa_releases WHERE sha={p.Release} AND q.change_sha=ANY(ancestors)))
                   ORDER BY decided,created FOR UPDATE SKIP LOCKED LIMIT 1)
-                RETURNING json_build_object('id',id,'lease',lease,'model',model,'effort',effort,
+                RETURNING json_build_object('id',id,'lease',lease,'model',model,'effort',effort,'sha',change_sha,
                     'mobile',author='Owner' OR instructions ~* '(mobile|responsive|phone|viewport|tablet|desktop and mobile)')::text
                 """, ct);
             if (jobs.Length != 0) job = jobs[0];
@@ -82,6 +82,7 @@ public static partial class OwnerQaEndpoints
         return updated == 1 ? Results.Ok(new { active = true }) : Results.Conflict();
     }
 
+    private const string QaModel = "deepseek-v4.1-flash";
     private static bool GoConfigured(AiProvider? row, string model)
         => row is { IsActive: true, Dialect: AiProviderDialect.OpenAiCompatible }
             && !string.IsNullOrWhiteSpace(row.EncryptedApiKey)
@@ -100,7 +101,8 @@ public static partial class OwnerQaEndpoints
         var job = work[0];
         var model = job.GetProperty("model").GetString()!;
         var row = await registry.FindByCodeAsync("opencode", ct);
-        if (!GoConfigured(row, model) || string.IsNullOrWhiteSpace(await registry.GetPlatformKeyAsync("opencode", ct)))
+        if (model != QaModel || job.GetProperty("effort").GetString() != "high" ||
+            !GoConfigured(row, model) || string.IsNullOrWhiteSpace(await registry.GetPlatformKeyAsync("opencode", ct)))
             return Results.Ok(new { error = "OpenCode Go or the selected model is unavailable in AI Providers." });
 
         var prompt = gateway.BuildGroundedPrompt(new AiGroundingContext { Kind = RuleKind.Vocabulary, Task = AiTaskMode.ReviewContent });

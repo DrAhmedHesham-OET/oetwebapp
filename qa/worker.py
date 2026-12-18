@@ -169,13 +169,15 @@ def run(live, settings, job):
         threading.Thread(target=sample, daemon=True).start()
         monitor.start()
         try:
-            # Public catalog metadata is optional. The authenticated Go endpoint decides availability.
+            progress[0] = "Verifying DeepSeek Flash 1214 High on Go"
             label = job["model"]
             with contextlib.suppress(OSError, ValueError, KeyError, StopIteration, TypeError):
                 request = urllib.request.Request("https://opencode.ai/zen/go/v1/models", headers={"User-Agent": "OET-QA/1.0"})
                 with urllib.request.urlopen(request, timeout=8) as response:
                     model = next(m for m in json.load(response)["data"] if m["id"] == job["model"])
                 label += " (" + model["canonical_id"] + ")"
+            if label != "deepseek-v4.1-flash (deepseek/deepseek-v4.1-flash-1214)" or job["effort"] != "high":
+                raise ValueError("Unverified QA model")
             call("heartbeat", {"lease": lease, "detail": progress[0], "model": label})
             if interrupted:
                 raise InterruptedError()
@@ -198,7 +200,7 @@ def run(live, settings, job):
                         proc.stdin.write(json.dumps(payload) + "\n")
                         proc.stdin.flush()
 
-                    send({"mobile": job["mobile"]})
+                    send({"mobile": job["mobile"], "sha": job.get("sha")})
                     while not interrupted:
                         message = json.loads(proc.stdout.readline(3000000))
                         progress[0] = str(message.get("detail", ""))[:250]

@@ -8,7 +8,7 @@ const incoming = createInterface({ input: process.stdin, terminal: false });
 const lines = incoming[Symbol.asyncIterator]();
 const send = data => process.stdout.write(JSON.stringify(data) + '\n');
 const receive = async () => JSON.parse((await lines.next()).value);
-const { mobile } = await receive();
+const { mobile, sha } = await receive();
 const password = (await readFile('/run/fixtures/password', 'utf8')).trim();
 const secret = /\b(?:eyJ[\w.-]{20,}|[\da-f]{40,}|\d{6})\b/gi;
 const clean = (s, limit = 400) => String(s ?? '').replaceAll(password, '[private]').replace(secret, '[private]').slice(0, limit);
@@ -118,7 +118,54 @@ async function capture() {
     mask: [page.locator('input[type=password],input[autocomplete=one-time-code]')] })).toString('base64');
 }
 
+async function purchaseCheck() {
+  await login('learner');
+  const eventId = 'qa-shared-' + crypto.randomUUID();
+  await context.addCookies([{ name: 'oet_cookie_consent', url: app,
+    value: encodeURIComponent(JSON.stringify({ marketing: true, analytics: false, ts: Date.now() })) }]);
+  let eligible = true;
+  await page.route('**/v1/**', async route => {
+    const url = new URL(route.request().url());
+    if (![app, api].includes(url.origin)) return route.abort();
+    const respond = json => route.fulfill({ json, headers: {
+      'access-control-allow-origin': app, 'access-control-allow-credentials': 'true',
+      'access-control-allow-headers': route.request().headers()['access-control-request-headers'] || 'authorization',
+    } });
+    if (url.pathname.endsWith('/public/marketing-config')) return respond({ tiktokPixelId: 'QATEST123' });
+    if (url.pathname.endsWith('/billing/payment-status')) {
+      await page.waitForFunction(() => window.ttq?.track != null, null, {timeout: 8000}).catch(() => {});
+      return respond({ status: 'completed', quoteId: url.searchParams.get('quoteId') });
+    }
+    if (url.pathname.endsWith('/marketing/purchase-event')) return respond({
+      eligible, eventId, orderKey: 'qa-order', currency: 'GBP', value: 10, itemId: 'qa-item',
+    });
+    return route.fallback();
+  });
+  for (eligible of [true, false]) {
+    const response = page.waitForResponse(r => r.url().includes('/marketing/purchase-event?') && r.request().method() === 'GET', {timeout: 20000});
+    await Promise.all([response, page.goto(app + '/go/thank-you?quoteId=qa-' + eligible, {waitUntil:'domcontentloaded'})]);
+    await delay(1200);
+    const events = await page.evaluate(() => window.ttq?.filter(e => e[0] === 'track' && e[1] === 'Purchase').map(e => e[3]?.event_id));
+    if (!events) return ['blocked', 'Test pixel did not initialize.'];
+    const ok = eligible ? events.length === 1 && events[0] === eventId : events.length === 0;
+    const quote = JSON.stringify({eligible, simulatedServerId: eventId, browserPurchaseIds: events});
+    checks.push({view, step: 'Inspect the isolated TikTok queue', quote, actual: quote,
+      expected: eligible ? 'One Purchase with the shared ID' : 'No ineligible Purchase', result: ok ? 'passed' : 'failed'});
+    image = await capture();
+    if (!ok) return ['failed', 'The browser queue disagrees with the simulated order.'];
+  }
+  send({snapshot: JSON.stringify({view, role, history: checks, visible: 'Browser queue checks complete. Review the recorded evidence and finish. The server event is simulated.'}),
+    detail: view + ' · Reviewing purchase evidence'});
+  const reply = await receive();
+  if (reply.error) return [reply.retry ? 'queued' : 'blocked', clean(reply.error)];
+  const review = JSON.parse(reply.action.trim().replace(/^\x60\x60\x60(?:json)?/i, '').replace(/\x60\x60\x60$/, ''));
+  checks.push({view, step: clean(review.reason)});
+  if (review.op !== 'finish' || review.value !== 'passed') return ['blocked', 'Model review inconclusive. Inspect the captured queue evidence.'];
+  return ['passed', 'Shared event ID and ineligible order verified in the browser with a simulated payment.'];
+}
+
 async function exercise() {
+  if (sha === '1b22ada83a5a75fad283c3beb1a8f1dff898bc03') return purchaseCheck();
   await login('guest');
   const start = checks.length;
   let errors = 0;
@@ -187,9 +234,9 @@ try {
     [outcome, reason] = await exercise();
     if (outcome !== 'passed') break;
   }
-} catch {
+} catch (error) {
   outcome = 'blocked';
-  reason = 'The private browser, fixture session or requested page was unavailable.';
+  reason = 'Browser step unavailable: ' + clean(error.name) + ' at ' + (role || 'login') + ', checks ' + checks.length;
 } finally {
   if (outcome === 'blocked' && page) image = await capture().catch(() => undefined);
   await browser.close();
