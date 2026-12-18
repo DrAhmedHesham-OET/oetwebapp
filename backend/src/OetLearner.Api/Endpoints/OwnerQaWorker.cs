@@ -52,17 +52,19 @@ public static partial class OwnerQaEndpoints
         JsonElement? job = null;
         if (p.Ready && !paused)
         {
+            var choice = await Preference(db, ct);
+            var model = choice.Channel == "auto" ? QaModel : choice.Model;
             var jobs = await Rows(db, $"""
                 UPDATE owner_qa SET state='running',started=now(),expires=now()+interval '3 minutes',
                     attempts=attempts+1,lease={Guid.NewGuid()},release={p.Release},progress='Preparing private app',
-                    model={QaModel},effort='high'
+                    model={model},effort={choice.Effort},channel={choice.Channel}
                 WHERE id=(
                   SELECT q.id FROM owner_qa q WHERE state='queued' AND ready<=now()
                     AND NOT EXISTS (SELECT 1 FROM owner_qa WHERE state='running')
                     AND (change_sha IS NULL OR EXISTS
                         (SELECT 1 FROM owner_qa_releases WHERE sha={p.Release} AND q.change_sha=ANY(ancestors)))
                   ORDER BY decided,created FOR UPDATE SKIP LOCKED LIMIT 1)
-                RETURNING json_build_object('id',id,'lease',lease,'model',model,'effort',effort,'sha',change_sha,
+                RETURNING json_build_object('id',id,'lease',lease,'model',model,'effort',effort,'channel',channel,'sha',change_sha,
                     'mobile',author='Owner' OR instructions ~* '(mobile|responsive|phone|viewport|tablet|desktop and mobile)')::text
                 """, ct);
             if (jobs.Length != 0) job = jobs[0];
@@ -96,20 +98,34 @@ public static partial class OwnerQaEndpoints
             && string.Equals(row.BaseUrl.TrimEnd('/'), OpenCodeProviderDefaults.GoBaseUrl, StringComparison.OrdinalIgnoreCase)
             && (row.AllowedModelsCsv.Length == 0 || row.AllowedModelsCsv.Split(',', StringSplitOptions.TrimEntries).Contains(model));
 
-    private static async Task<IResult> Action(Observation p, LearnerDbContext db, IAiProviderRegistry registry,
+    private static async Task<IResult> Action(Observation p, HttpContext ctx, LearnerDbContext db, IAiProviderRegistry registry,
         IAiGatewayService gateway, CancellationToken ct)
     {
         if (Tunables.QaPause.Value || p.Snapshot is not { Length: > 0 and <= 50000 }) return Results.Conflict();
         var work = await Rows(db, $"""
-            SELECT json_build_object('instructions',instructions,'effort',effort,'model',split_part(model,' ',1))::text
+            SELECT json_build_object('instructions',instructions,'effort',effort,'channel',channel,'model',split_part(model,' ',1))::text
             FROM owner_qa WHERE state='running' AND lease={p.Lease} AND expires>now()
             """, ct);
         if (work.Length == 0) return Results.Conflict();
         var job = work[0];
         var model = job.GetProperty("model").GetString()!;
         var row = await registry.FindByCodeAsync("opencode", ct);
-        if (!System.Text.RegularExpressions.Regex.IsMatch(model, @"\Adeepseek-v[0-9]+(?:\.[0-9]+)*-flash\z") || job.GetProperty("effort").GetString() != "high" ||
-            !GoConfigured(row, model) || string.IsNullOrWhiteSpace(await registry.GetPlatformKeyAsync("opencode", ct)))
+        var channel = job.GetProperty("channel").GetString();
+        var effort = job.GetProperty("effort").GetString()!;
+        var protocol = "chat-completions";
+        if (channel == "auto")
+        {
+            if (!System.Text.RegularExpressions.Regex.IsMatch(model, @"\Adeepseek-v[0-9]+(?:\.[0-9]+)*-flash\z") || effort != "high")
+                return Results.Ok(new { error = "Automatic model selection was invalid." });
+        }
+        else
+        {
+            var option = (await Catalog(ctx, db, ct)).FirstOrDefault(x => x.Id == model && x.Channel == channel && x.Efforts.Contains(effort));
+            if (option is null || (channel == "zen" && !option.Free))
+                return Results.Ok(new { error = "Selected model or reasoning unavailable. Check QA settings." });
+            protocol = option.Protocol;
+        }
+        if (!GoConfigured(row, model) || string.IsNullOrWhiteSpace(await registry.GetPlatformKeyAsync("opencode", ct)))
             return Results.Ok(new { error = "OpenCode Go or the selected model is unavailable in AI Providers." });
 
         var prompt = gateway.BuildGroundedPrompt(new AiGroundingContext { Kind = RuleKind.Vocabulary, Task = AiTaskMode.ReviewContent });
@@ -124,7 +140,9 @@ public static partial class OwnerQaEndpoints
                 },
                 UserInput = JsonSerializer.Serialize(new { task = job.GetProperty("instructions"), observation = p.Snapshot }),
                 Provider = "opencode", Model = model, FeatureCode = AiFeatureCodes.OwnerQa,
-                ConversationKey = p.Lease.ToString(), ThinkingEffort = job.GetProperty("effort").GetString(),
+                ConversationKey = p.Lease.ToString(), ThinkingEffort = effort == "default" ? null : effort,
+                QaProtocol = protocol, QaFreeZen = channel == "zen",
+                EnableExtendedThinking = protocol == "messages" && effort is not ("default" or "none"),
                 Temperature = 0.1
             }, ct);
             return Results.Ok(new { action = reply.Completion });

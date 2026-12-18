@@ -52,7 +52,7 @@ function Report({ data: d, open }: { data: QaDetail; open: (id: string) => void 
         <dt>Run attempts</dt><dd>{d.attempts}</dd>
         <dt>Change</dt><dd className="break-all">{d.sha ?? 'Manual request'}</dd>
         <dt>Tested release</dt><dd className="break-all">{d.release ?? 'No run yet'}</dd>
-        {d.model && <><dt>OpenCode Go</dt><dd>{d.model} · {d.effort}</dd></>}
+        {d.model && <><dt>OpenCode</dt><dd>{d.model} · {d.effort}</dd></>}
       </dl>
       <p className="text-xs text-admin-fg-muted">Private copy. Payments, messages and grading use test responses.</p>
       {d.checks.map((c, i) => (
@@ -70,6 +70,81 @@ function Report({ data: d, open }: { data: QaDetail; open: (id: string) => void 
       {d.originFix && <button className="underline" onClick={() => open(d.originFix!)}>Original failure</button>}
     </div>
   );
+}
+
+type ModelOption = { id: string; label: string; channel: string; free: boolean; efforts: string[] };
+type Selection = { model: string; effort: string; channel: string };
+function ModelSettings() {
+  const [models, setModels] = useState<ModelOption[]>([]);
+  const [saved, setSaved] = useState<Selection>();
+  const [choice, setChoice] = useState<Selection>();
+  const [message, setMessage] = useState('Loading models…');
+  const [saving, setSaving] = useState(false);
+  const [reload, setReload] = useState(0);
+  const [remaining, setRemaining] = useState(300);
+  const dirty = !!choice && (choice.model !== saved?.model || choice.channel !== saved?.channel || choice.effort !== saved?.effort);
+  useEffect(() => {
+    const deadline = Date.now() + 300000;
+    const tick = () => {
+      const seconds = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      setRemaining(seconds);
+      if (!seconds && !document.hidden && !saving) setReload(n => n + 1);
+    };
+    const timer = window.setInterval(tick, 1000);
+    document.addEventListener('visibilitychange', tick);
+    return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', tick); };
+  }, [reload, saving]);
+  useEffect(() => {
+    if (saving) return;
+    let active = true;
+    void apiClient.get<{ models: ModelOption[]; selection: Selection }>(qa + '/models')
+      .then(({ models, selection }) => {
+        if (!active) return;
+        setModels(models); setSaved(selection);
+        if (!dirty) setChoice(selection);
+        setMessage(previous => models.length <= 1 ? 'Catalog unavailable. Try refreshing.' :
+          previous.startsWith('Saved') ? previous : '');
+      }).catch(() => { if (active) setMessage('Could not load the model list.'); });
+    return () => { active = false; };
+  }, [reload, dirty, saving]);
+  const current = models.find(m => m.id === choice?.model && m.channel === choice.channel);
+  async function save() {
+    if (!choice || !current || saving) return;
+    setSaving(true);
+    try {
+      const result = await apiClient.post<Selection>(qa + '/models', choice);
+      setSaved(result); setChoice(result); setMessage('Saved for all future QA runs.');
+    } catch { setMessage('Could not save. Refresh the model list and try again.'); }
+    finally { setSaving(false); }
+  }
+  return <section aria-label="QA model settings" className="flex flex-wrap items-end gap-2 text-xs">
+    <label className="grid w-full gap-1 sm:w-72">QA model
+      <select className={field + ' h-10 w-full min-w-0'} disabled={saving || !models.length} value={current?.id ?? ''}
+        onChange={e => {
+          const next = models.find(m => m.id === e.target.value);
+          if (!next) return;
+          setChoice({ model: next.id, channel: next.channel, effort: next.efforts.includes('high') ? 'high' : next.efforts[0] });
+          setMessage('');
+        }}>
+        {!current && <option value="" disabled>{choice ? choice.model + ' (unavailable)' : 'Select model'}</option>}
+        {models.map(m => <option key={m.id} value={m.id}>{m.label} · {m.channel === 'zen' ? 'Zen Free' : m.free ? 'Go Free' : m.channel === 'auto' ? 'Auto' : 'Go'}</option>)}
+      </select>
+    </label>
+    <label className="grid gap-1">Reasoning
+      <select className={field + ' h-10'} value={choice?.effort ?? ''} disabled={saving || !current || current.efforts.length < 2}
+        onChange={e => { if (choice) setChoice({ ...choice, effort: e.target.value }); setMessage(''); }}>
+        {(current?.efforts ?? [choice?.effort ?? '']).map(e => <option key={e} value={e}>{e === 'xhigh' ? 'Extra high' : e.charAt(0).toUpperCase() + e.slice(1)}</option>)}
+      </select>
+    </label>
+    <Button disabled={saving || !current || !choice || !current.efforts.includes(choice.effort) ||
+      (saved?.model === choice.model && saved.channel === choice.channel && saved.effort === choice.effort)}
+      onClick={() => void save()}>{saving ? 'Saving…' : 'Save'}</Button>
+    <Button variant="outline" aria-label="Refresh models" disabled={saving} onClick={() => setReload(n => n+1)}><RefreshCw size={15}/></Button>
+    <span className="self-end pb-2 text-admin-fg-muted tabular-nums">Refresh in {Math.floor(remaining/60)}:{String(remaining%60).padStart(2,'0')}</span>
+    {choice && (!current || !current.efforts.includes(choice.effort)) &&
+      <p className="w-full" role="alert">This model or reasoning level is unavailable. Select another combination or refresh.</p>}
+    {message && <p className="w-full" role="status">{message}</p>}
+  </section>;
 }
 
 export default function OwnerQaPage() {
@@ -145,6 +220,7 @@ export default function OwnerQaPage() {
   return (
     <AdminOperationsLayout title="QA" actions={<Button onClick={() => setCreating(true)}><Plus size={16} />New QA request</Button>}>
       <div className="space-y-4">
+        <ModelSettings />
         <div className="grid grid-cols-3 gap-2" aria-label="QA requests">
           {tabs.map(({ id, icon: Icon, label }) => (
             <button key={id} disabled={busy} aria-pressed={tab === id} onClick={() => change(id)}

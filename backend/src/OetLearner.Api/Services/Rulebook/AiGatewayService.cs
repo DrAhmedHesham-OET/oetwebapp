@@ -958,8 +958,28 @@ public sealed class AiGatewayService(
                 currentTurnUsageRecordId = turn == 0 ? aiUsageRecordIdForTools : Guid.NewGuid().ToString("N");
                 currentTurnRecorded = false;
 
+                var adapter = provider;
+                string? qaUrl = null, qaKey = null;
+                if (request.QaProtocol is not null)
+                {
+                    if (featureCode != AiFeatureCodes.OwnerQa || selectedProviderCode != "opencode"
+                        || effectiveModel != request.Model || providerRegistry is null
+                        || (request.QaFreeZen && !effectiveModel.EndsWith("-free", StringComparison.Ordinal)))
+                        throw new InvalidOperationException("Invalid QA route.");
+                    qaKey = await providerRegistry.GetPlatformKeyAsync("opencode", ct);
+                    if (string.IsNullOrWhiteSpace(qaKey)) throw new InvalidOperationException("OpenCode key unavailable.");
+                    qaUrl = request.QaFreeZen ? Seeding.OpenCodeProviderDefaults.ZenBaseUrl : Seeding.OpenCodeProviderDefaults.GoBaseUrl;
+                    adapter = request.QaProtocol switch
+                    {
+                        "messages" => providers.First(x => x.Name == "anthropic"),
+                        "responses" => providers.First(x => x.Name == "opencode-responses"),
+                        "generate-content" when !request.QaFreeZen => new QaGoogleProvider(),
+                        "chat-completions" => providers.First(x => x.Name == "registry"),
+                        _ => throw new InvalidOperationException("Unsupported QA protocol.")
+                    };
+                }
                 completion = await CompleteProviderTurnWithRetryAsync(
-                    provider,
+                    adapter,
                     new AiProviderRequest
                     {
                         ProviderCode = selectedProviderCode,
@@ -969,8 +989,9 @@ public sealed class AiGatewayService(
                         UserPrompt = userPrompt,
                         Temperature = request.Temperature,
                         MaxTokens = GradingMaxReasoning(featureCode) ? Math.Max(request.MaxTokens ?? 0, GradingMaxTokens) : request.MaxTokens,
-                        ApiKeyOverride = resolution?.ApiKeyPlaintext,
-                        BaseUrlOverride = resolution?.BaseUrlOverride,
+                        ApiKeyOverride = qaKey ?? resolution?.ApiKeyPlaintext,
+                        BaseUrlOverride = qaUrl ?? resolution?.BaseUrlOverride,
+                        MinimalProviderOptions = request.QaProtocol is not null,
                         AudioAttachments = request.AudioAttachments,
                         Messages = messages,
                         Tools = tools.Count == 0 ? null : tools,
@@ -2738,6 +2759,8 @@ public sealed class AiGroundedPromptMetadata
 public sealed record AiGatewayRequest
 {
     public string? ConversationKey { get; init; }
+    internal string? QaProtocol { get; init; }
+    internal bool QaFreeZen { get; init; }
     public AiGroundedPrompt? Prompt { get; init; }
     public string? UserInput { get; init; }
     public string Provider { get; init; } = "";

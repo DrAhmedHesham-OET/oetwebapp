@@ -19,6 +19,8 @@ public static partial class OwnerQaEndpoints
         var owner = app.MapGroup("/v1/admin/qa").RequireAuthorization(OwnerAgentPolicies.Owner)
             .WithTags("Owner QA").RequireRateLimiting("PerUser");
         owner.MapGet("", List);
+        owner.MapGet("/models", Models);
+        owner.MapPost("/models", SaveModel);
         owner.MapGet("/count", async (LearnerDbContext db, CancellationToken ct) =>
             (await db.Database.SqlQuery<int>($"SELECT count(*)::int FROM owner_qa WHERE state='pending'").ToListAsync(ct)).Single());
         owner.MapGet("/pending", async (LearnerDbContext db, string? search, CancellationToken ct) =>

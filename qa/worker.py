@@ -188,8 +188,10 @@ def run(live, settings, job):
                     canonical = m.get("canonical_id", "")
                     suffix = " (" + canonical + ")" if re.fullmatch(r"deepseek/[a-z0-9.-]+", canonical) else ""
                     choices.append((tuple(map(int, version[1].split("."))), key + suffix))
-                if choices:
+                if choices and job.get("channel", "auto") == "auto":
                     label = max(choices)[1]
+            if job.get("channel") == "zen":
+                label += " (Zen Free)"
             call("heartbeat", {"lease": lease, "detail": progress[0], "model": label})
             if interrupted:
                 raise InterruptedError()
