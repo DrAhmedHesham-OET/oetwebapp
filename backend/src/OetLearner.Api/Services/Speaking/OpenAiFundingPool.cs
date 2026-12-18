@@ -62,13 +62,21 @@ public sealed class OpenAiFundingPool(
             // Expiry-first order: accounts with an active grant whose expiry is nearest come before the rest;
             // inside one account's grants the grant editor already orders by expiry. Accounts without grants keep
             // their saved priority after the credited accounts, and the configured paid key stays the caller's last resort.
+            // The owner-approved order (openai.pool.account_order) leads, and accounts whose grants have all expired are added
+            // to the skip set: the order list alone only re-ranks, it never excludes an eligible account.
             IReadOnlyList<string>? order = null;
+            IReadOnlyCollection<string> skip = skipAccountIds;
             if (poolRegistry is not null)
             {
-                try { order = await poolRegistry.GetOrderedApiAccountIdsAsync(ct); }
-                catch (Exception ex) when (ex is not OperationCanceledException) { order = null; }
+                try
+                {
+                    var plan = await poolRegistry.GetOrderPlanAsync(ct);
+                    order = plan.OrderedAccountIds;
+                    if (plan.SkippedAccountIds.Count > 0) skip = skipAccountIds.Concat(plan.SkippedAccountIds).ToList();
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException) { order = null; skip = skipAccountIds; }
             }
-            var slot = await accounts.PickAndReserveAsync(ProviderCode, skipAccountIds, ct, order);
+            var slot = await accounts.PickAndReserveAsync(ProviderCode, skip, ct, order);
             return slot is null ? null : new OpenAiFundingKey(slot.AccountId, slot.Label, Hint(slot.ApiKey), slot.ApiKey);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

@@ -79,7 +79,9 @@ public sealed class ListeningPartBCExtractionService(
     ILogger<ListeningPartBCExtractionService> logger,
     IListeningPolicyService? listeningPolicyService = null,
     ITypeSafeJudgmentService? judgments = null,
-    Microsoft.Extensions.Options.IOptions<OetLearner.Api.Configuration.TypeSafeOptions>? typeSafe = null) : IListeningPartBCExtractionService
+    Microsoft.Extensions.Options.IOptions<OetLearner.Api.Configuration.TypeSafeOptions>? typeSafe = null,
+    // The paid-API credit guard: an Anthropic-routed run is refused up front while the credit is exhausted, expired or unverified.
+    OetLearner.Api.Services.AiPipeline.IAiCreditGuard? creditGuard = null) : IListeningPartBCExtractionService
 {
     // Owner policy is checked before any OCR or model call. This path returns
     // a projection only; the admin must still review and save it explicitly.
@@ -125,6 +127,20 @@ public sealed class ListeningPartBCExtractionService(
         if (answerBytes is null || answerBytes.Length == 0)
             throw ApiException.Validation("listening_partbc_missing_answer_key",
                 "Upload the answer-key PDF. Part B/C correct options are read from it.");
+
+        // Before an attempt is counted and before any OCR is paid for: an Anthropic-routed run is refused while the paid API has
+        // no usable credit (exhausted, expired or unverified). A ubag route is not the paid API and is left alone.
+        if (creditGuard is not null)
+        {
+            var route = await routeResolver.ResolveAsync(AiFeatureCodes.ListeningPartBCExtract, ct);
+            var ubag = route is not null && string.Equals(route.ProviderCode, UbagProviderCode, StringComparison.OrdinalIgnoreCase);
+            if (!ubag && await creditGuard.BlocksAsync(AnthropicProviderCode, ct))
+            {
+                throw ApiException.Conflict(
+                    "listening_ai_credit_unavailable",
+                    "The paid Anthropic API has no usable credit right now (exhausted, expired or not verified), so the extraction was not started, nothing was sent and no attempt was used. Record a Console reading or a new credit grant on AI Pipelines, then try again.");
+            }
+        }
 
         // Projection-only Part B/C imports do not create a review draft, so
         // record each permitted attempt in the existing audit ledger before

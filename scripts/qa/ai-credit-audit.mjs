@@ -101,6 +101,35 @@ async function tunableValues() {
   return byKey;
 }
 
+/** The read-only per-call evidence (credit-audit calls=true): ids, instants, feature codes and dollars only; every line is also in the evidence file. */
+function printCallEvidence(evidence) {
+  if (!evidence) {
+    console.log('call evidence: not returned by this server build');
+    return;
+  }
+  const list = evidence.calls ?? [];
+  const readings = evidence.readings ?? [];
+  console.log(`call evidence: ${evidence.callsTotal} call(s) priced, newest ${evidence.callsShown} listed; guard reserve ${usd(evidence.reserveUsd)}, floor ${usd(evidence.floorUsd)} (today's values)`);
+  console.log(`Console reading history: ${readings.length} saved reading(s) (grant id, saved at, balance, read at):`);
+  for (const r of readings) console.log(`  ${r.grantId} saved=${r.recordedAt} balance=${usd(r.balanceUsd)} readAt=${r.readAt ?? 'n/a'} before=${usd(r.beforeBalanceUsd)}@${r.beforeReadAt ?? 'n/a'}`);
+
+  const reviewer = list.filter((c) => c.reviewer);
+  // Every row of the guarded provider is a paid-API row; a refused call (providerInvoked false) cost nothing and sent nothing.
+  const apiReviewer = reviewer.filter((c) => c.providerInvoked !== false);
+  console.log(`reviewer calls on the guarded provider: ${reviewer.length}; of those the provider was contacted: ${apiReviewer.length}`);
+  for (const c of reviewer) {
+    console.log(`  ${c.id} at=${c.createdAt} feature=${c.featureCode} outcome=${c.outcome} key=${c.keySource} invoked=${c.providerInvoked ?? 'n/a'} usd=${usd(c.pricedUsd)} remaining=${usd(c.remainingBeforeUsd)}->${usd(c.remainingAfterUsd)} mode=${c.impliedModeBefore}->${c.impliedModeAfter} basis=${c.basis} run=${c.reviewerRunId ?? 'none'} usedApiFallback=${c.reviewerRunUsedApiFallback ?? 'n/a'} matches=${c.reviewerRunMatches}`);
+  }
+  // A paid-API reviewer call is policy-allowed while the mode before it was none or demoted; skipped / unverified before the call is the line to look at.
+  const suspect = apiReviewer.filter((c) => ['skipped', 'unverified'].includes(String(c.impliedModeBefore)));
+  check('D5', 'Every paid-API reviewer call was made while the guard allowed it (mode none or demoted before the call)',
+    apiReviewer.length === 0 || suspect.length > 0 ? 'NOT VERIFIED' : 'PASS',
+    apiReviewer.length === 0
+      ? 'no paid-API reviewer call in the period'
+      : suspect.length ? `${suspect.length} call(s) had mode skipped or unverified before the call: ${suspect.map((c) => c.id).join(', ')}; compare their time with the release times before calling it a bypass` : `${apiReviewer.length} call(s) checked`);
+  for (const note of evidence.notes ?? []) console.log(`  note: ${note}`);
+}
+
 // ── inspect ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 async function inspect() {
   const tunables = await tunableValues();
@@ -146,7 +175,7 @@ async function inspect() {
     `${all.length} grant(s) recorded; renewal cadence ${grant.renewalMonths ?? 'none'} month(s) is informational only, nothing rolls a grant forward`);
 
   // A4: organisation, project, masked key.
-  const audit = await admin.get(`${PIPELINES}/credit-audit?provider=${encodeURIComponent(PROVIDER)}&from=${encodeURIComponent(grant.startsAt)}&to=${encodeURIComponent(now())}`);
+  const audit = await admin.get(`${PIPELINES}/credit-audit?provider=${encodeURIComponent(PROVIDER)}&from=${encodeURIComponent(grant.startsAt)}&to=${encodeURIComponent(now())}&calls=true`);
   const win = (audit.windows ?? []).find((w) => w.grantId === grant.id) ?? {};
   report.data.auditHeader = { keyFingerprint: audit.keyFingerprint, organization: win.organization, project: win.project, consoleGrantRef: win.consoleGrantRef, windows: audit.windows };
   check('A4', 'Production key fingerprint (masked) is readable', Boolean(audit.keyFingerprint), audit.keyFingerprint ? 'masked fingerprint recorded in the evidence file' : 'the stored key could not be read');
@@ -175,6 +204,7 @@ async function inspect() {
   console.log(`top ${top.length} jobs (ids and counts only):`);
   for (const j of top) console.log(`  ${j.jobKey} workflow=${j.workflow} actor=${j.actorType} calls=${j.calls} failures=${j.failures} retries=${j.retries} usd=${Number(j.usd).toFixed(4)}${j.repeatedPrompt ? ' REPEATED-PROMPT' : ''} usageIds=${(j.usageIds ?? []).length}`);
   console.log(`per-model/key totals: ${(audit.byModelAndKey ?? []).length} line(s); daily matrix: ${(audit.dailyMatrix ?? []).length} line(s) (all in the evidence file)`);
+  printCallEvidence(audit.callEvidence);
 
   // A5: the abnormal-spend screen.
   const periodUsd = Number(audit.periodStoredEstimateUsd) || 0;

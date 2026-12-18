@@ -318,4 +318,14 @@ public static partial class Tunables
         "ai.credit_guard_alert_ladder_pct", AreaAiCore, "Credit alert ladder",
         "Comma-separated percentages of the credit grant spent at which an admin alert fires.",
         "50,75,90,100", configKey: "AiPipeline:CreditGuard:AlertLadderPct");
+
+    public static readonly Tunable<int> AiCreditGuardConsoleMaxAgeHours = Int(
+        "ai.credit_guard_console_max_age_hours", AreaAiCore, "Credit reading maximum age",
+        "How many hours the last verified API-credit balance (the Console reading, or the grant entry when there is no reading) stays current. After that the balance is marked stale on the AI Pipelines page and the daily cost report, and the admins get one alert a day. Default 24, range 0 to 720. 0 means a reading never goes stale.",
+        24, 0, 720, "hours");
+
+    public static readonly Tunable<string> AiCreditGuardStaleAction = Choice(
+        "ai.credit_guard_stale_action", AreaAiCore, "When the credit reading is stale",
+        "alert: only mark it stale and alert the admins, routing is unchanged (default). unverified: also treat the balance as unverified, so the paid API hop is left out of grading, reviewer and other AI runs until a fresh Console reading is recorded.",
+        "alert", new[] { "alert", "unverified" });
 }

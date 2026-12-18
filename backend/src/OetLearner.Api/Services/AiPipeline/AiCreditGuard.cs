@@ -43,7 +43,11 @@ public sealed record AiCreditGuardState(
     string Basis = AiCreditBasis.LedgerEstimate,
     decimal UncoveredUsd = 0m,
     decimal? ConsoleBalanceUsd = null,
-    DateTimeOffset? ConsoleBalanceAt = null);
+    DateTimeOffset? ConsoleBalanceAt = null,
+    // Hours since the balance was last verified (the anchoring Console reading, else the grant's own entry) and whether that is
+    // older than ai.credit_guard_console_max_age_hours. Null / false when there is no live grant.
+    double? ConsoleAgeHours = null,
+    bool ConsoleStale = false);
 
 /// <summary>
 /// Paid-API credit protection (owner directive 2026-10-09; extended 2026-10-15). The permanent grading order
@@ -113,6 +117,13 @@ public sealed class AiPipelineCreditGuardOptions
 
     public int CacheSeconds => OetLearner.Api.Services.TunableConfig.Tunables.AiCreditGuardCacheSeconds.Value;
 
+    /// <summary>Hours a verified balance stays current before it is stale (0 = never stale). Default 24.</summary>
+    public int ConsoleMaxAgeHours => OetLearner.Api.Services.TunableConfig.Tunables.AiCreditGuardConsoleMaxAgeHours.Value;
+
+    /// <summary>True when a stale balance is also treated as unverified (the API hop is left out). Default false: alert only.</summary>
+    public bool StaleMeansUnverified => string.Equals(
+        OetLearner.Api.Services.TunableConfig.Tunables.AiCreditGuardStaleAction.Value, "unverified", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>Alert ladder on the grant's consumption (percent). Same values as the AI-budget ladder.</summary>
     public int[] AlertLadderPct => OetLearner.Api.Services.TunableConfig.Tunables.AiCreditGuardAlertLadderPct.Value
         .Select(s => int.TryParse(s, out var pct) && pct is > 0 and <= 1000 ? pct : 0)
@@ -131,12 +142,21 @@ public sealed class AiCreditGuard(
     /// <summary>Remaining-dollar alerts (early / urgent); the alert row's threshold column holds the level in cents.</summary>
     public const string RemainingAlertScope = "ai_credit_remaining_usd";
 
+    /// <summary>Stale-balance alerts; the alert row's threshold column holds the whole 24-hour age bucket.</summary>
+    public const string StaleAlertScope = "ai_credit_console_stale";
+
     // Admin tunables read at the point of use (see AiPipelineCreditGuardOptions).
     private static readonly AiPipelineCreditGuardOptions Options = new();
+
+    // AiBudgetAlerts.PeriodKey is varchar(16); a 32-character grant id does not fit, so the alert key is cut to the column width.
+    private const int AlertKeyMax = 16;
 
     private static readonly object CacheGate = new();
     private static AiCreditGuardState? Cached;
     private static DateTimeOffset CachedAt;
+
+    // The last state this process computed. Survives InvalidateCache, so a read error can still use it (see GetStateAsync).
+    private static AiCreditGuardState? LastKnown;
 
     internal static AiCreditGuardMode ResolveMode(decimal remainingUsd, decimal reserveUsd, decimal floorUsd)
         => remainingUsd <= floorUsd ? AiCreditGuardMode.Skipped
@@ -157,6 +177,59 @@ public sealed class AiCreditGuard(
         return (remaining, ResolveMode(remaining, reserveUsd, floorUsd));
     }
 
+    /// <summary>
+    /// When the balance was last verified and how old that is: the Console reading when it anchors the live window, otherwise the
+    /// moment the grant was entered (a reading outside the window verifies nothing). Stale = at least
+    /// <paramref name="maxAgeHours"/> old; 0 never goes stale. Shared by the guard, the admin credits card and the daily report.
+    /// </summary>
+    internal static (DateTimeOffset VerifiedAt, double AgeHours, bool Stale) ReadingAge(
+        string basis, DateTimeOffset? consoleBalanceAt, DateTimeOffset grantCreatedAt, DateTimeOffset now, int maxAgeHours)
+    {
+        var verifiedAt = basis == AiCreditBasis.ConsoleAnchored && consoleBalanceAt is { } at ? at : grantCreatedAt;
+        var age = Math.Max(0d, (now - verifiedAt).TotalHours);
+        return (verifiedAt, age, maxAgeHours > 0 && age >= maxAgeHours);
+    }
+
+    /// <summary>
+    /// The guard state one priced balance produces right now, with the live reserve, floor and stale rules. The runtime guard and the
+    /// Console-reading endpoint both build it here, so the figure an admin sees after saving is the one the next run acts on.
+    /// With the stale action set to unverified, a stale live balance counts as unverified; an exhausted or expired one stays skipped.
+    /// </summary>
+    internal static AiCreditGuardState StateOf(AiCreditBalance balance, DateTimeOffset now)
+    {
+        var o = Options;
+        var grant = balance.Grant;
+        var (remaining, mode) = Decide(balance, o.ReserveUsd, o.FloorUsd);
+        var live = balance.Window.Current && !balance.Window.Expired;
+        var (_, age, stale) = ReadingAge(balance.Basis, grant.ConsoleBalanceAt, grant.CreatedAt, now, o.ConsoleMaxAgeHours);
+        stale &= live;
+        if (stale && o.StaleMeansUnverified && mode != AiCreditGuardMode.Skipped) mode = AiCreditGuardMode.Unverified;
+        return new AiCreditGuardState(mode != AiCreditGuardMode.None, mode, o.ProviderCode,
+            grant.Id, grant.GrantUsd, balance.SpentUsd, remaining, o.ReserveUsd, o.FloorUsd, grant.StartsAt, now,
+            grant.ExpiresAt, grant.RenewalMonths,
+            balance.Basis, balance.UncoveredUsd, grant.ConsoleBalanceUsd, grant.ConsoleBalanceAt, age, stale);
+    }
+
+    /// <summary>
+    /// Why a Console reading taken at <paramref name="readAt"/> would NOT anchor the live window of grant <paramref name="grantId"/> (the
+    /// pricing rule: the reading must fall inside the window of a grant that is live now), or null when it would. A reading that cannot
+    /// anchor is silently ignored by the balance, so the endpoints refuse it before saving. Ids only in the text.
+    /// </summary>
+    internal static string? ReadingWindowProblem(
+        IEnumerable<AiCreditGrant> providerGrants, string grantId, DateTimeOffset readAt, DateTimeOffset now)
+    {
+        var windows = AiCreditCalculator.Windows(providerGrants, now);
+        var window = windows.FirstOrDefault(w => w.Grant.Id == grantId);
+        var liveGrantId = windows.LastOrDefault(w => w.Current && !w.Expired)?.Grant.Id;
+        var liveText = liveGrantId is null ? "No grant of this provider is live; add a renewal grant first" : $"The live grant is {liveGrantId}";
+        if (window is null || !window.Current || window.Expired)
+            return $"This grant is not the live one, so a reading on it would not count toward the balance. {liveText}.";
+        if (readAt < window.Start || (window.End is { } end && readAt >= end))
+            return $"The reading time is outside this grant's window ({window.Start.UtcDateTime:yyyy-MM-dd HH:mm} UTC to "
+                + $"{(window.End is { } e2 ? e2.UtcDateTime.ToString("yyyy-MM-dd HH:mm") + " UTC" : "no end")}), so it would not count toward the balance.";
+        return null;
+    }
+
     /// <summary>The remaining-dollar alert levels (early / urgent) a balance has reached, highest level first. A level of 0 is off.</summary>
     internal static IReadOnlyList<(decimal Usd, string Label)> AlertLevelsReached(decimal remaining, decimal earlyUsd, decimal urgentUsd)
         => new[] { (Usd: earlyUsd, Label: "EARLY WARNING"), (Usd: urgentUsd, Label: "URGENT") }
@@ -172,11 +245,44 @@ public sealed class AiCreditGuard(
             if (Cached is { } hit && clock.GetUtcNow() - CachedAt < ttl) return hit;
         }
 
-        var state = await ComputeStateAsync(ct);
+        AiCreditGuardState state;
+        try
+        {
+            state = await ComputeStateAsync(ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // A read error keeps the last state this process computed, so a guard that was blocking stays blocking. With none
+            // on record the error reaches the caller as before: BlocksAsync fails open, the plan transform surfaces it.
+            AiCreditGuardState? last;
+            lock (CacheGate) last = LastKnown;
+            if (last is null) throw;
+            logger.LogWarning("Credit guard state could not be read ({ErrorType}); using the state computed at {CheckedAt}.",
+                ex.GetType().Name, last.CheckedAt);
+            // The reused state keeps its own check time, so its age keeps growing while reads fail. Once it passes the reading age
+            // limit and the owner chose 'unverified' for old readings, it is treated as unverified (fail closed), as a fresh read would.
+            // LastKnown itself is left as it was: the next successful read replaces it with the real state.
+            var reused = last;
+            // The reading was already (last.ConsoleAgeHours) old when that state was computed, so its age now is that plus the time since.
+            var readingAge = (last.ConsoleAgeHours ?? 0d) + (clock.GetUtcNow() - last.CheckedAt).TotalHours;
+            if (Options.ConsoleMaxAgeHours > 0 && readingAge >= Options.ConsoleMaxAgeHours && Options.StaleMeansUnverified
+                && last.GrantId is not null && last.Mode is AiCreditGuardMode.None or AiCreditGuardMode.Demoted)
+            {
+                reused = last with { Mode = AiCreditGuardMode.Unverified, Active = true, ConsoleStale = true, ConsoleAgeHours = readingAge };
+            }
+            lock (CacheGate)
+            {
+                Cached = reused;
+                CachedAt = clock.GetUtcNow();
+            }
+            return reused;
+        }
+
         lock (CacheGate)
         {
             Cached = state;
             CachedAt = clock.GetUtcNow();
+            LastKnown = state;
         }
         return state;
     }
@@ -221,16 +327,62 @@ public sealed class AiCreditGuard(
         // The one canonical calculator (AiCreditCalculator): model-aware and cache-aware (AiUsageLedger), counted only
         // inside this grant's own window, so an overlapping older grant can never count the same call twice and the guard,
         // the admin balance and the daily report always show the same figure.
-        var grant = balance.Grant;
-        var spent = balance.SpentUsd;
-        var (remaining, mode) = Decide(balance, o.ReserveUsd, o.FloorUsd);
-        var expired = balance.Window.Expired;
+        var state = StateOf(balance, now);
+        if (!balance.Window.Expired)
+        {
+            await EvaluateAlertsAsync(balance.Grant, state.SpentUsd, state.RemainingUsd, ct);
+            if (state.ConsoleStale) await EvaluateStaleAlertAsync(balance.Grant, state, ct);
+        }
 
-        if (!expired) await EvaluateAlertsAsync(grant, spent, remaining, ct);
-        return new AiCreditGuardState(mode != AiCreditGuardMode.None, mode, o.ProviderCode,
-            grant.Id, grant.GrantUsd, spent, remaining, o.ReserveUsd, o.FloorUsd, grant.StartsAt, now,
-            grant.ExpiresAt, grant.RenewalMonths,
-            balance.Basis, balance.UncoveredUsd, grant.ConsoleBalanceUsd, grant.ConsoleBalanceAt);
+        return state;
+    }
+
+    /// <summary>
+    /// Stale-balance alert: one admin notification per whole 24-hour bucket of age since the balance was last verified; a fresh
+    /// Console reading starts a new count. It notifies only: whether routing changes is the separate stale-action setting.
+    /// </summary>
+    private async Task EvaluateStaleAlertAsync(AiCreditGrant grant, AiCreditGuardState state, CancellationToken ct)
+    {
+        try
+        {
+            var age = state.ConsoleAgeHours ?? 0d;
+            var bucket = (int)Math.Floor(age / 24d);
+            var verifiedAt = state.Basis == AiCreditBasis.ConsoleAnchored && state.ConsoleBalanceAt is { } at ? at : grant.CreatedAt;
+            // The key names the reading itself (grant prefix + its instant in whole seconds, 14 characters), so a new reading
+            // opens a new set of buckets.
+            var key = $"{grant.Id[..Math.Min(4, grant.Id.Length)]}{verifiedAt.ToUnixTimeSeconds()}";
+            if (!await InsertAlertIfNewAsync(StaleAlertScope, key, bucket, ct)) return;
+            var message = $"STALE BALANCE: the Anthropic API credit was last verified {verifiedAt.UtcDateTime:yyyy-MM-dd HH:mm} UTC "
+                + $"({age:0} h ago, limit {Options.ConsoleMaxAgeHours} h; "
+                + $"{(state.Basis == AiCreditBasis.ConsoleAnchored ? "Console reading" : "grant entry, no Console reading anchors the balance")}). "
+                + "Read the balance in the Claude Console and record it on AI Pipelines > Credit grants. "
+                + (Options.StaleMeansUnverified
+                    ? "Until then the paid API is left out of AI runs. "
+                    : "Routing is unchanged. ")
+                + "Nothing was purchased.";
+            logger.LogWarning("Credit guard stale-balance alert fired for grant {GrantId}: verified {AgeHours:0} h ago.", grant.Id, age);
+            if (notifications is not null)
+            {
+                await notifications.CreateForAdminsAsync(
+                    NotificationEventKey.AdminAiBudgetAlert,
+                    StaleAlertScope,
+                    grant.Id,
+                    $"{verifiedAt.ToUnixTimeSeconds()}-{bucket}",
+                    new Dictionary<string, object?>
+                    {
+                        ["scope"] = StaleAlertScope,
+                        ["periodKey"] = grant.Id,
+                        ["message"] = message,
+                        ["occupancyUsd"] = state.RemainingUsd,
+                        ["limitUsd"] = state.ReserveUsd,
+                    },
+                    ct);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogError(ex, "Credit-guard stale-balance alert evaluation failed for grant {GrantId}; alerts are best-effort.", grant.Id);
+        }
     }
 
     /// <summary>One indexed pass, then the same deduplicated ladder the budget alerts use:
@@ -326,6 +478,7 @@ public sealed class AiCreditGuard(
     private async Task<bool> InsertAlertIfNewAsync(string scope, string grantId, int thresholdPct, CancellationToken ct)
     {
         var id = Guid.NewGuid().ToString("N");
+        var periodKey = grantId.Length > AlertKeyMax ? grantId[..AlertKeyMax] : grantId;
         var affected = await db.Database.ExecuteSqlRawAsync(
             """
             INSERT INTO "AiBudgetAlerts"
@@ -334,11 +487,11 @@ public sealed class AiCreditGuard(
                 ({0}, {1}, {2}, {3}, NOW())
             ON CONFLICT ("Scope", "PeriodKey", "ThresholdPct") DO NOTHING
             """,
-            id, scope, grantId, thresholdPct);
+            id, scope, periodKey, thresholdPct);
         if (affected > 0) return true;
         if (affected == 0) return false;
         return !await db.AiBudgetAlerts.AsNoTracking()
-            .AnyAsync(a => a.Scope == scope && a.PeriodKey == grantId && a.ThresholdPct == thresholdPct, ct);
+            .AnyAsync(a => a.Scope == scope && a.PeriodKey == periodKey && a.ThresholdPct == thresholdPct, ct);
     }
 
     /// <summary>True when a Claude Max subscription hop is placed before the guarded API hop in the plan.</summary>

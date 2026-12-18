@@ -449,14 +449,18 @@ export default function AiPipelinesPage() {
     }
     setGrantBusy(true);
     try {
-      await recordConsoleReading(id, {
+      const saved = await recordConsoleReading(id, {
         balanceUsd: balance,
         readAt: reading.readAt ? new Date(reading.readAt).toISOString() : undefined,
         organization: reading.organization.trim() || undefined,
         project: reading.project.trim() || undefined,
         grantRef: reading.grantRef.trim() || undefined,
       });
-      toast.success('Console reading recorded. The balance now counts only the usage since that reading.');
+      toast.success(
+        saved.anchorUsed
+          ? `Console reading recorded and in use. Remaining ${fmtUsd(saved.remainingUsd ?? 0)}${saved.guardMode ? `, credit guard ${saved.guardMode}` : ''}. The balance now counts only the usage since that reading.`
+          : 'Console reading recorded, but it is not anchoring the balance yet. The balance stays a ledger estimate until it does.',
+      );
       setReadingId(null);
       setReading({ balance: '', readAt: '', organization: '', project: '', grantRef: '' });
       await loadOverview(overviewWindow);
@@ -1305,6 +1309,12 @@ export default function AiPipelinesPage() {
                             {c.basis === 'console_anchored' ? 'Console-anchored' : 'Ledger estimate, not Console-verified'}
                           </span>
                         ) : null}
+                        {c.consoleAgeHours != null ? (
+                          <span className="block text-2xs text-admin-fg-muted">
+                            Last verified {Math.floor(c.consoleAgeHours)} h ago{' '}
+                            {c.consoleStale ? <Badge variant="warning">Stale</Badge> : null}
+                          </span>
+                        ) : null}
                         {c.consoleBalanceUsd != null && c.consoleBalanceAt ? (
                           <span className="block text-2xs text-admin-fg-muted">
                             Console {fmtUsd(c.consoleBalanceUsd)} at {new Date(c.consoleBalanceAt).toLocaleString()}
@@ -1400,7 +1410,13 @@ export default function AiPipelinesPage() {
         {overview?.creditGuard?.active && guardActsOnAGradingStage ? (
           <p className="mt-3 rounded-md border border-[var(--admin-warning-tint-strong)] bg-admin-warning-tint px-3 py-2 text-sm text-admin-fg" role="status">
             <strong className="font-semibold">Credit guard {guardMode}:</strong>{' '}
-            {guardMode === 'unverified' ? (
+            {guardMode === 'unverified' && overview.creditGuard.consoleStale && overview.creditGuard.grantId ? (
+              <>
+                The API-credit balance was last verified {Math.floor(overview.creditGuard.consoleAgeHours ?? 0)} h ago, past the
+                credit reading maximum age, so the {overview.creditGuard.providerCode} hop is left out of grading and reviewer
+                runs and Claude Max, then Gemini, serve. Recording a fresh Console reading brings the API back first on the next run.
+              </>
+            ) : guardMode === 'unverified' ? (
               <>
                 No verifiable API-credit grant is recorded, so the {overview.creditGuard.providerCode} hop is left out of
                 grading and reviewer runs and Claude Max, then Gemini, serve. An unverifiable balance is never treated

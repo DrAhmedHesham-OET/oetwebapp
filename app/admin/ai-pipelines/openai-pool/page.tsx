@@ -2,11 +2,11 @@
 
 /**
  * OpenAI funding pool control centre. It shows the real funding ladder for OpenAI-bound Web App work:
- * API credits (expiry-first) -> Codex seats (token + rolling quota state) -> the configured paid fallback.
- * Amounts are recorded grant face values; the OpenAI billing console remains the authority on the balance.
+ * API credits (the approved gift order, then earliest-expiring) -> Codex seats (token + rolling quota state) -> the configured paid fallback.
+ * Amounts are recorded grant face values and the ledger is an estimate; the OpenAI billing console and the invoices remain the authority.
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { AlertTriangle, CalendarClock, KeyRound, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react';
 import { KpiStrip } from '@/components/admin/layout/admin-operations-layout';
@@ -26,10 +26,14 @@ import {
   createOpenAiGrant,
   deleteOpenAiGrant,
   fetchOpenAiPool,
+  fetchOpenAiPoolLedger,
+  fetchOpenAiPoolLedgerCsv,
   updateOpenAiGrant,
   type OpenAiGrantInput,
   type OpenAiPoolApiAccount,
   type OpenAiPoolGrantView,
+  type OpenAiPoolLedger,
+  type OpenAiPoolOrderRow,
   type OpenAiPoolOverview,
 } from '@/lib/api/openai-pool';
 
@@ -41,12 +45,21 @@ const BREADCRUMBS = [
 
 const SETTING_KEYS = [
   'speaking.openai_funding_pool_enabled',
+  'openai.pool.account_order',
+  'openai.pool.skip_expired_grant_accounts',
   'openai.pool.reset_alert_enabled',
   'openai.pool.reset_alert_email',
   'openai.pool.reset_alert_repeat_hours',
   'openai.pool.paid_alert_enabled',
   'openai.pool.paid_alert_cooldown_hours',
+  'openai.pool.grant_expiry_alert_days',
+  'openai.pool.no_gift_route_alert_enabled',
+  'openai.pool.gift_alert_cooldown_hours',
   'openai.pool.alert_scan_minutes',
+  'ai.gemini.monthly_cap_usd',
+  'ai.gemini.alert_pcts',
+  'ai.pool.max_window_alert_pct',
+  'ai.pool.max_window_alert_cooldown_hours',
 ] as const;
 
 interface TunableItem {
@@ -123,6 +136,31 @@ const STANDING_BADGE: Record<string, { label: string; variant: 'success' | 'warn
   unknown: { label: 'Unknown', variant: 'muted' },
 };
 
+function orderBadge(row: OpenAiPoolOrderRow): { label: string; variant: 'success' | 'warning' | 'muted' | 'danger' | 'info' } {
+  if (row.accountId === null) return { label: 'Paid key, always last', variant: 'info' };
+  if (row.skipped) return { label: 'Skipped: grants expired', variant: 'muted' };
+  if (row.parkedUntil) return { label: 'Parked', variant: 'danger' };
+  if (row.capReached) return { label: 'At request cap', variant: 'warning' };
+  return row.tried ? { label: 'Tried', variant: 'success' } : { label: 'Not tried', variant: 'muted' };
+}
+
+function usd(value: number): string {
+  return `$${Number(value ?? 0).toFixed(4)}`;
+}
+
+function isoDay(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
+function saveBlob(blob: Blob, fileName: string) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
 function SettingRow({ item, onSaved, onError }: { item: TunableItem; onSaved: (next: TunableItem) => void; onError: (m: string) => void }) {
   const shown = item.storedValue ?? item.effectiveValue;
   const [draft, setDraft] = useState(shown);
@@ -188,6 +226,11 @@ export default function OpenAiPoolPage() {
   const [draft, setDraft] = useState<GrantDraft | null>(null);
   const [saving, setSaving] = useState(false);
   const [deleTING, setDeleting] = useState<string | null>(null);
+  const [ledger, setLedger] = useState<OpenAiPoolLedger | null>(null);
+  const [ledgerError, setLedgerError] = useState<string | null>(null);
+  const [ledgerBusy, setLedgerBusy] = useState(false);
+  const [ledgerFrom, setLedgerFrom] = useState(() => isoDay(new Date(Date.now() - 29 * 24 * 60 * 60 * 1000)));
+  const [ledgerTo, setLedgerTo] = useState(() => isoDay(new Date()));
 
   const load = useCallback(async () => {
     setError(null);
@@ -236,12 +279,40 @@ export default function OpenAiPoolPage() {
       const next = draft.id ? await updateOpenAiGrant(draft.id, input) : await createOpenAiGrant(input);
       setData(next);
       setDraft(freshDraft(draft.accountId));
-      toast.success(draft.id ? 'Grant updated. Expiry-first order refreshed.' : 'Grant added. The earliest expiry now goes first.');
+      toast.success(draft.id ? 'Grant updated. Funding order refreshed.' : 'Grant added. Funding order refreshed.');
     } catch (err) {
       toast.error(errorText(err));
     } finally {
       setSaving(false);
     }
+  }
+
+  async function loadLedger() {
+    setLedgerBusy(true);
+    setLedgerError(null);
+    try {
+      setLedger(await fetchOpenAiPoolLedger(ledgerFrom, ledgerTo));
+    } catch (err) {
+      setLedgerError(errorText(err));
+    } finally {
+      setLedgerBusy(false);
+    }
+  }
+
+  async function downloadLedgerCsv() {
+    setLedgerBusy(true);
+    try {
+      saveBlob(await fetchOpenAiPoolLedgerCsv(ledgerFrom, ledgerTo), `openai-pool-ledger-${ledgerFrom}-${ledgerTo}.csv`);
+    } catch (err) {
+      toast.error(errorText(err));
+    } finally {
+      setLedgerBusy(false);
+    }
+  }
+
+  function downloadLedgerJson() {
+    if (!ledger) return;
+    saveBlob(new Blob([JSON.stringify(ledger, null, 2)], { type: 'application/json' }), `openai-pool-ledger-${ledger.from}-${ledger.to}.json`);
   }
 
   async function removeGrant(grant: OpenAiPoolGrantView) {
@@ -279,7 +350,7 @@ export default function OpenAiPoolPage() {
 
   const layoutProps = {
     title: 'OpenAI funding pool',
-    description: 'One funding ladder for OpenAI API credits and Codex seats: earliest-expiring credit first, then Codex seats, then the configured paid fallback.',
+    description: 'One funding ladder for OpenAI API credits and Codex seats: gift credit in the approved order first (expired or parked accounts are skipped), then Codex seats, then the configured paid fallback.',
     breadcrumbs: BREADCRUMBS,
     actions: (
       <Button variant="outline" size="sm" onClick={() => { setLoading(true); void load(); }} aria-label="Refresh OpenAI pool">
@@ -309,17 +380,73 @@ export default function OpenAiPoolPage() {
         <KpiTile label="Paid fallback" value={data.totals.paidFallbackConfigured ? 'Configured' : 'Missing'} hint="Alerts only, never blocked" tone={data.totals.paidFallbackConfigured ? 'default' : 'danger'} />
       </KpiStrip>
 
-      {(!data.switches.liveVoicePoolEnabled || !data.switches.resetAlertEnabled) && (
+      {data.warnings.map((warning) => (
+        <Card key={warning.code} surface="tinted-warning">
+          <CardContent className="flex items-start gap-2 p-4 text-sm">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{warning.message}</span>
+          </CardContent>
+        </Card>
+      ))}
+
+      {!data.switches.resetAlertEnabled && (
         <Card surface="tinted-warning">
           <CardContent className="flex items-start gap-2 p-4 text-sm">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>
-              {!data.switches.liveVoicePoolEnabled && 'Live-voice funding priority is OFF, so the configured key serves every new session. '}
-              {!data.switches.resetAlertEnabled && 'The all-seats-exhausted e-mail alert is OFF.'}
-            </span>
+            <span>The all-seats-exhausted e-mail alert is OFF.</span>
           </CardContent>
         </Card>
       )}
+
+      <SettingsSection
+        id="order"
+        title="Funding order in use"
+        description="Gift credit first, in the approved order, then the configured paid key. An account that is expired, parked or at its request cap is not tried. The paid key is never a pool account and always serves last."
+      >
+        {data.orderMismatch ? (
+          <Card surface="tinted-warning">
+            <CardContent className="space-y-1 p-4 text-sm">
+              <p className="flex items-center gap-2 font-semibold"><AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />Live voice is not following the approved order</p>
+              <ul className="list-disc space-y-0.5 pl-6 text-2xs">
+                {data.orderMismatchReasons.map((reason) => <li key={reason}>{reason}</li>)}
+              </ul>
+            </CardContent>
+          </Card>
+        ) : (
+          <p className="text-2xs leading-relaxed text-admin-fg-muted">
+            {data.approvedOrder.length > 0
+              ? 'Live voice follows the approved order.'
+              : 'No approved order is saved, so the built-in rule applies: earliest-expiring active grant first, then saved priority. Set “Approved gift account order” below to pin the order.'}
+          </p>
+        )}
+        <div className="space-y-1 text-sm text-admin-fg-default">
+          <p><span className="font-semibold text-admin-fg-strong">Approved order:</span> {data.approvedOrder.length > 0 ? data.approvedOrder.join(' → ') : 'not set'}</p>
+          <p><span className="font-semibold text-admin-fg-strong">Tried now:</span> {data.effectiveOrder.join(' → ')}</p>
+          <p className="text-2xs text-admin-fg-muted">
+            Skipping accounts whose grants have all expired is {data.skipExpiredGrantAccounts ? 'ON' : 'OFF'}. An account with no recorded grant stays eligible.
+          </p>
+        </div>
+        <ol className="space-y-2">
+          {data.orderDisclosure.map((row) => {
+            const badge = orderBadge(row);
+            return (
+              <li key={`${row.rank}-${row.label}`} className="flex flex-col gap-1 rounded-admin-lg border border-admin-border bg-admin-bg-surface p-3 sm:flex-row sm:items-start sm:justify-between">
+                <div className="flex min-w-0 items-start gap-2">
+                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-admin-bg-subtle text-xs font-bold text-admin-fg-strong">{row.rank}</span>
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-admin-fg-strong">{row.label}</p>
+                    <p className="text-2xs leading-relaxed text-admin-fg-muted">{row.reason}</p>
+                  </div>
+                </div>
+                <div className="flex shrink-0 flex-wrap gap-1.5">
+                  {row.listed && <Badge variant="info">In approved order</Badge>}
+                  <Badge variant={badge.variant}>{badge.label}</Badge>
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      </SettingsSection>
 
       <SettingsSection
         id="ladder"
@@ -329,7 +456,7 @@ export default function OpenAiPoolPage() {
         <ol className="grid gap-3 md:grid-cols-3">
           <li className="rounded-admin-lg border border-admin-border bg-admin-bg-surface p-4">
             <p className="text-xs font-semibold uppercase tracking-wide text-admin-fg-muted">1 · API credits</p>
-            <p className="mt-1 text-sm text-admin-fg-default">Earliest-expiring active grant first, then the next grant, then remaining funding accounts. Applies to live voice now; configured paid key is last.</p>
+            <p className="mt-1 text-sm text-admin-fg-default">The approved gift account order first, then the other funding accounts by earliest-expiring active grant. Accounts whose grants have all expired are skipped. Applies to live voice now; the configured paid key is always last.</p>
           </li>
           <li className="rounded-admin-lg border border-admin-border bg-admin-bg-surface p-4">
             <p className="text-xs font-semibold uppercase tracking-wide text-admin-fg-muted">2 · Codex seats</p>
@@ -446,6 +573,108 @@ export default function OpenAiPoolPage() {
       </SettingsSection>
 
       <SettingsSection
+        id="ledger"
+        title="Usage ledger (estimates, not invoices)"
+        description="Read only. Per day and funding label: live voice sessions, provider-billed minutes and the estimated cost at the live voice rate, plus other OpenAI usage records. Nothing here is an invoice, a card charge or a balance."
+      >
+        <div className="flex flex-wrap items-end gap-2">
+          <Input label="From (UTC date)" type="date" value={ledgerFrom} onChange={(e) => setLedgerFrom(e.target.value)} wrapperClassName="w-44" />
+          <Input label="To (UTC date)" type="date" value={ledgerTo} onChange={(e) => setLedgerTo(e.target.value)} wrapperClassName="w-44" />
+          <Button variant="primary" size="sm" disabled={ledgerBusy || !ledgerFrom || !ledgerTo} onClick={() => void loadLedger()}>{ledgerBusy ? 'Loading…' : 'Load ledger'}</Button>
+          <Button variant="outline" size="sm" disabled={ledgerBusy || !ledgerFrom || !ledgerTo} onClick={() => void downloadLedgerCsv()}>Download CSV</Button>
+          <Button variant="outline" size="sm" disabled={!ledger} onClick={downloadLedgerJson}>Download JSON</Button>
+        </div>
+        {ledgerError && (
+          <Card surface="tinted-danger"><CardContent className="p-4"><div role="alert" className="flex items-start gap-2 text-sm text-admin-danger"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" /><span>{ledgerError}</span></div></CardContent></Card>
+        )}
+        {ledger && (
+          <div className="space-y-4">
+            <p className="text-2xs leading-relaxed text-admin-fg-muted">{ledger.range}. {ledger.statement}</p>
+            <LedgerTable
+              title={ledger.liveVoice.title}
+              head={['Day', 'Provider', 'Funding label', 'Basis', 'Sessions', 'Provider-billed min', 'Estimated min', 'Estimated USD']}
+              empty={ledger.liveVoice.rows.length === 0}
+            >
+              {ledger.liveVoice.rows.map((row) => (
+                <tr key={`${row.day}-${row.provider}-${row.fundingLabel}-${row.fundingBasis}`} className="border-t border-admin-border">
+                  <td className="px-3 py-1.5">{row.day}</td>
+                  <td className="px-3 py-1.5">{row.provider}</td>
+                  <td className="px-3 py-1.5">{row.fundingLabel}</td>
+                  <td className="px-3 py-1.5">{row.fundingBasis.replace(/_/g, ' ')}</td>
+                  <td className="px-3 py-1.5">{row.sessions}</td>
+                  <td className="px-3 py-1.5">{row.providerBilledMinutes}</td>
+                  <td className="px-3 py-1.5">{row.estimatedMinutes}</td>
+                  <td className="px-3 py-1.5">{usd(row.estimatedUsd)}</td>
+                </tr>
+              ))}
+            </LedgerTable>
+            <p className="text-2xs leading-relaxed text-admin-fg-muted">
+              Rates used: {ledger.liveVoice.rates.map((r) => `${r.provider} ${usd(r.perMinuteUsd)} per minute (${r.source})`).join('; ')}.
+              Minutes the provider billed (reported by the browser) count once per session; other minutes are connected time. Token prices are not applied.
+              {ledger.liveVoice.truncated && ' The row limit was reached, so older sessions in this range are missing.'}
+            </p>
+            <LedgerTable
+              title={ledger.aiUsage.title}
+              head={['Day', 'Provider', 'Key source', 'Account', 'Calls', 'Successful', 'Estimated USD', 'Basis']}
+              empty={ledger.aiUsage.rows.length === 0}
+            >
+              {ledger.aiUsage.rows.map((row) => (
+                <tr key={`${row.day}-${row.providerId}-${row.keySource}-${row.accountId ?? 'none'}`} className="border-t border-admin-border">
+                  <td className="px-3 py-1.5">{row.day}</td>
+                  <td className="px-3 py-1.5">{row.providerId}</td>
+                  <td className="px-3 py-1.5">{row.keySource}</td>
+                  <td className="px-3 py-1.5">{row.accountLabel}</td>
+                  <td className="px-3 py-1.5">{row.calls}</td>
+                  <td className="px-3 py-1.5">{row.successes}</td>
+                  <td className="px-3 py-1.5">{usd(row.estimatedUsd)}</td>
+                  <td className="px-3 py-1.5">{row.basis}</td>
+                </tr>
+              ))}
+            </LedgerTable>
+            <LedgerTable
+              title={ledger.recordedGrants.title}
+              head={['Grant', 'Account', 'Kind', 'State', 'Face value', 'Starts', 'Expires']}
+              empty={ledger.recordedGrants.rows.length === 0}
+            >
+              {ledger.recordedGrants.rows.map((grant) => (
+                <tr key={grant.id} className="border-t border-admin-border">
+                  <td className="px-3 py-1.5">{grant.label}</td>
+                  <td className="px-3 py-1.5">{data.apiAccounts.find((a) => a.id === grant.accountId)?.label ?? grant.accountId}</td>
+                  <td className="px-3 py-1.5">{grant.kind}</td>
+                  <td className="px-3 py-1.5">{grant.state}</td>
+                  <td className="px-3 py-1.5">{money(grant.faceValueUsd)}</td>
+                  <td className="px-3 py-1.5">{when(grant.startsAt)}</td>
+                  <td className="px-3 py-1.5">{when(grant.expiresAt)}</td>
+                </tr>
+              ))}
+            </LedgerTable>
+            <Card>
+              <CardContent className="space-y-1 p-4 text-sm">
+                <p className="font-semibold text-admin-fg-strong">{ledger.notRecorded.title}</p>
+                <p className="text-2xs text-admin-fg-muted">
+                  Live voice sessions with no funding account on record: {ledger.notRecorded.liveVoiceSessionsFundingNotRecorded}. Other usage calls with no account: {ledger.notRecorded.aiUsageCallsWithoutAccount}.
+                </p>
+                <ul className="list-disc space-y-0.5 pl-5 text-2xs text-admin-fg-muted">
+                  {ledger.notRecorded.notes.map((note) => <li key={note}>{note}</li>)}
+                </ul>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="space-y-1 p-4 text-sm">
+                <p className="font-semibold text-admin-fg-strong">
+                  Gemini this month ({ledger.geminiMonth.month}): {money(ledger.geminiMonth.totalUsd)} estimated
+                  {ledger.geminiMonth.capUsd > 0 ? ` of the ${money(ledger.geminiMonth.capUsd)} cap you entered (${ledger.geminiMonth.percentOfCap ?? 0}%)` : ' (no cap entered)'}
+                </p>
+                <p className="text-2xs text-admin-fg-muted">
+                  Text {money(ledger.geminiMonth.textUsd)} plus Live {money(ledger.geminiMonth.liveUsd)}. Gemini text and Gemini Live use one key and share one cap. {ledger.geminiMonth.basis}
+                </p>
+              </CardContent>
+            </Card>
+          </div>
+        )}
+      </SettingsSection>
+
+      <SettingsSection
         id="settings"
         title="Pool switches and alerts"
         description={`Every control here is a backend tunable and applies within about 20 seconds. Quota alerts go to one recipient only — no CC, BCC, admin broadcast or fallback. Changes are audited.`}
@@ -460,10 +689,41 @@ export default function OpenAiPoolPage() {
               <SettingRow key={item.key} item={item} onSaved={(next) => { setTunables((rows) => rows?.map((r) => (r.key === next.key ? next : r)) ?? null); void load(); }} onError={(m) => toast.error(m)} />
             ))}
             <p className="text-2xs text-admin-fg-muted">Changing the alert recipient is a deliberate Super Admin action and is audited. It never fans out automatically to another address.</p>
+            <Card>
+              <CardContent className="space-y-1 p-4 text-2xs leading-relaxed text-admin-fg-muted">
+                <p className="text-sm font-semibold text-admin-fg-strong">Gemini and Claude Max spend alerts</p>
+                <p>
+                  Gemini text and Gemini Live use one key, so they share one monthly cap. The cap above is a copy you type from Google AI Studio; the platform cannot read the real one. Alert thresholds: {data.spendAlerts.geminiAlertPcts.length > 0 ? `${data.spendAlerts.geminiAlertPcts.join(', ')}% of ` : 'none set, of '}{data.spendAlerts.geminiMonthlyCapUsd > 0 ? money(data.spendAlerts.geminiMonthlyCapUsd) : 'no cap entered (alerts off)'}. Each alert says it is an estimate, and the AI Studio figure prevails.
+                </p>
+                <p>
+                  Claude Max window alert: {data.spendAlerts.maxWindowAlertPct > 0 ? `at ${data.spendAlerts.maxWindowAlertPct}% of the 5-hour or weekly window` : 'off'}. These are alerts only. Neither Gemini nor Max is ever gated, demoted or removed from a plan by this page.
+                </p>
+              </CardContent>
+            </Card>
           </div>
         )}
       </SettingsSection>
     </AdminSettingsLayout>
+  );
+}
+
+function LedgerTable({ title, head, empty, children }: { title: string; head: string[]; empty: boolean; children: ReactNode }) {
+  return (
+    <div className="space-y-1">
+      <p className="text-sm font-semibold text-admin-fg-strong">{title}</p>
+      {empty ? (
+        <p className="text-2xs text-admin-fg-muted">Nothing recorded in this range.</p>
+      ) : (
+        <div className="overflow-x-auto rounded-admin-md border border-admin-border">
+          <table className="w-full text-left text-2xs tabular-nums">
+            <thead className="bg-admin-bg-subtle text-admin-fg-muted">
+              <tr>{head.map((label) => <th key={label} scope="col" className="px-3 py-1.5 font-semibold">{label}</th>)}</tr>
+            </thead>
+            <tbody>{children}</tbody>
+          </table>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -478,7 +738,6 @@ function ApiAccountCard({
   onDelete: (grant: OpenAiPoolGrantView) => void;
   deleting: string | null;
 }) {
-  const exhausted = account.exhaustedUntil && new Date(account.exhaustedUntil) > new Date();
   return (
     <Card>
       <CardContent className="space-y-3 p-4">
@@ -492,9 +751,18 @@ function ApiAccountCard({
           </div>
           <div className="flex flex-wrap gap-1.5">
             <Badge variant={account.isActive ? 'success' : 'muted'}>{account.isActive ? 'Account active' : 'Account disabled'}</Badge>
-            {exhausted && <Badge variant="danger">Refused — parked until {when(account.exhaustedUntil)}</Badge>}
+            {account.skippedByRule && <Badge variant="muted">Skipped: grants expired</Badge>}
+            {account.parkedUntil && <Badge variant="danger">Parked until {when(account.parkedUntil)}</Badge>}
           </div>
         </div>
+        {(account.parkedUntil || account.lastRefusalReason || account.lastCheckedAt) && (
+          <div className="space-y-0.5 text-2xs text-admin-fg-muted">
+            {account.parkedUntil && <p>Parked until: {when(account.parkedUntil)}. After that time the pool tries this account again.</p>}
+            {account.lastRefusalReason && <p>Last refusal reason: {account.lastRefusalReason}</p>}
+            {account.lastCheckedAt && <p>Last admin check of this key: {when(account.lastCheckedAt)}.</p>}
+            <p>The pool keeps no refusal text of its own, so the reason is worked out from the account state and the last admin check.</p>
+          </div>
+        )}
         {account.grants.length === 0 ? (
           <p className="text-2xs text-admin-fg-muted">No credit grant recorded. This account stays in priority order behind credited accounts and before the configured paid key. Record a grant to move it by earliest expiry.</p>
         ) : (

@@ -829,6 +829,17 @@ public static class AiPipelineAdminEndpoints
                 CreatedByAdminName = actor.Name,
                 CreatedAt = now,
             };
+            // A reading that cannot anchor the new grant's live window would be ignored by the balance without a word: refuse it before saving.
+            if (grant.Kind == AiCreditGrantKinds.ApiCredit && grant.ConsoleBalanceUsd is not null && grant.ConsoleBalanceAt is { } readingAt)
+            {
+                var providerGrants = await db.AiCreditGrants.AsNoTracking()
+                    .Where(g => g.ProviderCode == providerCode && g.Kind == AiCreditGrantKinds.ApiCredit)
+                    .ToListAsync(ct);
+                providerGrants.Add(grant);
+                if (AiCreditGuard.ReadingWindowProblem(providerGrants, grant.Id, readingAt, now) is { } windowProblem)
+                    return new ApiErrorResult(409, "ai_credit_console_not_live_window", windowProblem);
+            }
+
             db.AiCreditGrants.Add(grant);
             db.AuditEvents.Add(new AuditEvent
             {
@@ -880,6 +891,18 @@ public static class AiPipelineAdminEndpoints
                 return new ApiErrorResult(400, "ai_credit_console_time_future", "The reading time cannot be in the future.");
             if (readAt < grant.StartsAt)
                 return new ApiErrorResult(400, "ai_credit_console_time_before_grant", "The reading predates this grant's start.");
+            // An API-credit reading only counts when it falls inside the live window of this grant: otherwise the balance would
+            // ignore it and keep showing the ledger estimate. Refuse it before anything is saved.
+            var isApiCredit = grant.Kind == AiCreditGrantKinds.ApiCredit;
+            if (isApiCredit)
+            {
+                var providerGrants = await db.AiCreditGrants.AsNoTracking()
+                    .Where(g => g.ProviderCode == grant.ProviderCode && g.Kind == AiCreditGrantKinds.ApiCredit)
+                    .ToListAsync(ct);
+                if (AiCreditGuard.ReadingWindowProblem(providerGrants, grant.Id, readAt, now) is { } windowProblem)
+                    return new ApiErrorResult(409, "ai_credit_console_not_live_window", windowProblem);
+            }
+
             var actor = Actor(http);
             var before = new { grant.ConsoleBalanceUsd, grant.ConsoleBalanceAt, grant.ConsoleOrganization, grant.ConsoleProject, grant.ConsoleGrantRef };
             grant.ConsoleBalanceUsd = dto.BalanceUsd;
@@ -911,7 +934,21 @@ public static class AiPipelineAdminEndpoints
             overview.InvalidateCache();
             costBreakdown.InvalidateCache();
             AiCreditGuard.InvalidateCache();
-            return Results.Ok(new { grant.Id, grant.ConsoleBalanceUsd, grant.ConsoleBalanceAt, grant.ConsoleOrganization, grant.ConsoleProject, grant.ConsoleGrantRef });
+
+            // What the balance and the guard make of the reading now, so the admin sees at once whether it anchored.
+            var balance = isApiCredit ? await AiCreditCalculator.LatestAsync(db, grant.ProviderCode, now, ct) : null;
+            var guarded = string.Equals(grant.ProviderCode,
+                OetLearner.Api.Services.TunableConfig.Tunables.AiCreditGuardProviderCode.Value, StringComparison.OrdinalIgnoreCase);
+            var guardState = balance is not null && guarded ? AiCreditGuard.StateOf(balance, now) : null;
+            return Results.Ok(new
+            {
+                grant.Id, grant.ConsoleBalanceUsd, grant.ConsoleBalanceAt, grant.ConsoleOrganization, grant.ConsoleProject, grant.ConsoleGrantRef,
+                readAt = grant.ConsoleBalanceAt,
+                basis = balance?.Basis,
+                anchorUsed = balance is not null && balance.Grant.Id == grant.Id && balance.Basis == AiCreditBasis.ConsoleAnchored,
+                remainingUsd = guardState?.RemainingUsd ?? balance?.RemainingUsd,
+                guardMode = guardState?.Mode.ToString().ToLowerInvariant(),
+            });
         }).RequireRateLimiting("PerUserWrite");
 
         // Corrects a grant's exact issue/expiry instants (owner decision A3, 10 Dec 2026): a grant window is a timestamp, never a
@@ -1006,6 +1043,7 @@ public static class AiPipelineAdminEndpoints
             string? provider,
             DateTimeOffset? from,
             DateTimeOffset? to,
+            bool? calls,
             LearnerDbContext db,
             OetLearner.Api.Services.Rulebook.IAiProviderRegistry registry,
             CancellationToken ct) =>
@@ -1018,7 +1056,9 @@ public static class AiPipelineAdminEndpoints
             var start = from ?? end.AddDays(-30);
             if (start >= end)
                 return new ApiErrorResult(400, "ai_credit_audit_range_invalid", "'from' must be before 'to'.");
-            return Results.Ok(await AiCreditAudit.BuildAsync(db, registry, code, start, end, now, ct));
+            // calls=true adds the per-call list (id, instant, feature, route, priced cost, ledger balance around it, implied guard mode,
+            // reviewer run) and the Console reading history: ids, instants and dollars only, still read-only.
+            return Results.Ok(await AiCreditAudit.BuildAsync(db, registry, code, start, end, now, ct, calls ?? false));
         });
 
         // Best-effort Anthropic credit availability check (owner directive 2026-10-15). Anthropic publishes no
@@ -1077,6 +1117,11 @@ public static class AiPipelineAdminEndpoints
             grantExpiresAt = s.GrantExpiresAt,
             renewalMonths = s.RenewalMonths,
             s.CheckedAt,
+            s.Basis,
+            consoleBalanceUsd = s.ConsoleBalanceUsd,
+            consoleBalanceAt = s.ConsoleBalanceAt,
+            consoleAgeHours = s.ConsoleAgeHours,
+            consoleStale = s.ConsoleStale,
         };
     }
 

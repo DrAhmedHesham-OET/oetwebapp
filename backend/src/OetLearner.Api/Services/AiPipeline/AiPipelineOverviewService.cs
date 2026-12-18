@@ -117,7 +117,11 @@ public sealed record PipelineCreditGrantView(
     string? ConsoleGrantRef = null,
     decimal? ConsoleBalanceUsd = null,
     DateTimeOffset? ConsoleBalanceAt = null,
-    decimal? ConsoleDeltaUsd = null);
+    decimal? ConsoleDeltaUsd = null,
+    // Hours since this live API-credit balance was last verified (the anchoring Console reading, else the grant's entry) and
+    // whether that passes ai.credit_guard_console_max_age_hours. Null / false for a grant that is not live or not an API credit.
+    double? ConsoleAgeHours = null,
+    bool ConsoleStale = false);
 
 /// <summary>
 /// One credit entitlement bucket. API credits and Cloud Session Credits are reported SEPARATELY and never
@@ -594,6 +598,11 @@ public sealed class AiPipelineOverviewService(
         {
             var grant = b.Grant;
             var live = b.Window.Current && !b.Window.Expired;
+            var (_, ageHours, stale) = AiCreditGuard.ReadingAge(b.Basis, grant.ConsoleBalanceAt, grant.CreatedAt, now,
+                OetLearner.Api.Services.TunableConfig.Tunables.AiCreditGuardConsoleMaxAgeHours.Value);
+            // The guard (and the stale alert) act on one provider only; show the reading age for that provider's live grant.
+            var apiLive = live && grant.Kind == AiCreditGrantKinds.ApiCredit
+                && string.Equals(grant.ProviderCode, OetLearner.Api.Services.TunableConfig.Tunables.AiCreditGuardProviderCode.Value, StringComparison.OrdinalIgnoreCase);
             views.Add(new PipelineCreditGrantView(
                 grant.Id,
                 grant.ProviderCode,
@@ -619,7 +628,9 @@ public sealed class AiPipelineOverviewService(
                 grant.ConsoleGrantRef,
                 grant.ConsoleBalanceUsd,
                 grant.ConsoleBalanceAt,
-                b.ConsoleDeltaUsd));
+                b.ConsoleDeltaUsd,
+                apiLive ? ageHours : null,
+                apiLive && stale));
         }
 
         return views;

@@ -248,7 +248,17 @@ public sealed class AiccLedgerService(LearnerDbContext db, IAiProviderRegistry r
         var balance = await AiCreditCalculator.LatestAsync(db, code, now, ct);
         if (balance is null) return FundingUnverified;
         if (balance.Window.Expired) return FundingCash;
-        return balance.RemainingUsd > 0 ? FundingApiCredit : FundingCash;
+        if (!string.Equals(code, Tunables.AiCreditGuardProviderCode.Value, StringComparison.OrdinalIgnoreCase))
+            return balance.RemainingUsd > 0 ? FundingApiCredit : FundingCash;
+
+        // The guarded API provider: the same decision the grading guard makes (credit floor, expiry, stale-balance rule), so this label
+        // never says "api credit" for a balance the guard has already stopped using. "Any dollar left" was the old, looser test.
+        return AiCreditGuard.StateOf(balance, now).Mode switch
+        {
+            AiCreditGuardMode.Skipped => FundingCash,
+            AiCreditGuardMode.Unverified => FundingUnverified,
+            _ => FundingApiCredit,
+        };
     }
 
     public async Task<decimal> SumJobCostAsync(string jobId, CancellationToken ct)

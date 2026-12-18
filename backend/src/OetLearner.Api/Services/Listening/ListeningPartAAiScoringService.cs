@@ -61,7 +61,10 @@ public sealed partial class ListeningPartAAiScoringService(
     IAiPricingResolver? pricingResolver = null,
     OetLearner.Api.Services.Ai.TypeSafe.ITypeSafeJudgmentService? jev = null,
     Microsoft.Extensions.Options.IOptions<OetLearner.Api.Configuration.TypeSafeOptions>? typeSafeOptions = null,
-    IAiResultCacheService? resultCache = null) : IListeningPartAAiScoringService
+    IAiResultCacheService? resultCache = null,
+    // The paid-API credit guard: while its credit is exhausted, expired or unverified nothing is sent to Anthropic and the
+    // advisory scoring waits (it never blocks the learner's result, which is the deterministic mark).
+    OetLearner.Api.Services.AiPipeline.IAiCreditGuard? creditGuard = null) : IListeningPartAAiScoringService
 {
     public const string AnthropicProviderCode = "anthropic";
     // UBAG route: mirrors the extraction services — an admin ubag route
@@ -294,7 +297,7 @@ public sealed partial class ListeningPartAAiScoringService(
                     lease.OperationId!, AiOperationState.Cancelled, null, AnthropicProviderCode, null, CancellationToken.None,
                     lease.BudgetReservation);
                 logger.LogDebug(
-                    "Part A AI scoring deferred for attempt {AttemptId}: anthropic provider/key not configured.",
+                    "Part A AI scoring deferred for attempt {AttemptId}: anthropic provider/key not configured, or the credit guard is holding the paid API.",
                     attemptId);
                 return;
             }

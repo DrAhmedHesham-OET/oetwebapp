@@ -118,7 +118,9 @@ public sealed class ListeningPartAExtractionService(
     ILogger<ListeningPartAExtractionService> logger,
     IListeningPolicyService? listeningPolicyService = null,
     ITypeSafeJudgmentService? judgments = null,
-    Microsoft.Extensions.Options.IOptions<OetLearner.Api.Configuration.TypeSafeOptions>? typeSafe = null) : IListeningPartAExtractionService
+    Microsoft.Extensions.Options.IOptions<OetLearner.Api.Configuration.TypeSafeOptions>? typeSafe = null,
+    // The paid-API credit guard: an Anthropic-routed run is refused up front while the credit is exhausted, expired or unverified.
+    OetLearner.Api.Services.AiPipeline.IAiCreditGuard? creditGuard = null) : IListeningPartAExtractionService
 {
     // Owner policy is checked before any OCR or model call. Every result stays
     // Pending until an authorised admin explicitly approves it; the extraction
@@ -172,6 +174,9 @@ public sealed class ListeningPartAExtractionService(
 
         var questionBytes = await ReadAssetBytesAsync(questionPaper, ct);
         var answerBytes = await ReadAssetBytesAsync(answerKey, ct);
+
+        // Before an attempt is counted and before any OCR is paid for.
+        await EnsureApiCreditAsync(ct);
 
         // The policy guard is authoritative for "how many extractions may this
         // paper have"; it returns the ordinal of THIS authorized run so the
@@ -333,6 +338,9 @@ public sealed class ListeningPartAExtractionService(
             throw ApiException.Validation("listening_extract_missing_question_paper",
                 "Upload the Part A question-paper PDF or image to import.");
 
+        // Before an attempt is counted and before any OCR is paid for.
+        await EnsureApiCreditAsync(ct);
+
         var extractionAttempt = await EnsureExtractionAllowedAsync(paperId, adminId, ct);
 
         // W2: durable operation BEFORE OCR and before the provider
@@ -409,6 +417,21 @@ public sealed class ListeningPartAExtractionService(
             AnthropicProviderCode, null, CancellationToken.None, lease.BudgetReservation);
 
         return BuildDraftDetail(draft);
+    }
+
+    /// <summary>
+    /// Refuses an Anthropic-routed run while the paid API has no usable credit (exhausted, expired or unverified): nothing is sent,
+    /// no OCR is paid for and no extraction attempt is used up. A ubag route is not the paid API and is left alone.
+    /// </summary>
+    private async Task EnsureApiCreditAsync(CancellationToken ct)
+    {
+        if (creditGuard is null) return;
+        var route = await routeResolver.ResolveAsync(AiFeatureCodes.ListeningPartAExtract, ct);
+        if (route is not null && string.Equals(route.ProviderCode, UbagProviderCode, StringComparison.OrdinalIgnoreCase)) return;
+        if (!await creditGuard.BlocksAsync(AnthropicProviderCode, ct)) return;
+        throw ApiException.Conflict(
+            "listening_ai_credit_unavailable",
+            "The paid Anthropic API has no usable credit right now (exhausted, expired or not verified), so the extraction was not started, nothing was sent and no attempt was used. Record a Console reading or a new credit grant on AI Pipelines, then try again.");
     }
 
     /// <summary>

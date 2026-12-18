@@ -392,6 +392,8 @@ public sealed class AiCostReportService(
             var fingerprint = isApi && headline is not null
                 ? await AiCreditCalculator.KeyFingerprintAsync(registry, headline.Grant.ProviderCode, ct)
                 : null;
+            // How old the balance is travels in the note: the report line carries no grant creation time.
+            var verified = isApi && headline is not null ? " " + VerifiedSentence(headline, now) : string.Empty;
 
             lines.Add(new AiCostReportEntitlementLine(
                 Kind: kind,
@@ -401,11 +403,11 @@ public sealed class AiCostReportService(
                 RemainingUsd: live.Count == 0 ? null : Math.Round(live.Sum(b => b.RemainingUsd), 4),
                 NextRenewalOrExpiryAt: next,
                 RenewalMonths: renewal == 0 ? null : renewal,
-                VerificationNote: !isApi
+                VerificationNote: (!isApi
                     ? "Kept separate from API credits and never summed with them. Not reduced by API spend."
                     : anchored
                         ? $"Anchored on the Claude Console reading of ${headline!.ConsoleBalanceUsd:0.00} recorded at {headline.ConsoleBalanceAt:yyyy-MM-dd HH:mm} UTC, minus the usage the platform recorded since. Provider-confirmed only at that instant; later usage is an estimate."
-                        : "LEDGER ESTIMATE: the grant minus usage counted once inside the grant's own window. Not Console-verified: Anthropic exposes no balance API, so record a Console reading on the grant to anchor it. A renewal/expiry date is an expectation, never a confirmed issue.",
+                        : "LEDGER ESTIMATE: the grant minus usage counted once inside the grant's own window. Not Console-verified: Anthropic exposes no balance API, so record a Console reading on the grant to anchor it. A renewal/expiry date is an expectation, never a confirmed issue.") + verified,
                 AsOf: now,
                 Basis: headline?.Basis ?? AiCreditBasis.LedgerEstimate,
                 GrantId: headline?.Grant.Id,
@@ -423,6 +425,27 @@ public sealed class AiCostReportService(
         }
 
         return lines;
+    }
+
+    private const string LastVerifiedMarker = "Last verified ";
+    private const string StaleMarker = " STALE: ";
+
+    /// <summary>When the live balance was last verified and how old that is, with a STALE flag past ai.credit_guard_console_max_age_hours
+    /// (the same rule the runtime guard and the credits card use).</summary>
+    private static string VerifiedSentence(AiCreditBalance b, DateTimeOffset now)
+    {
+        var max = OetLearner.Api.Services.TunableConfig.Tunables.AiCreditGuardConsoleMaxAgeHours.Value;
+        var (verifiedAt, age, stale) = AiCreditGuard.ReadingAge(b.Basis, b.Grant.ConsoleBalanceAt, b.Grant.CreatedAt, now, max);
+        var source = b.Basis == AiCreditBasis.ConsoleAnchored ? "Console reading" : "grant entry, no Console reading";
+        return $"{LastVerifiedMarker}{UtcInstant(verifiedAt, "unknown")} ({age.ToString("0", CultureInfo.InvariantCulture)} h ago, {source})."
+            + (stale ? $"{StaleMarker}older than {max} h; record a fresh Console reading." : string.Empty);
+    }
+
+    /// <summary>The "Last verified ..." sentence of an API-credit line, or null when the line carries none.</summary>
+    private static string? VerifiedText(AiCostReportEntitlementLine e)
+    {
+        var i = e.VerificationNote.IndexOf(LastVerifiedMarker, StringComparison.Ordinal);
+        return i < 0 ? null : e.VerificationNote[i..];
     }
 
     /// <summary>A grant instant to the minute in UTC. Never a bare date: a grant window is a timestamp (owner decision A3).</summary>
@@ -507,6 +530,11 @@ public sealed class AiCostReportService(
         else if (api.RemainingUsd is { } remaining && remaining <= (decimal)OetLearner.Api.Services.TunableConfig.Tunables.AiCreditGuardReserveUsd.Value)
         {
             alerts.Add($"Anthropic API credit is low: ${remaining:0.00} remaining of ${api.AllocatedUsd:0.00}. The guard demotes the paid API behind Claude Max at or below ${OetLearner.Api.Services.TunableConfig.Tunables.AiCreditGuardReserveUsd.Value:0.##} and drops it at or below ${OetLearner.Api.Services.TunableConfig.Tunables.AiCreditGuardFloorUsd.Value:0.##}.");
+        }
+
+        if (api is not null && VerifiedText(api) is { } verifiedText && verifiedText.Contains(StaleMarker, StringComparison.Ordinal))
+        {
+            alerts.Add($"The Anthropic API credit balance is stale. {verifiedText}");
         }
 
         if (api?.NextRenewalOrExpiryAt is { } expiry && expiry <= DateTimeOffset.UtcNow)
@@ -922,6 +950,7 @@ public sealed class AiCostReportService(
             new[] { "Remaining (USD)", e.RemainingUsd is { } r ? Usd(r) : "Unknown" },
             new[] { "Uncovered payable cost (USD)", Usd(e.UncoveredUsd) },
             new[] { "Console reading (USD)", e.ConsoleBalanceUsd is { } c ? $"{Usd(c)} at {e.ConsoleBalanceAt:yyyy-MM-dd HH:mm} UTC" : "None recorded" },
+            new[] { "Balance last verified", VerifiedText(e)?.Replace(LastVerifiedMarker, string.Empty, StringComparison.Ordinal) ?? "Unknown" },
             new[] { "Forfeited on superseded/expired grants (USD)", Usd(e.ForfeitedUsd) },
             new[] { "Earlier grants superseded (counted once)", e.OverlappingGrants.ToString(CultureInfo.InvariantCulture) },
         };

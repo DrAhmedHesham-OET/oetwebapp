@@ -29,6 +29,9 @@ public sealed partial class ListeningPartAAiScoringService
 
     private async Task<Provider?> ResolveProviderAsync(CancellationToken ct)
     {
+        // No usable API credit (exhausted, expired or unverified): resolve nothing, so the caller defers the answers exactly as it
+        // does for a missing key and no request leaves the process.
+        if (creditGuard is not null && await creditGuard.BlocksAsync(AnthropicProviderCode, ct)) return null;
         var row = await registry.FindByCodeAsync(AnthropicProviderCode, ct);
         if (row is null) return null;
         var apiKey = await registry.GetPlatformKeyAsync(AnthropicProviderCode, ct);

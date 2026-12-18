@@ -309,6 +309,10 @@ export interface PipelineCreditGrantView {
   consoleBalanceAt?: string | null;
   /** Ledger-only figure minus the Console reading, at the reading's instant. */
   consoleDeltaUsd?: number | null;
+  /** Hours since a live API-credit balance was last verified (the anchoring Console reading, else the grant entry). */
+  consoleAgeHours?: number | null;
+  /** True when that age is past the credit reading maximum age setting. */
+  consoleStale?: boolean;
 }
 
 /** One credit bucket (API credits or Cloud Session Credits) — never summed together. */
@@ -507,6 +511,9 @@ export interface CreditGuardState {
   uncoveredUsd?: number;
   consoleBalanceUsd?: number | null;
   consoleBalanceAt?: string | null;
+  /** Hours since the balance was last verified; stale = past the credit reading maximum age setting. */
+  consoleAgeHours?: number | null;
+  consoleStale?: boolean;
 }
 
 export function fetchPipelineOverview(window: OverviewWindow = '7d'): Promise<PipelineOverview> {
@@ -643,9 +650,21 @@ export interface ConsoleReadingInput {
   grantRef?: string;
 }
 
+/** What the balance made of a saved reading (API-credit grants only; the server answers 409 ai_credit_console_not_live_window before saving a reading that cannot count). */
+export interface ConsoleReadingResult {
+  id: string;
+  readAt?: string | null;
+  /** "console_anchored" when the reading now anchors the balance, else "ledger_estimate". */
+  basis?: string | null;
+  anchorUsed?: boolean;
+  remainingUsd?: number | null;
+  /** The guard mode of the guarded provider after the reading, lowercase; absent for other providers. */
+  guardMode?: string | null;
+}
+
 /** Records a Claude Console balance against one grant (audited): remaining becomes that reading minus usage since. */
-export function recordConsoleReading(id: string, input: ConsoleReadingInput): Promise<{ id: string }> {
-  return apiClient.post<{ id: string }>(`${base}/credit-grants/${encodeURIComponent(id)}/console-reading`, input);
+export function recordConsoleReading(id: string, input: ConsoleReadingInput): Promise<ConsoleReadingResult> {
+  return apiClient.post<ConsoleReadingResult>(`${base}/credit-grants/${encodeURIComponent(id)}/console-reading`, input);
 }
 
 export function createCreditGrant(input: CreditGrantInput): Promise<{ id: string }> {

@@ -93,7 +93,9 @@ public sealed record MoneyBlock(
     decimal PromoConsumedUsd,
     decimal PromoRemainingUsd,
     decimal OutOfPocketUsd,
-    IReadOnlyList<PromoGrantCost> Grants);
+    IReadOnlyList<PromoGrantCost> Grants,
+    // Plain label for the money figures above: the platform's own estimates, never an invoice or a card charge.
+    string EstimateNote = "Estimate from recorded usage at list prices, not an invoice or a card charge. Actual cash is on the provider invoices; the remaining balance is only in each provider's billing console.");
 
 public sealed record LiveVoiceRateView(
     string Provider,
@@ -188,6 +190,29 @@ public interface ICostBreakdownService
 }
 
 public sealed record LiveVoiceCostSummary(CostComponent Component, long Sessions, double Minutes, double UnpricedMinutes);
+
+/// <summary>One UTC day, provider and funding label of live voice for the OpenAI pool ledger. Every figure is an estimate
+/// from the server's own session audit rows at the per-minute rate listed with the ledger; none comes from an invoice.
+/// <see cref="FundingBasis"/>: recorded | inferred_pool_off | single_key | not_recorded.</summary>
+public sealed record LiveVoiceFundingRow(
+    string Day,
+    string Provider,
+    string FundingLabel,
+    string FundingBasis,
+    int Sessions,
+    double ProviderBilledMinutes,
+    double EstimatedMinutes,
+    decimal EstimatedUsd);
+
+public sealed record LiveVoiceRateLine(string Provider, decimal PerMinuteUsd, string Source);
+
+/// <summary><see cref="SessionsFundingNotRecorded"/> counts sessions whose funding account cannot be known (audit wiped by
+/// retention or unreadable). <see cref="Truncated"/> is true when the row cap cut the scan short.</summary>
+public sealed record LiveVoiceFundingLedger(
+    IReadOnlyList<LiveVoiceFundingRow> Rows,
+    IReadOnlyList<LiveVoiceRateLine> Rates,
+    int SessionsFundingNotRecorded,
+    bool Truncated);
 
 /// <summary>
 /// Builds the Writing / Speaking cost breakdown of the AI Pipelines page (owner directive 2026-10-10).
@@ -886,6 +911,159 @@ public sealed class AiCostBreakdownService(
         return sep > 0
             ? (text[..sep].Trim().ToLowerInvariant(), text[(sep + 1)..].Trim())
             : (text.Trim().ToLowerInvariant(), "unknown");
+    }
+
+    // live voice by funding label (OpenAI pool ledger, read-only)
+
+    private sealed class FundingAccumulator
+    {
+        public HashSet<string> Sessions { get; } = new(StringComparer.Ordinal);
+        public double BilledMinutes { get; set; }
+        public double EstimatedMinutes { get; set; }
+        public decimal Usd { get; set; }
+    }
+
+    /// <summary>The funding account a session leg was served by, read from the mint audit row: the recorded label, or,
+    /// for a readable audit with no label (the pool was off), the one configured key; otherwise "not recorded".</summary>
+    private static (string Label, string Basis) FundingOf(string provider, string? json)
+    {
+        if (!string.IsNullOrWhiteSpace(json))
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(json);
+                var root = doc.RootElement;
+                if (root.ValueKind == JsonValueKind.Object)
+                {
+                    if (root.TryGetProperty("fundingLabel", out var label) && label.ValueKind == JsonValueKind.String
+                        && !string.IsNullOrWhiteSpace(label.GetString()))
+                        return (label.GetString()!.Trim(), "recorded");
+                    if (root.TryGetProperty("provider", out _))
+                        return provider == "openai"
+                            ? ("configured key (paid), pool off", "inferred_pool_off")
+                            : (provider + " key (one key shared with text)", "single_key");
+                }
+            }
+            catch (JsonException)
+            {
+                // Unreadable audit: falls through to "not recorded".
+            }
+        }
+
+        return ("not recorded", "not_recorded");
+    }
+
+    /// <summary>
+    /// Live voice per UTC day, provider and funding label for [start, end), read only. Minutes are the provider's own billed
+    /// seconds when the browser reported them, otherwise connected minutes (mint to next mint or last turn, capped); the USD
+    /// figure is minutes x the per-minute rate and is an estimate, never an invoice. Token prices are not applied here.
+    /// </summary>
+    internal static async Task<LiveVoiceFundingLedger> LiveVoiceFundingLedgerAsync(
+        LearnerDbContext db, DateTimeOffset start, DateTimeOffset end, CancellationToken ct)
+    {
+        var rowCap = OetLearner.Api.Services.TunableConfig.Tunables.AiLeftLiveSessionRowCap.Value;
+        var rates = await LoadRatesAsync(db, ct);
+        var mints = await db.SpeakingPatientTurns.AsNoTracking()
+            .Where(t => t.Role == LiveVoiceService.LiveVoiceSessionRole && t.CreatedAt >= start && t.CreatedAt < end)
+            .OrderBy(t => t.CreatedAt)
+            .Take(rowCap)
+            .Select(t => new { t.SessionId, t.Text, t.ResponseJson, t.CreatedAt })
+            .ToListAsync(ct);
+        var lastTurns = await db.SpeakingPatientTurns.AsNoTracking()
+            .Where(t => t.Role == LiveVoiceService.LiveVoiceTurnRole && t.CreatedAt >= start && t.CreatedAt < end)
+            .GroupBy(t => t.SessionId)
+            .Select(g => new { SessionId = g.Key, Last = g.Max(t => t.CreatedAt) })
+            .ToListAsync(ct);
+        var usageRows = await db.SpeakingPatientTurns.AsNoTracking()
+            .Where(t => t.Role == LiveVoiceService.LiveVoiceUsageRole && t.CreatedAt >= start && t.CreatedAt < end)
+            .OrderBy(t => t.CreatedAt)
+            .Take(rowCap)
+            .Select(t => new { t.SessionId, t.Text, t.ResponseJson, t.CreatedAt })
+            .ToListAsync(ct);
+
+        var lastTurnBySession = lastTurns.ToDictionary(x => x.SessionId, x => x.Last, StringComparer.Ordinal);
+        var billed = new Dictionary<(string Session, string Provider), (double Seconds, DateTimeOffset At)>();
+        foreach (var row in usageRows)
+        {
+            if (!TryReadUsage(row.Text, row.ResponseJson, out var usage) || usage.BilledSeconds <= 0) continue;
+            var key = (row.SessionId, usage.Provider);
+            billed[key] = billed.TryGetValue(key, out var previous)
+                ? (previous.Seconds + usage.BilledSeconds, previous.At)
+                : (usage.BilledSeconds, row.CreatedAt);
+        }
+
+        var buckets = new Dictionary<(string Day, string Provider, string Label, string Basis), FundingAccumulator>();
+        var notRecordedSessions = new HashSet<string>(StringComparer.Ordinal);
+        void Add(DateTimeOffset at, string provider, string label, string basis, string sessionId, double billedMinutes, double estimatedMinutes)
+        {
+            var bucket = (at.UtcDateTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), provider, label, basis);
+            if (!buckets.TryGetValue(bucket, out var acc))
+            {
+                acc = new FundingAccumulator();
+                buckets[bucket] = acc;
+            }
+
+            acc.Sessions.Add(sessionId);
+            acc.BilledMinutes += billedMinutes;
+            acc.EstimatedMinutes += estimatedMinutes;
+            acc.Usd += (decimal)(billedMinutes + estimatedMinutes) * RateFor(provider, rates, out _);
+            if (basis == "not_recorded") notRecordedSessions.Add(sessionId);
+        }
+
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var session in mints.GroupBy(m => m.SessionId, StringComparer.Ordinal))
+        {
+            seen.Add(session.Key);
+            var ordered = session.OrderBy(m => m.CreatedAt).ToList();
+            var lastActivity = ordered[^1].CreatedAt;
+            if (lastTurnBySession.TryGetValue(session.Key, out var lastTurn) && lastTurn > lastActivity)
+                lastActivity = lastTurn;
+
+            var remaining = MaxLiveSessionSpan;
+            var billedApplied = new HashSet<string>(StringComparer.Ordinal);
+            for (var i = 0; i < ordered.Count; i++)
+            {
+                var (provider, _) = ParseMint(ordered[i].Text);
+                var (label, basis) = FundingOf(provider, ordered[i].ResponseJson);
+                var until = i + 1 < ordered.Count ? ordered[i + 1].CreatedAt : lastActivity;
+                var span = until - ordered[i].CreatedAt;
+                if (span < TimeSpan.Zero) span = TimeSpan.Zero;
+                if (span > remaining) span = remaining;
+                remaining -= span;
+
+                // The provider's billed seconds are counted once per session and provider, on its first leg.
+                if (billed.TryGetValue((session.Key, provider), out var reported) && billedApplied.Add(provider))
+                    Add(ordered[i].CreatedAt, provider, label, basis, session.Key, reported.Seconds / 60d, 0d);
+                else
+                    Add(ordered[i].CreatedAt, provider, label, basis, session.Key, 0d, span.TotalMinutes);
+            }
+        }
+
+        // A usage report whose mint audit is gone entirely: provider-billed minutes with no account to attribute them to.
+        foreach (var ((sessionId, provider), reported) in billed)
+        {
+            if (!seen.Contains(sessionId))
+                Add(reported.At, provider, "not recorded", "not_recorded", sessionId, reported.Seconds / 60d, 0d);
+        }
+
+        var rows = buckets
+            .OrderBy(b => b.Key.Day, StringComparer.Ordinal)
+            .ThenBy(b => b.Key.Provider, StringComparer.Ordinal)
+            .ThenBy(b => b.Key.Label, StringComparer.OrdinalIgnoreCase)
+            .Select(b => new LiveVoiceFundingRow(
+                b.Key.Day, b.Key.Provider, b.Key.Label, b.Key.Basis, b.Value.Sessions.Count,
+                Math.Round(b.Value.BilledMinutes, 2), Math.Round(b.Value.EstimatedMinutes, 2), Math.Round(b.Value.Usd, 4)))
+            .ToList();
+        var rateLines = new List<LiveVoiceRateLine>();
+        foreach (var provider in new[] { "openai", "gemini" })
+        {
+            var perMinute = RateFor(provider, rates, out var ownerSet);
+            rateLines.Add(new LiveVoiceRateLine(
+                provider, perMinute,
+                ownerSet ? "owner-entered rate (AI Pipelines page)" : "built-in assumption (an admin setting), not an invoice rate"));
+        }
+
+        return new LiveVoiceFundingLedger(rows, rateLines, notRecordedSessions.Count, mints.Count >= rowCap || usageRows.Count >= rowCap);
     }
 
     // promotional credits and out-of-pocket
