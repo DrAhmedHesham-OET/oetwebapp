@@ -51,10 +51,11 @@ jobs:
               const r = await call('/check?refresh=1',j).catch(e => ({ failure: e.message.startsWith('Owner API HTTP') ? e.message : 'network' }));
               console.log('PROBE',pass,j.channel,j.model,j.effort,r.valid ? 'PASS':'FAIL',r.reasoningObserved ? 'observed':'unreported',r.latencyMs ?? '-',r.failure ?? '-',r.status ?? '-',r.resolvedModel ?? '-');
               if (!r.valid || r.resolvedModel !== j.model) failed.push(j);
-              await sleep(1800);
+              if (r.retrySeconds) console.log('PROBE retry-after', r.retrySeconds);
+              await sleep(r.status === 429 ? Math.min(180000, Math.max(60000, 1000*(r.retrySeconds || 0))) : 5000);
             }
             jobs = failed;
-            if (pass === 1 && jobs.length) await sleep(20000);
+            if (pass === 1 && jobs.length) await sleep(90000);
           }
           await list();
           if (jobs.length) throw Error('Outstanding combinations ' + jobs.length);

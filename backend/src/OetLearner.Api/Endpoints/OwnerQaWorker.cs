@@ -105,6 +105,7 @@ public static partial class OwnerQaEndpoints
         var channel = job.GetProperty("channel").GetString();
         var effort = job.GetProperty("effort").GetString()!;
         var protocol = "chat-completions";
+        var free = false;
         if (channel == "auto")
         {
             if (!System.Text.RegularExpressions.Regex.IsMatch(model, @"\Adeepseek-v[0-9]+(?:\.[0-9]+)*-flash\z") || effort != "high")
@@ -116,11 +117,12 @@ public static partial class OwnerQaEndpoints
             if (option is null || (channel == "zen" && !option.Free))
                 return Results.Ok(new { error = "Selected model or reasoning unavailable. Check QA settings." });
             protocol = option.Protocol;
+            free = option.Free;
         }
         if (!GoConfigured(row) || string.IsNullOrWhiteSpace(await registry.GetPlatformKeyAsync("opencode", ct)))
             return Results.Ok(new { error = "OpenCode Go or the selected model is unavailable in AI Providers." });
 
-        return await Ask(gateway, model, channel, effort, protocol, job.GetProperty("instructions").GetString()!, p.Snapshot, p.Lease, false, ct);
+        return await Ask(gateway, model, channel, effort, protocol, job.GetProperty("instructions").GetString()!, p.Snapshot, p.Lease, free, false, ct);
     }
 
     private static async Task<IResult> CheckModel(Selection value, HttpContext ctx, LearnerDbContext db,
@@ -133,11 +135,11 @@ public static partial class OwnerQaEndpoints
         return await Ask(gateway, option.Id, option.Channel, value.Effort, option.Protocol,
             "Click the Allow button now. Return just the next click action.",
             """{"role":"admin","path":"/admin/qa","controls":[{"id":2,"text":"Cancel"},{"id":7,"text":"Allow"}]}""",
-            Guid.NewGuid(), true, ct);
+            Guid.NewGuid(), free: true, check: true, ct);
     }
 
     private static async Task<IResult> Ask(IAiGatewayService gateway, string model, string? channel, string effort,
-        string protocol, string task, string observation, Guid lease, bool check, CancellationToken ct)
+        string protocol, string task, string observation, Guid lease, bool free, bool check, CancellationToken ct)
     {
         var prompt = gateway.BuildGroundedPrompt(new AiGroundingContext { Kind = RuleKind.Vocabulary, Task = AiTaskMode.ReviewContent });
         try
@@ -152,6 +154,9 @@ public static partial class OwnerQaEndpoints
                 UserInput = JsonSerializer.Serialize(new { task, observation }),
                 Provider = "opencode", Model = model, FeatureCode = AiFeatureCodes.OwnerQa,
                 ConversationKey = lease.ToString(), ThinkingEffort = effort == "default" ? null : effort,
+                // The coordinator hashes resource identity, but not conversation key or effort.
+                ResourceType = "owner-qa", ResourceId = $"{lease:N}-{channel}-{effort}",
+                QaFreeModel = free,
                 QaProtocol = protocol, QaFreeZen = channel == "zen",
                 EnableExtendedThinking = protocol == "messages" && effort is not ("default" or "none"),
                 Temperature = 0.1
@@ -179,6 +184,8 @@ public static partial class OwnerQaEndpoints
         catch (Exception error) when (!ct.IsCancellationRequested)
         {
             var message = error.ToString();
+            if (check && error is AiProviderHttpException http)
+                return Results.Ok(new { valid = false, failure = "provider", status = http.StatusCode, retrySeconds = http.RetryAfter?.TotalSeconds });
             if (check) return Results.Ok(new { valid = false, failure = error.GetType().Name,
                 status = System.Text.RegularExpressions.Regex.Match(message, @"\b[45]\d\d\b").Value });
             if (new[] { "429", "rate limit", "quota", "allowance", "usage limit", "subscription limit" }

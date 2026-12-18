@@ -725,6 +725,7 @@ public sealed class AiGatewayService(
         // feature that debits a learner credit, grades, offers tools, carries audio, runs under a BYOK key or has its own Jev review.
         string? resultCacheKey = null;
         if (resultCache is not null
+            && request.QaProtocol is null
             && prospectiveKeySource == AiKeySource.Platform
             && tools.Count == 0
             && !string.Equals(provider.Name, "mock", StringComparison.OrdinalIgnoreCase)
@@ -935,10 +936,15 @@ public sealed class AiGatewayService(
             throw new AiProviderHttpException(circuitProviderKey, 402, "no usable API credit (credit guard)");
         }
 
+        // A single free model's capacity limit must not suspend the owner's Go subscription.
+        // Keep the shared credential check and credit guard for the underlying account.
+        var breakerKey = request.QaFreeModel && featureCode == AiFeatureCodes.OwnerQa
+            ? $"{circuitProviderKey}-{(request.QaFreeZen ? "zen" : "go")}-{effectiveModel}"
+            : circuitProviderKey;
         if (circuitBreaker is not null && prospectiveKeySource == AiKeySource.Platform)
         {
             var providerAllowed = await circuitBreaker.AllowAsync(
-                AiCircuitBreakerStore.KindProvider, circuitProviderKey, ct);
+                AiCircuitBreakerStore.KindProvider, breakerKey, ct);
             var credentialAllowed = circuitCredentialKey is null
                 || await circuitBreaker.AllowAsync(
                     AiCircuitBreakerStore.KindCredential, circuitCredentialKey, ct);
@@ -1020,7 +1026,7 @@ public sealed class AiGatewayService(
                             ? request.Batch
                             : null,
                     },
-                    circuitProviderKey,
+                    breakerKey,
                     circuitCredentialKey,
                     prospectiveKeySource,
                     ct);
@@ -2762,6 +2768,7 @@ public sealed record AiGatewayRequest
     public string? ConversationKey { get; init; }
     internal string? QaProtocol { get; init; }
     internal bool QaFreeZen { get; init; }
+    internal bool QaFreeModel { get; init; }
     public AiGroundedPrompt? Prompt { get; init; }
     public string? UserInput { get; init; }
     public string Provider { get; init; } = "";
