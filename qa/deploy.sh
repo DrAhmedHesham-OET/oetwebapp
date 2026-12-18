@@ -29,6 +29,7 @@ pull_image pgvector/pgvector:pg17
 } > images
 install -d -m 0755 /opt/oet-qa
 install -d -m 0750 -g 10001 /opt/oet-qa/control
+install -d -m 0750 -g 10001 /opt/oet-qa/control/reports
 key=/opt/oet-qa/control/worker.key
 if [[ ! -s "$key" ]]; then
   openssl rand -hex 32 > "$key"
@@ -46,6 +47,7 @@ openssl pkey -in /opt/oet-qa/zen.pem -pubout -out /opt/oet-qa/control/zen.pub
 chown root:10001 /opt/oet-qa/control/zen.pub
 chmod 0640 /opt/oet-qa/control/zen.pub
 install -m 0644 worker.py zen.py compose.yml nginx.conf images /opt/oet-qa/
+install -m 0640 -g 10001 zen-history.json /opt/oet-qa/control/zen-history.json
 install -m 0644 oet-qa.service oetqa.slice /etc/systemd/system/
 systemctl daemon-reload
 since=$(date +%s)
@@ -66,7 +68,10 @@ if [[ ${4:-none} != none ]]; then
   journalctl --since "@$since" -u oet-qa.service -o cat --no-pager | grep '^Zen VPS retest ' | tail -1
 fi
 systemctl is-active oet-qa.service
-rm -f worker.py zen.py compose.yml nginx.conf images deploy.sh oet-qa.service oetqa.slice
+if [[ -s /var/lib/oetqa/zen-retest.json ]]; then
+  python3 -B -c 'import json; r=json.load(open("/opt/oet-qa/control/reports/zen-report.json")); print("Zen dashboard pairs",len(r["pairs"]),"rounds",len(r["rounds"]))'
+fi
+rm -f worker.py zen.py zen-history.json compose.yml nginx.conf images deploy.sh oet-qa.service oetqa.slice
 if [[ ${3:-skip} == verify || ${3:-skip} == probe ]]; then
   printf '%s\n' "$3" > /run/oetqa/verify-zen
   for _ in {1..490}; do

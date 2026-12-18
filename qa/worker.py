@@ -13,7 +13,7 @@ import tempfile
 import threading
 import time
 import urllib.request
-from zen import complete, verify_next, scheduled_status, scheduled_step
+from zen import complete, verify_next, scheduled_status, scheduled_step, publish_report
 
 ROOT = Path("/opt/oet-qa")
 DEPLOY = Path("/opt/oetwebapp/.deploy")
@@ -247,6 +247,7 @@ def run(live, settings, job):
 
 
 def main():
+    publish_report()
     if scheduled_status():
         print("Zen VPS retest " + scheduled_status(), flush=True)
     settings = None

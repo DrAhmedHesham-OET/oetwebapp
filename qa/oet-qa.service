@@ -16,7 +16,7 @@ RestartSec=20
 UMask=0077
 PrivateTmp=true
 ProtectSystem=strict
-ReadWritePaths=/run/oetqa
+ReadWritePaths=/run/oetqa /opt/oet-qa/control/reports
 NoNewPrivileges=true
 OOMScoreAdjust=850
 

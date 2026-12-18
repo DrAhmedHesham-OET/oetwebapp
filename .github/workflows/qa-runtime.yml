@@ -88,6 +88,6 @@ jobs:
           ssh_cmd=(ssh -i "$RUNNER_TEMP/qa_key" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=accept-new "root@$host")
           remote=$("${ssh_cmd[@]}" 'mktemp -d /tmp/oetqa.XXXXXXXX')
           [[ "$remote" =~ ^/tmp/oetqa\.[[:alnum:]]+$ ]]
-          tar -C qa -cf - worker.py zen.py nginx.conf compose.yml oetqa.slice oet-qa.service deploy.sh | "${ssh_cmd[@]}" "tar -xf - -C '$remote'"
+          tar -C qa -cf - worker.py zen.py zen-history.json nginx.conf compose.yml oetqa.slice oet-qa.service deploy.sh | "${ssh_cmd[@]}" "tar -xf - -C '$remote'"
           [[ "$ZEN_AFTER" == none || "$ZEN_AFTER" =~ ^[0-9]{10}$ ]]
           printf '%s\n' "$GHCR_TOKEN" | "${ssh_cmd[@]}" "cd '$remote' && bash deploy.sh '$IMAGE' '$GITHUB_ACTOR' '$VERIFY' '$ZEN_AFTER'"

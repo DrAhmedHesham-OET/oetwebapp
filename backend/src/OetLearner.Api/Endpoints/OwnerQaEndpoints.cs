@@ -20,6 +20,15 @@ public static partial class OwnerQaEndpoints
             .WithTags("Owner QA").RequireRateLimiting("PerUser");
         owner.MapGet("", List);
         owner.MapGet("/models", Models);
+        owner.MapGet("/zen-report", async (HttpContext ctx, CancellationToken ct) =>
+        {
+            ctx.Response.Headers.CacheControl = "private, no-store";
+            const string report = "/run/oet-qa/reports/zen-report.json";
+            const string history = "/run/oet-qa/zen-history.json";
+            async Task<JsonElement?> Read(string path) => File.Exists(path)
+                ? JsonSerializer.Deserialize<JsonElement>(await File.ReadAllTextAsync(path, ct)) : null;
+            return Results.Ok(new { plan = await Read(report), previous = await Read(history) });
+        });
         owner.MapPost("/models", SaveModel);
         owner.MapGet("/count", async (LearnerDbContext db, CancellationToken ct) =>
             (await db.Database.SqlQuery<int>($"SELECT count(*)::int FROM owner_qa WHERE state='pending'").ToListAsync(ct)).Single());

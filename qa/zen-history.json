@@ -1,0 +1,28 @@
+{
+  "run": "50254577382",
+  "ended": "2026-12-18T08:21:23Z",
+  "results": [
+    "big-pickle default FAIL retry-free usage",
+    "mimo-v2.6-flash-free default FAIL retry-free usage",
+    "deepseek-v4.1-flash-free low FAIL retry-free usage",
+    "deepseek-v4.1-flash-free high FAIL retry-free usage",
+    "deepseek-v4.1-flash-free max FAIL retry-free usage",
+    "iceman-free default FAIL retry-free usage",
+    "nemotron-3.5-super-vl-free none FAIL retry-free usage",
+    "nemotron-3.5-super-vl-free minimal FAIL retry-free usage",
+    "nemotron-3.5-super-vl-free low FAIL retry-free usage",
+    "nemotron-3.5-super-vl-free medium FAIL retry-free usage",
+    "nemotron-3.5-super-vl-free high FAIL retry-free usage",
+    "nemotron-3.5-super-vl-free xhigh FAIL retry-free usage",
+    "nemotron-3.5-lightning-free default FAIL retry-free usage",
+    "hy4-flash-free none FAIL retry-free usage",
+    "hy4-flash-free high FAIL retry-free usage",
+    "muse-ember-1.1-free minimal FAIL retry-free usage",
+    "muse-ember-1.1-free low FAIL retry-free usage",
+    "muse-ember-1.1-free medium FAIL retry-free usage",
+    "muse-ember-1.1-free high FAIL retry-free usage",
+    "muse-ember-1.1-free xhigh FAIL retry-free usage",
+    "muse-ember-1.1-free max FAIL retry-free usage",
+    "flint-v1.1-free default FAIL retry-free usage"
+  ]
+}

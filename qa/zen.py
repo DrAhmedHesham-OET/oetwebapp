@@ -1,5 +1,6 @@
 """Disposable official client. No host mounts or access to the QA network."""
 import base64
+import os
 from datetime import datetime
 import time
 import json
@@ -61,7 +62,7 @@ def complete(image, model, effort, prompt, call):
         part = event.get("part") or {}
         if event.get("type") == "text":
             text += part.get("text", "")
-        elif event.get("type") == "reasoning" or (part.get("tokens") or {}).get("reasoning", 0):
+        if event.get("type") == "reasoning" or (part.get("tokens") or {}).get("reasoning", 0):
             observed = True
         elif event.get("type") == "error":
             error += line.lower()
@@ -107,8 +108,11 @@ def check_pair(image, model, effort, call):
     try:
         action = json.loads(re.sub(r"^\x60{3}(?:json)?|\x60{3}$", "", reply.get("action", "").strip()))
         valid = isinstance(action, dict) and action.get("op") == "click" and str(action.get("target")) == "7"
+        if not valid:
+            signal += ":wrong-action"
     except ValueError:
-        pass
+        if "action" in reply:
+            signal += ":invalid-json"
     return valid, signal, bool(reply.get("retry"))
 
 
@@ -142,6 +146,23 @@ def save_plan(plan):
     tmp = PLAN.with_suffix(".tmp")
     tmp.write_text(json.dumps(plan))
     tmp.replace(PLAN)
+    publish_report()
+
+
+def publish_report():
+    if not PLAN.exists():
+        return
+    plan = json.loads(PLAN.read_text())
+    # Only fixed result fields go to the API's read-only mount.
+    report = {k: plan[k] for k in ("start", "due", "pairs", "finished", "errors", "lastError") if k in plan}
+    report["rounds"] = [[{key: row[key] for key in ("model", "effort", "passed", "limited", "signal", "at")}
+                         for row in rows] for rows in plan["rounds"]]
+    target = Path("/opt/oet-qa/control/reports/zen-report.json")
+    tmp = target.with_suffix(".tmp")
+    tmp.write_text(json.dumps(report))
+    os.chown(tmp, 0, 10001)
+    tmp.chmod(0o640)
+    tmp.replace(target)
 
 
 def schedule(start):
@@ -191,11 +212,12 @@ def scheduled_step(live, image_env, call):
     except Exception as error:
         failures = plan.get("errors", 0) + 1
         if failures < 4:
-            plan.update(errors=failures, due=int(time.time()) + 60)
+            plan.update(errors=failures, due=int(time.time()) + 60, lastError=type(error).__name__)
             save_plan(plan)
             return False
         valid, signal, limited = False, type(error).__name__, False
     plan.pop("errors", None)
+    plan.pop("lastError", None)
     rows.append(dict(model=model, effort=effort, passed=valid, signal=signal, limited=limited, at=int(time.time())))
     if len(rows) == len(plan["pairs"]):
         if len(plan["rounds"]) == 1 and all(r["limited"] for r in rows):

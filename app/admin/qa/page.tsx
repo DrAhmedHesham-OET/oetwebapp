@@ -11,6 +11,7 @@ import { useAuth } from '@/contexts/auth-context';
 import { apiClient } from '@/lib/api';
 import { qa, type QaList, type QaDetail, type Tab } from '@/lib/api/owner-qa';
 import { useIsOwnerAgentOwner } from '@/lib/owner-agent/owner-flag';
+import { ZenReport } from './ZenReport';
 
 const tabs = [
   { id: 'pending', label: 'Pending', icon: Inbox },
@@ -224,6 +225,7 @@ export default function OwnerQaPage() {
     <AdminOperationsLayout title="QA" actions={<Button onClick={() => setCreating(true)}><Plus size={16} />New QA request</Button>}>
       <div className="space-y-4">
         <ModelSettings />
+        <ZenReport paused={!!list?.paused} />
         <div className="grid grid-cols-3 gap-2" aria-label="QA requests">
           {tabs.map(({ id, icon: Icon, label }) => (
             <button key={id} disabled={busy} aria-pressed={tab === id} onClick={() => change(id)}
