@@ -1,0 +1,61 @@
+name: Refresh dependency lockfiles
+
+# Manual only. Regenerates pnpm-lock.yaml, agent-console/**/package-lock.json, and
+# src-tauri/Cargo.lock on a GitHub runner (AGENTS.md forbids local installs/compute).
+# No build, no test, no SSH, no push: uploads refreshed lockfiles as an artifact.
+on:
+  workflow_dispatch:
+    inputs:
+      target_ref:
+        description: 'Branch or SHA whose manifests should be locked (defaults to main).'
+        required: false
+        default: 'main'
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  lock:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.target_ref || 'main' }}
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Refresh pnpm-lock.yaml
+        run: |
+          pnpm install --lockfile-only --ignore-scripts
+          git diff --stat -- pnpm-lock.yaml || true
+
+      - name: Refresh agent-console npm lockfiles
+        run: |
+          for dir in agent-console agent-console/egress agent-console/dockerproxy; do
+            echo "=== $dir ==="
+            (cd "$dir" && npm install --package-lock-only --ignore-scripts)
+          done
+          git diff --stat -- agent-console || true
+
+      - name: Refresh src-tauri/Cargo.lock
+        run: |
+          cargo update --manifest-path src-tauri/Cargo.toml
+          echo "=== Resolved Tauri security crates ==="
+          grep -A1 -E '^name = "(zip|rustls|cookie|glib|tauri|tauri-plugin-updater)"$' src-tauri/Cargo.lock || true
+
+      - name: Upload refreshed lockfiles
+        uses: actions/upload-artifact@v4
+        with:
+          name: refreshed-lockfiles
+          path: |
+            pnpm-lock.yaml
+            agent-console/package-lock.json
+            agent-console/egress/package-lock.json
+            agent-console/dockerproxy/package-lock.json
+            src-tauri/Cargo.lock
+          retention-days: 1
