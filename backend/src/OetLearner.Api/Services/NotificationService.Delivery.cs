@@ -601,7 +601,9 @@ public sealed partial class NotificationService
         }
         else
         {
-            var actionLabel = NotificationCatalog.BuildActionLabel(eventKey);
+            var actionLabel = NotificationCatalog.TryParseKey(notificationEvent.EventKey, out var itemKey)
+                ? NotificationCatalog.BuildActionLabel(itemKey)
+                : "View details";
             textBody = BuildPlainTextEmailBody(subject, notificationEvent.Body, absoluteActionUrl, actionLabel);
             htmlBody = BuildHtmlEmailBody(subject, notificationEvent.Body, absoluteActionUrl, actionLabel);
         }
