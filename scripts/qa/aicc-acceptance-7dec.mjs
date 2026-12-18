@@ -4228,7 +4228,10 @@ async function gpHandover() {
       : l.linkedTaskId
       ? { linkedTaskId: l.linkedTaskId, profession: l.profession ?? 'auto', letterType: l.letterType ?? 'auto', letterText: l.letterText }
       : { profession: l.profession, letterType: l.letterType, taskText: l.taskText, caseNotes: l.caseNotes, todayDate: l.todayDate ?? null, letterText: l.letterText };
-    const run = await assess('GP-' + l.ref, { ...body, label: `QA GP handover ${l.ref} ${RUN_KEY}` });
+    // An assessment a cancelled run started finishes on the worker anyway; reuse it by id instead of grading again.
+    const done = l.assessmentId ? await adminTry(`${AICC}/writing/assess/${l.assessmentId}/report?format=json`) : null;
+    if (done?.id) { check('GP-' + l.ref, `reused completed assessment ${done.id} (${done.status})`, 'INFO'); printAssessment(done); }
+    const run = done?.id ? { id: done.id, view: (({ createdBy, ...v }) => v)(done), usage: [] } : await assess('GP-' + l.ref, { ...body, label: `QA GP handover ${l.ref} ${RUN_KEY}` });
     const r = run?.view?.result;
     if (run?.view?.input?.caseNotes) inputs.set(l.ref, run.view.input);
     const paidApi = (run?.view?.route ?? []).some((s) => s.provider === 'anthropic' && /serv|success|ok/i.test(String(s.outcome)));
@@ -4236,6 +4239,8 @@ async function gpHandover() {
     billed += cost;
     report.data.gpHandover.runs.push({ ref: l.ref, check: l.check, expect: l.expect, id: run?.id, status: run?.view?.status, result: r ?? null, route: run?.view?.route ?? [], cost: run?.view?.cost ?? null, usage: run?.usage ?? [] });
     say(`  ${l.ref}: ${r ? `${r.estimatedScaledScore}/500 ${r.gradeLetter} ${(r.criteria ?? []).map((c) => c.code + ':' + c.score).join(' ')}` : 'no result'}`);
+    // Other agents cancel runs in the shared admin group; saving after each letter keeps the finished grades.
+    save();
     if (paidApi || billed > cap) {
       check('GPH3', paidApi ? 'the paid API served a grade; stopping' : `billed spend ${usd(billed)} passed the cap ${usd(cap)}; stopping`, 'BLOCKED');
       return;
