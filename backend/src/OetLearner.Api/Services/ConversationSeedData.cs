@@ -47,7 +47,7 @@ public static class ConversationSeedData
             };
 
         yield return T("oet-roleplay", "medicine", "medium",
-            "Post-operative Hip Replacement — Discharge Counselling",
+            "Post-operative Hip Replacement. Discharge Counselling",
             "GP clinic, 68-year-old Mr James Wheeler 5 days after elective right total hip replacement.",
             "You are the GP. The patient is attending for discharge review and is anxious about resuming activities.",
             "Mr Wheeler has had an uncomplicated right THR. He is mobilising with a frame and taking prescribed analgesia. He is worried about driving, stairs and showering.",
@@ -58,7 +58,7 @@ public static class ConversationSeedData
             new Dictionary<string, object?> { ["gender"] = "male", ["age"] = 68, ["accent"] = "en-GB", ["tone"] = "worried" });
 
         yield return T("oet-roleplay", "medicine", "medium",
-            "Type 2 Diabetes — Lifestyle Counselling",
+            "Type 2 Diabetes: Lifestyle Counselling",
             "Primary-care consultation, 52-year-old Mrs Amara Okafor newly diagnosed with T2DM.",
             "You are the GP. Counsel the patient on lifestyle changes and starting metformin.",
             "HbA1c 8.4%. BMI 31. Strong family history. Patient is skeptical about medication and prefers to try lifestyle first.",
@@ -69,10 +69,10 @@ public static class ConversationSeedData
             new Dictionary<string, object?> { ["gender"] = "female", ["age"] = 52, ["accent"] = "en-GB", ["tone"] = "skeptical" });
 
         yield return T("oet-roleplay", "medicine", "hard",
-            "Breaking Bad News — Abnormal Mammogram",
+            "Breaking Bad News: Abnormal Mammogram",
             "Breast clinic, 46-year-old Ms Sarah Chen recalled after screening mammogram.",
             "You are the breast surgeon. Share that the mammogram showed a suspicious lesion requiring biopsy.",
-            "The patient is alone, very anxious. Family history of breast cancer. The lesion requires core biopsy — not yet a diagnosis of cancer.",
+            "The patient is alone, very anxious. Family history of breast cancer. The lesion requires core biopsy, not yet a diagnosis of cancer.",
             "Deliver the news with empathy using SPIKES, agree next steps, and provide support.",
             new[] { "Set up the conversation (private, unhurried).", "Elicit what the patient already understands.", "Give information in chunks with warning shot.", "Acknowledge and respond to emotion before facts.", "Agree a clear next step (biopsy, follow-up) and safety-net." },
             new[] { "lump that changes size", "nipple discharge/inversion", "skin changes" },
@@ -80,7 +80,7 @@ public static class ConversationSeedData
             new Dictionary<string, object?> { ["gender"] = "female", ["age"] = 46, ["accent"] = "en-GB", ["tone"] = "worried" });
 
         yield return T("oet-roleplay", "medicine", "easy",
-            "Medication Counselling — Starting Statin",
+            "Medication Counselling: Starting Statin",
             "GP clinic, 59-year-old Mr David Thompson with raised cardiovascular risk.",
             "You are the GP. Counsel the patient on starting atorvastatin 20 mg once daily.",
             "QRisk 15%. No contraindications. Patient read online articles about statin side-effects and is hesitant.",
@@ -92,7 +92,7 @@ public static class ConversationSeedData
 
         yield return T("oet-handover", "medicine", "medium",
             "ED Night → Day Handover: Chest Pain Awaiting Troponin",
-            "Emergency Department — 07:30 handover.",
+            "Emergency Department, 07:30 handover.",
             "You are the outgoing night SHO handing over a patient to the day team.",
             "Mrs Sarah Chen, 45, came in at 04:00 with central chest pain. ECG non-specific. First troponin pending. On 2L oxygen, obs stable. Family history of IHD.",
             "Deliver a structured ISBAR handover with a clear ask.",
@@ -103,7 +103,7 @@ public static class ConversationSeedData
 
         yield return T("oet-handover", "medicine", "hard",
             "Ward Handover: Post-op Sepsis Risk",
-            "Surgical ward — shift handover.",
+            "Surgical ward: shift handover.",
             "You are the outgoing registrar handing over to the on-call team.",
             "Mr Khaled Ahmed, 71, day 2 post laparoscopic cholecystectomy. NEWS 6 at 18:00 (temp 38.4, HR 108). Started IV co-amoxiclav. Bloods sent.",
             "Deliver a safe, prioritised handover with explicit escalation triggers.",
@@ -113,7 +113,7 @@ public static class ConversationSeedData
             new Dictionary<string, object?> { ["gender"] = "male", ["age"] = 40, ["accent"] = "en-GB", ["tone"] = "neutral" });
 
         yield return T("oet-roleplay", "nursing", "medium",
-            "Falls Prevention — Elderly Inpatient",
+            "Falls Prevention: Elderly Inpatient",
             "Geriatric ward, 82-year-old Mrs Eileen O'Hara recovering from UTI.",
             "You are the staff nurse. Discuss falls prevention before discharge planning.",
             "Patient has had two falls in the past year. Lives alone. Takes zopiclone at night.",
@@ -124,7 +124,7 @@ public static class ConversationSeedData
             new Dictionary<string, object?> { ["gender"] = "female", ["age"] = 82, ["accent"] = "en-GB", ["tone"] = "calm" });
 
         yield return T("oet-roleplay", "nursing", "easy",
-            "Vaccination Counselling — Anxious Parent",
+            "Vaccination Counselling: Anxious Parent",
             "Paediatric clinic, 8-week-old baby with first-time mother.",
             "You are the nurse. Address the mother's concerns before scheduled vaccinations.",
             "The mother has read online that vaccines cause autism and wants to delay.",
@@ -135,8 +135,8 @@ public static class ConversationSeedData
             new Dictionary<string, object?> { ["gender"] = "female", ["age"] = 29, ["accent"] = "en-GB", ["tone"] = "worried" });
 
         yield return T("oet-handover", "nursing", "medium",
-            "Nursing Handover — Acute Confusion Post-op",
-            "Surgical ward — nursing shift change.",
+            "Nursing Handover: Acute Confusion Post-op",
+            "Surgical ward: nursing shift change.",
             "You are the outgoing nurse handing over Mr Peter Lawson (Bay 4, Bed 2).",
             "Day 1 post hip fracture repair. New confusion since 02:00. Pulled out IV line. Family contacted.",
             "Deliver an ISBAR nursing handover highlighting safety priorities.",
@@ -146,7 +146,7 @@ public static class ConversationSeedData
             new Dictionary<string, object?> { ["gender"] = "female", ["age"] = 35, ["accent"] = "en-GB", ["tone"] = "neutral" });
 
         yield return T("oet-roleplay", "pharmacy", "medium",
-            "Warfarin Counselling — New Start",
+            "Warfarin Counselling: New Start",
             "Community pharmacy consultation room.",
             "You are the pharmacist counselling 67-year-old Mr Harold Kim newly prescribed warfarin for AF.",
             "Patient takes several OTC supplements and enjoys a daily beer.",
@@ -157,7 +157,7 @@ public static class ConversationSeedData
             new Dictionary<string, object?> { ["gender"] = "male", ["age"] = 67, ["accent"] = "en-GB", ["tone"] = "neutral" });
 
         yield return T("oet-roleplay", "pharmacy", "easy",
-            "Asthma Inhaler Technique — Review",
+            "Asthma Inhaler Technique: Review",
             "Community pharmacy, 24-year-old Ms Fatima Yusuf with poorly controlled asthma.",
             "You are the pharmacist. Review her inhaler technique and adherence.",
             "She uses the salbutamol inhaler ≥3x/week. Skips her preventer because 'it's not doing anything'.",
@@ -179,7 +179,7 @@ public static class ConversationSeedData
             new Dictionary<string, object?> { ["gender"] = "female", ["age"] = 32, ["accent"] = "en-GB", ["tone"] = "neutral" });
 
         yield return T("oet-roleplay", "dentistry", "medium",
-            "Root Canal — Informed Consent",
+            "Root Canal: Informed Consent",
             "Dental practice consultation, 45-year-old Mr John Hayes with irreversible pulpitis.",
             "You are the dentist. Obtain informed consent for root canal treatment.",
             "Patient asks for extraction instead because 'it's cheaper'. He works night shifts.",

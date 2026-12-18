@@ -65,7 +65,7 @@ public static partial class SeedData
         yield return V("cystoscopy", "Endoscopic examination of the bladder.", "Cystoscopy excluded bladder malignancy.", "procedures");
         yield return V("arthroscopy", "Endoscopic examination of a joint.", "Knee arthroscopy allowed for meniscal repair.", "procedures");
         yield return V("biopsy", "Removal of a small sample of tissue for diagnostic examination.", "An ultrasound-guided liver biopsy confirmed the diagnosis.", "procedures");
-        yield return V("aspiration", "The removal of fluid or tissue by suction.", "Therapeutic aspiration of the pleural effusion provided symptomatic relief.", "procedures", contextNotes: "'Aspiration' also denotes inhalation of foreign material — context disambiguates.");
+        yield return V("aspiration", "The removal of fluid or tissue by suction.", "Therapeutic aspiration of the pleural effusion provided symptomatic relief.", "procedures", contextNotes: "'Aspiration' also denotes inhalation of foreign material: context disambiguates.");
         yield return V("paracentesis", "Needle drainage of ascitic fluid from the peritoneal cavity.", "Therapeutic paracentesis drained 4 L of ascitic fluid.", "procedures");
         yield return V("thoracocentesis", "Needle drainage of pleural fluid from the pleural cavity.", "Ultrasound-guided thoracocentesis confirmed an exudative effusion.", "procedures");
         yield return V("lumbar puncture", "A procedure to collect cerebrospinal fluid from the lower back.", "A lumbar puncture excluded bacterial meningitis.", "procedures");

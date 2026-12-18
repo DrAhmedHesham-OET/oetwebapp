@@ -23,7 +23,7 @@ internal static class Doc04LiveSpeakingAgent
                 "the synthesised audio plus the transcript segment is streamed back to the learner (EV-SPEAK-001). The " +
                 "documented default routing for this turn loop uses Anthropic's `claude-haiku-4-5` for the patient's " +
                 "conversational replies (feature route `speaking.patient.turn.v1`) and a separate, larger model, " +
-                "`claude-sonnet-4-6`, for scoring (`speaking.score.v2`) — a deliberate split between a fast, low-latency " +
+                "`claude-sonnet-4-6`, for scoring (`speaking.score.v2`), a deliberate split between a fast, low-latency " +
                 "model for the live back-and-forth and a stronger model reserved for the assessment step that happens " +
                 "after the conversation (EV-SPEAK-002)."),
             new DocumentationSectionBlock(
@@ -54,27 +54,27 @@ internal static class Doc04LiveSpeakingAgent
                 "Separation of realtime patient behaviour from post-session scoring",
                 "The platform keeps the live persona's conversational behaviour and the eventual score in separate " +
                 "services and separate tables. `SpeakingPatientTurnService` and the persona runtime snapshot govern " +
-                "what the persona says and remembers during the live conversation; a distinct assessment pipeline — " +
+                "what the persona says and remembers during the live conversation; a distinct assessment pipeline, " +
                 "`SpeakingSimulationV11AssessmentService`, `SpeakingSimulationV11AudioAssessmentService`, and the " +
-                "`SpeakingAiAssessment` entity — runs only after the session ends, produces an advisory score " +
+                "`SpeakingAiAssessment` entity, runs only after the session ends, produces an advisory score " +
                 "(`IsAdvisory = true`), and is never the entity that drives what the persona said mid-conversation " +
                 "(EV-SPEAK-007). The scoring model itself enforces evidence, not just narrative plausibility: every " +
                 "AI-supplied criterion rationale must include a verbatim transcript quote, and " +
                 "`SpeakingAiAssessmentService` checks that the quote is an actual substring of the stored transcript " +
-                "segments before accepting it — a non-verifiable quote flips the assessment's confidence band to " +
+                "segments before accepting it, a non-verifiable quote flips the assessment's confidence band to " +
                 "`low` and flags it for tutor review rather than being presented as a confident score (EV-SPEAK-008). " +
                 "A second, independent scoring path exists for human tutors: `SpeakingTutorAssessment` is the " +
                 "authoritative record once `IsFinal` is set, and it is stored separately from the advisory AI " +
                 "assessment so the two never overwrite one another (EV-SPEAK-009)."),
             new DocumentationSectionBlock(
                 "Session lifecycle and state machine",
-                "A `SpeakingSession` moves through a guarded state machine — `WarmUp → Prep → Active → Finished`, with " +
+                "A `SpeakingSession` moves through a guarded state machine, `WarmUp → Prep → Active → Finished`, with " +
                 "`Cancelled` reachable from any non-terminal state and `Expired` reachable from `Active` on an idle " +
                 "timeout. Any attempt to skip a state (for example jumping straight from `WarmUp` to `Active`) throws " +
                 "an `invalid_state_transition` error, and the guard behaviour is checked by " +
                 "`SpeakingStateMachineGuardsTests` (EV-SPEAK-010). A two-role-play mock exam composes two of these " +
-                "sessions end to end through its own state machine — " +
-                "`Pending → Prep1 → Active1 → Finished1 → Bridge → Prep2 → Active2 → Finished2 → Aggregated` — with the " +
+                "sessions end to end through its own state machine, " +
+                "`Pending → Prep1 → Active1 → Finished1 → Bridge → Prep2 → Active2 → Finished2 → Aggregated`, with the " +
                 "final `Aggregated` state produced by `MockReportAggregationService`, which averages the two sessions' " +
                 "advisory assessments into a single combined readiness band (EV-SPEAK-011). A separate live-tutor " +
                 "session type, `SpeakingLiveRoom`, follows its own lifecycle (`Scheduled → Provisioning → Active → " +
@@ -93,11 +93,11 @@ internal static class Doc04LiveSpeakingAgent
                 "`ConversationTtsProviderSelector`); speech-to-text goes through `ISpeakingTranscriptionProvider` " +
                 "(Whisper by default); and the language-model calls for both the live persona and the scoring step " +
                 "route through a shared AI gateway (`AiProviderRegistry`, supporting Anthropic, an OpenAI-compatible " +
-                "interface, and Cloudflare Workers AI) with a documented per-feature fallback — for example the " +
+                "interface, and Cloudflare Workers AI) with a documented per-feature fallback, for example the " +
                 "patient-turn route falls back from Anthropic to OpenAI's `gpt-4o-mini` on a provider failure " +
-                "(EV-SPEAK-014). This abstraction is what allows a provider to be swapped or rolled back — the " +
+                "(EV-SPEAK-014). This abstraction is what allows a provider to be swapped or rolled back, the " +
                 "documented swap procedure is to add a new provider account, re-point one feature route to it at a " +
-                "10% rollout, monitor latency and error rate, then promote or roll back — without changing the " +
+                "10% rollout, monitor latency and error rate, then promote or roll back, without changing the " +
                 "session, persona, or scoring logic described above (EV-SPEAK-015)."),
             new DocumentationSectionBlock(
                 "Compliance, retention, and disclosure",
@@ -105,8 +105,8 @@ internal static class Doc04LiveSpeakingAgent
                 "without a versioned `SpeakingComplianceConsent` (`recording.v1`, with a separate " +
                 "`live_video_with_tutor.v1` consent for tutor video sessions), consent is stamped at session creation, " +
                 "and it is re-surfaced on every results screen (EV-SPEAK-016). Retention is time-boxed and differs by " +
-                "review path — a self-practice recording that no tutor reviews is retained for a shorter default " +
-                "window than one a tutor has reviewed — and an hourly worker (`SpeakingAudioRetentionWorker`) purges " +
+                "review path, a self-practice recording that no tutor reviews is retained for a shorter default " +
+                "window than one a tutor has reviewed, and an hourly worker (`SpeakingAudioRetentionWorker`) purges " +
                 "expired recordings and writes an audit event for each deletion (EV-SPEAK-016). Every results surface " +
                 "renders a fixed disclaimer identifying the AI score as a practice estimate, not an official OET " +
                 "score, and this disclaimer is a configured string (`SpeakingComplianceOptions.ScoreDisclaimer`) " +

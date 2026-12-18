@@ -55,7 +55,7 @@ public static partial class SeedData
                 level: spec.Level,
                 estimatedMinutes: spec.EstimatedMinutes,
                 sortOrder: spec.SortOrder,
-                sourceProvenance: $"Dr. Hesham Grammar Rulebook v1 — rule IDs {string.Join(", ", spec.RuleIds)}",
+                sourceProvenance: $"Dr. Hesham Grammar Rulebook v1: rule IDs {string.Join(", ", spec.RuleIds)}",
                 appliedRuleIds: spec.RuleIds,
                 contentBlocks: contentBlocks,
                 exercises: exercises,

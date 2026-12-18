@@ -14,29 +14,29 @@ internal static class Doc13InnovationTimeline
         [
             new DocumentationSectionBlock(
                 "How this timeline is sourced",
-                "Every date below is taken directly from a dated entry in the repository's own working records — " +
+                "Every date below is taken directly from a dated entry in the repository's own working records, " +
                 "the always-loaded contributor contract (`AGENTS.md`), the project's continuity log " +
                 "(`.github/agent-state.local.md`, which PR #269 made a local-only file; the evidence items that cite " +
                 "it are internal-only and are left out of external exports), the release changelog (`CHANGELOG.md`), the security control " +
-                "register, and the git commit history itself — rather than from memory or estimation. Where a " +
+                "register, and the git commit history itself, rather than from memory or estimation. Where a " +
                 "commit hash and date are cited, they were read directly from `git log` output against this " +
                 "checkout. This document does not claim completeness: it reports what is dated and checkable, and " +
                 "omits anything that cannot be pinned to a real source."),
             new DocumentationSectionBlock(
                 "Foundation: production infrastructure and release discipline (June–July 2026)",
-                "The platform's production storage layer — the named Docker volumes holding papers, media, user " +
-                "data and backups — was created on 2026-06-03 under the project name `oetwebsite`, and its exact " +
+                "The platform's production storage layer, the named Docker volumes holding papers, media, user " +
+                "data and backups, was created on 2026-06-03 under the project name `oetwebsite`, and its exact " +
                 "live volume names are still the ones documented today (EV-TIMELINE-001). On 2026-07-05 the " +
                 "product owner issued the platform's standing release policy, the \"Ship-It Workflow\": every " +
                 "development task is owned end-to-end by the engineer making the change, through to a verified " +
                 "live deployment, rather than stopping at \"pushed\" (EV-TIMELINE-002). That directive was not " +
-                "static — it was tightened on 2026-08-24 to close a gap where an agent could report a task done " +
+                "static, it was tightened on 2026-08-24 to close a gap where an agent could report a task done " +
                 "without having watched the deploy through to a healthy result (EV-TIMELINE-002)."),
             new DocumentationSectionBlock(
                 "August 2026: incident-driven governance and a production AI gateway",
                 "On 2026-08-24, an Antigravity-based AI gateway (v0.2) reached production, deployed as commit " +
                 "`451e7bb6c`, initially live in a degraded standby mode pending a production API key " +
-                "(EV-TIMELINE-003) — an example of shipping infrastructure ahead of activation, deliberately " +
+                "(EV-TIMELINE-003), an example of shipping infrastructure ahead of activation, deliberately " +
                 "gated rather than exposed half-configured. On 2026-09-05 the owner issued a hard rule for Android " +
                 "releases requiring every previously-live Play Store track to move together, after a real " +
                 "incident left Closed Testing users stuck seeing \"Open\" instead of \"Update\" on a stale build " +
@@ -45,13 +45,13 @@ internal static class Doc13InnovationTimeline
             new DocumentationSectionBlock(
                 "Early September 2026: a release-cadence rule and a real-money-safe grading proof",
                 "On 2026-09-04 the owner issued a standing definition of what \"cut app releases\" means for this " +
-                "platform: any agent hearing that instruction must cut all three native pathways together — " +
-                "Android, iOS and the Windows desktop updater — rather than treating it as a single-platform " +
+                "platform: any agent hearing that instruction must cut all three native pathways together, " +
+                "Android, iOS and the Windows desktop updater, rather than treating it as a single-platform " +
                 "request, and this was written down as a canonical playbook rather than left as tacit knowledge " +
                 "(EV-TIMELINE-015). The following two days produced one of the record's clearest pieces of testing " +
                 "rigor: a live production catalogue scan on 2026-09-05 against real Writing task data found 194 " +
                 "published tasks with zero yet meeting every publish gate, and on 2026-09-06 a genuine end-to-end " +
-                "Writing submission was exercised on a live learner account — an empty submission returned 201, " +
+                "Writing submission was exercised on a live learner account, an empty submission returned 201, " +
                 "was graded, and its report was retrievable; a normal submission was independently recovered to a " +
                 "real band-D grade; a retried submission resolved to the identical grade with zero duplicate credit " +
                 "debit (EV-TIMELINE-016). This is a concrete example of the platform validating a financially-" +
@@ -73,13 +73,13 @@ internal static class Doc13InnovationTimeline
                 "week. Rounds one and two (OA-01..OA-15, OA2-01..OA2-20) landed on 2026-09-13 and 2026-09-14, " +
                 "governing register, dosing-frequency wording, and letter-closure structure (EV-TIMELINE-007). A " +
                 "third round (OA3-01..OA3-05) followed on 2026-09-15, a Senior Assessor Release Audit " +
-                "(OA5-01..OA5-38) on 2026-09-16, and a cross-model audit (OA6-01..OA6-02) on 2026-09-17 — each " +
+                "(OA5-01..OA5-38) on 2026-09-16, and a cross-model audit (OA6-01..OA6-02) on 2026-09-17, each " +
                 "round shipped against its own named, versioned validator (for example " +
                 "`writing-rules.senior-assessor-audit.2026-09-16.1`, rule pack `2.4.0-senior-assessor-audit`), so " +
                 "every graded submission can be traced to the exact rule set it was checked against " +
                 "(EV-TIMELINE-008). In parallel, the same week's cross-platform parity release " +
-                "(`R-2026-09-14-PARITY-2`) cut synchronized builds across all three native shells — Android 1.4.14 " +
-                "(versionCode 9), iOS 1.4.14 (build 9), and Windows desktop 0.7.7 — from the same underlying web " +
+                "(`R-2026-09-14-PARITY-2`) cut synchronized builds across all three native shells. Android 1.4.14 " +
+                "(versionCode 9), iOS 1.4.14 (build 9), and Windows desktop 0.7.7, from the same underlying web " +
                 "deploy (EV-TIMELINE-009)."),
             new DocumentationSectionBlock(
                 "Late September 2026: governance simplification and staged feature rollout",
@@ -90,8 +90,8 @@ internal static class Doc13InnovationTimeline
                 "security-control simplification was made and recorded in the security control register: " +
                 "per-action authenticator step-up for admins was removed by owner directive, while the separation-" +
                 "of-duties permission split was explicitly retained, shipped as commit `98b43697a` " +
-                "(EV-TIMELINE-011). The same date's changelog entry records a Free Mocks program — free, credit-" +
-                "free sample attempts across Listening, Reading, Writing and Speaking — built and merged but " +
+                "(EV-TIMELINE-011). The same date's changelog entry records a Free Mocks program, free, credit-" +
+                "free sample attempts across Listening, Reading, Writing and Speaking, built and merged but " +
                 "deliberately dark-launched behind a `free_samples_enabled` feature flag rather than switched on " +
                 "for every learner immediately (EV-TIMELINE-012). The following day, 2026-09-23, three further " +
                 "pull requests merged in sequence: the Speaking free-mocks feature's final form (#241), a fix for " +
@@ -103,7 +103,7 @@ internal static class Doc13InnovationTimeline
                 "Counted directly from this checkout's own git history (`git log --since=2026-07-01 " +
                 "--until=2026-09-24 --oneline`), 1,325 commits were recorded against the repository's main " +
                 "development history between 1 July and 24 September 2026 (EV-TIMELINE-014). That is not a " +
-                "one-off release cut; it is the volume produced by the pattern shown throughout this timeline — " +
+                "one-off release cut; it is the volume produced by the pattern shown throughout this timeline, " +
                 "dated owner rulings, root-caused production fixes, and versioned validator rounds landing " +
                 "continuously across roughly twelve weeks. The record in `.github/agent-state.local.md` and " +
                 "`CHANGELOG.md` is a living one and was still being actively updated as of the date this pack was " +
@@ -113,7 +113,7 @@ internal static class Doc13InnovationTimeline
                 "project's entire recorded engineering history to date (EV-TIMELINE-017)."),
             new DocumentationSectionBlock(
                 "A consistent pattern across the record: incident, root cause, standing rule",
-                "Read end to end, this timeline is not a list of unrelated events — it shows one repeated " +
+                "Read end to end, this timeline is not a list of unrelated events, it shows one repeated " +
                 "engineering habit. A concrete production incident occurs (Closed Testing users stuck on a stale " +
                 "Android build; a Writing catalogue that looked publishable but failed every runtime gate; a " +
                 "billing/Actions block mid-release); the team traces it to a specific, named root cause rather than " +
@@ -124,8 +124,8 @@ internal static class Doc13InnovationTimeline
                 "direction, too, when a control turns out to be unnecessary friction rather than protection: the " +
                 "2026-09-22 removal of per-action authenticator step-up for admins was not a silent rollback but a " +
                 "recorded, reasoned owner decision, with the compensating control (separation-of-duties permission " +
-                "checks) explicitly named as retained (EV-TIMELINE-011). That combination — willing to add rules " +
-                "under evidence, and willing to remove them under evidence — is the throughline of this record."),
+                "checks) explicitly named as retained (EV-TIMELINE-011). That combination, willing to add rules " +
+                "under evidence, and willing to remove them under evidence, is the throughline of this record."),
         ],
         Evidence:
         [
@@ -134,7 +134,7 @@ internal static class Doc13InnovationTimeline
                 "AGENTS.md, section \"Storage Persistence\""),
             new DocumentationEvidenceSeed("EV-TIMELINE-002", DocumentationEvidenceType.DataKnowledge,
                 "The Ship-It Workflow release policy, dated 2026-07-05 and tightened 2026-08-24.",
-                "AGENTS.md, section \"Ship-It Workflow — COMPULSORY (owner directive 2026-07-05, tightened 2026-08-24)\""),
+                "AGENTS.md, section \"Ship-It Workflow, COMPULSORY (owner directive 2026-07-05, tightened 2026-08-24)\""),
             new DocumentationEvidenceSeed("EV-TIMELINE-003", DocumentationEvidenceType.DataKnowledge,
                 "Antigravity AI gateway v0.2 production deployment (commit 451e7bb6c, 2026-08-24), initially live in degraded standby pending a production API key.",
                 ".github/agent-state.local.md at 8ddbdd110^, its last tracked revision (\"Antigravity integration DEPLOYED TO PRODUCTION\" entry)",
@@ -151,16 +151,16 @@ internal static class Doc13InnovationTimeline
                 IsInternalOnly: true),
             new DocumentationEvidenceSeed("EV-TIMELINE-007", DocumentationEvidenceType.DataKnowledge,
                 "Writing Model Answer owner-clarification rounds one and two (OA-01..OA-15, OA2-01..OA2-20), dated 2026-09-13 and 2026-09-14.",
-                "AGENTS.md, section \"OET Writing Model Answers — COMPULSORY (owner directives 2026-09-13 + 2026-09-14)\""),
+                "AGENTS.md, section \"OET Writing Model Answers, COMPULSORY (owner directives 2026-09-13 + 2026-09-14)\""),
             new DocumentationEvidenceSeed("EV-TIMELINE-008", DocumentationEvidenceType.DataKnowledge,
                 "Writing Model Answer rounds three through five (OA3, 2026-09-15; Senior Assessor Audit OA5, 2026-09-16; cross-model audit OA6, 2026-09-17), each tied to a named, versioned validator and rule pack.",
-                "AGENTS.md, section \"OET Writing Model Answers — COMPULSORY\" (Owner Clarifications Round 3 / Senior Assessor Release Audit / Cross-model audit sub-sections)"),
+                "AGENTS.md, section \"OET Writing Model Answers, COMPULSORY\" (Owner Clarifications Round 3 / Senior Assessor Release Audit / Cross-model audit sub-sections)"),
             new DocumentationEvidenceSeed("EV-TIMELINE-009", DocumentationEvidenceType.Deployment,
                 "Cross-platform parity release R-2026-09-14-PARITY-2: Android 1.4.14 (versionCode 9), iOS 1.4.14 (build 9), Windows desktop 0.7.7, cut from the same web deploy.",
                 "CHANGELOG.md, section \"[R-2026-09-14-PARITY-2] - 2026-09-14\""),
             new DocumentationEvidenceSeed("EV-TIMELINE-010", DocumentationEvidenceType.DataKnowledge,
                 "Owner directive (2026-09-22) making \"flip the repo public, then use GitHub Actions\" the default CI path, with the private self-hosted runner as an optional fallback.",
-                "AGENTS.md, section \"GitHub Actions on a public-when-working repo — COMPULSORY (owner directive 2026-09-22)\""),
+                "AGENTS.md, section \"GitHub Actions on a public-when-working repo, COMPULSORY (owner directive 2026-09-22)\""),
             new DocumentationEvidenceSeed("EV-TIMELINE-011", DocumentationEvidenceType.Security,
                 "Owner-directed removal of per-action authenticator step-up for admins (2026-09-22), separation-of-duties permission split retained; shipped as commit 98b43697a and recorded as a waived control (PAY-20) in the security control register.",
                 "git log (commit 98b43697a, 2026-09-22); docs/security/control-register.json (PAY-20 waiver entry)"),

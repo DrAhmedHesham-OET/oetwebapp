@@ -98,7 +98,7 @@ public static class SpeakingDrillSeed
             Kind: SpeakingDrillKind.Opening,
             Title: "Open with a wound-check follow-up",
             InstructionText: "You're meeting Mrs Lee for a wound check. Open the conversation: greet her, "
-                + "confirm identity, state your purpose, and invite questions — all in ≤30 seconds.",
+                + "confirm identity, state your purpose, and invite questions, all in ≤30 seconds.",
             TargetCriteria: new[] { "appropriateness", "structure", "relationshipBuilding" },
             RecommendedBelow: 4),
         new DrillSeedData(
@@ -142,7 +142,7 @@ public static class SpeakingDrillSeed
             Kind: SpeakingDrillKind.Ice,
             Title: "ICE before a new cancer screening",
             InstructionText: "Before a discussion about bowel-cancer screening, draw out the patient's "
-                + "ideas, concerns, and expectations in three open prompts — one for each.",
+                + "ideas, concerns, and expectations in three open prompts: one for each.",
             TargetCriteria: new[] { "informationGathering", "patientPerspective" },
             RecommendedBelow: 3),
 
@@ -170,7 +170,7 @@ public static class SpeakingDrillSeed
             Kind: SpeakingDrillKind.LayLanguage,
             Title: "Explain 'hypertension' to a teenager",
             InstructionText: "Explain what hypertension is and why it matters to a 15-year-old patient "
-                + "in ≤30 seconds. No medical jargon — every term must be reformulated.",
+                + "in ≤30 seconds. No medical jargon, every term must be reformulated.",
             TargetCriteria: new[] { "informationGiving", "appropriateness" },
             RecommendedBelow: 4),
         new DrillSeedData(
@@ -178,7 +178,7 @@ public static class SpeakingDrillSeed
             Kind: SpeakingDrillKind.LayLanguage,
             Title: "Explain 'MRI scan' to an anxious older adult",
             InstructionText: "Describe what an MRI scan is, what the patient will experience, and how "
-                + "long it takes — in plain language a 75-year-old can repeat back.",
+                + "long it takes, in plain language a 75-year-old can repeat back.",
             TargetCriteria: new[] { "informationGiving", "patientPerspective" },
             RecommendedBelow: 4),
 
@@ -214,7 +214,7 @@ public static class SpeakingDrillSeed
             Kind: SpeakingDrillKind.CheckingUnderstanding,
             Title: "Confirm parental understanding of a fever plan",
             InstructionText: "After explaining how to manage a child's fever at home, ask the parent "
-                + "to repeat the three red-flag symptoms you described — politely and warmly.",
+                + "to repeat the three red-flag symptoms you described: politely and warmly.",
             TargetCriteria: new[] { "patientPerspective", "informationGiving" },
             RecommendedBelow: 4),
 
@@ -224,7 +224,7 @@ public static class SpeakingDrillSeed
             Kind: SpeakingDrillKind.Reassurance,
             Title: "Reassure parent about toddler fever without false certainty",
             InstructionText: "A worried parent asks: 'Is my child going to be OK?' Reassure without "
-                + "overpromising — acknowledge the fear, share what's reassuring, name what to watch for.",
+                + "overpromising: acknowledge the fear, share what's reassuring, name what to watch for.",
             TargetCriteria: new[] { "relationshipBuilding", "patientPerspective" },
             RecommendedBelow: 3),
         new DrillSeedData(
@@ -249,7 +249,7 @@ public static class SpeakingDrillSeed
             Slug: "closing-02",
             Kind: SpeakingDrillKind.Closing,
             Title: "Close after a difficult conversation",
-            InstructionText: "You've just delivered difficult news. Close the conversation safely — "
+            InstructionText: "You've just delivered difficult news. Close the conversation safely: "
                 + "name the next contact, signpost support, and offer a way to reach you.",
             TargetCriteria: new[] { "appropriateness", "relationshipBuilding" },
             RecommendedBelow: 3),
@@ -258,7 +258,7 @@ public static class SpeakingDrillSeed
         new DrillSeedData(
             Slug: "pronunciation-01",
             Kind: SpeakingDrillKind.Pronunciation,
-            Title: "Medical word stress drill — 5 terms",
+            Title: "Medical word stress drill: 5 terms",
             InstructionText: "Say each term twice, placing the primary stress correctly: paracetamol, "
                 + "hypertension, ibuprofen, antibiotic, anaesthetic.",
             TargetCriteria: new[] { "intelligibility" },

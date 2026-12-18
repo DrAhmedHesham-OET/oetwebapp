@@ -45,11 +45,11 @@ public static class SpeakingCardTypeSeed
     // databases are realigned.)
     private static readonly (string Slug, string Name, string Description)[] Types =
     {
-        ("first-visit-routine", "First visit — routine",
+        ("first-visit-routine", "First visit: routine",
             "The patient is presenting for the first time with a non-urgent problem. The candidate takes "
             + "a history from scratch, establishes the reason for attendance, and works toward a "
             + "provisional explanation and plan."),
-        ("first-visit-emergency", "First visit — emergency",
+        ("first-visit-emergency", "First visit: emergency",
             "A first presentation in an urgent or emergency setting. The candidate must calm the patient "
             + "or relative, gather the critical history quickly, and explain immediate management without "
             + "losing empathy under time pressure."),
@@ -67,8 +67,8 @@ public static class SpeakingCardTypeSeed
             "The candidate already knows this patient or has their notes to hand, so no full history is "
             + "needed. The task centres on addressing specific questions, concerns or new information."),
         ("breaking-bad-news", "Breaking bad news",
-            "The candidate delivers serious or unexpected news with appropriate pacing — a warning shot, "
-            + "silence, and emotional support — before moving to next steps (see rulebook section 06)."),
+            "The candidate delivers serious or unexpected news with appropriate pacing: a warning shot, "
+            + "silence, and emotional support, before moving to next steps (see rulebook section 06)."),
     };
 
     public static async Task SeedAsync(LearnerDbContext db, CancellationToken ct = default)

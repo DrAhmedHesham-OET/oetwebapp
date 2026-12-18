@@ -20,7 +20,7 @@ internal static class Doc10PlatformArchitecture
                 "the stack in one line: \"Frontend: Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS " +
                 "v4, motion v12. Backend: ASP.NET Core Minimal API, EF Core, PostgreSQL, SignalR. Desktop/mobile: " +
                 "Tauri 2 and Capacitor.\" (EV-PLATFORM-001). No client surface maintains its own copy of scoring " +
-                "logic, rulebook content, or entitlement state — those live once, in the backend, and every shell " +
+                "logic, rulebook content, or entitlement state, those live once, in the backend, and every shell " +
                 "reads them over the same HTTP/SignalR boundary. This single-backend shape is what makes it " +
                 "possible for one engineering change to reach web, Android, iOS and desktop users without five " +
                 "separate implementations of the same business rule."),
@@ -55,8 +55,8 @@ internal static class Doc10PlatformArchitecture
                 "hub classes under `Hubs/`, each scoped to one feature area: `AiAssistantHub`, `ConversationHub` " +
                 "(with a dedicated `ConversationHub.SpeakingRoleplay` partial for live role-play scenarios), " +
                 "`SpeakingLiveRoomHub`, `WritingCoachHub`, `WritingSubmissionHub`, and `WritingTodayHub` " +
-                "(EV-PLATFORM-017). Separating hubs by feature — a live Speaking room, a Writing coach session, " +
-                "Writing submission-status push updates, and a \"today's tasks\" feed — rather than multiplexing " +
+                "(EV-PLATFORM-017). Separating hubs by feature, a live Speaking room, a Writing coach session, " +
+                "Writing submission-status push updates, and a \"today's tasks\" feed, rather than multiplexing " +
                 "everything through one connection keeps each real-time surface independently authorizable, " +
                 "testable, and scalable, and keeps a defect in one live feature (for example a Speaking role-play " +
                 "session) from being able to affect the connection state of an unrelated one (for example Writing " +
@@ -68,9 +68,9 @@ internal static class Doc10PlatformArchitecture
                 "carved out as a distinct design and operational surface: any change to those paths is required " +
                 "to load a dedicated admin-operational-discipline instruction file first, and generic landing-page " +
                 "treatment is explicitly disallowed there (EV-PLATFORM-018). This matters architecturally because " +
-                "the admin surface is where the platform's most consequential actions live — content publishing, " +
+                "the admin surface is where the platform's most consequential actions live, content publishing, " +
                 "AI provider configuration, runtime settings, and the billing/entitlement tools referenced " +
-                "elsewhere in this pack — so it is treated as a first-class, separately governed part of the same " +
+                "elsewhere in this pack, so it is treated as a first-class, separately governed part of the same " +
                 "codebase rather than a bolt-on internal tool."),
             new DocumentationSectionBlock(
                 "Desktop and mobile: thin shells around the same web app",
@@ -84,9 +84,9 @@ internal static class Doc10PlatformArchitecture
                 "production web app URL by default, gives Android an HTTPS scheme and iOS a `capacitor` scheme, " +
                 "and ships a self-contained, network-free `error.html` recovery screen for a failed first load " +
                 "(EV-PLATFORM-005). Because the shells load the live web app rather than a bundled copy, a normal " +
-                "web deploy reaches installed apps without a new app-store build in most cases — a pattern the " +
+                "web deploy reaches installed apps without a new app-store build in most cases, a pattern the " +
                 "project's own release history records directly for a shipped fix: \"No app rebuild needed for " +
-                "any of it — Capacitor (`server.url`) and Tauri both load the remote URL.\" (EV-PLATFORM-006)."),
+                "any of it, Capacitor (`server.url`) and Tauri both load the remote URL.\" (EV-PLATFORM-006)."),
             new DocumentationSectionBlock(
                 "Storage: an abstraction built for a vendor swap, not a single vendor",
                 "Media and user files never touch the filesystem directly from application code. The interface " +
@@ -96,7 +96,7 @@ internal static class Doc10PlatformArchitecture
                 "`File.*` or `Path.*` directly\" (EV-PLATFORM-007). Two concrete implementations exist today: " +
                 "`LocalFileStorage`, which resolves opaque POSIX-style storage keys to disk paths with explicit " +
                 "path-traversal guards, and `S3CompatibleFileStorage`, whose own header comment names the vendors " +
-                "it already targets by configuration alone — AWS S3, DigitalOcean Spaces, and Cloudflare R2 — " +
+                "it already targets by configuration alone, AWS S3, DigitalOcean Spaces, and Cloudflare R2, " +
                 "switched purely via a `Storage:Provider` setting with no code change (EV-PLATFORM-008). The same " +
                 "discipline extends to where content physically lives: production papers, media, user data and " +
                 "backups live in named Docker volumes that are independent of the web/API containers, so " +
@@ -106,7 +106,7 @@ internal static class Doc10PlatformArchitecture
                 "Data platform: PostgreSQL with pgvector, configuration as an audited resource",
                 "The database is PostgreSQL end to end, and the project's own continuous-integration contract " +
                 "specifies that backend test runs execute sharded against a real \"Postgres/pgvector\" instance " +
-                "rather than a generic in-memory stand-in (EV-PLATFORM-013) — the `pgvector` extension is what " +
+                "rather than a generic in-memory stand-in (EV-PLATFORM-013), the `pgvector` extension is what " +
                 "backs similarity/embedding-style lookups anywhere the platform needs them, run against the same " +
                 "engine used in production rather than emulated. Configuration and secrets are treated with the " +
                 "same seriousness as data: the platform's engineering rule states that \"runtime settings/secrets: " +
@@ -114,17 +114,17 @@ internal static class Doc10PlatformArchitecture
                 "audit on writes\" (EV-PLATFORM-013). That is a deliberate design choice above a plain " +
                 "`appsettings.json`/environment-variable model: a setting an administrator changes at runtime is " +
                 "encrypted at rest, falls back to environment configuration only when no database override exists, " +
-                "and every write is audited — so \"who changed this API key or feature flag, and when\" is always " +
+                "and every write is audited, so \"who changed this API key or feature flag, and when\" is always " +
                 "answerable from the database itself, not from server access logs or tribal knowledge."),
             new DocumentationSectionBlock(
                 "Content pipeline: provenance and publish gates around every uploaded asset",
-                "Exam content — Reading papers, Listening audio, and every other media asset a candidate can see — " +
+                "Exam content, Reading papers, Listening audio, and every other media asset a candidate can see, " +
                 "does not become visible to a learner the moment a file is uploaded. The platform's own invariant " +
                 "for this is explicit: \"Content uploads: use `ContentPaper -> ContentPaperAsset -> MediaAsset`, " +
                 "chunked admin upload endpoints, `IFileStorage`, provenance, publish gates, and audit events\" " +
                 "(EV-PLATFORM-014). Reading this literally: an uploaded file is not itself the published artifact; " +
                 "it is wrapped in a `MediaAsset` record, attached to a `ContentPaperAsset`, and only surfaced " +
-                "through a `ContentPaper` once an explicit publish step has run — with the chunked-upload mechanism " +
+                "through a `ContentPaper` once an explicit publish step has run, with the chunked-upload mechanism " +
                 "so a large audio or PDF file does not require a single, fragile HTTP request, and with an audit " +
                 "trail recording who published what and when. This three-table indirection is what lets the " +
                 "storage-vendor abstraction described above and the content-visibility rules described elsewhere " +
@@ -139,8 +139,8 @@ internal static class Doc10PlatformArchitecture
                 "of-materials and software-composition-analysis scanning is a standing, automated part of the " +
                 "pipeline rather than an ad hoc or manual step (EV-PLATFORM-015). Second, the release process does " +
                 "not consider a deploy complete on the strength of a green build alone: the platform's own release " +
-                "procedure requires confirming a specific, named set of live endpoints after every deploy — the " +
-                "web app's `/api/health` route, the API's `/health/ready` and `/health/live` routes — and checking " +
+                "procedure requires confirming a specific, named set of live endpoints after every deploy, the " +
+                "web app's `/api/health` route, the API's `/health/ready` and `/health/live` routes, and checking " +
                 "that the running VPS container images carry the exact commit SHA that was just built, before the " +
                 "task is considered shipped (EV-PLATFORM-016). Both mechanisms exist specifically because a build " +
                 "that compiles is not proof that the right version of the right code is what learners are actually " +
@@ -152,8 +152,8 @@ internal static class Doc10PlatformArchitecture
                 "sets the .NET SDK floor at `10.0.201`, and the CI workflows install Node 22 and .NET 10.0.x " +
                 "(EV-PLATFORM-020). Frontend and backend also have separate, documented local ports (the Next.js " +
                 "dev server on 3000 and the API on 5198), and the desktop and " +
-                "mobile shells have their own additional toolchain requirements layered on top — `rustup` and " +
-                "WebView2/MSVC for the Tauri desktop build, JDK 21 for Capacitor's Android build — reflecting that " +
+                "mobile shells have their own additional toolchain requirements layered on top, `rustup` and " +
+                "WebView2/MSVC for the Tauri desktop build, JDK 21 for Capacitor's Android build, reflecting that " +
                 "each shell, while thin at runtime, still has a real native build pipeline behind it " +
                 "(EV-PLATFORM-020). Pinning these versions is what makes the GitHub Actions build environment " +
                 "reproducible against the same versions a developer would use locally to inspect and edit code."),
@@ -166,7 +166,7 @@ internal static class Doc10PlatformArchitecture
                 "`qa-smoke.yml` runs against the containerized `docker-compose.desktop.yml` stack " +
                 "(EV-PLATFORM-021). At full scale in CI, this becomes " +
                 "substantial: the contributor contract states that \"a full QA Smoke (13 e2e shards + " +
-                "backend + frontend, parallel on hosted infra) takes roughly an hour\" (EV-PLATFORM-021) — a " +
+                "backend + frontend, parallel on hosted infra) takes roughly an hour\" (EV-PLATFORM-021), a " +
                 "concrete, quantified description of the test suite's real size, not an approximation. Test " +
                 "execution is explicitly confined to GitHub Actions under the same compute-location policy " +
                 "described below, so this sharded, hour-long verification pass runs on disposable CI infrastructure " +
@@ -181,7 +181,7 @@ internal static class Doc10PlatformArchitecture
                 "runs as a native `pnpm run dev` process for fast iteration rather than being rebuilt inside a " +
                 "container on every change (EV-PLATFORM-022). A single documented launcher, `start-dev.ps1`, brings " +
                 "up the Podman database-and-API stack, waits for the API health check, and then starts the native " +
-                "Next.js process (EV-PLATFORM-022). This mirrors the same principle seen at production scale — infrastructure that " +
+                "Next.js process (EV-PLATFORM-022). This mirrors the same principle seen at production scale, infrastructure that " +
                 "genuinely benefits from container isolation (a database, a backend API) is containerized, while " +
                 "the process a developer is actively iterating on is not forced through a container rebuild loop " +
                 "just for consistency's sake."),
@@ -191,7 +191,7 @@ internal static class Doc10PlatformArchitecture
                 "the web and API images, pushes them to GHCR and rolls them out blue/green on the VPS; the " +
                 "contributor contract states the VPS's side of that in one line: \"The VPS ... only pulls prebuilt " +
                 "GHCR images and runs health gates.\" (EV-PLATFORM-004). This is not " +
-                "just policy prose — the concrete workflow files exist in `.github/workflows/`, including " +
+                "just policy prose, the concrete workflow files exist in `.github/workflows/`, including " +
                 "`build-images.yml` (web + API build → GHCR) plus `production-deploy.yml` (migrations + VPS blue/green deploy with a health gate), `qa-smoke.yml` " +
                 "(sharded frontend Vitest/lint/typecheck/build and backend `dotnet test` against Postgres/" +
                 "pgvector) and `mobile-ci.yml` (mobile/Android build), each named as an authorized CI entry point " +
@@ -222,7 +222,7 @@ internal static class Doc10PlatformArchitecture
                 "`--no-build` (EV-PLATFORM-019). Keeping these files explicit and separate, instead of one compose file " +
                 "with runtime flags, is what makes it possible to state precisely, in the deployment pipeline described " +
                 "above, that the production VPS runs prebuilt images and never builds from source on the normal deploy " +
-                "path — the separation is enforced by which file and which flags the deploy workflow uses, not by " +
+                "path, the separation is enforced by which file and which flags the deploy workflow uses, not by " +
                 "developer discipline alone."),
             new DocumentationSectionBlock(
                 "Environment separation: where computation is, and is not, allowed to run",
@@ -231,14 +231,14 @@ internal static class Doc10PlatformArchitecture
                 "a non-negotiable, owner-issued rule: \"Local dev machine = READ + INSPECT + EDIT + COMMIT + PUSH " +
                 "only. GitHub Actions = BUILD + RUN + TEST + LINT + TYPECHECK + ANALYZE + GENERATE + VERIFY + " +
                 "PACKAGE. Production VPS = DEPLOY + SERVE PRODUCTION ONLY.\" with an explicit statement that there " +
-                "are \"no discretionary exceptions\" and that hidden local compute paths — local Docker, WSL, " +
-                "local VMs, background processes, or subagents — are not permitted workarounds (EV-PLATFORM-012). " +
+                "are \"no discretionary exceptions\" and that hidden local compute paths, local Docker, WSL, " +
+                "local VMs, background processes, or subagents, are not permitted workarounds (EV-PLATFORM-012). " +
                 "The deployment guide describes the production VPS as a shared host and forbids source builds and " +
                 "test runs there because they \"bypass the production digest-input gate and can overload the shared " +
                 "host\", which is why the VPS is restricted to pulling prebuilt images and running health checks " +
                 "rather than doing any building, testing, or ad hoc debugging " +
-                "(EV-PLATFORM-004). Together, this gives the platform three cleanly separated environments — " +
-                "development, verification, and production — with the verification stage running on disposable, " +
+                "(EV-PLATFORM-004). Together, this gives the platform three cleanly separated environments, " +
+                "development, verification, and production, with the verification stage running on disposable, " +
                 "auditable CI infrastructure rather than on the machine serving live learners."),
         ],
         Evidence:
@@ -291,7 +291,7 @@ internal static class Doc10PlatformArchitecture
                 ".github/workflows/sbom-sca.yml (file present in this checkout)"),
             new DocumentationEvidenceSeed("EV-PLATFORM-016", DocumentationEvidenceType.Reliability,
                 "The release procedure's mandatory post-deploy live verification: the web app's /api/health route and the API's /health/ready and /health/live routes must return healthy, and the running VPS image tags must match the deployed commit SHA, before a task is considered shipped.",
-                "AGENTS.md, section \"Ship-It Workflow — COMPULSORY\" (step 6)"),
+                "AGENTS.md, section \"Ship-It Workflow, COMPULSORY\" (step 6)"),
             new DocumentationEvidenceSeed("EV-PLATFORM-017", DocumentationEvidenceType.Code,
                 "Seven named SignalR hub classes, each scoped to one real-time feature area (AI assistant, conversation/speaking role-play, Speaking live room, Writing coach, Writing submission status, Writing today feed).",
                 "backend/src/OetLearner.Api/Hubs/ (AiAssistantHub.cs, ConversationHub.cs, ConversationHub.SpeakingRoleplay.cs, SpeakingLiveRoomHub.cs, WritingCoachHub.cs, WritingSubmissionHub.cs, WritingTodayHub.cs)"),
@@ -306,7 +306,7 @@ internal static class Doc10PlatformArchitecture
                 "package.json (packageManager); global.json; README.md, sections \"Rust toolchain (desktop)\" and \"Local Baseline\"; .github/workflows/qa-smoke.yml, build-images.yml and production-deploy.yml (setup-node 22, setup-dotnet 10.0.x); .github/workflows/mobile-ci.yml (JAVA_VERSION '21'); .github/workflows/tauri-ci.yml (dtolnay/rust-toolchain@stable)"),
             new DocumentationEvidenceSeed("EV-PLATFORM-021", DocumentationEvidenceType.Testing,
                 "The frontend test layering (Vitest unit tests via pnpm test; a Playwright smoke matrix via pnpm run test:e2e:smoke, run by qa-smoke.yml against the docker-compose.desktop.yml stack) and the quantified full QA Smoke run size (13 e2e shards plus backend and frontend, parallel on hosted infra, roughly one hour).",
-                "package.json (scripts test, test:e2e:smoke); .github/workflows/qa-smoke.yml (e2e-smoke job); AGENTS.md, section \"GitHub Actions on a public-when-working repo — COMPULSORY\""),
+                "package.json (scripts test, test:e2e:smoke); .github/workflows/qa-smoke.yml (e2e-smoke job); AGENTS.md, section \"GitHub Actions on a public-when-working repo, COMPULSORY\""),
             new DocumentationEvidenceSeed("EV-PLATFORM-022", DocumentationEvidenceType.Architecture,
                 "Local development model: a Podman stack (docker-compose.hotreload.yml) for the database and API on port 8080, reached by a native pnpm run dev frontend through NEXT_PUBLIC_API_BASE_URL in .env.local, both brought up by the start-dev.ps1 launcher.",
                 "docs/QUICK-START.md; start-dev.ps1; docker-compose.hotreload.yml"),

@@ -17,12 +17,12 @@ internal static class Doc06LearningCompanion
                 "The AI Learning Companion is documented as a 184-feature programme (F-001 through F-184) converted " +
                 "from a source specification, \"AI Learning Companion Master Specification v3.0\", into implementation " +
                 "guidance under `docs/ai-learning-companion/` (EV-COMPANION-001). A 41-row source-coverage index maps " +
-                "every specification section — onboarding, knowledge grounding, adaptive planning, teaching modes, " +
-                "monetisation, trust/safety, QA and release sequencing — to its implementation destination document, " +
+                "every specification section, onboarding, knowledge grounding, adaptive planning, teaching modes, " +
+                "monetisation, trust/safety, QA and release sequencing, to its implementation destination document, " +
                 "so no requirement from the source pack is silently dropped (EV-COMPANION-002). The programme's own " +
                 "operating rule, restated in the repository's always-loaded agent contract, is explicit: reuse the " +
                 "platform's existing authentication, entitlement, credit and rulebook systems rather than building a " +
-                "second product, and never invent a `TO VERIFY` value — a legal, pricing, calibration or content-" +
+                "second product, and never invent a `TO VERIFY` value, a legal, pricing, calibration or content-" +
                 "inventory fact the specification deliberately leaves open (EV-COMPANION-003). The shipped, " +
                 "candidate-facing default persona name in code is \"Sami\", configurable via " +
                 "`Companion:PersonaName` so it never hard-codes a literal the platform " +
@@ -35,8 +35,8 @@ internal static class Doc06LearningCompanion
                 "of the 184 features as EXISTS, PARTIAL, MISSING, BLOCKED or DEFERRED_BY_SOURCE, with the exact " +
                 "repository evidence and outstanding gap named for each (EV-COMPANION-005). At that audit date the " +
                 "count was 42 EXISTS, 83 PARTIAL, 53 MISSING, 3 BLOCKED and 3 DEFERRED_BY_SOURCE. Several items the " +
-                "audit recorded as MISSING at the time — knowledge retrieval, entitlement-before-retrieval " +
-                "filtering, and exam-mode awareness during a protected attempt — are implemented and covered by " +
+                "audit recorded as MISSING at the time, knowledge retrieval, entitlement-before-retrieval " +
+                "filtering, and exam-mode awareness during a protected attempt, are implemented and covered by " +
                 "dedicated regression tests in the current codebase (see \"What has since closed\" below), which is " +
                 "the kind of gap this documentation pack is required to state plainly rather than leave stale."),
             new DocumentationSectionBlock(
@@ -44,32 +44,32 @@ internal static class Doc06LearningCompanion
                 "The companion does not introduce a second identity system: it reads the same learner record, " +
                 "profession, exam goal and entitlement snapshot the rest of the platform uses. Companion-specific " +
                 "memory is modelled explicitly as durable rows rather than opaque chat history. `CompanionPreference` " +
-                "stores one row per learner — teaching style, explanation depth, English-only mode and worked-" +
-                "example preference — keyed directly on the user id because \"this learner's preferences\" is " +
+                "stores one row per learner, teaching style, explanation depth, English-only mode and worked-" +
+                "example preference, keyed directly on the user id because \"this learner's preferences\" is " +
                 "exactly one thing, not a history of them (EV-COMPANION-006). Notes and vocabulary bookmarks the " +
                 "companion writes on the learner's behalf are tagged with the writing feature code, and " +
                 "`CompanionLearnerEndpoints` exposes them back to the learner: `GET /v1/companion/memory` lists them, " +
                 "`DELETE /v1/companion/memory/notes/{id}` and `.../bookmarks/{id}` remove one at a time, `DELETE " +
-                "/v1/companion/memory` resets the learner's companion data — notes, bookmarks, structured learning " +
-                "memory and Error DNA — and reports how many rows of each it removed, and `GET /v1/companion/memory/export` " +
+                "/v1/companion/memory` resets the learner's companion data, notes, bookmarks, structured learning " +
+                "memory and Error DNA, and reports how many rows of each it removed, and `GET /v1/companion/memory/export` " +
                 "returns a downloadable " +
                 "JSON file with no user-identifying fields in the payload itself (EV-COMPANION-007). Rows are scoped " +
                 "by both id and user id on every delete, so a note id belonging to a different learner reads as " +
-                "not-found rather than a successful cross-account delete — an isolation property that " +
+                "not-found rather than a successful cross-account delete, an isolation property that " +
                 "`CompanionMemoryIsolationTests` and `CompanionMultiLearnerIsolationTests` exercised directly " +
                 "(EV-COMPANION-008). Those two suites, and every other automated test in this repository, were " +
                 "deleted on 8 Oct 2026 by owner directive; the isolation property still holds in the code, but it is " +
-                "no longer verified automatically — it is confirmed by manual QA."),
+                "no longer verified automatically, it is confirmed by manual QA."),
             new DocumentationSectionBlock(
                 "Knowledge grounding: entitlement-safe retrieval over an indexed corpus",
-                "The companion's knowledge base is a real, migrated data model — `CompanionSource`, `CompanionChunk` " +
-                "and `CompanionKnowledgeRelease` — defined in `LearnerDbContext.Companion.cs`. Sources carry a state, " +
+                "The companion's knowledge base is a real, migrated data model, `CompanionSource`, `CompanionChunk` " +
+                "and `CompanionKnowledgeRelease`, defined in `LearnerDbContext.Companion.cs`. Sources carry a state, " +
                 "authority class, profession and entitlement-scope column, indexed together specifically so the " +
                 "retrieval prefilter can select on them before any vector search runs; chunks carry a pgvector " +
                 "`vector(1536)` embedding column under PostgreSQL and are ignored under the SQLite/in-memory test " +
                 "providers that cannot represent that type (EV-COMPANION-009). Retrieval itself is implemented in " +
                 "`CompanionRetriever`, whose own code comment states the security model directly: \"the ordering is " +
-                "the security control\" — candidate sources are narrowed by the entitlement prefilter first, and a " +
+                "the security control\", candidate sources are narrowed by the entitlement prefilter first, and a " +
                 "source demanding a scope the learner lacks is dropped before it can be searched at all " +
                 "(EV-COMPANION-010). Retrieval caps verbatim reproduction per source (1,200 characters, at most " +
                 "three chunks) so the companion teaches from a rule rather than reprinting it, and a companion-" +
@@ -94,14 +94,14 @@ internal static class Doc06LearningCompanion
                 "rating per skill) as the substrate for a mastery map (EV-COMPANION-015). The audit records these as " +
                 "already shipping (`EXISTS`) and marks the genuine new work as a mastery-map naming/decay layer over " +
                 "the existing Elo ratings, plus a structured, provenance-carrying error taxonomy (\"Error DNA\") on " +
-                "top of the existing review-item and rulebook-finding substrate — both recorded `MISSING` at the " +
+                "top of the existing review-item and rulebook-finding substrate, both recorded `MISSING` at the " +
                 "audit date and not independently re-verified as closed here."),
             new DocumentationSectionBlock(
                 "Cross-skill integration: one companion, not four separate assistants",
                 "The companion is designed to sit across Writing, Reading, Listening and Speaking rather than as a " +
                 "standalone chat page. `CompanionPromptComposer` builds one system prompt per turn from the " +
                 "learner's current context, retrieved evidence and a fixed set of non-negotiable boundary sections " +
-                "— surface awareness (what screen/question/video the learner is on), action rules (the model may " +
+                ", surface awareness (what screen/question/video the learner is on), action rules (the model may " +
                 "resolve a destination through a server-side tool but must never compose a link itself), teaching " +
                 "boundaries and consequence rules for anything touching money, saved state or a declared real-exam " +
                 "attempt (EV-COMPANION-016). `CompanionContextResolver` assembles this turn context from the systems " +
@@ -119,21 +119,21 @@ internal static class Doc06LearningCompanion
             new DocumentationSectionBlock(
                 "Commercial gating and independent kill switches",
                 "Companion access is a deliberate, admin-controlled grant rather than an automatic feature of every " +
-                "plan. `CompanionAccessResolver.ResolveAsync` — the one gate, reused by the learner session, the chat " +
-                "turn itself and the operator read — checks, in order: a per-USER override carrying provenance and an " +
+                "plan. `CompanionAccessResolver.ResolveAsync`, the one gate, reused by the learner session, the chat " +
+                "turn itself and the operator read, checks, in order: a per-USER override carrying provenance and an " +
                 "optional expiry (`/admin/companion/access/users/{userId}`, so an operator can enable a " +
                 "non-eligible learner, disable an eligible one, or grant access that lapses on its own); whether the " +
                 "companion module is enabled for the learner's plan (a durable admin override table, surfaced at " +
                 "`/admin/companion/access`, takes precedence over the catalogue snapshot so a nightly catalogue " +
                 "reseed cannot silently revoke an admin-made grant); the AI quota policy for kill-switch and " +
-                "platform-only-key state; and the plan's allowed-feature list — returning the first blocking reason " +
+                "platform-only-key state; and the plan's allowed-feature list, returning the first blocking reason " +
                 "in the same order the gateway itself applies them, so the learner sees an upgrade card rather than " +
                 "a chat box that fails on the first message (EV-COMPANION-020). Token caps are deliberately NOT part " +
                 "of this gate: Sami chat is included with an eligible package rather than metered (§1.2/§9), so a " +
                 "cap must never show a paywall the learner is not actually stopped by. Independently of commercial gating, " +
                 "`ICompanionFeatureFlags` exposes five separate operator switches backed by the platform's existing " +
-                "feature-flag table — master enable, retrieval, typed actions, new credit consumption, and numeric " +
-                "score display — so an operator can disable one dimension of companion behaviour from `/admin/flags` " +
+                "feature-flag table, master enable, retrieval, typed actions, new credit consumption, and numeric " +
+                "score display, so an operator can disable one dimension of companion behaviour from `/admin/flags` " +
                 "without a deploy (EV-COMPANION-021). The numeric-score-display flag exists specifically to keep a " +
                 "companion-asserted Writing/Speaking band estimate switched off until an approved calibration gate " +
                 "passes; this is a documented, currently-open `TO VERIFY` gate (TV-006/TV-007), not a design gap " +
@@ -218,7 +218,7 @@ internal static class Doc06LearningCompanion
                 "Companion voice service built on existing ASR/TTS provider selectors, capped at 1,500 spoken characters.",
                 "backend/src/OetLearner.Api/Services/Companion/CompanionVoiceService.cs"),
             new DocumentationEvidenceSeed("EV-COMPANION-020", DocumentationEvidenceType.Security,
-                "Ordered access-resolution gate: per-user override with provenance and expiry, plan module grant/override, quota kill switch, allowed-feature list (token caps deliberately excluded — Sami chat is included, not metered).",
+                "Ordered access-resolution gate: per-user override with provenance and expiry, plan module grant/override, quota kill switch, allowed-feature list (token caps deliberately excluded. Sami chat is included, not metered).",
                 "backend/src/OetLearner.Api/Services/Companion/CompanionAccessResolver.cs (ResolveAsync)"),
             new DocumentationEvidenceSeed("EV-COMPANION-021", DocumentationEvidenceType.Reliability,
                 "Independent companion kill switches (enable, retrieval, actions, credit consumption, score display) backed by the platform feature-flag table.",

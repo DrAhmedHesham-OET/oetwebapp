@@ -19,7 +19,7 @@ public static partial class SeedData
                 Code = "oet",
                 Label = "OET",
                 ScoringModel = "0-500-letter",
-                Description = "Occupational English Test — healthcare professional English proficiency assessment.",
+                Description = "Occupational English Test: healthcare professional English proficiency assessment.",
                 SubtestConfigJson = JsonSupport.Serialize(new[]
                 {
                     new { code = "writing", label = "Writing", duration = 45, isProfessionSpecific = true },
@@ -42,7 +42,7 @@ public static partial class SeedData
                 Code = "ielts",
                 Label = "IELTS Academic",
                 ScoringModel = "0-9-band",
-                Description = "International English Language Testing System — Academic module for university and professional registration.",
+                Description = "International English Language Testing System. Academic module for university and professional registration.",
                 SubtestConfigJson = JsonSupport.Serialize(new[]
                 {
                     new { code = "writing", label = "Writing", duration = 60, isProfessionSpecific = false },
@@ -65,7 +65,7 @@ public static partial class SeedData
                 Code = "pte",
                 Label = "PTE Academic",
                 ScoringModel = "10-90",
-                Description = "Pearson Test of English Academic — computer-based, AI-scored English proficiency test.",
+                Description = "Pearson Test of English Academic: computer-based, AI-scored English proficiency test.",
                 SubtestConfigJson = JsonSupport.Serialize(new[]
                 {
                     new { code = "speaking_writing", label = "Speaking & Writing", duration = 67, isProfessionSpecific = false },
@@ -116,7 +116,7 @@ public static partial class SeedData
             {
                 Code = "pte",
                 Label = "PTE Academic",
-                Description = "Pearson Test of English Academic — a computer-based test accepted by universities and governments worldwide.",
+                Description = "Pearson Test of English Academic: a computer-based test accepted by universities and governments worldwide.",
                 SubtestDefinitionsJson = """[{"code":"speaking_writing","label":"Speaking & Writing","durationMinutes":77},{"code":"reading","label":"Reading","durationMinutes":32},{"code":"listening","label":"Listening","durationMinutes":45}]""",
                 ScoringSystemJson = """{"scale":"10-90","passing":50}""",
                 TimingsJson = """{"speaking_writing":77,"reading":32,"listening":45}""",
@@ -128,7 +128,7 @@ public static partial class SeedData
             {
                 Code = "cambridge",
                 Label = "Cambridge English",
-                Description = "Cambridge English Qualifications (B2 First, C1 Advanced, C2 Proficiency) — globally recognised by universities and employers.",
+                Description = "Cambridge English Qualifications (B2 First, C1 Advanced, C2 Proficiency): globally recognised by universities and employers.",
                 SubtestDefinitionsJson = """[{"code":"reading_use","label":"Reading & Use of English","durationMinutes":75},{"code":"writing","label":"Writing","durationMinutes":80},{"code":"listening","label":"Listening","durationMinutes":40},{"code":"speaking","label":"Speaking","durationMinutes":15}]""",
                 ScoringSystemJson = """{"scale":"CEFR","levels":["B2","C1","C2"],"scores":{"B2":{"min":160,"max":179},"C1":{"min":180,"max":199},"C2":{"min":200,"max":230}}}""",
                 TimingsJson = """{"reading_use":75,"writing":80,"listening":40,"speaking":15}""",
@@ -140,7 +140,7 @@ public static partial class SeedData
             {
                 Code = "toefl",
                 Label = "TOEFL iBT",
-                Description = "Test of English as a Foreign Language (internet-based) — the world's most widely accepted English proficiency test.",
+                Description = "Test of English as a Foreign Language (internet-based): the world's most widely accepted English proficiency test.",
                 SubtestDefinitionsJson = """[{"code":"reading","label":"Reading","durationMinutes":54},{"code":"listening","label":"Listening","durationMinutes":41},{"code":"speaking","label":"Speaking","durationMinutes":17},{"code":"writing","label":"Writing","durationMinutes":50}]""",
                 ScoringSystemJson = """{"scale":"0-120","sectionMax":30,"passing":80}""",
                 TimingsJson = """{"reading":54,"listening":41,"speaking":17,"writing":50}""",
@@ -215,9 +215,9 @@ public static partial class SeedData
             new VocabularyTerm { Id = "vt-014", Term = "ambulate", Definition = "To walk or be able to walk; to move around under one's own power.", ExampleSentence = "The physiotherapist documented that the patient could ambulate 20 metres with a walking frame.", ContextNotes = "Common in rehabilitation and nursing notes.", ExamTypeCode = "oet", Category = "clinical_communication", SynonymsJson = """["walk","mobilise","move independently"]""", CollocationsJson = """["ambulate independently","ambulate with assistance","unable to ambulate"]""", RelatedTermsJson = """["mobilisation","gait","transfers"]""", Status = "active" },
             new VocabularyTerm { Id = "vt-015", Term = "haemorrhage", Definition = "Escape of blood from a ruptured blood vessel; heavy bleeding.", ExampleSentence = "Emergency surgery was required due to post-partum haemorrhage.", ContextNotes = "Australian/UK spelling; US spelling is 'hemorrhage'.", ExamTypeCode = "oet", Category = "medical", SynonymsJson = """["bleeding","hemorrhage","blood loss"]""", CollocationsJson = """["postpartum haemorrhage","intracranial haemorrhage","subarachnoid haemorrhage","major haemorrhage"]""", RelatedTermsJson = """["coagulopathy","transfusion","haemostasis"]""", Status = "active" },
             new VocabularyTerm { Id = "vt-016", Term = "nausea", Definition = "A feeling of sickness with an inclination to vomit.", ExampleSentence = "The patient reported persistent nausea and one episode of vomiting following chemotherapy.", ContextNotes = "Distinguish from vomiting (emesis); both may need to be reported in OET writing tasks.", ExamTypeCode = "oet", Category = "medical", SynonymsJson = """["queasiness","sickness","feeling sick"]""", CollocationsJson = """["nausea and vomiting","persistent nausea","intractable nausea","post-operative nausea"]""", RelatedTermsJson = """["emesis","antiemetic","dyspepsia"]""", Status = "active" },
-            new VocabularyTerm { Id = "vt-017", Term = "aspiration", Definition = "The inhalation of food, liquid, or foreign material into the airway; or the act of drawing fluid out of a body cavity.", ExampleSentence = "The patient was at high risk of aspiration due to impaired swallowing function.", ContextNotes = "Dual meaning — context determines which sense is intended.", ExamTypeCode = "oet", Category = "medical", SynonymsJson = """["inhalation","silent aspiration"]""", CollocationsJson = """["aspiration risk","aspiration pneumonia","silent aspiration","aspiration of fluid"]""", RelatedTermsJson = """["dysphagia","choking","pneumonia"]""", Status = "active" },
+            new VocabularyTerm { Id = "vt-017", Term = "aspiration", Definition = "The inhalation of food, liquid, or foreign material into the airway; or the act of drawing fluid out of a body cavity.", ExampleSentence = "The patient was at high risk of aspiration due to impaired swallowing function.", ContextNotes = "Dual meaning: context determines which sense is intended.", ExamTypeCode = "oet", Category = "medical", SynonymsJson = """["inhalation","silent aspiration"]""", CollocationsJson = """["aspiration risk","aspiration pneumonia","silent aspiration","aspiration of fluid"]""", RelatedTermsJson = """["dysphagia","choking","pneumonia"]""", Status = "active" },
             new VocabularyTerm { Id = "vt-018", Term = "arrhythmia", Definition = "An irregular or abnormal heart rhythm.", ExampleSentence = "The ECG confirmed a new arrhythmia that required urgent cardiology review.", ContextNotes = "Umbrella term encompassing tachycardia, bradycardia, fibrillation, etc.", ExamTypeCode = "oet", Category = "medical", SynonymsJson = """["dysrhythmia","irregular heartbeat","cardiac dysrhythmia"]""", CollocationsJson = """["cardiac arrhythmia","arrhythmia management","ventricular arrhythmia","atrial arrhythmia"]""", RelatedTermsJson = """["atrial fibrillation","tachycardia","bradycardia","ECG"]""", Status = "active" },
-            new VocabularyTerm { Id = "vt-019", Term = "benign", Definition = "Not malignant; (of a tumour) not cancerous and not tending to spread.", ExampleSentence = "The biopsy results confirmed the lesion was benign.", ContextNotes = "Contrast with 'malignant' — critical distinction in OET writing referral letters.", ExamTypeCode = "oet", Category = "medical", SynonymsJson = """["non-cancerous","non-malignant","harmless"]""", CollocationsJson = """["benign tumour","benign lesion","benign condition","benign prostatic hyperplasia"]""", RelatedTermsJson = """["malignant","carcinoma","neoplasm"]""", Status = "active" },
+            new VocabularyTerm { Id = "vt-019", Term = "benign", Definition = "Not malignant; (of a tumour) not cancerous and not tending to spread.", ExampleSentence = "The biopsy results confirmed the lesion was benign.", ContextNotes = "Contrast with 'malignant': critical distinction in OET writing referral letters.", ExamTypeCode = "oet", Category = "medical", SynonymsJson = """["non-cancerous","non-malignant","harmless"]""", CollocationsJson = """["benign tumour","benign lesion","benign condition","benign prostatic hyperplasia"]""", RelatedTermsJson = """["malignant","carcinoma","neoplasm"]""", Status = "active" },
             new VocabularyTerm { Id = "vt-020", Term = "prophylaxis", Definition = "Treatment given to prevent disease rather than to treat an existing disease.", ExampleSentence = "The patient was commenced on antibiotic prophylaxis prior to the dental procedure.", ContextNotes = "Common in OET writing for surgical and high-risk patient referrals.", ExamTypeCode = "oet", Category = "clinical_communication", SynonymsJson = """["prevention","preventive treatment","precaution"]""", CollocationsJson = """["antibiotic prophylaxis","DVT prophylaxis","primary prophylaxis","post-exposure prophylaxis"]""", RelatedTermsJson = """["indication","contraindication","treatment"]""", Status = "active" },
             new VocabularyTerm { Id = "vt-021", Term = "iatrogenic", Definition = "Caused by medical examination or treatment.", ExampleSentence = "The iatrogenic pneumothorax occurred following central line insertion.", ContextNotes = "Important term for documenting adverse events in clinical notes.", ExamTypeCode = "oet", Category = "medical", SynonymsJson = """["treatment-induced","medically caused"]""", CollocationsJson = """["iatrogenic injury","iatrogenic complication","iatrogenic disease"]""", RelatedTermsJson = """["adverse event","complication","harm"]""", Status = "active" },
             new VocabularyTerm { Id = "vt-022", Term = "titrate", Definition = "To adjust the dose of a drug to the required level in a measured way.", ExampleSentence = "The opioid dose was titrated upwards according to the patient's pain response.", ContextNotes = "Frequently used in pain management and ICU nursing documentation.", ExamTypeCode = "oet", Category = "clinical_communication", SynonymsJson = """["adjust","dose-adjust","calibrate"]""", CollocationsJson = """["titrate to effect","titrate dose","up-titrate","down-titrate"]""", RelatedTermsJson = """["analgesic","dosing","therapeutic range"]""", Status = "active" },
@@ -299,53 +299,53 @@ public static partial class SeedData
             """["Breathe in deeply through the nose.","The other doctor confirmed the diagnosis.","Although the patient denied symptoms, further investigation was warranted."]""",
             "<p>Same tongue position as voiceless th, but <strong>add voice</strong> by vibrating your vocal cords. You should feel vibration in your throat.</p>", 2));
 
-        drills.Add(D("pd-003", "v", "v — as in 'vital'", "all", "phoneme", "P01.3", "easy",
+        drills.Add(D("pd-003", "v", "v, as in 'vital'", "all", "phoneme", "P01.3", "easy",
             """["vital","valve","intravenous","invasive","vomit","vast","fever","verbal","evaluate","previous"]""",
             """[{"a":"vein","b":"wane"},{"a":"vine","b":"wine"},{"a":"vest","b":"west"},{"a":"very","b":"berry"}]""",
             """["Vital signs were stable on arrival.","The vascular surgeon reviewed the patient.","Intravenous fluids were administered at a very slow rate."]""",
             "<p>Lightly bite your lower lip with your upper teeth, then push air through while vibrating your vocal cords. Avoid closing the lips completely.</p>", 3));
 
-        drills.Add(D("pd-004", "w", "w — as in 'wound'", "all", "phoneme", "P01.4", "easy",
+        drills.Add(D("pd-004", "w", "w, as in 'wound'", "all", "phoneme", "P01.4", "easy",
             """["wound","ward","weight","swallow","withdraw","weakness","well-being","away","warm","worry"]""",
             """[{"a":"wet","b":"vet"},{"a":"wine","b":"vine"},{"a":"west","b":"vest"},{"a":"while","b":"vile"}]""",
             """["The wound was well-healed at the two-week review.","The patient's weight had reduced significantly.","Withdrawal of treatment was discussed with the family."]""",
             "<p>Round your lips tightly into a small circle, then open them quickly while pushing air out and voicing. Do not use your teeth.</p>", 4));
 
-        drills.Add(D("pd-005", "ɪ", "Short i — as in 'symptom'", "all", "phoneme", "P02.1", "easy",
+        drills.Add(D("pd-005", "ɪ", "Short i, as in 'symptom'", "all", "phoneme", "P02.1", "easy",
             """["symptom","physical","clinic","insulin","infusion","intravenous","inhibitor","risk","limit","rigid"]""",
             """[{"a":"bit","b":"beat"},{"a":"sit","b":"seat"},{"a":"ship","b":"sheep"},{"a":"fill","b":"feel"}]""",
             """["The clinical symptoms included intermittent nausea.","Physical examination findings were significant.","The patient was given insulin via infusion."]""",
             "<p>This is a short, relaxed vowel. The tongue is high and forward, but <strong>more relaxed</strong> than the long 'ee' (iː) sound. Keep it brief.</p>", 5));
 
-        drills.Add(D("pd-006", "æ", "Short a (trap vowel) — as in 'catheter'", "all", "phoneme", "P02.3", "medium",
+        drills.Add(D("pd-006", "æ", "Short a (trap vowel), as in 'catheter'", "all", "phoneme", "P02.3", "medium",
             """["catheter","analgesia","abdominal","fracture","clamp","traction","anaphylaxis","anaemia","allergy","cannula"]""",
             """[{"a":"bad","b":"bed"},{"a":"band","b":"bend"},{"a":"can","b":"ken"},{"a":"mass","b":"mess"}]""",
             """["A nasogastric catheter was inserted.","The abdominal examination was unremarkable.","Anaphylaxis protocol was activated immediately."]""",
-            "<p>Open your jaw wide, spread your lips, and position your tongue low and forward. This is the 'flat' a sound — do not let it sound like 'eh'.</p>", 6));
+            "<p>Open your jaw wide, spread your lips, and position your tongue low and forward. This is the 'flat' a sound: do not let it sound like 'eh'.</p>", 6));
 
-        drills.Add(D("pd-007", "ɜː", "er vowel — as in 'nurse'", "all", "phoneme", "P02.4", "medium",
+        drills.Add(D("pd-007", "ɜː", "er vowel, as in 'nurse'", "all", "phoneme", "P02.4", "medium",
             """["nurse","word","alert","observed","referred","further","concerns","determinant","burn","worse"]""",
             """[{"a":"word","b":"ward"},{"a":"nurse","b":"Norse"},{"a":"hurt","b":"heart"},{"a":"stern","b":"stain"}]""",
             """["The nurse observed the patient throughout the turn.","Further assessment was required.","The patient was referred for urgent evaluation."]""",
-            "<p>This is a mid-central vowel. Your tongue should be in the middle of your mouth, relaxed. In Australian and British English, this vowel is <strong>non-rhotic</strong> — do not pronounce the 'r'.</p>", 7));
+            "<p>This is a mid-central vowel. Your tongue should be in the middle of your mouth, relaxed. In Australian and British English, this vowel is <strong>non-rhotic</strong>: do not pronounce the 'r'.</p>", 7));
 
-        drills.Add(D("pd-011", "iː", "Long ee — as in 'fever'", "all", "phoneme", "P02.2", "easy",
+        drills.Add(D("pd-011", "iː", "Long ee, as in 'fever'", "all", "phoneme", "P02.2", "easy",
             """["fever","severe","anaemia","paediatric","seizure","relieve","need","meet","clean","see"]""",
             """[{"a":"fever","b":"favour"},{"a":"need","b":"nod"},{"a":"seat","b":"sit"}]""",
             """["A low-grade fever persisted for three days.","The paediatric team was consulted immediately.","Her symptoms were relieved with simple analgesia."]""",
             "<p>A long, tense high-front vowel. Smile slightly; keep the tongue high and forward. Hold the sound longer than the short /ɪ/.</p>", 11));
 
-        drills.Add(D("pd-012", "ʌ", "strut vowel — as in 'blood'", "all", "phoneme", "P02.5", "medium",
+        drills.Add(D("pd-012", "ʌ", "strut vowel, as in 'blood'", "all", "phoneme", "P02.5", "medium",
             """["blood","gut","lung","onset","suffer","numb","cough","tough","mother","under"]""",
             """[{"a":"cut","b":"cat"},{"a":"luck","b":"lock"}]""",
             """["The sudden onset of chest pain required urgent assessment.","She was suffering from chronic gut discomfort.","A tough course of antibiotics was prescribed."]""",
-            "<p>Open the jaw moderately, tongue central and low. A short, relaxed sound — not the 'o' of 'hot'.</p>", 12));
+            "<p>Open the jaw moderately, tongue central and low. A short, relaxed sound, not the 'o' of 'hot'.</p>", 12));
 
-        drills.Add(D("pd-013", "ə", "schwa — reduced vowel in long words", "all", "phoneme", "P02.6", "medium",
+        drills.Add(D("pd-013", "ə", "schwa: reduced vowel in long words", "all", "phoneme", "P02.6", "medium",
             """["doctor","hospital","patient","surgeon","medicine","cardiac","therapy","suffer","alert","signal"]""",
             "[]",
             """["The doctor reassured the patient before the procedure.","Each hospital follows its own admission protocol.","A cardiac monitor was attached on arrival."]""",
-            "<p>The most common English vowel. Occurs in <strong>unstressed</strong> syllables — relax the mouth and produce a short neutral 'uh'. Failing to reduce unstressed vowels makes speech sound unnatural.</p>", 13));
+            "<p>The most common English vowel. Occurs in <strong>unstressed</strong> syllables: relax the mouth and produce a short neutral 'uh'. Failing to reduce unstressed vowels makes speech sound unnatural.</p>", 13));
 
         drills.Add(D("pd-014", "r vs l", "r and l contrast", "all", "phoneme", "P01.5", "hard",
             """["rash","lesion","right","light","rate","late","rashes","lateral","referred","reported"]""",
@@ -357,9 +357,9 @@ public static partial class SeedData
             """["penicillin","paracetamol","potassium","tramadol","ketamine","cannula","tablet","tumour","patient","tense"]""",
             "[]",
             """["Paracetamol was prescribed for the pain.","The patient reported a painful tense abdomen.","A small tumour was identified on imaging."]""",
-            "<p>In word-initial positions, English /p/ /t/ /k/ are <strong>aspirated</strong> — a small puff of air follows. Hold a tissue near your mouth; it should flutter on 'pin' but not on 'spin'.</p>", 15));
+            "<p>In word-initial positions, English /p/ /t/ /k/ are <strong>aspirated</strong>: a small puff of air follows. Hold a tissue near your mouth; it should flutter on 'pin' but not on 'spin'.</p>", 15));
 
-        drills.Add(D("pd-016", "ŋ", "ng — as in 'lung'", "all", "phoneme", "P01.8", "easy",
+        drills.Add(D("pd-016", "ŋ", "ng, as in 'lung'", "all", "phoneme", "P01.8", "easy",
             """["lung","ringing","swelling","breathing","bleeding","coughing","tingling","rounding"]""",
             """[{"a":"sing","b":"sin"},{"a":"ring","b":"rim"}]""",
             """["Shortness of breath on lung examination was noted.","The patient reported ongoing swelling of the ankle.","Coughing worsened at night."]""",
@@ -371,26 +371,26 @@ public static partial class SeedData
             """["A full course of treatment was completed.","The patient refused food post-operatively.","Please look at the dosing schedule closely."]""",
             "<p>/ʊ/ is short and relaxed ('good'); /uː/ is long and tense ('food'). Do not merge them.</p>", 17));
 
-        drills.Add(D("pd-018", "ʧ", "ch — as in 'chest'", "all", "phoneme", "P01.6", "easy",
+        drills.Add(D("pd-018", "ʧ", "ch, as in 'chest'", "all", "phoneme", "P01.6", "easy",
             """["chest","cheek","choke","chart","reach","inch","nature","picture"]""",
             """[{"a":"chest","b":"jest"},{"a":"cheap","b":"jeep"}]""",
             """["Chest pain radiated to the left arm.","A chart review showed recent abnormal results.","Please reach for the emergency button if needed."]""",
             "<p>Voiceless affricate: begin with a /t/ closure, then release into /ʃ/. Lips slightly rounded.</p>", 18));
 
-        drills.Add(D("pd-019", "ʒ", "zh — as in 'measure'", "all", "phoneme", "P01.2", "hard",
+        drills.Add(D("pd-019", "ʒ", "zh, as in 'measure'", "all", "phoneme", "P01.2", "hard",
             """["measure","pleasure","vision","decision","casual","usual","treasure"]""",
             "[]",
             """["Careful measurement of the wound was recorded.","The final decision rested with the consultant.","Usual treatment was ineffective in this case."]""",
             "<p>Voiced counterpart of /ʃ/ (as in 'shoe'). Lips slightly protrude; tongue raised to roof of mouth, with voicing.</p>", 19));
 
-        drills.Add(D("pd-020", "ʃ", "sh — as in 'shot'", "all", "phoneme", "P01.6", "easy",
+        drills.Add(D("pd-020", "ʃ", "sh, as in 'shot'", "all", "phoneme", "P01.6", "easy",
             """["shot","should","sharp","shock","tissue","pressure","infection","session"]""",
             """[{"a":"shot","b":"sot"},{"a":"sheep","b":"seep"}]""",
             """["A tetanus shot was administered.","A sharp pain occurred with deep inspiration.","The pressure ulcer required daily dressing."]""",
             "<p>Voiceless fricative: lips slightly rounded, tongue raised behind the alveolar ridge. No voicing.</p>", 20));
 
         // Final consonants
-        drills.Add(D("pd-021", "final-consonants", "Word-final consonants — must not drop", "all", "phoneme", "P01.7", "hard",
+        drills.Add(D("pd-021", "final-consonants", "Word-final consonants: must not drop", "all", "phoneme", "P01.7", "hard",
             """["heart","chest","breath","arrest","discharge","admit","referred","patient","prompt","impact"]""",
             """[{"a":"heart","b":"hear"},{"a":"chest","b":"ches"}]""",
             """["The patient was admitted for chest pain.","An arrest team was activated promptly.","The discharge summary was sent to the GP."]""",
@@ -407,7 +407,7 @@ public static partial class SeedData
             """["infect","impact","script","concept","prompt","text","context","fact","exact","act"]""",
             "[]",
             """["A prompt referral was made.","The clinical context was carefully considered.","An infection control plan was enacted."]""",
-            "<p>Release every final consonant. Many learners drop the last stop — an infected vs an infect matters clinically.</p>", 31));
+            "<p>Release every final consonant. Many learners drop the last stop: an infected vs an infect matters clinically.</p>", 31));
 
         drills.Add(D("pd-032", "nt/nd/ns", "Nasal + stop clusters in past tense", "all", "cluster", "P03.3", "medium",
             """["examined","assessed","consulted","scanned","referred","admitted","discharged","prescribed"]""",
@@ -431,7 +431,7 @@ public static partial class SeedData
             """["optics","antibiotics","paediatrics","genetics","dynamics","statistics"]""",
             "[]",
             """["Antibiotics were empirically prescribed.","Paediatrics was consulted for the child's fever.","Genetics review was arranged."]""",
-            "<p>Suffix -tics is /tɪks/ — a full syllable. Stress falls on the syllable before: antiBIOtics, paediATRics.</p>", 35));
+            "<p>Suffix -tics is /tɪks/, a full syllable. Stress falls on the syllable before: antiBIOtics, paediATRics.</p>", 35));
 
         // Word stress pack (15 drills)
         drills.Add(D("pd-040", "stress", "Penultimate stress: -tion / -sion / -cian", "all", "stress", "P04.2", "medium",
@@ -452,13 +452,13 @@ public static partial class SeedData
             """["The specific cause remained unclear.","Clinical findings supported the diagnosis.","Severity was graded using a validated tool."]""",
             "<p>Suffixes -ic / -ical / -ity pull stress onto the syllable just before them: speCIfic, cliNIcal, seVErity.</p>", 42));
 
-        drills.Add(D("pd-043", "stress", "Drug-name stress — common generics", "pharmacy", "stress", "P04.4", "hard",
+        drills.Add(D("pd-043", "stress", "Drug-name stress: common generics", "pharmacy", "stress", "P04.4", "hard",
             """["PA-racetamol","I-buprofen","MOR-phine","IN-sulin","TRA-madol","WAR-farin","MET-formin","a-MO-xi-ci-llin"]""",
             "[]",
             """["Paracetamol and ibuprofen were prescribed for pain relief.","Morphine was titrated to effect.","Warfarin was adjusted according to the INR."]""",
-            "<p>Most generic drug names stress the first syllable. Amoxicillin is an exception — stress falls on -CIL-.</p>", 43));
+            "<p>Most generic drug names stress the first syllable. Amoxicillin is an exception: stress falls on -CIL-.</p>", 43));
 
-        drills.Add(D("pd-044", "stress", "Medical Latin stress — -itis / -osis", "all", "stress", "P08.1", "medium",
+        drills.Add(D("pd-044", "stress", "Medical Latin stress: -itis / -osis", "all", "stress", "P08.1", "medium",
             """["arthri-TIS","bronchi-TIS","tendini-TIS","cirrho-SIS","psycho-SIS","stenos-IS","dermati-TIS"]""",
             "[]",
             """["Rheumatoid arthritis flared following the infection.","Acute bronchitis was diagnosed.","Liver cirrhosis had progressed despite therapy."]""",
@@ -478,27 +478,27 @@ public static partial class SeedData
             "<p>Polysyllabic nursing vocabulary needs clear primary + secondary stress. Mark the strong beats when practising.</p>", 46));
 
         // Intonation pack (10 drills)
-        drills.Add(D("pd-050", "intonation", "Rising intonation — yes/no questions", "all", "intonation", "P06.1", "medium",
+        drills.Add(D("pd-050", "intonation", "Rising intonation: yes/no questions", "all", "intonation", "P06.1", "medium",
             "[]", "[]",
             """["Are you experiencing any chest pain?","Have you taken your medication today?","Do you have any allergies?","Would you like me to explain the procedure?"]""",
             "<p>Yes/no questions rise on the final stressed syllable. Rising intonation signals you are waiting for an answer.</p>", 50));
 
-        drills.Add(D("pd-051", "intonation", "Falling intonation — wh-questions", "all", "intonation", "P06.2", "medium",
+        drills.Add(D("pd-051", "intonation", "Falling intonation: wh-questions", "all", "intonation", "P06.2", "medium",
             "[]", "[]",
             """["What brings you in today?","Where is the pain located?","How long have you felt unwell?","When did the symptoms start?"]""",
             "<p>Wh-questions take a decisive fall on the final stressed content word.</p>", 51));
 
-        drills.Add(D("pd-052", "intonation", "Falling intonation — clinical instructions", "all", "intonation", "P06.3", "medium",
+        drills.Add(D("pd-052", "intonation", "Falling intonation: clinical instructions", "all", "intonation", "P06.3", "medium",
             "[]", "[]",
             """["You should take this twice a day.","We will admit you for observation.","Please avoid alcohol while on this medication.","I recommend we proceed with the investigation."]""",
             "<p>Clinical instructions require falling intonation to convey authority. Rising makes you sound tentative.</p>", 52));
 
-        drills.Add(D("pd-053", "intonation", "Reassurance — rise then fall", "all", "intonation", "P06.4", "hard",
+        drills.Add(D("pd-053", "intonation", "Reassurance: rise then fall", "all", "intonation", "P06.4", "hard",
             "[]", "[]",
             """["This is going to be completely fine.","You are in safe hands.","We will take good care of you.","There's no need to worry about this result."]""",
             "<p>Reassuring a patient uses a gentle rise-then-fall. Monotone reassurance sounds insincere.</p>", 53));
 
-        drills.Add(D("pd-054", "intonation", "Listing intonation — rise until last", "all", "intonation", "P06.5", "medium",
+        drills.Add(D("pd-054", "intonation", "Listing intonation: rise until last", "all", "intonation", "P06.5", "medium",
             "[]", "[]",
             """["We will order an ECG, a chest X-ray, and blood tests.","Common side effects include nausea, dizziness, and fatigue.","The pain is sharp, constant, and radiates to the back."]""",
             "<p>Each item rises; the last falls. Signals 'I am completing a list'.</p>", 54));
@@ -512,15 +512,15 @@ public static partial class SeedData
         drills.Add(D("pd-061", "prosody", "Pausing at clause boundaries", "all", "prosody", "P05.2", "medium",
             "[]", "[]",
             """["After reviewing the results, | we have decided to adjust your medication.","If the symptoms persist, | please return to the clinic.","As you know, | your blood pressure has been elevated."]""",
-            "<p>Pause at commas and clause boundaries — not mid-clause. Pauses aid intelligibility; mid-clause hesitation harms fluency scoring.</p>", 61));
+            "<p>Pause at commas and clause boundaries, not mid-clause. Pauses aid intelligibility; mid-clause hesitation harms fluency scoring.</p>", 61));
 
-        drills.Add(D("pd-062", "prosody", "Linking — final consonant to next vowel", "all", "prosody", "P07.1", "medium",
+        drills.Add(D("pd-062", "prosody", "Linking: final consonant to next vowel", "all", "prosody", "P07.1", "medium",
             "[]", "[]",
-            """["Take_it three times_a day.","I'd_like to check_on the wound.","Not_at_all — please continue_as_instructed."]""",
+            """["Take_it three times_a day.","I'd_like to check_on the wound.","Not_at_all: please continue_as_instructed."]""",
             "<p>Link a word-final consonant directly into the next word's initial vowel. Never chop words apart.</p>", 62));
 
         // Profession-specific drills
-        drills.Add(D("pd-070", "medication", "Medication names — pharmacy pack", "pharmacy", "stress", "P04.4", "hard",
+        drills.Add(D("pd-070", "medication", "Medication names: pharmacy pack", "pharmacy", "stress", "P04.4", "hard",
             """["amoxiCILlin","PARAcetamol","proPRAnolol","saBUtamol","IBuprofen","CEFtriaxone","OMEprazole","diAZepam"]""",
             "[]",
             """["Amoxicillin 500 mg three times daily was prescribed.","Paracetamol is considered first-line for simple analgesia.","Propranolol may be considered for long-term control."]""",
@@ -535,7 +535,7 @@ public static partial class SeedData
             """["cavity","filling","crown","extraction","anaesthetic","periodontal","molar","gingivitis"]""",
             "[]",
             """["A cavity was identified on the upper left molar.","Anaesthetic was administered before the extraction.","Gingivitis management was discussed."]""",
-            "<p>Dental words are often of Latin origin — watch for the stress patterns of -itis and -ontal endings.</p>", 72));
+            "<p>Dental words are often of Latin origin: watch for the stress patterns of -itis and -ontal endings.</p>", 72));
 
         drills.Add(D("pd-073", "physio", "Physiotherapy terminology", "physiotherapy", "phoneme", "P01.3", "medium",
             """["mobility","strain","sprain","rehabilitation","flexion","extension","physiotherapy","gait"]""",
@@ -547,7 +547,7 @@ public static partial class SeedData
             """["articulation","dysphagia","aphasia","phonology","larynx","voicing","pitch","resonance"]""",
             "[]",
             """["Articulation therapy targeted fricative consonants.","Dysphagia was assessed using a modified barium swallow.","Phonological awareness was the focus of week-two sessions."]""",
-            "<p>Many speech-pathology terms contain the very sounds the learner is practising — be especially careful with /θ/, /ʃ/, /dʒ/.</p>", 74));
+            "<p>Many speech-pathology terms contain the very sounds the learner is practising: be especially careful with /θ/, /ʃ/, /dʒ/.</p>", 74));
 
         drills.Add(D("pd-075", "ot", "Occupational therapy terminology", "occupational-therapy", "phoneme", "P01.1", "medium",
             """["function","dexterity","assistive","adaptation","grading","cognition","sensory","activities"]""",

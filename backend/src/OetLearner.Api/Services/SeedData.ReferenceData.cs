@@ -165,7 +165,7 @@ public static partial class SeedData
                 ContentType = "speaking_drill",
                 SubtestCode = "speaking",
                 ProfessionId = null,
-                Title = "Empathic phrasing — opening the consultation",
+                Title = "Empathic phrasing: opening the consultation",
                 Difficulty = "easy",
                 EstimatedDurationMinutes = 5,
                 CriteriaFocusJson = JsonSupport.Serialize(new[] { "appropriateness", "relationship_building" }),
@@ -181,7 +181,7 @@ public static partial class SeedData
                     promptLines = new[]
                     {
                         "I can see this has been a difficult few days for you.",
-                        "Take your time — there's no rush.",
+                        "Take your time: there's no rush.",
                         "Thank you for sharing that with me."
                     },
                 })
@@ -192,7 +192,7 @@ public static partial class SeedData
                 ContentType = "speaking_drill",
                 SubtestCode = "speaking",
                 ProfessionId = null,
-                Title = "Intonation — reassurance vs uncertainty",
+                Title = "Intonation: reassurance vs uncertainty",
                 Difficulty = "medium",
                 EstimatedDurationMinutes = 5,
                 CriteriaFocusJson = JsonSupport.Serialize(new[] { "intelligibility", "appropriateness" }),
@@ -213,7 +213,7 @@ public static partial class SeedData
                 ContentType = "speaking_drill",
                 SubtestCode = "speaking",
                 ProfessionId = null,
-                Title = "Pronunciation — common medication names",
+                Title = "Pronunciation: common medication names",
                 Difficulty = "medium",
                 EstimatedDurationMinutes = 6,
                 CriteriaFocusJson = JsonSupport.Serialize(new[] { "intelligibility" }),
@@ -234,7 +234,7 @@ public static partial class SeedData
                 ContentType = "speaking_drill",
                 SubtestCode = "speaking",
                 ProfessionId = null,
-                Title = "Vocabulary — translating jargon for patients",
+                Title = "Vocabulary: translating jargon for patients",
                 Difficulty = "easy",
                 EstimatedDurationMinutes = 5,
                 CriteriaFocusJson = JsonSupport.Serialize(new[] { "appropriateness", "information_giving" }),
@@ -255,7 +255,7 @@ public static partial class SeedData
                 ContentType = "speaking_drill",
                 SubtestCode = "speaking",
                 ProfessionId = null,
-                Title = "Chunking — pacing complex explanations",
+                Title = "Chunking: pacing complex explanations",
                 Difficulty = "medium",
                 EstimatedDurationMinutes = 6,
                 CriteriaFocusJson = JsonSupport.Serialize(new[] { "fluency", "intelligibility" }),
@@ -276,7 +276,7 @@ public static partial class SeedData
                 ContentType = "speaking_drill",
                 SubtestCode = "speaking",
                 ProfessionId = null,
-                Title = "Empathy — acknowledging fear and concern",
+                Title = "Empathy: acknowledging fear and concern",
                 Difficulty = "medium",
                 EstimatedDurationMinutes = 5,
                 CriteriaFocusJson = JsonSupport.Serialize(new[] { "relationship_building", "patient_perspective" }),
@@ -288,7 +288,7 @@ public static partial class SeedData
                 DetailJson = JsonSupport.Serialize(new
                 {
                     drillKind = "empathy",
-                    focus = "Name + normalise + invite — \"That sounds frightening — many people in your situation feel the same. Tell me more...\"",
+                    focus = "Name + normalise + invite: \"That sounds frightening: many people in your situation feel the same. Tell me more...\"",
                 })
             },
             new ContentItem

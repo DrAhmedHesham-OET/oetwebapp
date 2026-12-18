@@ -30,9 +30,9 @@ internal static class Doc07PlacementTest
                 "Result durability and candidate report",
                 "The candidate's placement result is not left solely on the assessment engine. `PlacementResult` is " +
                 "an OET-owned table holding one row per completed engine session, storing the engine's full result " +
-                "report verbatim as JSON, the ruleset version the session ran under (for provenance — what the " +
+                "report verbatim as JSON, the ruleset version the session ran under (for provenance, what the " +
                 "result was measured with), and a status of either `completed` (all four skills measured) or " +
-                "`partial` (the learner stopped early) — the entity's own documentation states explicitly that an " +
+                "`partial` (the learner stopped early), the entity's own documentation states explicitly that an " +
                 "uneven, partial skill profile is treated as a first-class result, not a failure (EV-PLACE-002). The " +
                 "entity's summary describes the stored report as a skill-first profile: a per-skill CEFR-aligned " +
                 "status and band, a headline summary, a confidence indicator, and a readiness layer, rather than a " +
@@ -42,8 +42,8 @@ internal static class Doc07PlacementTest
                 "Scoring anchor",
                 "Placement reuses the platform's single canonical OET scoring specification rather than an " +
                 "independent scale. That specification fixes the shared anchor point across Listening, Reading and " +
-                "Speaking — a raw 30/42 on Listening or Reading maps exactly to 350/500 (Grade B), and Speaking's " +
-                "pass mark is 350/500 universally, with no country dependency — and states as a hard rule that no " +
+                "Speaking, a raw 30/42 on Listening or Reading maps exactly to 350/500 (Grade B), and Speaking's " +
+                "pass mark is 350/500 universally, with no country dependency, and states as a hard rule that no " +
                 "caller may inline a pass threshold; every comparison must route through the shared helpers, " +
                 "`lib/scoring.ts` on the frontend or `OetScoring` on the backend, which are documented as " +
                 "behaviourally identical and independently tested (72 and 98 assertions respectively) (EV-PLACE-003). " +
@@ -57,7 +57,7 @@ internal static class Doc07PlacementTest
                 "carries a `PlacementEnabledFilter`, and the status endpoint additionally reports a `betaOnly` mode " +
                 "in which access is granted only to an allow-listed set of beta email addresses, resolved from the " +
                 "authenticated user's own email claim (EV-PLACE-004). The candidate-facing status response reports " +
-                "only whether the module is enabled and whether the caller has access — the underlying admin " +
+                "only whether the module is enabled and whether the caller has access, the underlying admin " +
                 "configuration is not exposed to the learner. This is consistent with the module's current status " +
                 "as implemented in the codebase and gated for a controlled release rather than an unconditional " +
                 "public launch."),
@@ -66,11 +66,11 @@ internal static class Doc07PlacementTest
                 "Extra time is modelled as an explicitly admin-approved grant, never a candidate-selectable option: " +
                 "`PlacementAccommodation` records who approved a grant, when, and at what percentage, and the request " +
                 "DTO a candidate submits when starting a session has no field through which extra time could be " +
-                "requested directly — the server looks up any active grant itself before creating the engine session " +
+                "requested directly, the server looks up any active grant itself before creating the engine session " +
                 "(EV-PLACE-005). The session-creation endpoint then fails closed on a grant-application mismatch: if " +
                 "the assessment engine's response does not echo back the same extra-time percentage and approval id " +
-                "that was requested, the attempt is refused outright — with a non-retryable error, specifically so an " +
-                "automatic client retry cannot create a second engine session — rather than silently starting the " +
+                "that was requested, the attempt is refused outright, with a non-retryable error, specifically so an " +
+                "automatic client retry cannot create a second engine session, rather than silently starting the " +
                 "candidate on a standard, unaccommodated clock (EV-PLACE-006). A separate `PlacementAccommodationUse` " +
                 "row snapshots the exact extra-time percentage that was actually applied to each session, so a later " +
                 "change to the standing grant can never rewrite what a past attempt received (EV-PLACE-005). The " +
@@ -85,10 +85,10 @@ internal static class Doc07PlacementTest
                 "response viewer with the ability to select a specific submitted task, a staff-only audio playback " +
                 "route, and an explicit re-run of the automated assessment. Every response is assessed automatically: " +
                 "there is no review queue and no human score (EV-PLACE-001). Upstream failures from the engine are mapped to different, " +
-                "role-appropriate messages depending on whether the caller is a candidate or a staff reviewer — for " +
+                "role-appropriate messages depending on whether the caller is a candidate or a staff reviewer, for " +
                 "example a 403 on a candidate route is reported as \"that session belongs to another account\", while " +
                 "the same status on a staff route is reported as an engine-connection problem for an administrator " +
-                "to check — and the engine's own response body is logged for diagnosis but never echoed back to the " +
+                "to check, and the engine's own response body is logged for diagnosis but never echoed back to the " +
                 "caller, so internal engine detail cannot leak into a candidate-facing error (EV-PLACE-007)."),
         ],
         Evidence:

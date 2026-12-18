@@ -102,14 +102,14 @@ public class SamiPlanTemplateSeeder(LearnerDbContext db, ILogger<SamiPlanTemplat
                 new StudyPlanTemplateWeek
                 {
                     WeekIndex = 0,
-                    Label = "Exam eve — logistics, warm-up, confidence",
+                    Label = "Exam eve: logistics, warm-up, confidence",
                     Days = Days(
-                        [Slot(StudyPlanSubtestCodes.Writing, StudyPlanSlotKinds.SpacedRepReview, 20, "Re-read your saved rules and model-answer openings — nothing new")],
+                        [Slot(StudyPlanSubtestCodes.Writing, StudyPlanSlotKinds.SpacedRepReview, 20, "Re-read your saved rules and model-answer openings: nothing new")],
                         [Slot(StudyPlanSubtestCodes.Listening, StudyPlanSlotKinds.MiniMock, 20, "One short warm-up set at exam pace")],
                         [Slot(StudyPlanSubtestCodes.Reading, StudyPlanSlotKinds.MiniMock, 15, "Part A warm-up scan, strictly timed")],
                         [Slot(StudyPlanSubtestCodes.Speaking, StudyPlanSlotKinds.SpacedRepReview, 15, "Openings and empathy phrases out loud")],
                         [Slot(StudyPlanSubtestCodes.Writing, StudyPlanSlotKinds.SpacedRepReview, 15, "Skim your corrected letters; note your two recurring fixes")],
-                        [Slot(StudyPlanSubtestCodes.Reading, StudyPlanSlotKinds.SpacedRepReview, 10, "Light review only — protect your sleep")],
+                        [Slot(StudyPlanSubtestCodes.Reading, StudyPlanSlotKinds.SpacedRepReview, 10, "Light review only: protect your sleep")],
                         [Slot(StudyPlanSubtestCodes.Speaking, StudyPlanSlotKinds.SpacedRepReview, 10, "Test-day logistics: ID, route, timings. Early night.")]
                     ),
                 },
@@ -120,7 +120,7 @@ public class SamiPlanTemplateSeeder(LearnerDbContext db, ILogger<SamiPlanTemplat
         {
             Id = "tmpl-sami-exam-eve",
             Slug = "sami-exam-eve",
-            Name = "SAMI — Exam Eve / Final 24 Hours",
+            Name = "SAMI: Exam Eve / Final 24 Hours",
             Description = "Final-24-hours mode: warm-up, confidence and logistics only. Explicitly excludes new content.",
             ExamTypeCode = "OET",
             ExamFamilyCode = "oet",
@@ -148,14 +148,14 @@ public class SamiPlanTemplateSeeder(LearnerDbContext db, ILogger<SamiPlanTemplat
                 new StudyPlanTemplateWeek
                 {
                     WeekIndex = 0,
-                    Label = "Final 3 days — error review and timed rehearsal",
+                    Label = "Final 3 days: error review and timed rehearsal",
                     Days = Days(
                         [Slot(StudyPlanSubtestCodes.Reading, StudyPlanSlotKinds.MiniMock, 30, "Timed Part A+B set, then review every wrong answer"),
                          Slot(StudyPlanSubtestCodes.Writing, StudyPlanSlotKinds.SpacedRepReview, 20, "Review your last corrected letter")],
                         [Slot(StudyPlanSubtestCodes.Listening, StudyPlanSlotKinds.MiniMock, 25, "Part A precision: spell drug names as you write"),
                          Slot(StudyPlanSubtestCodes.Speaking, StudyPlanSlotKinds.SpacedRepReview, 15, "Role-play openings out loud")],
                         [Slot(StudyPlanSubtestCodes.Writing, StudyPlanSlotKinds.MiniMock, 40, "One full letter under 40-minute exam timing")],
-                        [Slot(StudyPlanSubtestCodes.Reading, StudyPlanSlotKinds.MiniMock, 20, "Part C inference set — paraphrase hunting")],
+                        [Slot(StudyPlanSubtestCodes.Reading, StudyPlanSlotKinds.MiniMock, 20, "Part C inference set: paraphrase hunting")],
                         [Slot(StudyPlanSubtestCodes.Listening, StudyPlanSlotKinds.SpacedRepReview, 15, "Your recorded weak words, once")],
                         [Slot(StudyPlanSubtestCodes.Speaking, StudyPlanSlotKinds.SpacedRepReview, 20, "Light mixed warm-up + logistics check")],
                         [Slot(StudyPlanSubtestCodes.Speaking, StudyPlanSlotKinds.SpacedRepReview, 10, "Rest. Confidence. Early night.")]
@@ -168,7 +168,7 @@ public class SamiPlanTemplateSeeder(LearnerDbContext db, ILogger<SamiPlanTemplat
         {
             Id = "tmpl-sami-final-3d",
             Slug = "sami-final-3d",
-            Name = "SAMI — Final 3-Day Revision",
+            Name = "SAMI: Final 3-Day Revision",
             Description = "Three-day final revision: timed rehearsal of your own weak spots, no new content.",
             ExamTypeCode = "OET",
             ExamFamilyCode = "oet",
@@ -196,7 +196,7 @@ public class SamiPlanTemplateSeeder(LearnerDbContext db, ILogger<SamiPlanTemplat
                 new StudyPlanTemplateWeek
                 {
                     WeekIndex = 0,
-                    Label = "Emergency week — highest-yield error review and rehearsal",
+                    Label = "Emergency week: highest-yield error review and rehearsal",
                     Days = Days(
                         [Slot(StudyPlanSubtestCodes.Reading, StudyPlanSlotKinds.MiniMock, 30, "Diagnostic mini-mock: find what still leaks"),
                          Slot(StudyPlanSubtestCodes.Writing, StudyPlanSlotKinds.DrillByTag, 20, "Your top writing error pattern", ["referral-letter"])],
@@ -219,7 +219,7 @@ public class SamiPlanTemplateSeeder(LearnerDbContext db, ILogger<SamiPlanTemplat
         {
             Id = "tmpl-sami-emergency-7d",
             Slug = "sami-emergency-7d",
-            Name = "SAMI — 7-Day Emergency",
+            Name = "SAMI: 7-Day Emergency",
             Description = "Seven-day emergency plan: mock-heavy rehearsal of evidenced weaknesses, new content cut to the minimum.",
             ExamTypeCode = "OET",
             ExamFamilyCode = "oet",
@@ -247,7 +247,7 @@ public class SamiPlanTemplateSeeder(LearnerDbContext db, ILogger<SamiPlanTemplat
                 new StudyPlanTemplateWeek
                 {
                     WeekIndex = 0,
-                    Label = "Intensive week 1 — strip your error patterns",
+                    Label = "Intensive week 1: strip your error patterns",
                     Days = Days(
                         [Slot(StudyPlanSubtestCodes.Reading, StudyPlanSlotKinds.MiniMock, 30, "Timed set + error log"),
                          Slot(StudyPlanSubtestCodes.Writing, StudyPlanSlotKinds.DrillByTag, 25, "Weakest writing rule", ["referral-letter"])],
@@ -265,7 +265,7 @@ public class SamiPlanTemplateSeeder(LearnerDbContext db, ILogger<SamiPlanTemplat
                 new StudyPlanTemplateWeek
                 {
                     WeekIndex = 1,
-                    Label = "Intensive week 2 — exam-condition rehearsal",
+                    Label = "Intensive week 2: exam-condition rehearsal",
                     Days = Days(
                         [Slot(StudyPlanSubtestCodes.Reading, StudyPlanSlotKinds.FullMock, 60, "Full reading under exam timing")],
                         [Slot(StudyPlanSubtestCodes.Writing, StudyPlanSlotKinds.NextUnattemptedPaper, 40, "Full letter + self-check against your rules")],
@@ -287,7 +287,7 @@ public class SamiPlanTemplateSeeder(LearnerDbContext db, ILogger<SamiPlanTemplat
         {
             Id = "tmpl-sami-intensive-14d",
             Slug = "sami-intensive-14d",
-            Name = "SAMI — 14-Day Intensive",
+            Name = "SAMI: 14-Day Intensive",
             Description = "Two-week intensive: strip error patterns in week one, exam-condition rehearsal in week two.",
             ExamTypeCode = "OET",
             ExamFamilyCode = "oet",
@@ -313,7 +313,7 @@ public class SamiPlanTemplateSeeder(LearnerDbContext db, ILogger<SamiPlanTemplat
             Weeks = Enumerable.Range(0, 4).Select(w => new StudyPlanTemplateWeek
             {
                 WeekIndex = w,
-                Label = $"Resit recovery — {new[] { "diagnose", "drill", "rehearse", "confirm" }[w]}",
+                Label = $"Resit recovery: {new[] { "diagnose", "drill", "rehearse", "confirm" }[w]}",
                 Days = Days(
                     [Slot(StudyPlanSubtestCodes.Writing, StudyPlanSlotKinds.WeakSkillFocus, 40, "Focused work on the resit sub-test")],
                     [Slot(StudyPlanSubtestCodes.Writing, StudyPlanSlotKinds.DrillByTag, 25, "Targeted drill on your recorded errors")],
@@ -321,7 +321,7 @@ public class SamiPlanTemplateSeeder(LearnerDbContext db, ILogger<SamiPlanTemplat
                     [Slot(StudyPlanSubtestCodes.Writing, StudyPlanSlotKinds.SpacedRepReview, 15, "Review corrected work")],
                     [Slot(StudyPlanSubtestCodes.Writing, StudyPlanSlotKinds.WeakSkillFocus, 30, "Second focused session")],
                     [Slot(StudyPlanSubtestCodes.Writing, StudyPlanSlotKinds.MiniMock, 40, "Timed mini assessment")],
-                    [Slot(StudyPlanSubtestCodes.Speaking, StudyPlanSlotKinds.SpacedRepReview, 15, "Progress check — keep passed sub-tests warm, not heavy")]
+                    [Slot(StudyPlanSubtestCodes.Speaking, StudyPlanSlotKinds.SpacedRepReview, 15, "Progress check: keep passed sub-tests warm, not heavy")]
                 ),
             }).ToList(),
             Checkpoints = [],
@@ -330,7 +330,7 @@ public class SamiPlanTemplateSeeder(LearnerDbContext db, ILogger<SamiPlanTemplat
         {
             Id = "tmpl-sami-single-subtest",
             Slug = "sami-single-subtest",
-            Name = "SAMI — Single-Subtest Resit Recovery",
+            Name = "SAMI: Single-Subtest Resit Recovery",
             Description = "Writing-only style recovery plan: concentrates on one sub-test while keeping passed sub-tests warm.",
             ExamTypeCode = "OET",
             ExamFamilyCode = "oet",
@@ -356,7 +356,7 @@ public class SamiPlanTemplateSeeder(LearnerDbContext db, ILogger<SamiPlanTemplat
             Weeks = Enumerable.Range(0, 8).Select(w => new StudyPlanTemplateWeek
             {
                 WeekIndex = w,
-                Label = $"Micro week {w + 1} — one thing, done well",
+                Label = $"Micro week {w + 1}: one thing, done well",
                 Days = Days(
                     [Slot(StudyPlanSubtestCodes.Reading, StudyPlanSlotKinds.WeakSkillFocus, 20, "One short weakness-focused set")],
                     [Slot(StudyPlanSubtestCodes.Listening, StudyPlanSlotKinds.WeakSkillFocus, 20, "One short weakness-focused set")],
@@ -373,7 +373,7 @@ public class SamiPlanTemplateSeeder(LearnerDbContext db, ILogger<SamiPlanTemplat
         {
             Id = "tmpl-sami-20min",
             Slug = "sami-20min",
-            Name = "SAMI — 20 Minutes a Day",
+            Name = "SAMI: 20 Minutes a Day",
             Description = "Micro plan for very busy candidates (shift workers, on-call weeks): one 20-minute high-yield block per day.",
             ExamTypeCode = "OET",
             ExamFamilyCode = "oet",
@@ -426,19 +426,19 @@ public class SamiPlanTemplateSeeder(LearnerDbContext db, ILogger<SamiPlanTemplat
                 new StudyPlanTemplateWeek
                 {
                     WeekIndex = 0,
-                    Label = "Week 1 — triage: find the marks you are actually losing",
+                    Label = "Week 1, triage: find the marks you are actually losing",
                     Days = Days(
                         [Slot(StudyPlanSubtestCodes.Reading, StudyPlanSlotKinds.NextUnattemptedPaper, 60, "One full Reading paper, strictly timed. Log every wrong answer before you look at why."),
                          Slot(StudyPlanSubtestCodes.Writing, StudyPlanSlotKinds.SpacedRepReview, 20, "Re-read your last corrected letter; note your two recurring fixes")],
                         [Slot(StudyPlanSubtestCodes.Listening, StudyPlanSlotKinds.NextUnattemptedPaper, 45, "One full Listening paper timed. Mark every answer you were unsure of, right or wrong."),
                          Slot(StudyPlanSubtestCodes.Reading, StudyPlanSlotKinds.DrillByTag, 20, "Drill the single question type that cost you most marks")],
                         [Slot(StudyPlanSubtestCodes.Writing, StudyPlanSlotKinds.MiniMock, 45, "One letter under 40-minute exam timing, then compare against the model answer"),
-                         Slot(StudyPlanSubtestCodes.Vocabulary, StudyPlanSlotKinds.SpacedRepReview, 15, "Spaced review — due cards only")],
+                         Slot(StudyPlanSubtestCodes.Vocabulary, StudyPlanSlotKinds.SpacedRepReview, 15, "Spaced review: due cards only")],
                         [Slot(StudyPlanSubtestCodes.Speaking, StudyPlanSlotKinds.PronunciationDrill, 30, "Two role plays out loud, recorded. Listen back once."),
                          Slot(StudyPlanSubtestCodes.Reading, StudyPlanSlotKinds.WeakSkillFocus, 25, "Weakest Reading skill, targeted set")],
                         [Slot(StudyPlanSubtestCodes.Listening, StudyPlanSlotKinds.DrillByTag, 30, "Part A precision: spelling, numbers, drug names"),
                          Slot(StudyPlanSubtestCodes.Writing, StudyPlanSlotKinds.DrillByTag, 25, "Drill your weakest letter section (intro, request, closure)")],
-                        [Slot(StudyPlanSubtestCodes.Reading, StudyPlanSlotKinds.FullMock, 90, "Full timed Reading under exam conditions — this is your readiness probe"),
+                        [Slot(StudyPlanSubtestCodes.Reading, StudyPlanSlotKinds.FullMock, 90, "Full timed Reading under exam conditions: this is your readiness probe"),
                          Slot(StudyPlanSubtestCodes.Listening, StudyPlanSlotKinds.SpacedRepReview, 20, "Review the week's Listening misses")],
                         [Slot(StudyPlanSubtestCodes.Writing, StudyPlanSlotKinds.SpacedRepReview, 30, "Write your triage list: the three fixes worth the most marks"),
                          Slot(StudyPlanSubtestCodes.Speaking, StudyPlanSlotKinds.SpacedRepReview, 20, "Review the week's error log; pick two speaking habits to change")]
@@ -447,7 +447,7 @@ public class SamiPlanTemplateSeeder(LearnerDbContext db, ILogger<SamiPlanTemplat
                 new StudyPlanTemplateWeek
                 {
                     WeekIndex = 1,
-                    Label = "Week 2 — attack the three highest-value fixes",
+                    Label = "Week 2: attack the three highest-value fixes",
                     Days = Days(
                         [Slot(StudyPlanSubtestCodes.Reading, StudyPlanSlotKinds.WeakSkillFocus, 45, "Targeted set on fix #1"),
                          Slot(StudyPlanSubtestCodes.Writing, StudyPlanSlotKinds.DrillByTag, 25, "Drill fix #2")],
@@ -457,7 +457,7 @@ public class SamiPlanTemplateSeeder(LearnerDbContext db, ILogger<SamiPlanTemplat
                          Slot(StudyPlanSubtestCodes.Vocabulary, StudyPlanSlotKinds.SpacedRepReview, 15, "Due cards only")],
                         [Slot(StudyPlanSubtestCodes.Speaking, StudyPlanSlotKinds.PronunciationDrill, 30, "Record two role plays; check the two habits you chose"),
                          Slot(StudyPlanSubtestCodes.Listening, StudyPlanSlotKinds.DrillByTag, 25, "Part A precision repeat")],
-                        [Slot(StudyPlanSubtestCodes.Reading, StudyPlanSlotKinds.MiniMock, 40, "Timed Part B+C set — paragraphs and inference"),
+                        [Slot(StudyPlanSubtestCodes.Reading, StudyPlanSlotKinds.MiniMock, 40, "Timed Part B+C set: paragraphs and inference"),
                          Slot(StudyPlanSubtestCodes.Writing, StudyPlanSlotKinds.SpacedRepReview, 20, "Review corrected letters")],
                         [Slot(StudyPlanSubtestCodes.Speaking, StudyPlanSlotKinds.MiniMock, 45, "Timed Speaking set; self-assess against the criteria"),
                          Slot(StudyPlanSubtestCodes.Reading, StudyPlanSlotKinds.SpacedRepReview, 25, "Review every wrong answer from this week")],
@@ -468,9 +468,9 @@ public class SamiPlanTemplateSeeder(LearnerDbContext db, ILogger<SamiPlanTemplat
                 new StudyPlanTemplateWeek
                 {
                     WeekIndex = 2,
-                    Label = "Week 3 — timed rehearsal under pressure",
+                    Label = "Week 3: timed rehearsal under pressure",
                     Days = Days(
-                        [Slot(StudyPlanSubtestCodes.Reading, StudyPlanSlotKinds.MiniMock, 50, "Full Part A strictly timed — 15 minutes, no overrun"),
+                        [Slot(StudyPlanSubtestCodes.Reading, StudyPlanSlotKinds.MiniMock, 50, "Full Part A strictly timed: 15 minutes, no overrun"),
                          Slot(StudyPlanSubtestCodes.Writing, StudyPlanSlotKinds.MiniMock, 45, "Timed letter; you should now be fixing old habits, not learning new ones")],
                         [Slot(StudyPlanSubtestCodes.Listening, StudyPlanSlotKinds.MiniMock, 45, "Full Listening paper timed"),
                          Slot(StudyPlanSubtestCodes.Vocabulary, StudyPlanSlotKinds.SpacedRepReview, 15, "Due cards only")],
@@ -478,31 +478,31 @@ public class SamiPlanTemplateSeeder(LearnerDbContext db, ILogger<SamiPlanTemplat
                          Slot(StudyPlanSubtestCodes.Reading, StudyPlanSlotKinds.DrillByTag, 25, "Question type that still costs you")],
                         [Slot(StudyPlanSubtestCodes.Speaking, StudyPlanSlotKinds.MiniMock, 45, "Two role plays at exam pace, recorded"),
                          Slot(StudyPlanSubtestCodes.Listening, StudyPlanSlotKinds.SpacedRepReview, 20, "Weak-word list, once")],
-                        [Slot(StudyPlanSubtestCodes.Reading, StudyPlanSlotKinds.NextUnattemptedPaper, 60, "Full Reading paper timed — compare with week 1"),
+                        [Slot(StudyPlanSubtestCodes.Reading, StudyPlanSlotKinds.NextUnattemptedPaper, 60, "Full Reading paper timed: compare with week 1"),
                          Slot(StudyPlanSubtestCodes.Writing, StudyPlanSlotKinds.SpacedRepReview, 20, "Review your best and worst letter")],
-                        [Slot(StudyPlanSubtestCodes.Listening, StudyPlanSlotKinds.NextUnattemptedPaper, 45, "Full Listening paper timed — compare with week 1"),
+                        [Slot(StudyPlanSubtestCodes.Listening, StudyPlanSlotKinds.NextUnattemptedPaper, 45, "Full Listening paper timed: compare with week 1"),
                          Slot(StudyPlanSubtestCodes.Speaking, StudyPlanSlotKinds.SpacedRepReview, 25, "Self-assess against the public criteria")],
                         [Slot(StudyPlanSubtestCodes.Writing, StudyPlanSlotKinds.SpacedRepReview, 30, "Confirm the three fixes are now automatic"),
-                         Slot(StudyPlanSubtestCodes.Reading, StudyPlanSlotKinds.SpacedRepReview, 25, "Error log review — anything still repeating?")]
+                         Slot(StudyPlanSubtestCodes.Reading, StudyPlanSlotKinds.SpacedRepReview, 25, "Error log review: anything still repeating?")]
                     ),
                 },
                 new StudyPlanTemplateWeek
                 {
                     WeekIndex = 3,
-                    Label = "Week 4 — exam week: consolidate, protect, perform",
+                    Label = "Week 4, exam week: consolidate, protect, perform",
                     Days = Days(
                         [Slot(StudyPlanSubtestCodes.Reading, StudyPlanSlotKinds.MiniMock, 40, "One timed set, then stop adding new work"),
-                         Slot(StudyPlanSubtestCodes.Writing, StudyPlanSlotKinds.SpacedRepReview, 25, "Your rules and openings — nothing new")],
+                         Slot(StudyPlanSubtestCodes.Writing, StudyPlanSlotKinds.SpacedRepReview, 25, "Your rules and openings: nothing new")],
                         [Slot(StudyPlanSubtestCodes.Listening, StudyPlanSlotKinds.MiniMock, 35, "One timed set at exam pace"),
                          Slot(StudyPlanSubtestCodes.Vocabulary, StudyPlanSlotKinds.SpacedRepReview, 15, "Due cards only")],
-                        [Slot(StudyPlanSubtestCodes.Writing, StudyPlanSlotKinds.MiniMock, 40, "Final timed letter — one last rehearsal, then rest on it"),
+                        [Slot(StudyPlanSubtestCodes.Writing, StudyPlanSlotKinds.MiniMock, 40, "Final timed letter: one last rehearsal, then rest on it"),
                          Slot(StudyPlanSubtestCodes.Reading, StudyPlanSlotKinds.SpacedRepReview, 20, "Skim your error log once")],
                         [Slot(StudyPlanSubtestCodes.Speaking, StudyPlanSlotKinds.SpacedRepReview, 30, "Openings and empathy phrases out loud"),
                          Slot(StudyPlanSubtestCodes.Listening, StudyPlanSlotKinds.SpacedRepReview, 20, "Weak words, once")],
                         [Slot(StudyPlanSubtestCodes.Reading, StudyPlanSlotKinds.SpacedRepReview, 25, "Light review only"),
                          Slot(StudyPlanSubtestCodes.Writing, StudyPlanSlotKinds.SpacedRepReview, 20, "Skim corrected letters; note your two fixes")],
                         [Slot(StudyPlanSubtestCodes.Speaking, StudyPlanSlotKinds.SpacedRepReview, 20, "Test-day logistics: ID, route, timings"),
-                         Slot(StudyPlanSubtestCodes.Reading, StudyPlanSlotKinds.SpacedRepReview, 15, "Protect your sleep — no new content")],
+                         Slot(StudyPlanSubtestCodes.Reading, StudyPlanSlotKinds.SpacedRepReview, 15, "Protect your sleep: no new content")],
                         [Slot(StudyPlanSubtestCodes.Reading, StudyPlanSlotKinds.SpacedRepReview, 15, "Rest. Confidence. Early night.")]
                     ),
                 },
@@ -518,8 +518,8 @@ public class SamiPlanTemplateSeeder(LearnerDbContext db, ILogger<SamiPlanTemplat
         {
             Id = "tmpl-sami-30day",
             Slug = "sami-30day",
-            Name = "SAMI — 30-Day Plan",
-            Description = "Four weeks: triage the marks you are losing, fix the three worth most, rehearse under timing, then consolidate. No foundation phase — with 30 days left, new theory is a poor use of the hours.",
+            Name = "SAMI: 30-Day Plan",
+            Description = "Four weeks: triage the marks you are losing, fix the three worth most, rehearse under timing, then consolidate. No foundation phase, with 30 days left, new theory is a poor use of the hours.",
             ExamTypeCode = "OET",
             ExamFamilyCode = "oet",
             MinWeeks = 4,
@@ -547,13 +547,13 @@ public class SamiPlanTemplateSeeder(LearnerDbContext db, ILogger<SamiPlanTemplat
             new()
             {
                 WeekIndex = 0,
-                Label = "Week 1 — baseline and diagnosis",
+                Label = "Week 1: baseline and diagnosis",
                 Days = Days(
                     [Slot(StudyPlanSubtestCodes.Reading, StudyPlanSlotKinds.NextUnattemptedPaper, 60, "Baseline Reading paper, timed"),
                      Slot(StudyPlanSubtestCodes.Writing, StudyPlanSlotKinds.SpacedRepReview, 20, "Re-read your last corrected letter")],
                     [Slot(StudyPlanSubtestCodes.Listening, StudyPlanSlotKinds.NextUnattemptedPaper, 45, "Baseline Listening paper, timed"),
                      Slot(StudyPlanSubtestCodes.Reading, StudyPlanSlotKinds.WeakSkillFocus, 25, "Weakest Reading skill")],
-                    [Slot(StudyPlanSubtestCodes.Writing, StudyPlanSlotKinds.MiniMock, 45, "One timed letter — establish your real baseline"),
+                    [Slot(StudyPlanSubtestCodes.Writing, StudyPlanSlotKinds.MiniMock, 45, "One timed letter: establish your real baseline"),
                      Slot(StudyPlanSubtestCodes.Vocabulary, StudyPlanSlotKinds.SpacedRepReview, 15, "Due cards only")],
                     [Slot(StudyPlanSubtestCodes.Speaking, StudyPlanSlotKinds.PronunciationDrill, 30, "Record two role plays; note pronunciation patterns"),
                      Slot(StudyPlanSubtestCodes.Listening, StudyPlanSlotKinds.DrillByTag, 25, "Part A precision")],
@@ -572,10 +572,10 @@ public class SamiPlanTemplateSeeder(LearnerDbContext db, ILogger<SamiPlanTemplat
         {
             var label = w switch
             {
-                1 => "Week 2 — foundation: rebuild the weakest sub-test",
-                2 => "Week 3 — foundation: second weak sub-test",
-                3 => "Week 4 — volume: this is the block that changes habits",
-                _ => "Week 5 — volume: hold the pace",
+                1 => "Week 2, foundation: rebuild the weakest sub-test",
+                2 => "Week 3, foundation: second weak sub-test",
+                3 => "Week 4, volume: this is the block that changes habits",
+                _ => "Week 5, volume: hold the pace",
             };
             weeks.Add(new StudyPlanTemplateWeek
             {
@@ -590,7 +590,7 @@ public class SamiPlanTemplateSeeder(LearnerDbContext db, ILogger<SamiPlanTemplat
                      Slot(StudyPlanSubtestCodes.Reading, StudyPlanSlotKinds.DrillByTag, 25, "Question type drill")],
                     [Slot(StudyPlanSubtestCodes.Speaking, StudyPlanSlotKinds.PronunciationDrill, 35, "Recorded role plays; check your two habits"),
                      Slot(StudyPlanSubtestCodes.Listening, StudyPlanSlotKinds.DrillByTag, 25, "Part A precision repeat")],
-                    [Slot(StudyPlanSubtestCodes.Reading, StudyPlanSlotKinds.MiniMock, 45, "Timed set — track the trend"),
+                    [Slot(StudyPlanSubtestCodes.Reading, StudyPlanSlotKinds.MiniMock, 45, "Timed set: track the trend"),
                      Slot(StudyPlanSubtestCodes.Writing, StudyPlanSlotKinds.SpacedRepReview, 20, "Review corrected letters")],
                     [Slot(StudyPlanSubtestCodes.Speaking, StudyPlanSlotKinds.MiniMock, 50, "Timed Speaking set at exam pace"),
                      Slot(StudyPlanSubtestCodes.Reading, StudyPlanSlotKinds.SpacedRepReview, 25, "Wrong-answer review")],
@@ -606,17 +606,17 @@ public class SamiPlanTemplateSeeder(LearnerDbContext db, ILogger<SamiPlanTemplat
             weeks.Add(new StudyPlanTemplateWeek
             {
                 WeekIndex = w,
-                Label = w == 5 ? "Week 6 — consolidation: shift from learning to performing" : "Week 7 — consolidation: full timing discipline",
+                Label = w == 5 ? "Week 6, consolidation: shift from learning to performing" : "Week 7, consolidation: full timing discipline",
                 Days = Days(
-                    [Slot(StudyPlanSubtestCodes.Reading, StudyPlanSlotKinds.NextUnattemptedPaper, 60, "Full Reading paper timed — compare with baseline"),
+                    [Slot(StudyPlanSubtestCodes.Reading, StudyPlanSlotKinds.NextUnattemptedPaper, 60, "Full Reading paper timed: compare with baseline"),
                      Slot(StudyPlanSubtestCodes.Writing, StudyPlanSlotKinds.SpacedRepReview, 20, "Review your best and worst letter")],
-                    [Slot(StudyPlanSubtestCodes.Listening, StudyPlanSlotKinds.NextUnattemptedPaper, 45, "Full Listening paper timed — compare with baseline"),
+                    [Slot(StudyPlanSubtestCodes.Listening, StudyPlanSlotKinds.NextUnattemptedPaper, 45, "Full Listening paper timed: compare with baseline"),
                      Slot(StudyPlanSubtestCodes.Vocabulary, StudyPlanSlotKinds.SpacedRepReview, 15, "Due cards only")],
                     [Slot(StudyPlanSubtestCodes.Writing, StudyPlanSlotKinds.MiniMock, 45, "Timed letter under exam conditions"),
                      Slot(StudyPlanSubtestCodes.Reading, StudyPlanSlotKinds.DrillByTag, 25, "Anything still costing marks")],
                     [Slot(StudyPlanSubtestCodes.Speaking, StudyPlanSlotKinds.MiniMock, 50, "Two role plays at exam pace, recorded"),
                      Slot(StudyPlanSubtestCodes.Listening, StudyPlanSlotKinds.SpacedRepReview, 20, "Weak-word list, once")],
-                    [Slot(StudyPlanSubtestCodes.Reading, StudyPlanSlotKinds.MiniMock, 45, "Timed Part A — 15 minutes, no overrun"),
+                    [Slot(StudyPlanSubtestCodes.Reading, StudyPlanSlotKinds.MiniMock, 45, "Timed Part A: 15 minutes, no overrun"),
                      Slot(StudyPlanSubtestCodes.Writing, StudyPlanSlotKinds.SpacedRepReview, 25, "Confirm your fixes are becoming automatic")],
                     [Slot(StudyPlanSubtestCodes.Speaking, StudyPlanSlotKinds.MiniMock, 50, "Timed Speaking set; self-assess against criteria"),
                      Slot(StudyPlanSubtestCodes.Reading, StudyPlanSlotKinds.SpacedRepReview, 25, "Error log review")],
@@ -630,7 +630,7 @@ public class SamiPlanTemplateSeeder(LearnerDbContext db, ILogger<SamiPlanTemplat
         weeks.Add(new StudyPlanTemplateWeek
         {
             WeekIndex = 7,
-            Label = "Week 8 — exam week: rehearse, then protect",
+            Label = "Week 8, exam week: rehearse, then protect",
             Days = Days(
                 [Slot(StudyPlanSubtestCodes.Reading, StudyPlanSlotKinds.MiniMock, 40, "One timed set; then no new material"),
                  Slot(StudyPlanSubtestCodes.Writing, StudyPlanSlotKinds.SpacedRepReview, 25, "Your rules and openings")],
@@ -657,7 +657,7 @@ public class SamiPlanTemplateSeeder(LearnerDbContext db, ILogger<SamiPlanTemplat
         {
             Id = "tmpl-sami-60day",
             Slug = "sami-60day",
-            Name = "SAMI — 60-Day Plan",
+            Name = "SAMI: 60-Day Plan",
             Description = "Eight weeks: baseline, rebuild the two weakest sub-tests, then a long volume block and consolidation before peak week. The standard runway for a first sitting.",
             ExamTypeCode = "OET",
             ExamFamilyCode = "oet",
@@ -685,18 +685,18 @@ public class SamiPlanTemplateSeeder(LearnerDbContext db, ILogger<SamiPlanTemplat
 
         var phaseLabels = new (string Label, int Minutes)[]
         {
-            ("Foundation 1 — rebuild from the ground up", 45),
-            ("Foundation 2 — second weak sub-test", 45),
-            ("Foundation 3 — complete the foundation", 50),
-            ("Foundation 4 — foundation complete, raise volume", 50),
-            ("Consolidation 1 — from learning to performing", 55),
-            ("Consolidation 2 — timing discipline across all four", 55),
-            ("Consolidation 3 — hold the pace under load", 60),
-            ("Consolidation 4 — narrow to what still costs marks", 60),
-            ("Exam readiness 1 — full timing, every sub-test", 60),
-            ("Exam readiness 2 — rehearse the real conditions", 60),
-            ("Exam readiness 3 — stabilise, no new content", 45),
-            ("Peak week — rehearse lightly, then protect", 30),
+            ("Foundation 1: rebuild from the ground up", 45),
+            ("Foundation 2: second weak sub-test", 45),
+            ("Foundation 3: complete the foundation", 50),
+            ("Foundation 4: foundation complete, raise volume", 50),
+            ("Consolidation 1, from learning to performing", 55),
+            ("Consolidation 2: timing discipline across all four", 55),
+            ("Consolidation 3: hold the pace under load", 60),
+            ("Consolidation 4: narrow to what still costs marks", 60),
+            ("Exam readiness 1: full timing, every sub-test", 60),
+            ("Exam readiness 2: rehearse the real conditions", 60),
+            ("Exam readiness 3: stabilise, no new content", 45),
+            ("Peak week: rehearse lightly, then protect", 30),
         };
 
         for (var w = 0; w < phaseLabels.Length; w++)
@@ -715,7 +715,7 @@ public class SamiPlanTemplateSeeder(LearnerDbContext db, ILogger<SamiPlanTemplat
                 daily =
                 [
                     [Slot(StudyPlanSubtestCodes.Reading, StudyPlanSlotKinds.MiniMock, 40, "One timed set, then stop adding new work"),
-                     Slot(StudyPlanSubtestCodes.Writing, StudyPlanSlotKinds.SpacedRepReview, 25, "Your rules and openings — nothing new")],
+                     Slot(StudyPlanSubtestCodes.Writing, StudyPlanSlotKinds.SpacedRepReview, 25, "Your rules and openings: nothing new")],
                     [Slot(StudyPlanSubtestCodes.Listening, StudyPlanSlotKinds.MiniMock, 35, "One timed set at exam pace"),
                      Slot(StudyPlanSubtestCodes.Vocabulary, StudyPlanSlotKinds.SpacedRepReview, 15, "Due cards only")],
                     [Slot(StudyPlanSubtestCodes.Writing, StudyPlanSlotKinds.MiniMock, 40, "Final timed letter"),
@@ -738,12 +738,12 @@ public class SamiPlanTemplateSeeder(LearnerDbContext db, ILogger<SamiPlanTemplat
                      Slot(StudyPlanSubtestCodes.Vocabulary, StudyPlanSlotKinds.SpacedRepReview, 15, "Due cards only")],
                     [Slot(StudyPlanSubtestCodes.Listening, StudyPlanSlotKinds.WeakSkillFocus, minutes - 15, "Listening weakness block"),
                      Slot(StudyPlanSubtestCodes.Vocabulary, StudyPlanSlotKinds.SpacedRepReview, 15, "Due cards only")],
-                    [Slot(StudyPlanSubtestCodes.Writing, StudyPlanSlotKinds.DrillByTag, minutes, "Writing drill by tag — fundamentals first")],
+                    [Slot(StudyPlanSubtestCodes.Writing, StudyPlanSlotKinds.DrillByTag, minutes, "Writing drill by tag: fundamentals first")],
                     [Slot(StudyPlanSubtestCodes.Speaking, StudyPlanSlotKinds.PronunciationDrill, minutes - 10, "Recorded out-loud practice"),
                      Slot(StudyPlanSubtestCodes.Vocabulary, StudyPlanSlotKinds.SpacedRepReview, 10, "Due cards only")],
                     [Slot(StudyPlanSubtestCodes.Reading, StudyPlanSlotKinds.DrillByTag, minutes - 10, "Question-type drill"),
                      Slot(StudyPlanSubtestCodes.Listening, StudyPlanSlotKinds.DrillByTag, 10, "Part A precision")],
-                    [Slot(StudyPlanSubtestCodes.Reading, StudyPlanSlotKinds.MiniMock, minutes, "Weekend timed set — first real timing work"),
+                    [Slot(StudyPlanSubtestCodes.Reading, StudyPlanSlotKinds.MiniMock, minutes, "Weekend timed set: first real timing work"),
                      Slot(StudyPlanSubtestCodes.Writing, StudyPlanSlotKinds.SpacedRepReview, 20, "Review corrected work")],
                     [Slot(StudyPlanSubtestCodes.Listening, StudyPlanSlotKinds.MiniMock, minutes, "Weekend timed set"),
                      Slot(StudyPlanSubtestCodes.Speaking, StudyPlanSlotKinds.SpacedRepReview, 20, "Review the week's error log")]
@@ -753,7 +753,7 @@ public class SamiPlanTemplateSeeder(LearnerDbContext db, ILogger<SamiPlanTemplat
             {
                 daily =
                 [
-                    [Slot(StudyPlanSubtestCodes.Reading, StudyPlanSlotKinds.NextUnattemptedPaper, minutes, "Full Reading paper timed — compare with baseline"),
+                    [Slot(StudyPlanSubtestCodes.Reading, StudyPlanSlotKinds.NextUnattemptedPaper, minutes, "Full Reading paper timed: compare with baseline"),
                      Slot(StudyPlanSubtestCodes.Writing, StudyPlanSlotKinds.SpacedRepReview, 20, "Review your best and worst letter")],
                     [Slot(StudyPlanSubtestCodes.Listening, StudyPlanSlotKinds.NextUnattemptedPaper, minutes - 15, "Full Listening paper timed"),
                      Slot(StudyPlanSubtestCodes.Vocabulary, StudyPlanSlotKinds.SpacedRepReview, 15, "Due cards only")],
@@ -761,7 +761,7 @@ public class SamiPlanTemplateSeeder(LearnerDbContext db, ILogger<SamiPlanTemplat
                      Slot(StudyPlanSubtestCodes.Reading, StudyPlanSlotKinds.DrillByTag, 25, "Only what still costs marks")],
                     [Slot(StudyPlanSubtestCodes.Speaking, StudyPlanSlotKinds.MiniMock, 50, "Timed Speaking set at exam pace"),
                      Slot(StudyPlanSubtestCodes.Listening, StudyPlanSlotKinds.SpacedRepReview, 20, "Weak words, once")],
-                    [Slot(StudyPlanSubtestCodes.Reading, StudyPlanSlotKinds.MiniMock, 45, "Timed Part A — 15 minutes, no overrun"),
+                    [Slot(StudyPlanSubtestCodes.Reading, StudyPlanSlotKinds.MiniMock, 45, "Timed Part A: 15 minutes, no overrun"),
                      Slot(StudyPlanSubtestCodes.Writing, StudyPlanSlotKinds.SpacedRepReview, 25, "Confirm fixes are automatic")],
                     [Slot(StudyPlanSubtestCodes.Speaking, StudyPlanSlotKinds.MiniMock, 50, "Second timed Speaking set; self-assess"),
                      Slot(StudyPlanSubtestCodes.Reading, StudyPlanSlotKinds.SpacedRepReview, 25, "Error log review")],
@@ -773,7 +773,7 @@ public class SamiPlanTemplateSeeder(LearnerDbContext db, ILogger<SamiPlanTemplat
             {
                 daily =
                 [
-                    [Slot(StudyPlanSubtestCodes.Reading, StudyPlanSlotKinds.MiniMock, minutes - 15, "Timed set — track the trend"),
+                    [Slot(StudyPlanSubtestCodes.Reading, StudyPlanSlotKinds.MiniMock, minutes - 15, "Timed set: track the trend"),
                      Slot(StudyPlanSubtestCodes.Writing, StudyPlanSlotKinds.DrillByTag, 15, "Writing drill by tag")],
                     [Slot(StudyPlanSubtestCodes.Listening, StudyPlanSlotKinds.MiniMock, minutes - 15, "Timed Listening set"),
                      Slot(StudyPlanSubtestCodes.Vocabulary, StudyPlanSlotKinds.SpacedRepReview, 15, "Due cards only")],
@@ -781,16 +781,16 @@ public class SamiPlanTemplateSeeder(LearnerDbContext db, ILogger<SamiPlanTemplat
                      Slot(StudyPlanSubtestCodes.Reading, StudyPlanSlotKinds.DrillByTag, 25, "Question-type drill")],
                     [Slot(StudyPlanSubtestCodes.Speaking, StudyPlanSlotKinds.PronunciationDrill, minutes - 20, "Recorded role plays"),
                      Slot(StudyPlanSubtestCodes.Listening, StudyPlanSlotKinds.DrillByTag, 20, "Part A precision")],
-                    [Slot(StudyPlanSubtestCodes.Reading, StudyPlanSlotKinds.NextUnattemptedPaper, minutes, "Full timed Reading — compare with baseline"),
+                    [Slot(StudyPlanSubtestCodes.Reading, StudyPlanSlotKinds.NextUnattemptedPaper, minutes, "Full timed Reading: compare with baseline"),
                      Slot(StudyPlanSubtestCodes.Writing, StudyPlanSlotKinds.SpacedRepReview, 20, "Review corrected letters")],
                     [Slot(StudyPlanSubtestCodes.Speaking, StudyPlanSlotKinds.MiniMock, minutes, "Timed Speaking set; self-assess against criteria"),
                      Slot(StudyPlanSubtestCodes.Reading, StudyPlanSlotKinds.SpacedRepReview, 25, "Wrong-answer review")],
-                    [Slot(StudyPlanSubtestCodes.Listening, StudyPlanSlotKinds.NextUnattemptedPaper, minutes - 15, "Full timed Listening — compare with baseline"),
+                    [Slot(StudyPlanSubtestCodes.Listening, StudyPlanSlotKinds.NextUnattemptedPaper, minutes - 15, "Full timed Listening: compare with baseline"),
                      Slot(StudyPlanSubtestCodes.Writing, StudyPlanSlotKinds.SpacedRepReview, 25, "Register and closure practice")]
                 ];
             }
 
-            weeks.Add(new StudyPlanTemplateWeek { WeekIndex = w, Label = $"Week {w + 1} — {label}", Days = Days(daily) });
+            weeks.Add(new StudyPlanTemplateWeek { WeekIndex = w, Label = $"Week {w + 1}: {label}", Days = Days(daily) });
         }
 
         var body = new StudyPlanTemplateBody
@@ -802,7 +802,7 @@ public class SamiPlanTemplateSeeder(LearnerDbContext db, ILogger<SamiPlanTemplat
         {
             Id = "tmpl-sami-90day",
             Slug = "sami-90day",
-            Name = "SAMI — 90-Day Plan",
+            Name = "SAMI: 90-Day Plan",
             Description = "Twelve weeks in four phases: foundation, consolidation, exam readiness, peak. The only horizon with runway to genuinely rebuild a weak sub-test rather than patch it.",
             ExamTypeCode = "OET",
             ExamFamilyCode = "oet",

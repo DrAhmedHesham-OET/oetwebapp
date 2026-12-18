@@ -29,7 +29,7 @@ internal static class Doc12QaValidation
                 "`WritingPatientRequestMarkerRegressionTests.cs`, `WritingCrossModelAuditRegressionTests.cs`, " +
                 "`WritingSeniorAuditRound2RegressionTests.cs`, `WritingUltimateFinalRegressionFixtureTests.cs`, and " +
                 "seven further files named `WritingSeniorAuditG1RegressionTests.cs` through `...G7RegressionTests.cs` " +
-                "— one file per detector group added during a documented senior-assessor release audit " +
+                ", one file per detector group added during a documented senior-assessor release audit " +
                 "(EV-QA-003). The repository's own governance layer states the rule these enforce directly: every " +
                 "owner-flagged defect type becomes a permanent injection test in the relevant fixture before further " +
                 "letters are written, and if correct clinical wording exposes a validator weakness, the validator is " +
@@ -51,8 +51,8 @@ internal static class Doc12QaValidation
                 "`CompanionVersionPrecedenceTests`, `CompanionContaminationAuditTests`, `CompanionCorpusGuardTests` " +
                 "and `CompanionKillSwitchTests` (EV-QA-007). Stated plainly: no file in that suite was named for " +
                 "classic \"prompt injection\" phrasing specifically. The functionally equivalent protections remain in " +
-                "the product — entitlement-before-retrieval filtering, an output-side leak/canary screen, " +
-                "cross-learner memory isolation, and exam-mode boundary enforcement — but with the tests gone they " +
+                "the product, entitlement-before-retrieval filtering, an output-side leak/canary screen, " +
+                "cross-learner memory isolation, and exam-mode boundary enforcement, but with the tests gone they " +
                 "are no longer regression-guarded, and only the manual UAT packs exercise them."),
             new DocumentationSectionBlock(
                 "Golden benchmark sets for AI-graded and AI-assisted features",
@@ -61,17 +61,17 @@ internal static class Doc12QaValidation
                 "`promptVersion`/`rulebookVersion` it targets, and a list of stimulus items with expected outcomes " +
                 "(EV-QA-008). Six corpora are confirmed present: `writing-grading.v1` (class `scoring-critical`, " +
                 "feature `writing.grade`, items carrying full five-criterion expected scores), `speaking-" +
-                "assessment.v1` (`scoring-critical`, feature `speaking.grade`), and four `non-scoring` corpora — " +
+                "assessment.v1` (`scoring-critical`, feature `speaking.grade`), and four `non-scoring` corpora, " +
                 "`admin-drafting.v1`, `admin-extraction.v1` (Listening Part A extraction), `explanations.v1` " +
                 "(Reading explanation generation) and `patient-turns.v1` (Speaking role-play patient turns) " +
                 "(EV-QA-009). This documentation pack does not state a pass rate, item count trend, or hallucination " +
                 "rate for these corpora beyond what is written in the files themselves, per this pack's own rule " +
                 "against inventing a figure that was not directly observed."),
             new DocumentationSectionBlock(
-                "Browser, device and accessibility coverage — stated with its real depth and gaps",
+                "Browser, device and accessibility coverage, stated with its real depth and gaps",
                 "The repository's own QA documentation (`docs/qa/test-coverage-map.md` and `docs/qa/release-" +
                 "readiness.md`) is written as an honest coverage map rather than a pass/fail badge, using four " +
-                "explicit tiers — \"Automated strong\", \"Automated smoke\", \"Manual-style verified\" and \"Gap\" " +
+                "explicit tiers, \"Automated strong\", \"Automated smoke\", \"Manual-style verified\" and \"Gap\" " +
                 "(EV-QA-010). Per that map: learner Reading/Listening/Writing/Speaking immersive player completion, " +
                 "expert Writing and Speaking review-completion workspaces, and admin content-publish/audit-log/user-" +
                 "mutation flows are recorded \"Automated strong\" but specifically in Chromium, with cross-browser " +
@@ -82,7 +82,7 @@ internal static class Doc12QaValidation
                 "a limited depth (EV-QA-012). Accessibility coverage includes an automated axe smoke pass plus " +
                 "keyboard/focus regression tests on dialogs and drawers, but the release-readiness document states " +
                 "directly that manual assistive-technology signoff (NVDA on Windows; VoiceOver on macOS/iOS, per a " +
-                "named execution checklist) was, as of that document, still pending external human execution — this " +
+                "named execution checklist) was, as of that document, still pending external human execution, this " +
                 "is recorded as an open item, not implied to be complete (EV-QA-013)."),
             new DocumentationSectionBlock(
                 "The real production release gate, and a disclosed CI limitation",
@@ -93,7 +93,7 @@ internal static class Doc12QaValidation
                 "blocked on for a routine change (EV-QA-014). The workflow that actually gates what reaches " +
                 "production is the separate `build-images.yml` + `production-deploy.yml` pipeline: it runs the syntax gate " +
                 "described above, then builds the web and API images off-box on GitHub-hosted runners, pushes them " +
-                "to GHCR, and only then triggers a health-gated blue/green deploy on the production VPS — the " +
+                "to GHCR, and only then triggers a health-gated blue/green deploy on the production VPS, the " +
                 "workflow's own top-of-file comment states the reason for building off-box directly: the VPS is a " +
                 "shared host with 60+ co-tenant containers, and an in-place `next build` can OOM-cascade and take " +
                 "the whole box down (EV-QA-015). A commit that fails the deploy workflow's health gate is not " +
@@ -132,7 +132,7 @@ internal static class Doc12QaValidation
                 "backend/tests/OetLearner.Api.Tests/Writing/ (WritingRev8RegressionFixtureTests.cs, WritingOwnerAddendumTwoRegressionFixtureTests.cs, WritingOwnerClarificationsThreeRegressionFixtureTests.cs, WritingSeniorAuditG1RegressionTests.cs .. WritingSeniorAuditG7RegressionTests.cs, WritingCrossModelAuditRegressionTests.cs, WritingUltimateFinalRegressionFixtureTests.cs)"),
             new DocumentationEvidenceSeed("EV-QA-004", DocumentationEvidenceType.DataKnowledge,
                 "Standing rule: every owner-flagged defect type becomes a permanent regression test; fix the validator, never reword the letter to dodge it.",
-                "AGENTS.md, \"OET Writing Model Answers — COMPULSORY\" section"),
+                "AGENTS.md, \"OET Writing Model Answers, COMPULSORY\" section"),
             new DocumentationEvidenceSeed("EV-QA-005", DocumentationEvidenceType.Reliability,
                 "Deploy pipeline hard gate running the Writing model-answer regression fixture before any image is built.",
                 ".github/workflows/build-images.yml, writing-model-answer-gate job (WritingRev8ModelAnswerGateTests filter)"),
@@ -162,7 +162,7 @@ internal static class Doc12QaValidation
                 "docs/qa/release-readiness.md, \"External Signoff Gates\" section"),
             new DocumentationEvidenceSeed("EV-QA-014", DocumentationEvidenceType.Reliability,
                 "QA Smoke workflow kept to unit + backend evidence and deliberately not blocked on for routine changes; the Playwright/e2e matrix was removed from CI by owner directive 2026-10-03 (no automated e2e; bugs are reported by the owner and fixed on demand).",
-                "AGENTS.md, \"Ship-It Workflow — COMPULSORY\" section, step 2; .github/workflows/qa-smoke.yml"),
+                "AGENTS.md, \"Ship-It Workflow, COMPULSORY\" section, step 2; .github/workflows/qa-smoke.yml"),
             new DocumentationEvidenceSeed("EV-QA-015", DocumentationEvidenceType.Reliability,
                 "The real production gate is the separate Build images + Deploy production pipeline: off-box image build, GHCR push, health-gated blue/green VPS deploy.",
                 ".github/workflows/build-images.yml (top-of-file comment; syntax-gate, build-web jobs)"),

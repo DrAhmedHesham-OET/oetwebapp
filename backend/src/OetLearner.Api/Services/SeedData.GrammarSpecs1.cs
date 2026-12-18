@@ -87,7 +87,7 @@ public static partial class SeedData
             RuleIds: new[] { "G02.1", "G02.2" },
             Intro: "'Since + starting point' and 'for + duration' require present perfect.",
             Example: "Example: She **has had** hypertension **since** 2010.",
-            Note: "Never 'She is diabetic since 2015' — always 'She has been diabetic since 2015'.",
+            Note: "Never 'She is diabetic since 2015': always 'She has been diabetic since 2015'.",
             Exercises: new[]
             {
                 new GrammarSeedExercise(
@@ -344,7 +344,7 @@ public static partial class SeedData
             RuleIds: new[] { "G03.1" },
             Intro: "Admissions always use passive voice. Never 'was presented'.",
             Example: "Example: Mr Jones **was admitted** to St Mary's Hospital **with** chest pain.",
-            Note: "'Was presented' is ungrammatical — 'present' is intransitive here.",
+            Note: "'Was presented' is ungrammatical: 'present' is intransitive here.",
             Exercises: new[]
             {
                 new GrammarSeedExercise(
@@ -376,7 +376,7 @@ public static partial class SeedData
                     Array.Empty<object>(),
                     "was",
                     new[] { "was" },
-                    "Passive past simple — 'was admitted' (G03.1).",
+                    "Passive past simple: 'was admitted' (G03.1).",
                     "beginner",
                     1),
             }));
@@ -535,7 +535,7 @@ public static partial class SeedData
         list.Add(new GrammarSeedSpec(
             Id: "grm-oet-articles-an-investigations",
             ExamTypeCode: "oet",
-            Title: "'an ECG' — vowel sounds in abbreviations",
+            Title: "'an ECG': vowel sounds in abbreviations",
             Description: "Use 'an' before abbreviations with a vowel initial sound.",
             Category: "articles",
             Level: "beginner",
@@ -557,7 +557,7 @@ public static partial class SeedData
                     },
                     "b",
                     Array.Empty<string>(),
-                    "'MRI' starts with 'em' — vowel sound (G04.4).",
+                    "'MRI' starts with 'em': vowel sound (G04.4).",
                     "beginner",
                     1),
                 new GrammarSeedExercise(
@@ -575,7 +575,7 @@ public static partial class SeedData
                     Array.Empty<object>(),
                     "An ENT referral was arranged.",
                     new[] { "An ENT referral was arranged" },
-                    "'ENT' — 'en' sound (G04.4).",
+                    "'ENT': 'en' sound (G04.4).",
                     "beginner",
                     1),
             }));

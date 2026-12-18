@@ -213,7 +213,7 @@ public static partial class SeedData
             Id: "grm-ielts-sva-quantifiers",
             ExamTypeCode: "ielts",
             Title: "SVA with quantifiers",
-            Description: "Each / every / one of — singular.",
+            Description: "Each / every / one of: singular.",
             Category: "subject_verb_agreement",
             Level: "intermediate",
             EstimatedMinutes: 9,
@@ -315,8 +315,8 @@ public static partial class SeedData
             EstimatedMinutes: 9,
             SortOrder: 107,
             RuleIds: new[] { "G07.1", "G07.5" },
-            Intro: "IELTS Task 2 expects formal register — no contractions, precise vocabulary.",
-            Example: "Example: **A significant number of** — not 'a lot of'.",
+            Intro: "IELTS Task 2 expects formal register: no contractions, precise vocabulary.",
+            Example: "Example: **A significant number of**, not 'a lot of'.",
             Note: "Avoid colloquial, filler.",
             Exercises: new[]
             {

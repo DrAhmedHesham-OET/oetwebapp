@@ -49,7 +49,7 @@ internal static class Doc15EvidenceAnnex
             new DocumentationSectionBlock(
                 "Known gap",
                 "Product-UI evidence (dated screenshots and screen-recording frames) has not yet been captured " +
-                "and attached for this initial pass — the schema and upload path support it (an evidence item may " +
+                "and attached for this initial pass, the schema and upload path support it (an evidence item may " +
                 "carry an attached file via the platform's existing media-storage pipeline), but capturing the " +
                 "actual screenshots is a short manual pass the owner or technical lead should complete before an " +
                 "external filing, using the Evidence Register's attach action against the relevant EV-*-PRODUCTUI " +

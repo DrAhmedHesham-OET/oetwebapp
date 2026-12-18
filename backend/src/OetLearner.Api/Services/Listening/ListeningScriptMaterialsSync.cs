@@ -358,8 +358,8 @@ public sealed class ListeningScriptMaterialsService(
     }
 
     private static string TitleOf(Exam exam, string part) => part == "complete"
-        ? $"{exam.FolderTitle} — Complete Listening Script (Atlas {exam.Atlas})"
-        : $"{exam.FolderTitle} — Part {part} Listening Script (Atlas {exam.Atlas})";
+        ? $"{exam.FolderTitle}: Complete Listening Script (Atlas {exam.Atlas})"
+        : $"{exam.FolderTitle}: Part {part} Listening Script (Atlas {exam.Atlas})";
 
     private static string DescriptionOf(Exam exam, string part) => part == "complete"
         ? $"Complete script of the recording. Atlas {exam.Atlas}."

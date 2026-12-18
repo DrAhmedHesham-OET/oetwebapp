@@ -274,7 +274,7 @@ public sealed class MockSampleSeeder(
         var paper = await CreatePaperAsync(
             subtest: "listening",
             slug: await UniquePaperSlugAsync($"sample-mock-{index}-listening", ct),
-            title: $"Sample Mock {index} — Listening",
+            title: $"Sample Mock {index}: Listening",
             cardType: null, letterType: null,
             durationMinutes: 40, now: now);
 
@@ -301,7 +301,7 @@ public sealed class MockSampleSeeder(
         var paper = await CreatePaperAsync(
             subtest: "reading",
             slug: await UniquePaperSlugAsync($"sample-mock-{index}-reading", ct),
-            title: $"Sample Mock {index} — Reading",
+            title: $"Sample Mock {index}: Reading",
             cardType: null, letterType: null,
             durationMinutes: 60, now: now);
 
@@ -341,7 +341,7 @@ public sealed class MockSampleSeeder(
         var paper = await CreatePaperAsync(
             subtest: "writing",
             slug: await UniquePaperSlugAsync($"sample-mock-{index}-writing", ct),
-            title: $"Sample Mock {index} — Writing",
+            title: $"Sample Mock {index}: Writing",
             cardType: null, letterType: letterType,
             durationMinutes: 45, now: now);
 
@@ -365,7 +365,7 @@ public sealed class MockSampleSeeder(
         var paper = await CreatePaperAsync(
             subtest: "speaking",
             slug: await UniquePaperSlugAsync($"sample-mock-{index}-speaking", ct),
-            title: $"Sample Mock {index} — Speaking",
+            title: $"Sample Mock {index}: Speaking",
             cardType: cardType, letterType: null,
             durationMinutes: 20, now: now);
 

@@ -19,7 +19,7 @@ public static partial class SeedData
             RuleIds: new[] { "G05.2" },
             Intro: "'Along with', 'together with', 'as well as', 'in addition to' do NOT change the number of the subject.",
             Example: "Example: **Mr Jones**, along with his wife, **was** informed of the diagnosis.",
-            Note: "The head noun (Mr Jones) is singular, so 'was' — not 'were'.",
+            Note: "The head noun (Mr Jones) is singular, so 'was', not 'were'.",
             Exercises: new[]
             {
                 new GrammarSeedExercise(
@@ -32,7 +32,7 @@ public static partial class SeedData
                     },
                     "b",
                     Array.Empty<string>(),
-                    "Reverse rule (G05.2) — head noun is singular.",
+                    "Reverse rule (G05.2): head noun is singular.",
                     "intermediate",
                     1),
                 new GrammarSeedExercise(
@@ -115,7 +115,7 @@ public static partial class SeedData
             RuleIds: new[] { "G05.3" },
             Intro: "Collective nouns in OET letters take singular verbs.",
             Example: "Example: The **team was** consulted regarding further management.",
-            Note: "British English may sometimes use plural — OET prefers singular.",
+            Note: "British English may sometimes use plural: OET prefers singular.",
             Exercises: new[]
             {
                 new GrammarSeedExercise(
@@ -266,7 +266,7 @@ public static partial class SeedData
             SortOrder: 16,
             RuleIds: new[] { "G07.1" },
             Intro: "Contractions are informal and never acceptable in OET letters.",
-            Example: "Example: **Do not** hesitate to contact me — not 'Don't hesitate'.",
+            Example: "Example: **Do not** hesitate to contact me, not 'Don't hesitate'.",
             Note: "Every contraction is a deduction in Genre & Style.",
             Exercises: new[]
             {
@@ -298,7 +298,7 @@ public static partial class SeedData
                     Array.Empty<object>(),
                     "She cannot attend the appointment.",
                     new[] { "She cannot attend the appointment" },
-                    "'Cannot' — not 'can't' (G07.1).",
+                    "'Cannot', not 'can't' (G07.1).",
                     "beginner",
                     1),
             }));
@@ -355,13 +355,13 @@ public static partial class SeedData
             Id: "grm-oet-register-conditions-lowercase",
             ExamTypeCode: "oet",
             Title: "Conditions are lowercase",
-            Description: "'Hypertension', 'asthma' — lowercase.",
+            Description: "'Hypertension', 'asthma': lowercase.",
             Category: "formal_register",
             Level: "beginner",
             EstimatedMinutes: 7,
             SortOrder: 18,
             RuleIds: new[] { "G07.4" },
-            Intro: "Medical conditions are common nouns — lowercase. Eponymous diseases keep the capital.",
+            Intro: "Medical conditions are common nouns: lowercase. Eponymous diseases keep the capital.",
             Example: "Example: She has **hypertension** and **type 2 diabetes**. He has **Parkinson's disease**.",
             Note: "Never: 'She has Hypertension.'",
             Exercises: new[]
@@ -410,7 +410,7 @@ public static partial class SeedData
             SortOrder: 19,
             RuleIds: new[] { "G07.3" },
             Intro: "Patients 'smoke' or 'drink'; they are not 'smokers' or 'drinkers'.",
-            Example: "Example: **She smokes** 20 cigarettes per day — not 'She is a heavy smoker'.",
+            Example: "Example: **She smokes** 20 cigarettes per day, not 'She is a heavy smoker'.",
             Note: "Labelling is stigmatising and unprofessional.",
             Exercises: new[]
             {
@@ -457,7 +457,7 @@ public static partial class SeedData
             EstimatedMinutes: 7,
             SortOrder: 29,
             RuleIds: new[] { "G07.5" },
-            Intro: "OET letters need clinical vocabulary — replace everyday words.",
+            Intro: "OET letters need clinical vocabulary: replace everyday words.",
             Example: "Example: 'tired' -> **fatigued**; 'bad sleep' -> **poor sleep**; 'sick' -> **unwell**.",
             Note: "Each colloquial word lowers your Genre & Style score.",
             Exercises: new[]

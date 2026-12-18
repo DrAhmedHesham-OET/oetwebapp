@@ -231,11 +231,11 @@ public sealed class ListeningScriptPdfService(
             files.Add(new ListeningScriptExportItem(
                 atlas, testName, "complete", completeName,
                 Fingerprint(paper.Id, number, $"export|{completeName}", ordered),
-                () => Render($"{testName} — Complete Transcript", subtitle, ordered)));
+                () => Render($"{testName}: Complete Transcript", subtitle, ordered)));
             foreach (var group in ordered.GroupBy(s => s.Part, StringComparer.Ordinal))
             {
                 var sections = group.ToList();
-                var name = $"{testName} — Part {group.Key} Transcript";
+                var name = $"{testName}: Part {group.Key} Transcript";
                 var codes = PartCodes(group.Key, sections);
                 var partName = $"{testName} - Part {group.Key}.pdf";
                 files.Add(new ListeningScriptExportItem(
@@ -283,13 +283,13 @@ public sealed class ListeningScriptPdfService(
                 ? string.Join(", ", sections.Select(s => s.Code))
                 : null;
 
-    /// <summary>"Atlas 11 — Part A Script (A1, A2)", "Atlas 11 — Part B Script (B1–B6)", "Atlas 11 — Part C Script (C1, C2)".</summary>
+    /// <summary>"Atlas 11: Part A Script (A1, A2)", "Atlas 11: Part B Script (B1–B6)", "Atlas 11: Part C Script (C1, C2)".</summary>
     internal static string DisplayName(string number, string part, IReadOnlyList<ListeningScriptSection> sections)
     {
         var codes = PartCodes(part, sections);
         return codes is null
-            ? $"Atlas {number} — Part {part} Script"
-            : $"Atlas {number} — Part {part} Script ({codes})";
+            ? $"Atlas {number}: Part {part} Script"
+            : $"Atlas {number}: Part {part} Script ({codes})";
     }
 
     private static string Fingerprint(string paperId, string number, string part, IReadOnlyList<ListeningScriptSection> sections)

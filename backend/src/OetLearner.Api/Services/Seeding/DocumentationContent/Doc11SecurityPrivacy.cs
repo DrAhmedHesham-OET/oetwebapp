@@ -8,14 +8,14 @@ internal static class Doc11SecurityPrivacy
     public static DocumentationModuleSeed Build() => new(
         Code: "DOC-11",
         Title: "Security, Privacy, IP & Access-Control Report",
-        Description: "Authentication/OTP/RBAC, secrets management, encryption, retention, prompt-injection defences, and source-code custody — with limitations stated plainly where independent verification does not yet exist.",
+        Description: "Authentication/OTP/RBAC, secrets management, encryption, retention, prompt-injection defences, and source-code custody, with limitations stated plainly where independent verification does not yet exist.",
         SortOrder: 11,
         Sections:
         [
             new DocumentationSectionBlock(
                 "Authentication: password hashing and one-time codes",
                 "Password storage uses a custom `IPasswordHasher` implementation, `Pbkdf2Sha512PasswordHasher`, " +
-                "rather than the .NET stock hasher — the platform's own security register records the reason: " +
+                "rather than the .NET stock hasher, the platform's own security register records the reason: " +
                 "PBKDF2-HMAC-SHA512 at at least 220,000 iterations, in an Identity-v3-compatible blob format, was " +
                 "verified against the .NET 10 API docs to need a custom implementation because the stock hasher " +
                 "has no PRF (pseudorandom function) selector for SHA-512 (EV-SEC-001). A rehash-on-login path " +
@@ -52,10 +52,10 @@ internal static class Doc11SecurityPrivacy
                 "`AdminPermissionEvaluator` centralises the claim-parsing/containment logic so all 23 policies (and " +
                 "any in-process service check) share one tested implementation rather than each endpoint " +
                 "re-implementing string matching (EV-SEC-007). `AdminRoleCatalog` then packages these permissions " +
-                "into 11 named, immutable built-in role presets — for example `Refund Specialist` (read billing " +
+                "into 11 named, immutable built-in role presets, for example `Refund Specialist` (read billing " +
                 "data, issue refunds/handle disputes, nothing else), `Catalog Editor` (billing read plus catalog " +
                 "write only), and `Clinical Reviewer` (content read plus editor-review, explicitly without " +
-                "candidate-result access) — kept in the same source file as the permission constants so the role " +
+                "candidate-result access), kept in the same source file as the permission constants so the role " +
                 "list and the enforced permissions cannot silently drift apart (EV-SEC-008). Billing separation of " +
                 "duties is enforced at the endpoint level: mark-paid and refund actions require the dedicated " +
                 "`AdminBillingMarkPaidWrite`/`AdminBillingRefundWrite` permissions specifically, never the broader " +
@@ -69,14 +69,14 @@ internal static class Doc11SecurityPrivacy
                 "authenticator code on every individual mark-paid/refund action (EV-SEC-010). What was kept: " +
                 "admin sign-in itself still requires a fresh authenticator code once per session where an " +
                 "authenticator is configured on the account, and the dedicated `AdminBillingMarkPaidWrite`/" +
-                "`AdminBillingRefundWrite` permission narrowing — the separation-of-duties control — remains in " +
+                "`AdminBillingRefundWrite` permission narrowing, the separation-of-duties control, remains in " +
                 "force and unchanged (EV-SEC-010). The security register records the stated rationale as owner-" +
                 "judged friction reduction, since the per-action prompt sat on top of already-required per-session " +
                 "MFA, not a removal of authentication or of the permission boundary itself (EV-SEC-010)."),
             new DocumentationSectionBlock(
                 "Secrets management and provider-credential redaction",
-                "Stored credentials — both platform AI-provider keys (`AiProvider.EncryptedApiKey`) and per-" +
-                "account credential-pool keys (`AiProviderAccount.EncryptedApiKey`) — are encrypted at rest via " +
+                "Stored credentials, both platform AI-provider keys (`AiProvider.EncryptedApiKey`) and per-" +
+                "account credential-pool keys (`AiProviderAccount.EncryptedApiKey`), are encrypted at rest via " +
                 "ASP.NET Core Data Protection under dedicated purpose strings rather than stored in plain text, " +
                 "and are never returned to any client after save; only a masked hint (an ellipsis plus the last " +
                 "four characters) is ever shown in the admin UI (EV-SEC-011). This contract is documented as a " +
@@ -97,7 +97,7 @@ internal static class Doc11SecurityPrivacy
                 "(write/read/exists/delete/move/length/list-keys/resolve-read-url) implemented today by " +
                 "`LocalFileStorage`, whose key-resolution logic explicitly rejects absolute, rooted, or UNC-style " +
                 "keys and any path segment of `.`/`..`, then re-checks that the fully resolved path still falls " +
-                "under the configured storage root before allowing the operation — a concrete path-traversal " +
+                "under the configured storage root before allowing the operation, a concrete path-traversal " +
                 "guard on every read, write, and delete rather than an assumed one (EV-SEC-013). Because every " +
                 "media/user file path goes through this one abstraction, swapping the backing store (local disk " +
                 "today, S3-compatible object storage as the documented next step) requires no change to any " +
@@ -111,11 +111,11 @@ internal static class Doc11SecurityPrivacy
                 "bodies are not persisted by default (`StoreResponseBodies=false`); the stated reasoning is that " +
                 "audit completeness is already served by hashes, metadata, and the stamped rulebook-grounding " +
                 "version, and that storing full response text would create \"a cross-user data-leakage surface, " +
-                "an unnecessary retention obligation, and a larger PII footprint\" — enabling it requires adding " +
+                "an unnecessary retention obligation, and a larger PII footprint\", enabling it requires adding " +
                 "sampling and a consent gate, not a config flip alone (EV-SEC-014)."),
             new DocumentationSectionBlock(
                 "Prompt-injection and AI-abuse defences",
-                "The platform's threat model names the AI-provider boundary explicitly (\"B6 — Model-provider " +
+                "The platform's threat model names the AI-provider boundary explicitly (\"B6. Model-provider " +
                 "boundary; prompt/inference egress\") and lists it as a \"Prompt-injection and data-exfiltration " +
                 "boundary\" requiring per-release re-verification that no provider secret or raw learner PII " +
                 "crosses into a prompt and that retrieval-augmented-generation lookups stay properly scoped " +
@@ -124,8 +124,8 @@ internal static class Doc11SecurityPrivacy
                 "(EV-SEC-016). Structurally, the platform's own mandatory grounding contract is itself a defence: " +
                 "`AiGatewayService` refuses to forward any request whose system prompt lacks the fixed rulebook-" +
                 "grounding header, which closes off a whole class of \"raw prompt\" injection paths by " +
-                "construction rather than by input filtering alone (see DOC-03). A second, narrower layer — the " +
-                "TypeSafe SystemOne (\"Jev\") pre-gateway Writing guard — runs a parallel judgment specifically for " +
+                "construction rather than by input filtering alone (see DOC-03). A second, narrower layer, the " +
+                "TypeSafe SystemOne (\"Jev\") pre-gateway Writing guard, runs a parallel judgment specifically for " +
                 "injection attempts, rule-evasion, abuse, and gibberish input before a Writing submission reaches " +
                 "the grading gateway; it is documented as a negative gate only, meaning it can block or flag a " +
                 "submission for tutor review but can never itself grant a pass (EV-SEC-017)."),
@@ -148,15 +148,15 @@ internal static class Doc11SecurityPrivacy
             new DocumentationSectionBlock(
                 "Source-code and IP custody",
                 "The engineering repository that this pack cites throughout is held privately, and the platform's " +
-                "own operational rules treat that as the default custody posture — its GitHub Actions compute " +
+                "own operational rules treat that as the default custody posture, its GitHub Actions compute " +
                 "policy explicitly instructs flipping the repository's visibility back to private once a public-" +
                 "for-CI window is verified closed, rather than leaving it public (EV-SEC-020). Beyond that " +
                 "operational custody fact, this pack does not find a dedicated intellectual-property assignment " +
                 "agreement, contributor licence agreement, or LICENSE file inside the repository establishing " +
                 "formal chain-of-title for the codebase; this is stated here as a limitation rather than implied " +
-                "away. The commissioning and ownership chain that does exist in checkable, dated form — who " +
+                "away. The commissioning and ownership chain that does exist in checkable, dated form, who " +
                 "directs the product, who leads the engineering team, and the founder's own dated clinical-" +
-                "content rulings embedded in the governance layer — is documented in full in DOC-02 (Founder, " +
+                "content rulings embedded in the governance layer, is documented in full in DOC-02 (Founder, " +
                 "Product Origin & Innovation Ownership Statement) and is not repeated here."),
         ],
         Evidence:
@@ -213,13 +213,13 @@ internal static class Doc11SecurityPrivacy
                 "TypeSafe SystemOne (Jev) pre-gateway Writing guard: a parallel judgment for injection/rule-evasion/abuse/gibberish, documented as a negative gate only that can block or flag but never grant a pass.",
                 "docs/AI-USAGE-POLICY.md, \"Direct (non-gateway) AI calls\" table (jev.writing.guard row) and \"TypeSafe SystemOne (Jev)\" note"),
             new DocumentationEvidenceSeed("EV-SEC-018", DocumentationEvidenceType.Security,
-                "Written, scoped independent-pentest engagement plan: in-scope targets, mandated PV-01..PV-20 test matrix, and formal rules of engagement — not yet an executed/reported test.",
+                "Written, scoped independent-pentest engagement plan: in-scope targets, mandated PV-01..PV-20 test matrix, and formal rules of engagement, not yet an executed/reported test.",
                 "docs/security/pentest-scope.md"),
             new DocumentationEvidenceSeed("EV-SEC-019", DocumentationEvidenceType.Security,
                 "Machine-readable control register recording all 20 PV test cases as unexecuted and the overall §17 go-live gate verdict as BLOCKED at the time of the recorded evidence pass.",
                 "docs/security/control-register.json (pv_tests array); docs/security/README.md, \"Verdict\""),
             new DocumentationEvidenceSeed("EV-SEC-020", DocumentationEvidenceType.Deployment,
                 "Standing operational rule that the engineering repository's default custody posture is private, with any public-for-CI window explicitly required to be flipped back to private once verified.",
-                "AGENTS.md, section \"GitHub Actions on a public-when-working repo — COMPULSORY\""),
+                "AGENTS.md, section \"GitHub Actions on a public-when-working repo, COMPULSORY\""),
         ]);
 }

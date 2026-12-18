@@ -18,7 +18,7 @@ namespace OetLearner.Api.Services;
 public static partial class SeedData
 {
     private const string VocabBankProvenance =
-        "Editorial curation — OET Medical Vocabulary Bank v1 (Dr. Ahmed Hesham platform, 2026-04-20).";
+        "Editorial curation: OET Medical Vocabulary Bank v1 (Dr. Ahmed Hesham platform, 2026-04-20).";
 
     /// <summary>
     /// Produces the full bank of ~500 OET medical vocabulary terms.
@@ -140,7 +140,7 @@ public static partial class SeedData
         yield return V("lethargy", "A state of sluggishness or reduced alertness.", "The child appeared lethargic and was admitted for observation.", "symptoms", ipa: "/ˈlɛθədʒi/", synonyms: new[] { "drowsiness" });
         yield return V("malaise", "A general feeling of being unwell without a specific cause.", "Two weeks of malaise and arthralgia preceded the rash.", "symptoms", ipa: "/məˈleɪz/");
         yield return V("cachexia", "Marked weight loss, muscle atrophy, and weakness seen in chronic disease.", "Cachexia was evident, with weight loss of 12 kg over three months.", "symptoms", ipa: "/kəˈkɛksiə/");
-        yield return V("anorexia", "Loss of appetite.", "Persistent anorexia and early satiety prompted gastroscopy.", "symptoms", ipa: "/ˌænəˈrɛksiə/", contextNotes: "Also denotes 'anorexia nervosa' — the context disambiguates.");
+        yield return V("anorexia", "Loss of appetite.", "Persistent anorexia and early satiety prompted gastroscopy.", "symptoms", ipa: "/ˌænəˈrɛksiə/", contextNotes: "Also denotes 'anorexia nervosa': the context disambiguates.");
 
         // CONDITIONS (80 terms)
         yield return V("asthma", "A chronic inflammatory airway disease causing reversible airflow obstruction.", "His asthma has been poorly controlled since a recent upper respiratory tract infection.", "conditions", ipa: "/ˈæsmə/", collocations: new[] { "exacerbation of asthma", "brittle asthma" });
@@ -168,14 +168,14 @@ public static partial class SeedData
         yield return V("epilepsy", "A neurological disorder marked by recurrent seizures.", "Her epilepsy has been seizure-free on levetiracetam for two years.", "conditions", ipa: "/ˈɛpɪlɛpsi/");
         yield return V("migraine", "A recurrent throbbing headache, often with nausea and aura.", "Migraine with aura responded partially to sumatriptan.", "conditions", ipa: "/ˈmiːɡreɪn/");
         yield return V("multiple sclerosis", "A chronic demyelinating disease of the central nervous system.", "Relapsing-remitting multiple sclerosis was treated with a disease-modifying agent.", "conditions");
-        yield return V("Parkinson's disease", "A progressive neurodegenerative disorder with rest tremor, rigidity and bradykinesia.", "Early Parkinson's disease was diagnosed based on asymmetric rest tremor and bradykinesia.", "conditions", contextNotes: "Eponymous — preserve capital P.");
-        yield return V("Alzheimer's disease", "A progressive neurodegenerative disorder and commonest cause of dementia.", "Moderate Alzheimer's disease was managed with a cholinesterase inhibitor.", "conditions", contextNotes: "Eponymous — preserve capital A.");
+        yield return V("Parkinson's disease", "A progressive neurodegenerative disorder with rest tremor, rigidity and bradykinesia.", "Early Parkinson's disease was diagnosed based on asymmetric rest tremor and bradykinesia.", "conditions", contextNotes: "Eponymous: preserve capital P.");
+        yield return V("Alzheimer's disease", "A progressive neurodegenerative disorder and commonest cause of dementia.", "Moderate Alzheimer's disease was managed with a cholinesterase inhibitor.", "conditions", contextNotes: "Eponymous: preserve capital A.");
         yield return V("dementia", "A progressive decline in cognitive function affecting daily living.", "Progressive dementia was confirmed on cognitive assessment.", "conditions", ipa: "/dɪˈmɛnʃə/");
         yield return V("diabetes mellitus", "A metabolic disease characterised by persistent hyperglycaemia.", "Type 2 diabetes mellitus was diagnosed based on an HbA1c of 58 mmol/mol.", "conditions");
         yield return V("hypothyroidism", "Underactivity of the thyroid gland causing low thyroid hormone levels.", "Primary hypothyroidism was treated with levothyroxine.", "conditions");
         yield return V("hyperthyroidism", "Overactivity of the thyroid gland producing excess hormone.", "Hyperthyroidism was confirmed by a suppressed TSH and elevated free T4.", "conditions");
-        yield return V("Cushing's syndrome", "A condition caused by prolonged exposure to elevated cortisol levels.", "Iatrogenic Cushing's syndrome developed after long-term prednisolone therapy.", "conditions", contextNotes: "Eponymous — preserve capital C.");
-        yield return V("Addison's disease", "Primary adrenal insufficiency with reduced cortisol production.", "Addison's disease was suspected after an abnormal short Synacthen test.", "conditions", contextNotes: "Eponymous — preserve capital A.");
+        yield return V("Cushing's syndrome", "A condition caused by prolonged exposure to elevated cortisol levels.", "Iatrogenic Cushing's syndrome developed after long-term prednisolone therapy.", "conditions", contextNotes: "Eponymous: preserve capital C.");
+        yield return V("Addison's disease", "Primary adrenal insufficiency with reduced cortisol production.", "Addison's disease was suspected after an abnormal short Synacthen test.", "conditions", contextNotes: "Eponymous: preserve capital A.");
         yield return V("gout", "An inflammatory arthritis caused by monosodium urate crystal deposition.", "An acute gout attack in the first MTP joint settled with colchicine.", "conditions", ipa: "/ɡaʊt/");
         yield return V("rheumatoid arthritis", "A chronic autoimmune inflammatory joint disease.", "Seropositive rheumatoid arthritis was commenced on methotrexate.", "conditions");
         yield return V("osteoarthritis", "A degenerative joint disease causing cartilage loss.", "Osteoarthritis of the right knee was managed with topical NSAIDs and physiotherapy.", "conditions");
@@ -200,7 +200,7 @@ public static partial class SeedData
         yield return V("gastritis", "Inflammation of the gastric mucosa.", "Chronic gastritis was linked to Helicobacter pylori colonisation.", "conditions");
         yield return V("gastroenteritis", "Inflammation of the stomach and intestines, usually infective.", "Acute gastroenteritis resolved with oral rehydration.", "conditions");
         yield return V("gastro-oesophageal reflux disease", "Retrograde flow of gastric contents into the oesophagus.", "Gastro-oesophageal reflux disease was managed with a proton pump inhibitor.", "conditions", synonyms: new[] { "GORD", "GERD" });
-        yield return V("Crohn's disease", "A chronic inflammatory bowel disease affecting any part of the GI tract.", "Crohn's disease of the terminal ileum was managed with azathioprine.", "conditions", contextNotes: "Eponymous — preserve capital C.");
+        yield return V("Crohn's disease", "A chronic inflammatory bowel disease affecting any part of the GI tract.", "Crohn's disease of the terminal ileum was managed with azathioprine.", "conditions", contextNotes: "Eponymous: preserve capital C.");
         yield return V("ulcerative colitis", "A chronic inflammatory disease of the colonic mucosa.", "Left-sided ulcerative colitis flared during a recent steroid taper.", "conditions");
         yield return V("irritable bowel syndrome", "A functional gastrointestinal disorder causing abdominal pain and altered bowel habit.", "Irritable bowel syndrome with diarrhoea predominance was managed conservatively.", "conditions", synonyms: new[] { "IBS" });
         yield return V("diverticulitis", "Inflammation of diverticula within the colonic wall.", "Acute sigmoid diverticulitis required hospitalisation for antibiotics.", "conditions");

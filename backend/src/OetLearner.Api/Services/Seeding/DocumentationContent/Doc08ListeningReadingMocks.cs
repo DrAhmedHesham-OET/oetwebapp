@@ -13,7 +13,7 @@ internal static class Doc08ListeningReadingMocks
         Sections:
         [
             new DocumentationSectionBlock(
-                "Listening — modes, state machine and scoring invariant",
+                "Listening, modes, state machine and scoring invariant",
                 "Listening is delivered as a five-part finite-state-machine player (`ListeningFsmTransitions` + " +
                 "`ListeningSessionService`) covering Parts A1, A2, B, C1 and C2, with a mode value on every attempt " +
                 "(`Exam`, `Learning`, `Drill`, `MiniTest`, `ErrorBank`, `Home`, `Diagnostic`) that decides which UI " +
@@ -22,19 +22,19 @@ internal static class Doc08ListeningReadingMocks
                 "mode shares the same audio asset, the same transcript timing, and the same grading service, and the " +
                 "scoring path carries a hard invariant stated verbatim in the module's own documentation: raw marks " +
                 "are deterministic and stored on the attempt, while a scaled score and pass status come only from a " +
-                "complete, owner-approved, versioned conversion table captured on that attempt — if the table is " +
+                "complete, owner-approved, versioned conversion table captured on that attempt, if the table is " +
                 "unavailable the UI shows raw evidence and an explicit unavailable state, never a formula, " +
                 "interpolation or synthetic fallback (EV-LRM-002). OET@Home mode is documented as a visual/guidance " +
                 "layer only: fullscreen is optional and never blocks launch, progress or submission, and focus/" +
-                "fullscreen changes are recorded as non-blocking telemetry rather than a learner-facing lock — the " +
+                "fullscreen changes are recorded as non-blocking telemetry rather than a learner-facing lock, the " +
                 "documentation is explicit that this is not remote proctoring (camera, screen recording and ID " +
                 "verification are named as separate, not-yet-built initiatives) (EV-LRM-003)."),
             new DocumentationSectionBlock(
-                "Listening — Part A answer grading and structured miss classification",
+                "Listening, Part A answer grading and structured miss classification",
                 "The Part A short-answer grader (`ListeningGradingService`) runs a documented four-step pipeline: " +
                 "build the canonical answer plus accepted synonym variants, normalise the user's answer per a " +
                 "policy-selected strategy (`exact`, `trim_only`, or the default `trim_collapse_case_insensitive`; any " +
-                "unrecognised profile fails closed to exact matching), match, and — only on a miss — classify why " +
+                "unrecognised profile fails closed to exact matching), match, and, only on a miss, classify why " +
                 "(EV-LRM-004). Classification walks a fixed, prioritised order of six heuristics (`Empty`, " +
                 "`WrongNumber`, `SpellingError`, `ExtraInfo`, `WrongSection`, `Paraphrase`) so that, for example, a " +
                 "digit substitution is checked before a small-edit-distance spelling check, preventing a wrong " +
@@ -48,7 +48,7 @@ internal static class Doc08ListeningReadingMocks
                 "grader is `ListeningGraderMissReasonTests.cs`, run via `dotnet test ... --filter ListeningGrader` " +
                 "(EV-LRM-007)."),
             new DocumentationSectionBlock(
-                "Listening audio — a real, dated remediation programme with disclosed limitations",
+                "Listening audio, a real, dated remediation programme with disclosed limitations",
                 "The Listening audio catalogue has been through a documented, dated repair and verification effort " +
                 "rather than a one-time upload. An audit dated 28 August 2026 segmented 20 legacy tests (100 audio " +
                 "segments) by spoken semantic transition cue rather than a fixed timestamp, recording the exact A1/" +
@@ -66,13 +66,13 @@ internal static class Doc08ListeningReadingMocks
                 "still carry a \"Needs manual review\" verdict on at least one section (the log names specific " +
                 "Atlas Sample Tests where no \"Extract Two\" cue phrase could be automatically confirmed at the A2/" +
                 "C2 head, requiring a human listen against the original recording) and that some sections were " +
-                "graded outright \"Failed\" for tail-speech clipping at a boundary — this documentation pack states " +
+                "graded outright \"Failed\" for tail-speech clipping at a boundary, this documentation pack states " +
                 "that status as it stands rather than presenting the fleet as fully closed (EV-LRM-011)."),
             new DocumentationSectionBlock(
-                "Reading — the zero-deviation contract for official papers",
+                "Reading, the zero-deviation contract for official papers",
                 "Official Reading content is governed by a written \"zero-deviation contract\" that the repository " +
                 "instructs every agent to read before touching a paper, and which states plainly: if one item cannot " +
-                "be satisfied, stop — do not import, attach or publish a partial paper (EV-LRM-012). The contract's " +
+                "be satisfied, stop, do not import, attach or publish a partial paper (EV-LRM-012). The contract's " +
                 "substantive rules are precise and checkable: one official paper is Part A (20) + Part B (6) + Part " +
                 "C (16) = 42 points; official papers are PDF-first with `texts: []` on every part (passages are " +
                 "never OCR'd into HTML); the field carrying the marking key is named `correctAnswerJson`, and there " +
@@ -85,11 +85,11 @@ internal static class Doc08ListeningReadingMocks
                 "the rule this produced is to stop and use passage evidence plus owner confirmation rather than " +
                 "publish a key that does not match its own passage (EV-LRM-014)."),
             new DocumentationSectionBlock(
-                "Reading — Part A layout detection instead of a hard-coded 1-7/8-14/15-20 split",
+                "Reading, Part A layout detection instead of a hard-coded 1-7/8-14/15-20 split",
                 "Official OET Reading Part A always has 20 items, but the three task blocks inside it move between " +
                 "papers, so the platform detects the layout rather than assuming the classic split. The layout model " +
-                "— shared, byte-for-byte in intent, between `lib/reading-part-a-layout.ts` (TypeScript) and " +
-                "`ReadingPartALayout.cs` (C#) — expresses this as a matching-block end of 5, 6, 7 or 8, a last-block " +
+                ", shared, byte-for-byte in intent, between `lib/reading-part-a-layout.ts` (TypeScript) and " +
+                "`ReadingPartALayout.cs` (C#), expresses this as a matching-block end of 5, 6, 7 or 8, a last-block " +
                 "start of 13, 14, 15 or 16, and a middle/last pair that swap between ShortAnswer and " +
                 "SentenceCompletion, yielding eight valid official layouts (EV-LRM-015). Two independent detectors " +
                 "exist: `detectPartALayoutFromBookletText`, which classifies the booklet's own instruction wording " +
@@ -102,21 +102,21 @@ internal static class Doc08ListeningReadingMocks
                 "exists, since a validator still assuming the classic 15-20 split would reject them outright " +
                 "(EV-LRM-017)."),
             new DocumentationSectionBlock(
-                "Reading — scoring, folder routing and publish gates",
+                "Reading, scoring, folder routing and publish gates",
                 "Reading scores on the same platform-wide anchor as Listening: 30/42 raw marks equal a scaled 350/" +
                 "500, resolved only through `lib/scoring.ts` / `OetScoring` and never inlined as a formula elsewhere " +
                 "(EV-LRM-018). A paper is not publishable until every question carries an explanation, an evidence " +
                 "sentence and a `Published` review state, the paper itself carries a source-provenance record, and " +
-                "one primary QuestionPaper PDF exists for each of Part A, B and C — publish status must be `4` " +
+                "one primary QuestionPaper PDF exists for each of Part A, B and C, publish status must be `4` " +
                 "(Published), with no partial-draft papers left live (EV-LRM-019). Folder routing is contract-" +
                 "enforced rather than left to naming convention: a paper's tag list and slug must include its series " +
                 "token (for example `atlas-practice-series`, `nova-practice-series`) or it falls into an \"Other " +
                 "papers\" bucket instead of its intended book folder, and the same five book folders must list a " +
                 "paper on both the whole-paper `/reading/exam` route and the per-part `/reading/parts/a|b|c` routes " +
-                "— those routes are explicitly never sent to `/mocks`, which is a separate surface with its own " +
+                ", those routes are explicitly never sent to `/mocks`, which is a separate surface with its own " +
                 "entry point (EV-LRM-020)."),
             new DocumentationSectionBlock(
-                "Full Mocks — deterministic randomisation with a disclosed, honest scope limit",
+                "Full Mocks, deterministic randomisation with a disclosed, honest scope limit",
                 "Full Mock delivery (`MockService`, `MockItemAnalysisService`, `Services/Mocks/**`) sits alongside " +
                 "Listening and Reading as a first-subtest binding surface with its own entitlement service, and Full " +
                 "Mock attempts are recorded as never consuming AI credits (EV-LRM-021). A documented, deliberately-" +
@@ -125,11 +125,11 @@ internal static class Doc08ListeningReadingMocks
                 "it is not yet used for: it is safe today for mock-mode multiple-choice option ordering and Speaking " +
                 "role-play card variants, where grading keys on option identity rather than position, but it is " +
                 "explicitly not enabled for Reading question shuffling or graded Listening item ordering, because " +
-                "those subtests' wire format still keys answers by letter/position rather than a stable option id — " +
+                "those subtests' wire format still keys answers by letter/position rather than a stable option id, " +
                 "enabling it there today would silently break grading, and the structural option-id migration this " +
                 "depends on is tracked separately rather than implied to be done (EV-LRM-022)."),
             new DocumentationSectionBlock(
-                "Recalls — versioned, idempotent vocabulary content pipeline",
+                "Recalls, versioned, idempotent vocabulary content pipeline",
                 "The Recalls vocabulary bank is loaded by `RecallsContentSeeder`, documented in its own code comment " +
                 "as \"Recalls Content Pack v1 (2026-05-05)\": an idempotent boot-time loader that hydrates " +
                 "`VocabularyTerm` rows from versioned JSON files under `Data/SeedData/recalls/`, treating Git as the " +
@@ -158,7 +158,7 @@ internal static class Doc08ListeningReadingMocks
                 "docs/listening/exam-modes.md"),
             new DocumentationEvidenceSeed("EV-LRM-002", DocumentationEvidenceType.DataKnowledge,
                 "Scoring invariant: raw marks deterministic; scaled score/pass status only from a versioned owner-approved conversion table, never a formula fallback.",
-                "docs/listening/README.md, \"Scoring path — invariant\" section"),
+                "docs/listening/README.md, \"Scoring path, invariant\" section"),
             new DocumentationEvidenceSeed("EV-LRM-003", DocumentationEvidenceType.Security,
                 "OET@Home is a non-blocking visual guidance layer; explicitly not remote proctoring.",
                 "docs/listening/exam-modes.md, \"OET@Home specifics\" section"),

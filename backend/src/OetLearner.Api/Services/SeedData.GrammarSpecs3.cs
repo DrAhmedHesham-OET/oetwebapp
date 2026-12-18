@@ -11,7 +11,7 @@ public static partial class SeedData
             Id: "grm-oet-linker-however",
             ExamTypeCode: "oet",
             Title: "'However' punctuation",
-            Description: "; however, — semicolon before, comma after.",
+            Description: "; however,: semicolon before, comma after.",
             Category: "linkers",
             Level: "intermediate",
             EstimatedMinutes: 9,
@@ -67,7 +67,7 @@ public static partial class SeedData
             RuleIds: new[] { "G08.2" },
             Intro: "'Therefore' and 'thus' joining clauses take ; then ,.",
             Example: "Example: Her HbA1c rose to 9.2%**; therefore,** insulin was initiated.",
-            Note: "Don't stack '; however, therefore,' — pick one.",
+            Note: "Don't stack '; however, therefore,': pick one.",
             Exercises: new[]
             {
                 new GrammarSeedExercise(
@@ -206,7 +206,7 @@ public static partial class SeedData
         list.Add(new GrammarSeedSpec(
             Id: "grm-oet-preposition-treatment-for",
             ExamTypeCode: "oet",
-            Title: "Treatment FOR — not FROM",
+            Title: "Treatment FOR, not FROM",
             Description: "Always 'treated for', 'admitted for', 'referred for'.",
             Category: "prepositions",
             Level: "beginner",
@@ -493,7 +493,7 @@ public static partial class SeedData
                     },
                     "b",
                     Array.Empty<string>(),
-                    "'Oral' in full — not 'PO' (G12.6).",
+                    "'Oral' in full, not 'PO' (G12.6).",
                     "intermediate",
                     1),
                 new GrammarSeedExercise(
@@ -611,13 +611,13 @@ public static partial class SeedData
             Id: "grm-oet-reported-speech",
             ExamTypeCode: "oet",
             Title: "Reported speech: -ING or noun",
-            Description: "'She reported having headaches' — not 'She said that she had headaches'.",
+            Description: "'She reported having headaches', not 'She said that she had headaches'.",
             Category: "reported_speech",
             Level: "intermediate",
             EstimatedMinutes: 9,
             SortOrder: 31,
             RuleIds: new[] { "G11.1", "G11.2", "G11.3" },
-            Intro: "After 'reported', 'mentioned', 'stated', 'described' — use -ING or a noun phrase.",
+            Intro: "After 'reported', 'mentioned', 'stated', 'described': use -ING or a noun phrase.",
             Example: "Example: She **reported having** headaches for two weeks.",
             Note: "Avoid nested 'had had' constructions.",
             Exercises: new[]
