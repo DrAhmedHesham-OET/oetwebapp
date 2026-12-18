@@ -14,7 +14,7 @@ public sealed class WhopOptions
     /// <summary>Optional company id for inline checkout plans (biz_...).</summary>
     public string? CompanyId { get; set; }
 
-    /// <summary>Optional webhook signing secret. When unset, payments are confirmed via the Whop API.</summary>
+    /// <summary>Webhook signing secret. Mandatory: when empty or unreadable every Whop webhook is rejected (Development sandbox excepted).</summary>
     public string? WebhookSecret { get; set; }
 
     public string? SuccessUrl { get; set; }

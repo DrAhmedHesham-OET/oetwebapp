@@ -16,7 +16,7 @@ namespace OetLearner.Api.Services.Billing.Gateways;
 /// Whop adapter — primary Global / Outside Egypt gateway.
 /// Creates a checkout configuration with an inline one-time plan, then the
 /// website renders Whop Embedded Checkout. Fulfilment is webhook-driven
-/// (payment.succeeded) with optional HMAC verification plus API confirmation.
+/// (payment.succeeded) with mandatory HMAC verification plus API confirmation.
 /// </summary>
 public sealed class WhopGateway : IPaymentGateway
 {
@@ -134,10 +134,14 @@ public sealed class WhopGateway : IPaymentGateway
     public async Task<WebhookProcessResult> HandleWebhookAsync(string payload, IReadOnlyDictionary<string, string> headers, CancellationToken ct)
     {
         var opts = (await _runtimeSettings.GetAsync(ct)).Whop;
-        if (string.IsNullOrWhiteSpace(opts.ApiKey) && string.IsNullOrWhiteSpace(opts.WebhookSecret)
-            && !_billing.Value.AllowSandboxFallbacks)
+
+        // The signing secret is mandatory: an empty or unreadable one rejects every delivery. The only unsigned
+        // delivery is the Development sandbox (sandbox fallbacks on and no Whop API key, so no real payment);
+        // Program.cs refuses AllowSandboxFallbacks outside Development.
+        var sandboxUnsigned = string.IsNullOrWhiteSpace(opts.ApiKey) && _billing.Value.AllowSandboxFallbacks;
+        if (string.IsNullOrWhiteSpace(opts.WebhookSecret) && !sandboxUnsigned)
         {
-            return new WebhookProcessResult("whop_unconfigured", "signature_missing", false, "Whop is not configured");
+            return new WebhookProcessResult("whop_unconfigured", "signature_missing", false, "Whop webhook signing secret is not configured");
         }
 
         var signatureVerified = false;
@@ -218,19 +222,10 @@ public sealed class WhopGateway : IPaymentGateway
                     return new WebhookProcessResult(paymentId, type, false, "Whop API did not confirm this payment");
                 }
 
-                // Without a verified signature the probe is the ONLY evidence, so
-                // anything short of a confirmation rejects.
-                if (!signatureVerified && probe is not WhopPaymentProbe.Confirmed)
-                {
-                    return new WebhookProcessResult(
-                        paymentId,
-                        type,
-                        false,
-                        probe is WhopPaymentProbe.Unavailable
-                            ? "Whop API could not be reached to confirm this unsigned payment"
-                            : "Whop API did not confirm this payment");
-                }
-
+                // The probe is an additional confirmation only: a delivery reaches this point
+                // with a verified signature (an unsigned one is rejected above, or is the
+                // Development sandbox, which has no API key and never probes).
+                //
                 // Signature verified but we could not ask Whop (bad/rotated key,
                 // 5xx, timeout): accept the delivery rather than silently discard a
                 // real payment on our own outage — Whop signed it. The state is
