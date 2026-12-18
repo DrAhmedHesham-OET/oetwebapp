@@ -59,8 +59,8 @@ done
 echo "${state:-Waiting for the first worker heartbeat}"
 systemctl is-active oet-qa.service
 rm -f worker.py zen.py compose.yml nginx.conf images deploy.sh oet-qa.service oetqa.slice
-if [[ ${3:-skip} == verify ]]; then
-  touch /run/oetqa/verify-zen
+if [[ ${3:-skip} == verify || ${3:-skip} == probe ]]; then
+  printf '%s\n' "$3" > /run/oetqa/verify-zen
   for _ in {1..490}; do
     [[ -e /run/oetqa/verify-zen ]] || break
     sleep 5

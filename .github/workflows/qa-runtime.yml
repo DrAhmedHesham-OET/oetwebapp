@@ -8,6 +8,10 @@ on:
       - '.github/workflows/qa-runtime.yml'
   workflow_dispatch:
     inputs:
+      probe_zen:
+        description: Check one Zen action and report the client retry time
+        type: boolean
+        default: false
       verify_zen:
         description: Check free Zen models on the idle QA worker
         type: boolean
@@ -69,7 +73,7 @@ jobs:
           SSH_KEY: ${{ secrets.PROD_SSH_KEY }}
           GHCR_TOKEN: ${{ github.token }}
           IMAGE: ${{ needs.package.outputs.image }}
-          VERIFY: ${{ github.actor == github.repository_owner && inputs.verify_zen && 'verify' || 'skip' }}
+          VERIFY: ${{ github.actor == github.repository_owner && (inputs.probe_zen && 'probe' || inputs.verify_zen && 'verify') || 'skip' }}
         run: |
           set -euo pipefail
           host=$(awk -F'"' '/^          VPS_HOST: "/ {print $2;exit}' .github/workflows/production-deploy.yml)

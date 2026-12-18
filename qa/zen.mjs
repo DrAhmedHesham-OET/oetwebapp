@@ -29,8 +29,9 @@ const api = async (path, body, timeout = 5000) => {
   if (!res.ok) throw new Error('http-' + res.status);
   return res.json();
 };
-function fail(status) {
-  console.log(JSON.stringify({type:'failure', status}));
+function fail(status, next) {
+  const retryAt = Number.isSafeInteger(next) && next > Date.now() ? new Date(next).toISOString() : undefined;
+  console.log(JSON.stringify({type:'failure', status, retryAt}));
   process.exitCode = 1;
 }
 function classify(error) {
@@ -59,7 +60,7 @@ try {
     if (!response) {
       const status = (await api('/session/status'))[session.id];
       if (status?.type === 'retry') {
-        fail('retry-' + classify(status));
+        fail(status.action?.reason === 'free_tier_limit' ? 'retry-free usage' : 'retry-' + classify(status), status.next);
         break;
       }
       stage = status?.type === 'busy' ? 'busy' : 'waiting';

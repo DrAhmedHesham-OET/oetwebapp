@@ -51,6 +51,9 @@ def complete(image, model, effort, prompt, call):
         if event.get("type") == "failure":
             status = event["status"]
             if status in ("retry-429", "retry-free usage", "retry-rate limit", "retry-quota"):
+                retry_at = event.get("retryAt")
+                if retry_at:
+                    status += " next=" + retry_at
                 return {"error": "Zen free usage limit reached. Waiting to retry.", "retry": True}, status
             return {"error": "OpenCode Zen unavailable (" + status + ")."}, status
         part = event.get("part") or {}
@@ -107,6 +110,9 @@ def verify_next(image, call):
                 pass
             with RESULTS.open("a") as stream:
                 print(model, effort, "PASS" if valid else "FAIL", signal, file=stream)
+                if MARK.read_text().strip() == "probe":
+                    print("DONE 1", file=stream)
+                    MARK.unlink()
             return
         with RESULTS.open("a") as stream:
             print("DONE" if pairs else "EMPTY", len(pairs), file=stream)
