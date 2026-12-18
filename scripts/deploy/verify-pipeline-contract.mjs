@@ -38,6 +38,7 @@
  * Compute policy: static file reads only (plus a read-only `git ls-files`).
  */
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -263,6 +264,7 @@ const REPO_SECRET_PATTERNS = [
   { label: 'a private key block', pattern: /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----(?:\s|\\[rn])*[A-Za-z0-9+\/]{40,}/g, placeholders: false },
   { label: 'a live Stripe key', pattern: /\b[sr]k_live_[A-Za-z0-9]{20,}/g },
   { label: 'a webhook signing secret', pattern: /\bwhsec_[A-Za-z0-9+\/=]{24,}/g },
+  { label: 'a Google API key', pattern: /\bAIza[0-9A-Za-z_-]{35}\b/g },
   { label: 'an AWS access key id', pattern: /\bAKIA[0-9A-Z]{16}\b/g },
   { label: 'a GitHub token', pattern: /\b(?:gh[po]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9]{22}_[A-Za-z0-9]{59})/g },
 ];
@@ -271,6 +273,12 @@ const SECRET_PLACEHOLDER = /(.)\1{7,}|example|placeholder|your|change-?me|dummy|
 // Example env files and lockfiles are not scanned (binary files are skipped by extension, size and NUL bytes).
 const SECRET_SCAN_SKIP_FILE =
   /(?:^|\/)(?:[^/]*\.example(?:\.[^/]*)?|[^/]*\.lock|pnpm-lock\.yaml|package-lock\.json|npm-shrinkwrap\.json|packages\.lock\.json)$/i;
+// The owner reply (DEC-032, 18 Dec 2026) keeps the repo private and requires local/CI scanning without
+// pretending the known exposed Firebase key is gone. Allow only that exact value by one-way fingerprint in
+// its own file; a new/rotated value is not the fingerprint and fails this guard. Rotation/restriction is ACC-006.
+const KNOWN_PRE_ROTATION_SECRET_SHA256 = new Set([
+  'efc2175dc0251bb739930e28691518c52aac1488fae6c8238d836b94aa4b70d5',
+]);
 
 export function repoSecretFailures(files, readText) {
   const failures = [];
@@ -281,6 +289,8 @@ export function repoSecretFailures(files, readText) {
     for (const { label, pattern, placeholders = true } of REPO_SECRET_PATTERNS) {
       for (const match of text.matchAll(pattern)) {
         if (placeholders && SECRET_PLACEHOLDER.test(match[0])) continue;
+        if (file === 'android/app/google-services.json'
+            && KNOWN_PRE_ROTATION_SECRET_SHA256.has(createHash('sha256').update(match[0]).digest('hex'))) continue;
         const line = text.slice(0, match.index).split('\n').length;
         if (/secret-scan:allow/.test(text.split('\n')[line - 1])) continue;
         failures.push(`${file}:${line}: ${label} must never be committed (the repository is public while work ships)`);
