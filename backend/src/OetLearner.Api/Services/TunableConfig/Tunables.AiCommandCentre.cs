@@ -25,8 +25,8 @@ public static partial class Tunables
 
     public static readonly Tunable<double> AiccJobDefaultSpendCapUsd = Decimal(
         "aicc.job.default_spend_cap_usd", AreaAiCommandCentre, "Default spend cap per job",
-        "A job whose recorded provider cost reaches this many US dollars is stopped as blocked before its next paid step. 0 = no cap. A cap set on one job when it is created wins.",
-        0, 0, 1000, "USD");
+        "A job whose recorded provider cost reaches this many US dollars is stopped as blocked before its next paid step. Default 20. Range 0 to 1000. Set 0 for no cap. A cap set on one job when it is created wins.",
+        20, 0, 1000, "USD");
 
     // Independent review engine (spec section 05)
 
@@ -47,16 +47,16 @@ public static partial class Tunables
 
     public static readonly Tunable<double> AiccDailySpendCapUsd = Decimal(
         "aicc.spend.daily_cap_usd", AreaAiCommandCentre, "Daily spend limit (US dollars)",
-        "The most the AI Command Centre may spend on provider calls in one UTC day, by its own ledger (estimates, or the provider's own charge when reported). When it is reached every new generation, simulation and review call is refused until the next day or until you raise it; starting a generation or a review is also refused when today's spend plus its estimate would pass the limit. 0 = no limit. Default 25. Range 0 to 100000. The ledger and the usage report show every call.",
-        25, 0, 100000, "USD");
+        "The most the AI Command Centre may spend on provider calls in one UTC day, by its own ledger (estimates, or the provider's own charge when reported). When it is reached every new generation, simulation and review call is refused until the next day or until you raise it; starting a generation or a review is also refused when today's spend plus its estimate would pass the limit. 0 = no limit. Default 100. Range 0 to 100000. The ledger and the usage report show every call.",
+        100, 0, 100000, "USD");
 
     // Spend controls (owner cost brief, 2 Dec 2026). Dollar limits only: there is no token limit of any kind, and none of these
     //    applies to live candidate marking (Command Centre calls only). ──
 
     public static readonly Tunable<double> AiccMonthlySpendCapUsd = Decimal(
         "aicc.spend.monthly_cap_usd", AreaAiCommandCentre, "Monthly spend limit (US dollars)",
-        "The most the AI Command Centre may spend on provider calls in one UTC calendar month, by its own ledger. A new paid action is refused when the month's recorded spend plus that action's estimate would pass it; the refusal names this limit and the amount already spent. 0 (the shipped default) = no monthly limit. Range 0 to 100000. Live candidate marking is never limited by it.",
-        0, 0, 100000, "USD");
+        "The most the AI Command Centre may spend on provider calls in one UTC calendar month, by its own ledger. A new paid action is refused when the month's recorded spend plus that action's estimate would pass it; the refusal names this limit and the amount already spent. Default 600. Set 0 for no monthly limit. Range 0 to 100000. Live candidate marking is never limited by it.",
+        600, 0, 100000, "USD");
 
     public static readonly Tunable<double> AiccSpendConfirmAboveUsd = Decimal(
         "aicc.spend.confirm_above_usd", AreaAiCommandCentre, "Ask before a paid action above (US dollars)",
@@ -220,13 +220,13 @@ public static partial class Tunables
         80000, 1000, 300000, "characters");
 
     public static readonly Tunable<int> AiccListeningAudioSampleMaxChars = Int(
-        "aicc.listening.audio_sample_max_chars", AreaAiCommandCentre, "Listening factory: longest sample voiced",
-        "A sample run (the cast and programme sheet says sample) whose narrator lines and scripts are longer than this many characters is refused before anything is sent (default 20000, 1000 to 300000).",
+        "aicc.listening.audio_sample_max_chars", AreaAiCommandCentre, "Listening factory: sample character budget",
+        "Shared across sample jobs and retakes. Unconfirmed calls count toward the budget. Default 20000. Range 1000 to 300000.",
         20000, 1000, 300000, "characters");
 
     public static readonly Tunable<int> AiccListeningAudioFullMaxChars = Int(
-        "aicc.listening.audio_full_max_chars", AreaAiCommandCentre, "Listening factory: longest full programme voiced",
-        "A full run (not a sample) whose narrator lines and scripts are longer than this many characters is refused before anything is sent (default 45000, 1000 to 300000).",
+        "aicc.listening.audio_full_max_chars", AreaAiCommandCentre, "Listening factory: full recording character budget",
+        "Shared across full recordings and retakes. Unconfirmed calls count toward the budget. Default 45000. Range 1000 to 300000.",
         45000, 1000, 300000, "characters");
 
     public static readonly Tunable<int> AiccListeningAudioEncodeTimeoutSeconds = Int(

@@ -86,6 +86,12 @@ public static class AiccReadingEndpoints
                 => Results.Ok(await svc.CreateAsync(skill, body, AiccActor.FromPrincipal(http.User), ct)))
             .WithAdminWrite("AdminSystemAdmin");
 
+        r.MapPost("/draft-paper/{paperId}/difficulty", async (string paperId, AiccDifficultyReview body, HttpContext http, IAiccRdDraftPaperService svc, CancellationToken ct) =>
+        {
+            await svc.RecordDifficultyAsync(skill, paperId, body, AiccActor.FromPrincipal(http.User), ct);
+            return Results.Ok(new { recorded = true });
+        }).WithAdminWrite("AdminSystemAdmin");
+
         r.MapGet("/versions/{versionId}", async (string versionId, IAiccRdService svc, CancellationToken ct)
                 => Results.Ok(await svc.VersionAsync(skill, versionId, ct)))
             .WithAdminRead("AdminAiccReview");

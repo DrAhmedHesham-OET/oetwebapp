@@ -239,7 +239,20 @@ public sealed class AiccRdService(
             throw ApiException.Validation("aicc_rd_signoff_invalid", "Give the reviewer's name (at most 100 characters). The note is at most 2000.");
         if (stage == "09" && !actor.IsSuperAdmin)
             throw ApiException.Forbidden("aicc_forbidden", "Final acceptance needs a Super Admin.");
-        await DraftVersionAsync(skill, versionId, ct);
+        var version = await DraftVersionAsync(skill, versionId, ct);
+        if (decision == "pass" && stage == "06" && string.IsNullOrWhiteSpace(note))
+            throw ApiException.Validation("aicc_rd_signoff_invalid", "Reference the independent difficulty evidence in the stage 06 note.");
+        if (decision == "pass" && stage == "09")
+        {
+            var result = await ResultAsync(versionId, ct);
+            if (result is null || result.VersionId != versionId || result.Verdict == AiccRdReport.Fail
+                || !result.Checks.Any(c => c.Key == "solver_agreement" && c.Result == AiccRdReport.Pass)
+                || !result.Checks.Any(c => c.Key == "leakage_diagnostic" && c.Result == AiccRdReport.Pass))
+                throw ApiException.Validation("aicc_rd_signoff_invalid", "Recheck this version and resolve failed checks, disputed answers and answer clues before final acceptance.");
+            var paper = JsonNode.Parse(version.ContentJson) as JsonObject;
+            if (paper is null || AiccRdReport.PaperProblems(paper).Count != 0)
+                throw ApiException.Validation("aicc_rd_signoff_invalid", "Correct the paper validation errors before final acceptance.");
+        }
 
         await tx.RunAsync(async () =>
         {
@@ -252,6 +265,8 @@ public sealed class AiccRdService(
             }
 
             var list = JsonSerializer.Deserialize<List<AiccRdSignoff>>(doc.BodyJson) ?? new List<AiccRdSignoff>();
+            if (stage == "09" && decision == "pass" && !AiccRdPaperGate.Reviewed(list, final: false))
+                throw ApiException.Validation("aicc_rd_signoff_invalid", "Pass stage 06 with an evidence note, then stage 07 before final acceptance.");
             list.Add(new AiccRdSignoff(stage, decision, name, note, actor.Name, now));
             doc.BodyJson = JsonSerializer.Serialize(list);
             doc.UpdatedAt = now;

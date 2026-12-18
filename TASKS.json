@@ -9,6 +9,16 @@
   ],
   "tasks": [
     {
+      "id": "RL-01",
+      "title": "Reading and Listening factory validation and acceptance",
+      "status": "in_progress",
+      "owner": "reading-listening",
+      "blockedBy": [],
+      "verify": "Build images, Deploy production and independent review evidence",
+      "evidence": [],
+      "files": ["docs/ai-command-centre/02-REQUIREMENTS-REGISTER.md"]
+    },
+    {
       "id": "OWNER-QA-01",
       "title": "Owner QA dashboard, release intake, sandboxed runs and pending fix tasks",
       "status": "done",

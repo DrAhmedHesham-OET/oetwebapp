@@ -22,32 +22,102 @@ public sealed record AiccRdDraftPaperView(string PaperId, string Title, bool Cre
 
 /// <summary>Which factory versions (A, B, C in that order) a platform paper was made from.</summary>
 public sealed record AiccRdPaperLink(string Skill, List<string> VersionIds);
+public sealed record AiccDifficultyReview(bool PartA, bool PartB, bool PartC, bool Whole, string? Evidence);
+internal sealed record AiccDifficultyRecord(string Revision, AiccDifficultyReview Review);
 
 /// <summary>A paper made from factory drafts cannot be published until each of its three parts has passed stages 06, 07 and 09.</summary>
 public static class AiccRdPaperGate
 {
-    private static readonly string[] Stages = ["06", "07", "09"];
+    internal const string Difficulty = "factory_difficulty";
+    internal const string Imported = "factory_import_revision";
+
+    internal static async Task<string> RevisionAsync(LearnerDbContext db, string paperId, AiccRdPaperLink link, CancellationToken ct, bool importing = false)
+    {
+        var files = await db.ContentPaperAssets.AsNoTracking().Where(a => a.PaperId == paperId && a.IsPrimary)
+            .OrderBy(a => a.Id).Select(a => new { a.Role, a.Part, a.MediaAssetId, a.MediaAsset!.Sha256 }).ToListAsync(ct);
+        if (!importing && AiccRd.IsListening(link.Skill) && !files.Any(f => f.Role == PaperAssetRole.Audio))
+            throw ApiException.Conflict("aicc_difficulty_audio", "Load the paper with the complete recording before assessing Listening difficulty.");
+
+        var revisions = new List<object> { paperId, link, files };
+        if (AiccRd.IsListening(link.Skill))
+        {
+            var parts = db.ListeningParts.Where(p => p.PaperId == paperId);
+            var questions = db.ListeningQuestions.Where(q => q.PaperId == paperId);
+            revisions.Add(await parts.AsNoTracking().OrderBy(p => p.Id).ToListAsync(ct));
+            revisions.Add(await db.ListeningExtracts.AsNoTracking().Where(e => parts.Any(p => p.Id == e.ListeningPartId)).OrderBy(e => e.Id).ToListAsync(ct));
+            revisions.Add(await questions.AsNoTracking().OrderBy(q => q.Id).Select(q => new {
+                q.Id, q.ListeningPartId, q.ListeningExtractId, q.QuestionNumber, q.DisplayOrder, q.Points, q.QuestionType,
+                q.Stem, q.CorrectAnswerJson, q.AcceptedSynonymsJson, q.CaseSensitive, q.ExplanationMarkdown,
+                q.TranscriptEvidenceText, q.TranscriptEvidenceStartMs, q.TranscriptEvidenceEndMs, q.SpeakerAttitude
+            }).ToListAsync(ct));
+            revisions.Add(await db.ListeningQuestionOptions.AsNoTracking().Where(o => questions.Any(q => q.Id == o.ListeningQuestionId)).OrderBy(o => o.Id).ToListAsync(ct));
+        }
+        else
+        {
+            var parts = db.ReadingParts.Where(p => p.PaperId == paperId);
+            revisions.Add(await parts.AsNoTracking().OrderBy(p => p.Id).ToListAsync(ct));
+            revisions.Add(await db.ReadingTexts.AsNoTracking().Where(t => parts.Any(p => p.Id == t.ReadingPartId)).OrderBy(t => t.Id).ToListAsync(ct));
+            revisions.Add(await db.ReadingSections.AsNoTracking().Where(s => parts.Any(p => p.Id == s.ReadingPartId)).OrderBy(s => s.Id).ToListAsync(ct));
+            revisions.Add(await db.ReadingQuestions.AsNoTracking().Where(q => parts.Any(p => p.Id == q.ReadingPartId)).OrderBy(q => q.Id)
+                .Select(q => new {
+                    q.Id, q.ReadingPartId, q.ReadingSectionId, q.ReadingTextId, q.DisplayOrder, q.Points, q.QuestionType,
+                    q.Stem, q.OptionsJson, q.ParagraphIndex, q.CorrectAnswerJson, q.AcceptedSynonymsJson, q.CaseSensitive,
+                    q.ExplanationMarkdown, q.EvidenceSentence, q.DistractorRationaleJson, q.OptionDistractorsJson, q.BoxExplanationsJson
+                }).ToListAsync(ct));
+        }
+        var revision = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(revisions)));
+        if (!importing)
+        {
+            var original = await db.AiccDocuments.AsNoTracking().Where(d => d.Kind == Imported && d.RefId == paperId)
+                .Select(d => d.BodyJson).SingleOrDefaultAsync(ct);
+            if (original != JsonSerializer.Serialize(revision))
+                throw ApiException.Conflict("aicc_difficulty_revision", "The paper has changed or lacks an import record. Preserve any edits in a new factory version, then archive the old draft and load the checked versions again.");
+        }
+        return revision;
+    }
+
+    internal static bool Reviewed(List<AiccRdSignoff> history, bool final)
+    {
+        var academic = history.FindLastIndex(s => s.Stage == "06");
+        var clinical = history.FindLastIndex(s => s.Stage == "07");
+        var acceptance = history.FindLastIndex(s => s.Stage == "09");
+        return academic >= 0 && clinical > academic
+            && history[academic].Decision == "pass" && !string.IsNullOrWhiteSpace(history[academic].Note)
+            && history[clinical].Decision == "pass"
+            && (!final || (acceptance > clinical && history[acceptance].Decision == "pass"));
+    }
 
     public static async Task EnsureSignedOffAsync(LearnerDbContext db, string paperId, CancellationToken ct)
     {
         var body = await db.AiccDocuments.AsNoTracking().Where(d => d.Kind == AiccRd.DocPaper && d.RefId == paperId)
-            .Select(d => d.BodyJson).FirstOrDefaultAsync(ct);
+            .Select(d => new { d.Status, d.BodyJson }).SingleOrDefaultAsync(ct);
         if (body is null) return;
-        var link = JsonSupport.Deserialize<AiccRdPaperLink?>(body, null)
+        if (body.Status != AiccRdDraftPaperService.Loaded)
+            throw new InvalidOperationException("Finish loading the factory paper before publication.");
+        var link = JsonSupport.Deserialize<AiccRdPaperLink?>(body.BodyJson, null)
                    ?? throw new InvalidOperationException("The record linking this paper to its factory drafts cannot be read.");
         var ids = link.VersionIds;
+        if (ids is not { Count: 3 } || ids.Any(string.IsNullOrWhiteSpace) || ids.Distinct().Count() != 3)
+            throw new InvalidOperationException("The paper needs three distinct part versions.");
         var rows = await db.AiccDocuments.AsNoTracking().Where(d => d.Kind == AiccRd.DocSignoff && d.RefId != null && ids.Contains(d.RefId))
             .Select(d => new { d.RefId, d.BodyJson }).ToListAsync(ct);
         var missing = new List<string>();
         for (var i = 0; i < ids.Count; i++)
         {
             var signoffs = JsonSerializer.Deserialize<List<AiccRdSignoff>>(rows.FirstOrDefault(r => r.RefId == ids[i])?.BodyJson ?? "[]") ?? [];
-            missing.AddRange(Stages.Where(stage => signoffs.LastOrDefault(s => s.Stage == stage)?.Decision != "pass")
-                .Select(stage => $"Part {(char)('A' + i)} stage {stage}"));
+            if (!Reviewed(signoffs, final: true))
+                missing.Add($"Part {(char)('A' + i)} needs stages 06, 07 and 09 in order with evidence at stage 06");
         }
 
         if (missing.Count > 0)
             throw new InvalidOperationException("This paper was made by a factory and cannot be published yet. Missing sign-off: " + string.Join(", ", missing) + ".");
+
+        var stored = await db.AiccDocuments.AsNoTracking().Where(d => d.Kind == Difficulty && d.RefId == paperId)
+            .Select(d => d.BodyJson).SingleOrDefaultAsync(ct);
+        var record = stored is null ? null : JsonSupport.Deserialize<AiccDifficultyRecord?>(stored, null);
+        if (record?.Review is not { PartA: true, PartB: true, PartC: true, Whole: true }
+            || string.IsNullOrWhiteSpace(record.Review.Evidence) || record.Revision != await RevisionAsync(db, paperId, link, ct))
+            throw new InvalidOperationException("Record passing difficulty results for each part and the complete current paper in the AI Command Centre.");
     }
 
     /// <summary>A copy of a factory paper keeps the same gate and stays hidden; the caller saves.</summary>
@@ -67,6 +137,7 @@ public static class AiccRdPaperGate
 
 public interface IAiccRdDraftPaperService
 {
+    Task RecordDifficultyAsync(string skill, string paperId, AiccDifficultyReview review, AiccActor actor, CancellationToken ct);
     /// <summary>Loads one Part A, B and C draft into a platform paper that stays a draft and hidden from learners.</summary>
     Task<AiccRdDraftPaperView> CreateAsync(string skill, AiccRdDraftPaperBody body, AiccActor actor, CancellationToken ct);
 }
@@ -77,7 +148,34 @@ public sealed class AiccRdDraftPaperService(
     IContentTextExtractionService extraction) : IAiccRdDraftPaperService
 {
     private const string Loading = "loading";
-    private const string Loaded = "loaded";
+    public async Task RecordDifficultyAsync(string skill, string paperId, AiccDifficultyReview review, AiccActor actor, CancellationToken ct)
+    {
+        if (!actor.IsSuperAdmin) throw ApiException.Forbidden("aicc_forbidden", "A Super Admin must record the difficulty review.");
+        if (string.IsNullOrWhiteSpace(review.Evidence))
+            throw ApiException.Validation("aicc_difficulty_evidence", "Enter a reference to the independent review and learner results.");
+        await tx.RunAsync(async () =>
+        {
+            var source = await db.AiccDocuments.AsNoTracking().SingleOrDefaultAsync(d => d.Kind == AiccRd.DocPaper && d.RefId == paperId, ct);
+            var link = source is null ? null : JsonSupport.Deserialize<AiccRdPaperLink?>(source.BodyJson, null);
+            if (source?.Status != Loaded || link is null || link.Skill != skill)
+                throw ApiException.Conflict("aicc_difficulty_paper", "Choose a fully loaded paper for this skill.");
+            var revision = await AiccRdPaperGate.RevisionAsync(db, paperId, link, ct);
+            var doc = await db.AiccDocuments.SingleOrDefaultAsync(d => d.Kind == AiccRdPaperGate.Difficulty && d.RefId == paperId, ct);
+            var now = DateTimeOffset.UtcNow;
+            if (doc is null)
+            {
+                doc = new AiccDocument { Id = Guid.NewGuid().ToString("N"), Kind = AiccRdPaperGate.Difficulty, RefId = paperId, CreatedAt = now, CreatedBy = actor.Id };
+                db.AiccDocuments.Add(doc);
+            }
+            doc.Status = review.PartA && review.PartB && review.PartC && review.Whole ? "pass" : "hold";
+            doc.UpdatedAt = now;
+            doc.BodyJson = JsonSupport.Serialize(new AiccDifficultyRecord(revision, review));
+            await audit.AppendAsync(actor, skill + ".difficulty_review", "content_paper", paperId, null,
+                new { revision, review.PartA, review.PartB, review.PartC, review.Whole }, null, ct);
+            await db.SaveChangesAsync(ct);
+        }, ct);
+    }
+    internal const string Loaded = "loaded";
     private const string Instructions = "AI Command Centre draft. Not approved. Not for learners.";
 
     private sealed record Part(string Letter, string VersionId, JsonObject Paper, AiccRdExportFile QuestionPaper, bool Draft);
@@ -184,6 +282,12 @@ public sealed class AiccRdDraftPaperService(
         {
             link!.Status = Loaded;
             link.UpdatedAt = DateTimeOffset.UtcNow;
+            var revision = await AiccRdPaperGate.RevisionAsync(db, row.Id, new AiccRdPaperLink(skill, ids), ct, importing: true);
+            db.AiccDocuments.Add(new AiccDocument
+            {
+                Id = Guid.NewGuid().ToString("N"), Kind = AiccRdPaperGate.Imported, RefId = row.Id,
+                BodyJson = JsonSerializer.Serialize(revision), CreatedBy = actor.Id, CreatedAt = link.UpdatedAt, UpdatedAt = link.UpdatedAt,
+            });
             await audit.AppendAsync(actor, (isListening ? "listening" : "reading") + ".draft_paper_loaded", "content_paper", row.Id, null, new { versions = ids }, null, ct);
             await db.SaveChangesAsync(ct);
         }, ct);

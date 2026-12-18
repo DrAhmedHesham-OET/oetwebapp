@@ -92,7 +92,11 @@ public abstract class AiccRdStepBase(IAiccRdSourceService source, IAiccModelCall
 
     /// <summary>A reply that skips or renames a question id would otherwise be read as "not guessed".</summary>
     protected static bool AnswersEvery(JsonArray answers, JsonArray questions)
-        => Objects(questions).All(q => Objects(answers).Any(a => Str(a, "id") == Str(q, "id")));
+    {
+        var expected = Objects(questions).Select(q => Str(q, "id")).ToHashSet(StringComparer.Ordinal);
+        return questions.Count == expected.Count && answers.Count == expected.Count
+            && answers.All(answer => Str(answer, "id") is { Length: > 0 } id && expected.Remove(id));
+    }
 
     // A hand-corrected draft sent for re-checking can arrive without "part"; its questions still say which part it is.
     protected internal static AiccRdPart PartOf(JsonObject state)
@@ -471,6 +475,8 @@ public sealed class AiccRdValidateStep(
             var item = written.DeepClone().AsObject();
             var id = Str(item, "id") ?? "";
             if (item["gs"] is not JsonObject gs) item["gs"] = gs = new JsonObject();
+            gs.Remove("solves");
+            gs.Remove("leakage");
             if (solves.TryGetValue(id, out var solve))
             {
                 var second = Str(solve, "second_defensible")?.Trim();

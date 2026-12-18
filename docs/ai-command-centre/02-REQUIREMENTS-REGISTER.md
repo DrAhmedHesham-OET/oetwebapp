@@ -1,5 +1,17 @@
 # AI Command Centre: requirements register
 
+## Reading and Listening, 18 December 2026
+
+**PARTIAL.** Keep generation supervised and drafts hidden. The original Listening master and the Reading source package have been located. Independent archive and file verification, reconciliation of all rules, repairs to the 24 flagged questions and independent academic acceptance remain open.
+
+| Area | Controls and remaining evidence |
+| --- | --- |
+| Validation | Check duplicate passages and multiple-choice questions, blank stems, malformed options and missing blind reviews. Recheck corrected versions. Complete the private rule matrix and demonstrate rejection of defective content. |
+| Review | Record the difficulty evidence reference at stage 06, then stage 07 and final acceptance at stage 09. Load a fresh hidden draft for older imports. Preserve edits before archiving. Record each part and the whole paper against the agreed ranges. An unchecked result holds publication. |
+| Pilot | Use candidate PDFs and the matching recording under supervision outside scored attempts. Retain de-identified evidence privately. The QA specialist separately checks the player, timing, devices, submission and grading. |
+| Audio | Character reservations include retakes across jobs from deployment. Uncertain calls remain reserved. Review the five samples before entering the approval reference for full audio. Verify provider credits, remaining cash and existing usage before any paid call. Preserve all four original recordings. |
+| Acceptance | Independently validate one new pair including audio. Check the second unpublished pair through the applicable pre-audio checks. The four existing Listening papers still need hidden import and independent review. Keep the cash ledger, production evidence and signed acceptance report separate from operational spending estimates. |
+
 One row per requirement of the v2.1 specification (12 Nov 2026), with a status, the evidence and the next step. This is the
 "written matrix" of spec section 17. Nobody may mark a row verified without a recorded owner demonstration on staging; the status
 words below therefore stop at BUILT (implemented, not yet demonstrated). No row in this register says VERIFIED or PASSED, and no acceptance test is recorded as passed.

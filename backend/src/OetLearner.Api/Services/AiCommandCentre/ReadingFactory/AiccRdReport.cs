@@ -266,7 +266,10 @@ public static class AiccRdReport
     /// <summary>Every evidence quote must be findable in its text. Paragraph and sentence numbers are not verified, so this never passes.</summary>
     private static (string, string) Quotes(List<JsonObject> texts, List<JsonObject> items)
     {
-        var byId = texts.ToDictionary(t => AiccRdText.Str(t, "id") ?? "", t => AiccRdText.Str(t, "title") + "\n" + AiccRdText.Str(t, "body"), StringComparer.OrdinalIgnoreCase);
+        var byId = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var t in texts)
+            if (!byId.TryAdd(AiccRdText.Str(t, "id") ?? "", AiccRdText.Str(t, "title") + "\n" + AiccRdText.Str(t, "body")))
+                return (Fail, "Give each text a distinct identifier.");
         var missing = new List<string>();
         var loose = new List<string>();
         foreach (var item in items)
@@ -295,8 +298,14 @@ public static class AiccRdReport
         var part = PartOf(paper);
 
         var byLetter = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var bodies = new HashSet<string>();
         foreach (var t in texts)
+        {
+            var body = AiccRdText.Normalise(AiccRdText.Str(t, "body"));
+            if (body.Length == 0 || !bodies.Add(body))
+                problems.Add(new("texts", AiccRdText.Str(t, "id"), "A passage or script is empty or repeated."));
             byLetter[(AiccRdText.Str(t, "id") ?? "").Split('-')[^1]] = AiccRdText.Str(t, "title") + "\n" + AiccRdText.Str(t, "body");
+        }
         if (texts.Count != part.TextKeys.Count || !part.TextKeys.All(byLetter.ContainsKey))
             problems.Add(new AiccRdProblem("texts", null, $"Part {part.Letter} needs {part.TextKeys.Count} texts, {part.TextLabel(0)} to {part.TextLabel(part.TextKeys.Count - 1)}."));
         var kinds = texts.Select(t => AiccRdText.Str(t["gs"], "document_type")?.Trim().ToLowerInvariant()).ToList();
@@ -309,6 +318,8 @@ public static class AiccRdReport
 
         // A recording is heard once, so the questions on one script must follow the order in which their answers are said.
         var heard = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var questions = new HashSet<string>();
         foreach (var item in items.OrderBy(i => AiccRdText.Int(i, "number")))
         {
             var id = AiccRdText.Str(item, "id");
@@ -318,6 +329,25 @@ public static class AiccRdReport
             var reference = AiccRdText.Str(item, "text_ref")?.Trim().Split('-')[^1];
             reference = AiccRdText.TextLetter(reference) ?? reference;
             if (matching) reference = AiccRdText.TextLetter(key) ?? reference;
+
+            if (string.IsNullOrWhiteSpace(id) || !ids.Add(id.Trim()))
+                problems.Add(new("numbering", id, $"Question {number} needs a distinct identifier."));
+            var stem = AiccRdText.Normalise(AiccRdText.Str(item["revised"], "stem"));
+            if (stem.Length == 0)
+                problems.Add(new("keys", id, $"Question {number} has no stem."));
+            if (part.ChoiceType is not null && (item["revised"] as JsonObject)?["options"] is JsonObject choices)
+            {
+                var values = new SortedSet<string>(StringComparer.Ordinal);
+                foreach (var label in "ABCD".Take(part.Options))
+                {
+                    var value = choices[label.ToString()] is JsonValue v && v.TryGetValue<string>(out var raw)
+                        ? AiccRdText.Normalise(raw) : "";
+                    if (value.Length == 0 || !values.Add(value))
+                        problems.Add(new("keys", id, $"Question {number} needs distinct, nonempty text for option {label}."));
+                }
+                if (!questions.Add(JsonSerializer.Serialize(new { stem, values })))
+                    problems.Add(new("keys", id, $"Question {number} repeats another question and its choices."));
+            }
 
             if (string.IsNullOrEmpty(key))
                 problems.Add(new AiccRdProblem("keys", id, $"Question {number} has no key."));
@@ -373,6 +403,9 @@ public static class AiccRdReport
         var mixOk = mix is not null && items.Count == mix.Values.Sum() && mix.All(m => counts.GetValueOrDefault(m.Key) == m.Value);
         var disputed = items.Where(i => !((i["gs"] as JsonObject)?["solves"] is JsonArray { Count: > 0 } solves && solves.All(s => AiccRdText.Str(s, "agrees") == "true")))
             .Select(i => AiccRdText.Str(i, "number") ?? "?").ToList();
+        var missingBlind = items.Where(i => !string.Equals(AiccRdText.Str(i, "type"), AiccRd.Matching, StringComparison.OrdinalIgnoreCase)
+                && AiccRdText.Str((i["gs"] as JsonObject)?["leakage"], "guessed") is not ("true" or "false"))
+            .Select(i => AiccRdText.Str(i, "number") ?? "?").ToList();
         var matched = items.Where(i => AiccRdText.Str((i["gs"] as JsonObject)?["leakage"], "guessed") == "true").ToList();
         // A blind pick of one option in three or four is right by chance; only a guess the reader was sure of is a cue worth a person's time.
         var guessed = items.Where(i => PrintedInStem(i)
@@ -397,8 +430,9 @@ public static class AiccRdReport
         checks.Add(new("word_count_per_text", perTextOk ? Pass : Hold, string.Join(", ", words) + (perText is { } each ? $"; blueprint range {each.Low} to {each.High}." : ".")));
         checks.Add(new("solver_agreement", disputed.Count == 0 ? Pass : Hold,
             disputed.Count == 0 ? "The no-key solver agreed on every item." : "Disagreement or a second defensible answer on question(s) " + string.Join(", ", disputed) + "."));
-        checks.Add(new("leakage_diagnostic", guessed.Count == 0 ? Pass : Hold,
-            (guessed.Count == 0 ? "No answer was guessed from the questions alone." : "Guessed without the texts, or printed in the question: question(s) " + string.Join(", ", guessed) + ".")
+        checks.Add(new("leakage_diagnostic", guessed.Count == 0 && missingBlind.Count == 0 ? Pass : Hold,
+            (missingBlind.Count == 0 ? "" : "Missing blind review for questions " + string.Join(", ", missingBlind) + ". ")
+            + (guessed.Count == 0 ? "No confirmed clues in reviewed questions." : "Guessed without the texts, or printed in the question: question(s) " + string.Join(", ", guessed) + ".")
             + (part.ChoiceType is null ? "" : $" {matched.Count} of {items.Count} blind picks matched in all.")));
         checks.AddRange(AiccRdPatterns.Run(paper, part));
 

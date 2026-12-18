@@ -83,6 +83,7 @@ const HUMAN_STAGES = [
 function SignOffs({ api, version, onSaved }: { api: RdApi; version: RdVersion; onSaved: () => void }) {
   const [stage, setStage] = useState('06');
   const [decision, setDecision] = useState('pass');
+  const needsEvidence = stage === '06' && decision === 'pass';
   const [name, setName] = useState('');
   const [note, setNote] = useState('');
   const { busy, message, act } = useAction();
@@ -90,7 +91,8 @@ function SignOffs({ api, version, onSaved }: { api: RdApi; version: RdVersion; o
 
   return (
     <div className="space-y-2">
-      <p className="font-medium">People&apos;s sign-offs</p>
+      <p className="font-medium">Review sign-offs</p>
+      <p className="text-admin-fg-muted">Record stages 06, 07 and 09 in order. Repeat later reviews if an earlier decision changes.</p>
       <ul className="space-y-1">
         {HUMAN_STAGES.map(([id, label]) => {
           const last = version.signoffs.filter((s) => s.stage === id).at(-1);
@@ -121,12 +123,20 @@ function SignOffs({ api, version, onSaved }: { api: RdApi; version: RdVersion; o
             <option value="return">Return for changes</option>
           </select>
           <input aria-label="Reviewer name" placeholder="Reviewer name" className={fieldClass} value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />
-          <input aria-label="Note" placeholder="Note (optional)" className={fieldClass} value={note} maxLength={2000} onChange={(e) => setNote(e.target.value)} />
+          <input
+            aria-label={needsEvidence ? 'Independent difficulty evidence reference' : 'Review note'}
+            placeholder={needsEvidence ? 'Difficulty evidence reference' : 'Note (optional)'}
+            required={needsEvidence}
+            className={fieldClass}
+            value={note}
+            maxLength={2000}
+            onChange={(e) => setNote(e.target.value)}
+          />
           <Button
             variant="outline"
             size="sm"
             loading={busy === 'signoff'}
-            disabled={!name.trim()}
+            disabled={!name.trim() || (needsEvidence && !note.trim())}
             onClick={() =>
               void act('signoff', 'Sign-off recorded.', async () => {
                 await api.signOff(version.versionId, { stage, decision, name, note });
@@ -144,8 +154,40 @@ function SignOffs({ api, version, onSaved }: { api: RdApi; version: RdVersion; o
   );
 }
 
+function DifficultyReview({ api, paperId }: { api: RdApi; paperId: string }) {
+  const [review, setReview] = useState({ partA: false, partB: false, partC: false, whole: false, evidence: '' });
+  const { busy, message, act } = useAction();
+  const pass = review.partA && review.partB && review.partC && review.whole;
+  return (
+    <fieldset className="space-y-2 pt-3" disabled={Boolean(busy)}>
+      <legend className="font-medium">Record a new difficulty review</legend>
+      <p>Tick each result within the agreed range. An unticked result puts this paper on hold. Saving replaces the previous decision.</p>
+      <div className="flex flex-wrap gap-3">
+        {(['partA', 'partB', 'partC', 'whole'] as const).map((key) => (
+          <label key={key} className="flex items-center gap-2">
+            <input type="checkbox" checked={review[key]} onChange={(event) => setReview({ ...review, [key]: event.target.checked })} />
+            {key === 'whole' ? 'Whole paper' : 'Part ' + key.slice(-1)}
+          </label>
+        ))}
+      </div>
+      <label className="block">
+        Reference to the independent review and learner results
+        <input className={fieldClass} value={review.evidence} onChange={(event) => setReview({ ...review, evidence: event.target.value })} required />
+      </label>
+      <Button size="sm" disabled={!review.evidence.trim()} loading={busy === 'difficulty'}
+        onClick={() => void act('difficulty', pass ? 'Difficulty review passed.' : 'Paper placed on hold.', async () => {
+          await api.recordDifficulty(paperId, review);
+        })}>
+        {pass ? 'Record difficulty pass' : 'Record difficulty hold'}
+      </Button>
+      {message ? <Notice tone={message.tone}>{message.text}</Notice> : null}
+    </fieldset>
+  );
+}
+
 /** One Part A, B and C version become a platform paper that stays a draft and hidden from learners. */
 function DraftPaperCard({ api, jobs }: { api: RdApi; jobs: RdJob[] }) {
+  const isSuper = useIsSuperAdmin();
   const [chosen, setChosen] = useState<Record<RdPart, string>>({ A: '', B: '', C: '' });
   const [paper, setPaper] = useState<RdDraftPaper | null>(null);
   const { busy, message, act } = useAction();
@@ -156,14 +198,14 @@ function DraftPaperCard({ api, jobs }: { api: RdApi; jobs: RdJob[] }) {
         <CardTitle>Load into the platform</CardTitle>
         <CardDescription>
           Makes one paper from a Part A, B and C draft so you can review it in the paper editor. It stays a draft, hidden from learners, and cannot be published
-          until each part has its three sign-offs.
+          until every part has its three sign-offs and all four difficulty checks pass.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-2 text-sm">
         {(['A', 'B', 'C'] as const).map((p) => (
           <label key={p} className="block text-xs font-medium text-admin-fg-muted">
             Part {p}
-            <select className={fieldClass} value={chosen[p]} onChange={(e) => setChosen({ ...chosen, [p]: e.target.value })}>
+            <select className={fieldClass} disabled={busy === 'load'} value={chosen[p]} onChange={(e) => { setPaper(null); setChosen({ ...chosen, [p]: e.target.value }); }}>
               <option value="">Choose a draft</option>
               {jobs
                 .filter((j) => j.part === p && j.resultAssetVersionId)
@@ -197,6 +239,7 @@ function DraftPaperCard({ api, jobs }: { api: RdApi; jobs: RdJob[] }) {
               </Link>
             </p>
             {paper.issues.length ? <p className="text-admin-fg-muted">The publish check still reports: {paper.issues.join('; ')}</p> : null}
+            {isSuper ? <DifficultyReview key={paper.paperId} api={api} paperId={paper.paperId} /> : null}
           </div>
         ) : null}
       </CardContent>
@@ -209,6 +252,7 @@ function ListeningAudioCard({ jobs }: { jobs: RdJob[] }) {
   const [chosen, setChosen] = useState<Record<RdPart, string>>({ A: '', B: '', C: '' });
   const [sheet, setSheet] = useState<{ name: string; text: string } | null>(null);
   const [estimate, setEstimate] = useState<RdAudioEstimate | null>(null);
+  const [sampleApproval, setSampleApproval] = useState('');
   const runs = useAccData<{ items: RdAudioRun[] }>(() => aiccListeningAudioApi.runs());
   const { busy, message, act } = useAction();
   const input =
@@ -240,6 +284,7 @@ function ListeningAudioCard({ jobs }: { jobs: RdJob[] }) {
               value={chosen[p]}
               onChange={(e) => {
                 setChosen({ ...chosen, [p]: e.target.value });
+                setSampleApproval('');
                 setEstimate(null);
               }}
             >
@@ -262,12 +307,19 @@ function ListeningAudioCard({ jobs }: { jobs: RdJob[] }) {
             className="block"
             onChange={(e) => {
               const file = e.target.files?.[0];
+              setSampleApproval('');
+              setSheet(null);
               setEstimate(null);
               if (!file) return setSheet(null);
               void file.text().then((text) => setSheet({ name: file.name, text }));
             }}
           />
         </label>
+        <label className="block text-xs font-medium text-admin-fg-muted">
+          Approval reference for all five voice samples (full recording only)
+          <input className={fieldClass} value={sampleApproval} onChange={(event) => setSampleApproval(event.target.value)} />
+        </label>
+        <p>Retakes count toward the character limits. Check available credits and verification costs before starting.</p>
         {message ? <Notice tone={message.tone}>{message.text}</Notice> : null}
         <div className="flex flex-wrap gap-2">
           <Button
@@ -291,7 +343,7 @@ function ListeningAudioCard({ jobs }: { jobs: RdJob[] }) {
               if (!input || !estimate) return;
               if (!window.confirm(`This sends ${estimate.characters} characters to ElevenLabs, about USD ${estimate.estimatedUsd.toFixed(2)}. Produce the audio?`)) return;
               void act('produce', 'Production started. Its run appears below.', async () => {
-                await aiccListeningAudioApi.produce({ ...input, confirmPaid: true });
+                await aiccListeningAudioApi.produce({ ...input, sampleApproval: sampleApproval.trim(), confirmPaid: true });
                 reload();
               });
             }}

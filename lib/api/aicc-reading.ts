@@ -76,6 +76,7 @@ export interface RdAudioInput {
   versionC: string;
   planJson: string;
   confirmPaid?: boolean;
+  sampleApproval?: string;
 }
 
 export type RdPart = 'A' | 'B' | 'C';
@@ -98,6 +99,8 @@ const factoryApi = (base: string) => ({
   draftPaper: (input: { versionA: string; versionB: string; versionC: string }) =>
     apiClient.request<RdDraftPaper>(`${base}/draft-paper`, { method: 'POST', body: JSON.stringify(input) }, { json: true, maxRetries: 0, timeoutMs: 180000 }),
   version: (versionId: string) => apiClient.get<RdVersion>(`${base}/versions/${encodeURIComponent(versionId)}`),
+  recordDifficulty: (paperId: string, review: { partA: boolean; partB: boolean; partC: boolean; whole: boolean; evidence: string }) =>
+    apiClient.post<{ recorded: boolean }>(`${base}/draft-paper/${encodeURIComponent(paperId)}/difficulty`, review),
   signOff: (versionId: string, input: { stage: string; decision: string; name: string; note?: string }) =>
     apiClient.post<RdVersion>(`${base}/versions/${encodeURIComponent(versionId)}/signoff`, input),
   exportFile: (versionId: string, audience: RdAudience, format: RdFormat) =>

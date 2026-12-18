@@ -23,7 +23,7 @@ using static OetLearner.Api.Services.AiCommandCentre.ReadingFactory.AiccRdText;
 
 namespace OetLearner.Api.Services.AiCommandCentre.ReadingFactory;
 
-public sealed record AiccRdAudioBody(string? VersionA, string? VersionB, string? VersionC, string? PlanJson, bool ConfirmPaid = false);
+public sealed record AiccRdAudioBody(string? VersionA, string? VersionB, string? VersionC, string? PlanJson, bool ConfirmPaid = false, string? SampleApproval = null);
 
 public sealed record AiccRdAudioEstimate(int Segments, int Characters, decimal EstimatedUsd, IReadOnlyList<string> Issues);
 
@@ -266,6 +266,9 @@ public sealed class AiccRdAudioService(
         if (!body.ConfirmPaid)
             throw ApiException.Conflict("aicc_confirm_required",
                 $"This will send {estimate.Characters} characters to ElevenLabs, about USD {estimate.EstimatedUsd.ToString("0.00", CultureInfo.InvariantCulture)}, and have Gemini transcribe each extract to check it (billed separately). Confirm to continue.");
+        var plan = AiccRdAudioLayout.Parse(body.PlanJson);
+        if (!plan.Sample && string.IsNullOrWhiteSpace(body.SampleApproval))
+            throw ApiException.Validation("aicc_sample_review", "Enter the review reference for the five approved voice samples.");
         if (string.IsNullOrWhiteSpace((await options.GetAsync(ct)).ElevenLabsApiKey))
             throw ApiException.Conflict("aicc_rd_audio_no_key", "ElevenLabs has no API key saved.");
         await guard.EnsureCanSpendAsync(AiccSkills.Listening, AiccPurposes.Generation, estimate.EstimatedUsd, ct);
@@ -283,7 +286,7 @@ public sealed class AiccRdAudioService(
         db.AiccDocuments.Add(new AiccDocument
         {
             Id = Guid.NewGuid().ToString("N"), Kind = AiccRd.DocAudioConfirm, RefId = job.Job.Id, Status = "confirmed",
-            BodyJson = new JsonObject { ["sha256"] = confirmed }.ToJsonString(), CreatedBy = actor.Id, CreatedAt = now, UpdatedAt = now,
+            BodyJson = new JsonObject { ["sha256"] = confirmed, ["sampleApproval"] = body.SampleApproval?.Trim() }.ToJsonString(), CreatedBy = actor.Id, CreatedAt = now, UpdatedAt = now,
         });
         await db.SaveChangesAsync(ct);
         if (job.Job.Status == AiccJobStatuses.Queued) await jobs.RequestRunAsync(job.Job.Id, actor, ct);
@@ -330,7 +333,7 @@ public sealed class AiccRdAudioService(
 public sealed class AiccRdAudioStep(
     LearnerDbContext db, IAiccAssetService assets, ElevenLabsListeningTtsSynthesisProvider voices, IConversationOptionsProvider options,
     IAiccLedgerService ledger, IAiccSpendGuard guard, IFileStorage storage, IOptions<SpeakingAudioAssessmentOptions> ffmpeg,
-    IGeminiAudioTranscriber transcriber, IDirectAiCallRecorder usage) : IAiccStepHandler
+    IGeminiAudioTranscriber transcriber, IDirectAiCallRecorder usage, IAiccTransaction tx) : IAiccStepHandler
 {
     private const int Rate = 16_000;
     private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true };
@@ -368,6 +371,20 @@ public sealed class AiccRdAudioStep(
         if (Str(ParseObject(confirmation), "sha256") != AiccRdAudioService.Confirmation(versionIds, planText))
             return new AiccStepResult(false, null, "This job was not confirmed on the Listening audio card, so nothing is bought.", Retryable: false);
         var parts = await AiccRdAudioLayout.LoadAsync(db, assets, versionIds, ct);
+        if (!plan.Sample)
+        {
+            if (string.IsNullOrWhiteSpace(Str(ParseObject(confirmation), "sampleApproval")))
+                throw ApiException.Conflict("aicc_sample_review", "Record voice sample approval before producing full audio.");
+            var reviews = await db.AiccDocuments.AsNoTracking()
+                .Where(d => d.Kind == AiccRd.DocSignoff && versionIds.Contains(d.RefId)).ToListAsync(ct);
+            foreach (var part in parts)
+            {
+                var history = reviews.SingleOrDefault(d => d.RefId == part.VersionId)?.BodyJson;
+                if (history is null || !AiccRdPaperGate.Reviewed(JsonSerializer.Deserialize<List<AiccRdSignoff>>(history) ?? [], false)
+                    || AiccRdReport.PaperProblems(part.Paper).Count != 0)
+                    throw ApiException.Conflict("aicc_audio_review", $"Complete the academic and clinical checks for Part {part.Letter} before full audio production.");
+            }
+        }
         var (segments, issues) = AiccRdAudioLayout.Build(plan, parts);
         if (issues.Count > 0) return new AiccStepResult(false, null, string.Join(" ", issues.Take(8)), Retryable: false);
 
@@ -402,6 +419,27 @@ public sealed class AiccRdAudioStep(
             if (await StopReasonAsync(ctx.Job.Id, ct) is { } why) throw ApiException.Conflict("aicc_rd_audio_stopped", why);
         }
 
+        // Reserve before each provider call. An unanswered request may still be billed.
+        Task<AiccDocument> ReserveAsync(int chars) => tx.RunAsync(async () =>
+        {
+            var kind = plan.Sample ? "listening_sample_chars" : "listening_programme_chars";
+            var limit = plan.Sample ? Tunables.AiccListeningAudioSampleMaxChars.Value : Tunables.AiccListeningAudioFullMaxChars.Value;
+            var records = await db.AiccDocuments.AsNoTracking().Where(d => d.Kind == kind && d.Status == "reserved")
+                .Select(d => d.BodyJson).ToListAsync(ct);
+            var used = records.Sum(value => long.Parse(value, CultureInfo.InvariantCulture));
+            if (used + chars > limit)
+                throw ApiException.Conflict("aicc_audio_allowance", $"This request would exceed the {limit} character budget including retakes. {used} characters are reserved.");
+            var now = DateTimeOffset.UtcNow;
+            var reservation = new AiccDocument
+            {
+                Id = Guid.NewGuid().ToString("N"), Kind = kind, RefId = ctx.Job.Id, Status = "reserved",
+                BodyJson = chars.ToString(CultureInfo.InvariantCulture), CreatedBy = ctx.Job.CreatedBy, CreatedAt = now, UpdatedAt = now,
+            };
+            db.AiccDocuments.Add(reservation);
+            await db.SaveChangesAsync(ct);
+            return reservation;
+        }, ct);
+
         for (var i = 0; i < segments.Count; i++)
         {
             var segment = segments[i];
@@ -415,7 +453,7 @@ public sealed class AiccRdAudioStep(
                     await StopIfAskedAsync();
                     var offset = At();
                     var watch = Stopwatch.StartNew();
-                    var take = await DialogueTakeAsync(section, dialogueModel, plan.DialogueStability, dictionary,
+                    var take = await DialogueTakeAsync(section, dialogueModel, plan.DialogueStability, dictionary, ReserveAsync,
                         bytes => PaidAsync(dialogueModel, section.Sum(s => s.Text.Length), bytes, watch.ElapsedMilliseconds), ct);
                     for (var t = 0; t < section.Count; t++)
                     {
@@ -443,6 +481,7 @@ public sealed class AiccRdAudioStep(
                 await StopIfAskedAsync();
                 var watch = Stopwatch.StartNew();
                 (byte[] Audio, bool ProviderCalled) take;
+                var reservation = await ReserveAsync(segment.Text.Length);
                 try
                 {
                     take = await voices.SynthesizeVoiceAsync(segment.Text, segment.Voice!, model, plan.Stability, plan.Similarity, plan.Style, plan.SpeakerBoost, false, ct);
@@ -458,6 +497,12 @@ public sealed class AiccRdAudioStep(
                 audio = take.Audio;
                 segment.Cached = !take.ProviderCalled;
                 if (take.ProviderCalled) await PaidAsync(model, segment.Text.Length, audio.Length, watch.ElapsedMilliseconds);
+                else
+                {
+                    reservation.Status = "cached";
+                    reservation.UpdatedAt = DateTimeOffset.UtcNow;
+                    await db.SaveChangesAsync(CancellationToken.None);
+                }
                 if (audio.Length < 2) throw new InvalidOperationException("The voice provider returned no audio for one narrator line. Resume the job to try it again.");
             }
 
@@ -573,7 +618,7 @@ public sealed class AiccRdAudioStep(
 
     /// <summary>One conversation section, from storage when the same turns, voices and settings were voiced before.</summary>
     private async Task<(byte[] Audio, IReadOnlyList<(double Start, double End)> Turns, bool ProviderCalled)> DialogueTakeAsync(
-        List<AiccRdAudioSegment> section, string model, double stability, string dictionary, Func<int, Task> paid, CancellationToken ct)
+        List<AiccRdAudioSegment> section, string model, double stability, string dictionary, Func<int, Task> reserve, Func<int, Task> paid, CancellationToken ct)
     {
         var request = new JsonObject
         {
@@ -589,6 +634,7 @@ public sealed class AiccRdAudioStep(
         }
 
         // The provider reports the charge itself, so it is on the spend ledger whatever happens to the answer or the storage.
+        await reserve(section.Sum(s => s.Text.Length));
         var take = await voices.SynthesizeDialogueAsync(section.Select(s => (s.Voice!, s.Text)).ToList(), model, stability, paid, ct);
         await WriteAsync(key + ".pcm", take.Audio, CancellationToken.None);
         await WriteAsync(key + ".json", JsonSerializer.SerializeToUtf8Bytes(take.Turns.Select(t => new[] { t.Start, t.End })), CancellationToken.None);

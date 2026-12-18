@@ -47,6 +47,13 @@ public static class AiccRdSelfCheck
             AiccRdReport.Heading(mislabelled) == "Reading Part B: Notices", AiccRdReport.Heading(mislabelled) ?? "no title");
         Clean(Reading, PartB());
 
+        var duplicate = PartB();
+        Revised(duplicate, 1)["stem"] = Revised(duplicate, 0)["stem"]!.DeepClone();
+        Blocks(Reading, "Repeating a question with shuffled options blocks approval", duplicate);
+        var blank = PartB();
+        Revised(blank, 0)["options"]!["C"] = " ";
+        Blocks(Reading, "An empty distractor blocks approval", blank);
+
         var paper = PartB();
         Revised(paper, 0).Remove("key");
         Blocks(Reading, "A missing key blocks approval", paper);
@@ -129,7 +136,7 @@ public static class AiccRdSelfCheck
             texts.Add((JsonNode)new JsonObject
             {
                 ["id"] = "B-" + i, ["title"] = "Extract " + i,
-                ["body"] = "Ward staff label every sample at the bedside. Unlabelled tubes are thrown away.",
+                ["body"] = $"Ward {i} staff label every sample at the bedside. Unlabelled tubes are thrown away.",
             });
             items.Add((JsonNode)Question("B", i, "B-" + i, keys[i - 1], "label every sample", longKey));
         }
@@ -171,7 +178,7 @@ public static class AiccRdSelfCheck
         return new JsonObject
         {
             ["id"] = "q" + number, ["part"] = part, ["number"] = number, ["type"] = "MultipleChoice3", ["text_ref"] = textRef,
-            ["revised"] = new JsonObject { ["stem"] = "What should happen next?", ["key"] = key.ToString(), ["options"] = options },
+            ["revised"] = new JsonObject { ["stem"] = $"What should happen next in case {number}?", ["key"] = key.ToString(), ["options"] = options },
             ["evidence"] = new JsonObject { ["quote"] = quote },
         };
     }

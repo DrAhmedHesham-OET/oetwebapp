@@ -1,67 +1,42 @@
 # SESSION STATE
 
-Session: owner-qa
-Goal: Owner QA dashboard, gated intake, isolated browser runs and fix tasks
-Mode: verify
-Updated: 2026-12-15T22:44:17Z
+Session: reading-listening
+Goal: Complete Reading and Listening exam generation and independent acceptance
+Mode: execute
+Updated: 2026-12-18T11:27:00Z
 Branch: main
-HEAD: 21e33cee9
-
-<!--
-The current run's working memory. This is layer 2 of three:
-  1. AGENTS.md / .github/instructions/**  permanent rules
-  2. SESSION_STATE.md + TASKS.json         this run        <- you are here
-  3. VERIFICATION.md / git / Actions runs  objective truth
-
-Rules
-- Header keys are required, and `Mode` must be plan | execute | verify | blocked | done.
-- The seven H2 sections below are required and the order is load-bearing
-  (`pnpm run ax:check` enforces it).
-- Never tick a gate without evidence. A `PASS` row needs a run id, a workflow
-  file, or `local:<command>`. Record real runs with `pnpm run ax:record`.
-- Keep it short. It is working memory, not a history file.
-- Two sessions writing this at once? Take the newer `Updated:` block wholesale —
-  do not hand-merge. The durable, merge-safe ledger is PROGRESS.md.
--->
+HEAD: c3e638c35
 
 ## Objective
 
-Route every shipped web change to an owner-only inbox. Approved requests run on an isolated copy.
+Generate validated, original exam papers from the verified private reference materials.
 
 ## Acceptance criteria
 
-- [ ] AC-1 Each web change appears once, with owner-only decisions and history.
-- [ ] AC-2 Approved runs use a private copy and leave a report or a visible blocked reason.
+- [ ] AC-1 Verify the masters and complete rule coverage and correction evidence.
+- [ ] AC-2 Validate two papers per skill, with a single new recording and independent reviews.
 
 ## Decisions (do not revisit)
 
-- D-1 Owner selected Go Flash high, simulated external services and a separate capped Docker project on the VPS.
+- D-1 Reuse the current platform. No separate pilot system. Keep the four existing recordings unchanged.
 
 ## Touched files
 
 | Path | Change |
 | --- | --- |
-| app/admin/qa, backend, qa, .github/workflows | Dashboard, queue and isolated browser worker |
+| backend, components/domain/admin/ai-command-centre, lib/api | Validation, spending controls, audio and review gates |
 
 ## Verification gates
 
 | Gate | Command / workflow | Evidence | Result |
 | --- | --- | --- | --- |
-| ship-gate | pnpm run ship:gate | local:ship:gate | PASS |
-| web and API | build-images.yml | 49655305535 | PASS |
-| initial release | production-deploy.yml | 49656577204 | PASS |
-| intake | qa-intake.yml | 49657923990 | PASS |
-| worker | qa-runtime.yml | 49657609881 | PASS |
-| console | agent-console.yml | 49655305635 | PASS |
-| final build | build-images.yml | 49659191606 | PASS |
-| production serving images | production-deploy.yml | 49660577456 | PASS |
-| registration, worker heartbeat and Go configuration | qa-intake.yml | 49661501059 | PASS |
-| owner acceptance | Admin > QA | Awaiting owner decision in QA | NOT RUN |
+| release | production-deploy.yml | Pending ship | NOT RUN |
+| academic | Independent review | Pending source and pilot validation | NOT RUN |
 
 ## Blockers
 
-- Browser acceptance and subscription usage are unmeasured until the owner allows a request.
+- Source checksum verification and independent academic, clinical, voice and technical sign-offs remain open.
 
 ## Next action
 
-1. Only the owner decides which requests to allow in Admin > QA. See docs/ops/OWNER-QA.md for acceptance and docs/ops/OWNER-QA-DELIVERY.md for the static UI review.
+1. Verify source package integrity in an authorised private environment before supervised generation. See docs/ai-command-centre/02-REQUIREMENTS-REGISTER.md.
