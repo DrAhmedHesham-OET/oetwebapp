@@ -122,7 +122,9 @@ public static class WritingReviewDecisionParser
                 Text(item, "quote") ?? string.Empty,
                 Text(item, "message") ?? string.Empty,
                 Text(item, "fix"),
-                Text(item, "evidence")));
+                Text(item, "evidence"),
+                Text(item, "ruleId")?.Trim().ToUpperInvariant(),
+                Text(item, "reason")));
         }
 
         var omissions = new List<WritingReviewOmissionRuling>();

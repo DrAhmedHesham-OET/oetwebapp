@@ -206,7 +206,9 @@ public sealed record WritingReviewAddedFinding(
     string Quote,
     string Message,
     string? Fix,
-    string? Evidence);
+    string? Evidence,
+    string? RuleId = null,
+    string? Reason = null);
 
 public sealed record WritingReviewOmissionRuling(string FactRef, bool Material, string? Reason);
 

@@ -259,7 +259,8 @@ public static class WritingReviewApplier
 
         // (g) Findings the primary missed.
         var missingRefs = new HashSet<string>(request.MissingRequiredFacts.Select(m => m.Ref), StringComparer.OrdinalIgnoreCase);
-        var normalisedSource = Collapse(request.CaseNotesSnapshot + "\n" + request.TaskSnapshot);
+        var source = request.CaseNotesSnapshot + "\n" + request.TaskSnapshot;
+        var normalisedSource = Collapse(source);
         var added = new List<WritingReviewFinding>();
         var number = 0;
         foreach (var proposal in decision.Added)
@@ -282,6 +283,15 @@ public static class WritingReviewApplier
             var quote = (proposal.Quote ?? string.Empty).Trim();
             var start = quote.Length == 0 ? -1 : IndexInLetter(request.Letter, quote);
             var evidenceMatches = EvidenceMatches(proposal.Evidence, normalisedSource, missingRefs);
+            var gpHandoverFinding = proposal.RuleId is "WR-GP-01" or "WR-REQ-02" or "WR-PUR-03";
+            if (gpHandoverFinding
+                && (string.IsNullOrWhiteSpace(proposal.Reason)
+                    || !HasSourceLine(source, proposal.Evidence)
+                    || (start < 0 && !HasSourceLine(source, quote))))
+            {
+                notes.Rejected.Add(id + ":added_gp_handover_evidence_missing");
+                continue;
+            }
             if (start < 0 && !evidenceMatches)
             {
                 notes.Rejected.Add(id + ":added_unsupported");
@@ -698,6 +708,10 @@ public static class WritingReviewApplier
         // The evidence must QUOTE the notes or the task; a passing mention of one word is not proof.
         return normalised.Length >= 6 && normalisedSource.Contains(normalised, StringComparison.Ordinal);
     }
+
+    private static bool HasSourceLine(string source, string? evidence)
+        => !string.IsNullOrWhiteSpace(evidence)
+            && source.Split('\n').Any(line => string.Equals(line.Trim(), evidence.Trim(), StringComparison.Ordinal));
 
     /// <summary>A reviewer rewrite of candidate-facing text, or null when it is absent, unchanged or refused.</summary>
     private static string? AcceptRewrite(

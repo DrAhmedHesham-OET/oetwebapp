@@ -35,6 +35,7 @@ public static class WritingCandidateText
         + @"|OW-\d{1,3}"
         + @"|OA\d?-\d{1,3}"
         + @"|SC-\d{1,3}"
+        + @"|(?i:WR-(?:GP-01|REQ-02|PUR-03))"
         + @"|(?!HLA-)[A-Z]{2,4}-[A-Z]{1,3}-\d{1,3}"
         + @"|R\d{1,2}\.\d{1,3}"
         + @"|LT-[A-Z]{2})";

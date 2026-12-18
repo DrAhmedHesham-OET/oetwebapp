@@ -1,4 +1,5 @@
 using System.Text;
+using OetLearner.Api.Services.Rulebook;
 
 namespace OetLearner.Api.Services.Writing.Review;
 
@@ -15,11 +16,11 @@ public static class WritingReviewPrompt
     // v6 (owner final quality audit 1 Dec 2026, WA-05..WA-13): house preferences that are never errors, and no double counting.
     // v7 (management review 8 Dec 2026): already-done actions take the severity of their clinical consequence (no fixed
     // cap), and Language is judged by meaning, frequency, distribution and impact, never by a count of slips.
-    public const string Version = "writing-review.v7";
+    public const string Version = "writing-review.v8";
 
     // Both stay under the AiOperation.PromptVersion column (varchar 32).
-    public const string TemplateId = "writing.review.v7";
-    public const string EnhancedTemplateId = "writing.review.enh.v7";
+    public const string TemplateId = "writing.review.v8";
+    public const string EnhancedTemplateId = "writing.review.enh.v8";
 
     private const string ReplySchema = """
         {
@@ -29,7 +30,7 @@ public static class WritingReviewPrompt
             { "id": "f3", "verdict": "confirmed | false_positive | severity_change | advisory | duplicate", "severity": "critical | major | minor", "duplicateOf": "f1", "message": "plain-English explanation for the candidate", "fix": "Suggested fix wording", "reason": "internal reason" }
           ],
           "added": [
-            { "criterion": "purpose | content | conciseness_clarity | genre_style | organisation_layout | language", "severity": "critical | major | minor", "quote": "exact wording from the letter, or the omitted case-note fact", "message": "plain-English explanation", "fix": "Suggested fix wording", "evidence": "the case-note or task line that proves it" }
+            { "criterion": "purpose | content | conciseness_clarity | genre_style | organisation_layout | language", "severity": "critical | major | minor", "quote": "exact wording from the letter, or the omitted case-note fact", "message": "plain-English explanation", "fix": "Suggested fix wording", "evidence": "the case-note or task line that proves it", "ruleId": "applicable GP handover rule ID, otherwise null", "reason": "for a GP handover finding, why this recipient needs the fact or action; confirm absence after reading the whole letter when applicable" }
           ],
           "omissions": [
             { "factRef": "case-note-line:7", "material": true, "reason": "internal reason" }
@@ -87,6 +88,8 @@ public static class WritingReviewPrompt
         sb.AppendLine();
 
         sb.AppendLine("WHAT TO CHECK");
+        sb.AppendLine(WritingRev8HouseStyle.GpHandoverPolicy);
+        sb.AppendLine("For these GP handovers, give the rule ID and recipient-specific reason in the internal reason for confirmed findings and omissions. For added findings under these rules, use `ruleId`, `reason`, and the verbatim source line in `evidence`. A fact on the computed omissions list is not necessarily required: rule it non-material when the handover rules do not justify a deduction.");
         sb.AppendLine("1. Validate every correction against the case notes, the task and the letter. Remove false positives (verdict false_positive).");
         sb.AppendLine("   SOURCE GROUNDING: for EVERY finding that says a fact is invented, unsupported, unverified or not in the case notes (a date of birth, an age, a measurement, a range of movement, a dose, a name, an address), FIRST search the WHOLE case-notes block and the task for it in every written form: date formats (28 February 1968 = 28 Feb 1968 = 28/02/1968 = 28.02.68), DOB = D.O.B. = date of birth, a degree sign = degrees = deg, R = right and L = left, street abbreviations (20 Leonard St = 20 Leonard Street, Rd = Road), and a label and its value on separate lines (the notes are a flat list of lines taken from a PDF, so table columns can be read across). An age worked out from a recorded date of birth and the task date is supported. If the fact is there in any form AND the letter attributes it to the same side, joint, label, date-event, drug and frequency, the verdict is false_positive and the criterion score it lowered may be raised; a value the notes record for a DIFFERENT side, joint, event or dose is a wrong fact, not a format difference, so confirm it. Never ADD such a finding unless you searched and the fact is truly absent or contradicted; its `evidence` must then be the nearest case-note line. A fact written in a different format is at most a style point, never an invention.");
         sb.AppendLine("2. Find false negatives: a real mistake or a material omission the assessment missed (add it under `added`, with an exact quote from the letter, or for an omission the case-note line that proves it).");

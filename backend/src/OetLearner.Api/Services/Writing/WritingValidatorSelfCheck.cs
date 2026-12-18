@@ -277,9 +277,18 @@ public static class WritingValidatorSelfCheck
         new("Reader", "The referring GP already knows the patient", ReaderCheck, true,
             () => ReaderIs("Using the information given in the case notes, write a letter to the referring general practitioner, Dr Helen Park, Lakeside Surgery, 23 Foreshore Drive, Lakeside, explaining why the scan could not be completed.",
                 "GP referred for MRI lumbar spine", "LT-RR", "known_treating_doctor")),
-        new("Reader", "A discharge letter to a named GP counts as the patient's GP (owner decision)", ReaderCheck, true,
+        new("Reader", "A named GP and a discharge do not establish familiarity", ReaderCheck, true,
             () => ReaderIs("Using the information in the case notes, write a discharge letter to Dr Helen Moore, General Practitioner, Riverside Medical Centre, 8 Cowbridge Road, Cardiff, summarising Mrs Collins's occupational therapy.",
-                "Discharged home on 3 March", "LT-DG", "known_treating_doctor")),
+                "GP: Dr Helen Moore\nDischarged home on 3 March", "LT-DG", "unclear")),
+        new("Reader", "Discharge to the regular GP named in the notes establishes familiarity", ReaderCheck, true,
+            () => ReaderIs("Write a discharge letter to Dr Helen Moore, General Practitioner, summarising the treatment.",
+                "Her regular GP, Dr Helen Moore, reviewed her last week.", "LT-DG", "known_treating_doctor")),
+        new("Reader", "The named recipient followed by a regular-GP label establishes familiarity", ReaderCheck, true,
+            () => ReaderIs("Write a follow-up letter to Dr Helen Moore, General Practitioner, outlining the next steps.",
+                "Dr Helen Moore (her regular GP) reviewed her last week.", "LT-FU", "known_treating_doctor")),
+        new("Reader", "The referring GP's relationship does not transfer to the named recipient", ReaderCheck, true,
+            () => ReaderIs("Write an update to Dr Helen Moore, General Practitioner, regarding the referring GP's treatment plan.",
+                "Referred by Dr Alice Green. GP: Dr Helen Moore.", "LT-FU", "unclear")),
         new("Reader", "A new GP is new to the patient", ReaderCheck, true,
             () => ReaderIs("Using the information in the case notes, write a letter to Mrs Aoki's new GP, Dr Wu, informing her of the client's medication history. Address the letter to Dr Lucy Wu, Newtown Medical Clinic, 77 Main Street, Newtown.",
                 "Her previous GP, from 03/2010 to 10/2014, was Dr Sian Williams", "LT-RR", "new_doctor")),
@@ -308,7 +317,8 @@ public static class WritingValidatorSelfCheck
         new("Reader", "The generator rules carry the known-reader rule", ReaderCheck, true,
             () =>
             {
-                var ok = WritingRev8HouseStyle.ModelAnswerCanonicalRules.Contains("ALREADY KNOWS the patient", StringComparison.Ordinal);
+                var ok = WritingRev8HouseStyle.ModelAnswerCanonicalRules.Contains(
+                    "establish who the actual recipient is to the patient from the task or notes", StringComparison.Ordinal);
                 return (ok, ok ? "rule 42 is in the Model Answer rules" : "rule 42 missing");
             }),
         new("Reader", "The grader never counts known-reader history as an omission (firewall item 28 and the R4 guard)", ReaderCheck, true,

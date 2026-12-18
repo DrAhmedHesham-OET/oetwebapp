@@ -9,8 +9,7 @@ public enum WritingReaderRelationship
     /// <summary>Not a doctor who already treats the patient: a specialist meeting the patient for the first time, another
     /// professional, a care setting, the patient, a relative or the public.</summary>
     Other,
-    /// <summary>A doctor who already knows the patient: the patient's own GP (also a discharge or update letter to a named
-    /// GP), the referring GP or doctor, or the patient's own specialist (owner decision, 4 Nov 2026).</summary>
+    /// <summary>A doctor the source identifies as the patient's own GP, referring doctor or treating specialist.</summary>
     KnownTreatingDoctor,
     /// <summary>A GP or doctor who is new to the patient: "new GP", "has no doctor yet", "introduce ... to Dr X".</summary>
     NewDoctor,
@@ -95,15 +94,13 @@ public static class WritingReaderKnowledge
         @"(?:\b[A-Za-z]+(?:['’]s|s['’])|\bpatients|\bclients)\s+(?:own\s+|regular\s+|usual\s+|local\s+|family\s+|treating\s+|current\s+)?" + DoctorRole + @"\b",
         Opt);
     private static readonly Regex KnownPronoun = new(@"\b(?:his|her|their)\s+(?:own\s+|regular\s+|usual\s+|family\s+|local\s+|treating\s+)?(?:GP|G\.P\.|general\s+practitioner|doctor|family\s+doctor|medical\s+practitioner)\b", Opt);
-    private static readonly Regex KnownWord = new(@"\bfamily\s+(?:doctor|GP|physician)\b|\bregular\s+(?:GP|doctor)\b|\blocal\s+doctor\b|\btreating\s+(?:doctor|GP|physician)\b", Opt);
+    private static readonly Regex KnownWord = new(@"\bregular\s+(?:GP|doctor)\b|\btreating\s+(?:doctor|GP|physician)\b", Opt);
     private static readonly Regex Referring = new(@"\breferring\s+(?:general\s+practitioner|GP|doctor|physician|clinician|practitioner)\b", Opt);
-    private static readonly Regex DischargeOrUpdate = new(@"\bdischarge\b|\bupdate\b", Opt);
     private static readonly Regex DoctorName = new(@"\bDr\.?\s+([A-Z][A-Za-z'’\-]+)(?:\s+([A-Z][A-Za-z'’\-]+))?", RegexOptions.CultureInvariant);
     private static readonly HashSet<string> NameStopWords = new(StringComparer.OrdinalIgnoreCase)
     {
         "General", "Practitioner", "Medical", "Consultant", "At", "Of", "The", "GP", "Emergency", "Clinic",
     };
-    private static readonly Regex NoteRelationship = new(@"\bGP\b|\bgeneral\s+practitioner\b|\bfamily\s+doctor\b|\b(?:his|her|their)\s+(?:regular\s+|usual\s+)?doctor\b|\bregular\s+doctor\b|\btreating\s+doctor\b|\breferred\s+by\b|\breferring\b", Opt);
 
     private static readonly Regex HistoryRequirement = new(@"\bhistory\b|\bbackground\b", Opt);
     private static readonly Regex MedicineRequirement = new(@"\bmedications?\b|\bmedicines?\b|\bprescriptions?\b|\bdrugs?\b", Opt);
@@ -137,21 +134,24 @@ public static class WritingReaderKnowledge
             var match = cue.Match(recipient);
             if (match.Success) return Result(WritingReaderRelationship.KnownTreatingDoctor, "task: " + match.Value);
         }
-        var referring = Referring.Match(task);
+        var referring = Referring.Match(recipient);
         if (referring.Success) return Result(WritingReaderRelationship.KnownTreatingDoctor, "task: " + referring.Value);
 
         if (isDoctor && surname is not null)
         {
-            var surnameRe = new Regex(@"\b" + Regex.Escape(surname) + @"\b", RegexOptions.CultureInvariant);
-            var line = notes.FirstOrDefault(l => surnameRe.IsMatch(l) && NoteRelationship.IsMatch(l));
+            var firstName = DoctorName.Match(recipient).Groups[1].Value;
+            var name = @"Dr\.?\s+"
+                + (firstName == surname ? string.Empty : "(?:" + Regex.Escape(firstName) + @"\s+)?")
+                + Regex.Escape(surname) + @"\b";
+            var role = @"\b(?:(?:his|her|their)\s+)?(?:regular|usual|own|treating|referring)\s+" + DoctorRole
+                + @"\b|\b(?:his|her|their)\s+" + DoctorRole + @"\b";
+            var relationship = new Regex(
+                "(?:" + role + @"|\breferred\s+by\b)\s*[:,]?\s*" + name
+                + "|" + name + @"\s*(?:[,:(]\s*|\s+is\s+)(?:" + role + ")", Opt);
+            var line = notes.FirstOrDefault(l => relationship.IsMatch(l));
             if (line is not null) return Result(WritingReaderRelationship.KnownTreatingDoctor, "case notes: " + Excerpt(line));
         }
 
-        if (isGp && (string.Equals(WritingLetterTypeTaxonomy.ToLegacyLetterType(letterType), "discharge", StringComparison.OrdinalIgnoreCase)
-                     || DischargeOrUpdate.IsMatch(task)))
-        {
-            return Result(WritingReaderRelationship.KnownTreatingDoctor, "task: a discharge or update letter to a named GP (owner decision, 4 Nov 2026)");
-        }
         if (isGp) return Result(WritingReaderRelationship.Unclear, "the task names a GP but neither the task nor the notes say whether they know the patient");
         return Result(WritingReaderRelationship.Other, string.Empty);
     }

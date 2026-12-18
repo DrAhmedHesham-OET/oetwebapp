@@ -33,7 +33,7 @@ public sealed record AiccWrPrompt(string Text, int StableChars);
 public static class AiccWrPrompts
 {
     /// <summary>Changes whenever the layout or the wording of these prompts changes; recorded on every generated draft.</summary>
-    public const string LayoutVersion = "aicc-wr-prompts.2026-12-06.1";
+    public const string LayoutVersion = "aicc-wr-prompts.2026-12-18.1";
 
     private const string ReplyAgain = "Reply with ONLY the JSON object described above, and nothing else.";
 
@@ -189,12 +189,12 @@ public static class AiccWrPrompts
         sb.AppendLine("- Add a realistic mixture of lines the letter does not need. Distractors are the ordinary detail a real record holds (an unrelated past illness, a routine check, social detail, an old resolved problem), never an obviously silly line. Label every fact line with the intended relevance: essential (the letter must use it), supporting (a useful detail), background (history the reader does not need for this task) or irrelevant (a distractor). Use at least " + Tunables.AiccWrMinEssentialLines.Value + " essential lines.");
         sb.AppendLine("- Do not include any unsupported medical assumption: the notes must hold enough information for a complete, realistic model answer without guessing.");
         sb.AppendLine("- task.instruction is ONLY the task sentence or sentences the candidate sees: using the case notes, write a letter to the recipient, stating the purpose (who to write to and why). It must NOT contain the standard answer-format instructions (\"In your answer\", expand the notes into complete sentences, do not use note form, do not include irrelevant information, use letter format, the word count): the platform prints those itself, so writing them here prints them twice. task.writerRole says who the candidate is. task.todayDate is the letter date as a written date (for example 5 August 2026). task.purpose is the one-line purpose. task.expectedAction is the documented next step.");
-        sb.AppendLine("- recipient.knowsPatient is true when the recipient already knows the patient (for example the patient's own GP) and false otherwise. address is a list of lines, one component per line, invented.");
+        sb.AppendLine("- Set recipient.knowsPatient to true only when the task or notes establish that this recipient already knows the patient; use false for an explicitly new recipient and null when unclear. A GP title, name or handover type alone proves nothing. Give the invented address as a list, one component per line.");
         sb.AppendLine("- British English throughout.");
         BundleGuidance(sb, bundlePrompt);
         sb.AppendLine();
         sb.AppendLine("Reply with ONLY this JSON object:");
-        sb.AppendLine("{\"task\":{\"instruction\":\"...\",\"writerRole\":\"...\",\"todayDate\":\"...\",\"purpose\":\"...\",\"expectedAction\":\"...\"},\"recipient\":{\"name\":\"...\",\"role\":\"...\",\"knowsPatient\":true,\"address\":[\"...\"]},\"caseNotes\":[{\"n\":1,\"kind\":\"heading\",\"text\":\"Patient details:\"},{\"n\":2,\"text\":\"...\",\"relevance\":\"essential|supporting|background|irrelevant\"}]}");
+        sb.AppendLine("{\"task\":{\"instruction\":\"...\",\"writerRole\":\"...\",\"todayDate\":\"...\",\"purpose\":\"...\",\"expectedAction\":\"...\"},\"recipient\":{\"name\":\"...\",\"role\":\"...\",\"knowsPatient\":null,\"address\":[\"...\"]},\"caseNotes\":[{\"n\":1,\"kind\":\"heading\",\"text\":\"Patient details:\"},{\"n\":2,\"text\":\"...\",\"relevance\":\"essential|supporting|background|irrelevant\"}]}");
         var stable = sb.Length;
         if (references is { Count: > 0 })
         {
@@ -230,7 +230,7 @@ public static class AiccWrPrompts
         sb.AppendLine("- Never add a diagnosis, test, treatment, date or request that the notes do not hold. A pending action in the notes (for example \"notify\") is never written as done.");
         sb.AppendLine("- Give a medicine a start or stop date only when the note line that names that medicine, or the date heading above that line, records it. A date written for something else is not the medicine's date: leave the date out.");
         sb.AppendLine("- The body (introduction to closure, not the date, address, salutation, Re: line or sign-off) must be between " + min + " and " + max + " words, counting whitespace-separated words. Aim for about " + ((min + max) / 2) + " words: you cannot count exactly, the platform counts a hyphenated word more strictly, and a count even one word outside the band blocks the answer.");
-        sb.AppendLine("- If recipient.knowsPatient is true, do not retell history, habits or unchanged medicines the recipient already holds unless it is new, changed or needed for the request.");
+        sb.AppendLine("- For a GP discharge, update or follow-up, use the task and notes to verify that this recipient actually knows the patient before relying on recipient.knowsPatient. Omit unchanged background they already hold unless needed for the task, next action or safety. For a new or unconfirmed GP, include concise context needed for safe continuity. Make the material purpose clear in the opening, including a planned operation's cancellation and relevant depression only when documented and central to the handover.");
         sb.AppendLine("- The Re: line carries the patient's identity from the identity lines of the notes (name, date of birth, age). Cite those line numbers in the sourceRefs of the first sentence, so the identity lines count as used and are never reported as left out.");
         sb.AppendLine("- Never use a semicolon in the letter: write two sentences, or join the clauses with \"and\". The sign-off (signOff) is the professional designation only (for example Doctor), never a name that the notes do not give.");
         sb.AppendLine("- A case-note line with \"kind\":\"heading\" is a section label, not a patient fact: never cite its number in sourceRefs. Cite the fact lines under it.");

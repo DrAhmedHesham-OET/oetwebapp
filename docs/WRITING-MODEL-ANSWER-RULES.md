@@ -39,8 +39,8 @@ The 180–200-word body cap means selection is a tested skill: **do NOT copy eve
 
 Read the Writing Task first and decide who the reader is to the patient (`WritingReaderKnowledge.Classify`).
 
-- **A reader who already knows the patient** (`known_treating_doctor`): the patient's own GP, any discharge or update letter
-  to a named GP, the referring GP or doctor (a radiography report, a physiotherapy reply) and the patient's own specialist
+- **A reader who already knows the patient** (`known_treating_doctor`): the patient's own GP, the referring GP or doctor
+  (a radiography report, a physiotherapy reply) and the patient's own specialist
   ("Mrs Paloma's oncologist"). Never retell established medical history, family history, social history, habits,
   occupation, unchanged long-term medicines, previous prescriptions or routine facts they hold. Include only (a) new or
   changed information, (b) information essential to the requested action or to safety, (c) detail the task expressly
@@ -50,6 +50,8 @@ Read the Writing Task first and decide who the reader is to the patient (`Writin
   concise relevant background for safe continuation of care. Every other reader (`other`): relevance for their role (§3, OA2-13).
 - **Unclear** (`unclear`: a GP, but neither the task nor the notes say whether they know the patient): write for a reader
   who may not know the patient, and the answer goes to the Exceptions Register for human review.
+  A GP's name, title or a discharge, update or follow-up letter alone does not establish familiarity (DEC-019, pp. 64–66).
+  Candidate assessment uses the same source principle without an academic hold; see `WritingRev8HouseStyle.GpHandoverPolicy`.
 - **An explicit task requirement always wins.** "His recent history and current medications" (Roden), "summarising the
   client's history" (Martinez), "relevant medication history" (Barta) are answered concisely, never deleted.
 - **Word count stays 180-200** (owner decision D2): reach it with findings, the reasons for the request and safety advice,
