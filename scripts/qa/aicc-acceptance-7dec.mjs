@@ -4237,7 +4237,7 @@ async function gpHandover() {
     const paidApi = (run?.view?.route ?? []).some((s) => s.provider === 'anthropic' && /serv|success|ok/i.test(String(s.outcome)));
     const cost = (run?.usage ?? []).filter((u) => [u.providerId, u.providerCode, u.provider].includes('anthropic')).reduce((sum, u) => sum + Number(u.costEstimateUsd ?? 0), 0);
     billed += cost;
-    report.data.gpHandover.runs.push({ ref: l.ref, check: l.check, expect: l.expect, id: run?.id, status: run?.view?.status, result: r ?? null, route: run?.view?.route ?? [], cost: run?.view?.cost ?? null, usage: run?.usage ?? [] });
+    report.data.gpHandover.runs.push({ ref: l.ref, check: l.check, expect: l.expect, id: run?.id, status: run?.view?.status, input: run?.view?.input ?? null, result: r ?? null, route: run?.view?.route ?? [], cost: run?.view?.cost ?? null, usage: run?.usage ?? [] });
     say(`  ${l.ref}: ${r ? `${r.estimatedScaledScore}/500 ${r.gradeLetter} ${(r.criteria ?? []).map((c) => c.code + ':' + c.score).join(' ')}` : 'no result'}`);
     // Other agents cancel runs in the shared admin group; saving after each letter keeps the finished grades.
     save();
