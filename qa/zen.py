@@ -46,6 +46,11 @@ def complete(image, model, effort, prompt):
             error += line.lower()
     if not proc.returncode and text:
         return {"action": text}, "observed" if observed else "unreported"
+    if proc.returncode == 46:
+        tags = [t for t in ("429", "rate limit", "quota", "403", "401", "502", "503", "retry",
+                              "certificate", "eacces", "erofs", "permission denied", "connection",
+                              "service=llm", "session.created") if t in error.splitlines()]
+        return {"error": "OpenCode timed out."}, "timeout-" + "-".join(tags)
     # Report only fixed categories, never provider content, prompt or reasoning.
     for term in ("429", "rate limit", "quota", "not found", "variant", "permission", "invalid",
                  "unknown", "401", "403", "config", "memory", "network", "timeout", "denied", "failed"):
@@ -91,6 +96,8 @@ def verify_next(image):
                 pass
             with RESULTS.open("a") as stream:
                 print(model, effort, "PASS" if valid else "FAIL", signal, file=stream)
+            if not valid and done.count(" FAIL timeout-") >= 1 and " PASS " not in done:
+                MARK.unlink()
             return
         with RESULTS.open("a") as stream:
             print("DONE" if pairs else "EMPTY", len(pairs), file=stream)
