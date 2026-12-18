@@ -67,6 +67,13 @@ public static partial class OwnerQaEndpoints
                 """, ct);
             if (jobs.Length != 0) job = jobs[0];
         }
+        if (job is { } claimed)
+        {
+            var allowed = await db.AiProviders.Where(p => p.Code == "opencode").Select(p => p.AllowedModelsCsv).FirstOrDefaultAsync(ct);
+            var fields = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(claimed)!;
+            fields["allowed"] = JsonSerializer.SerializeToElement((allowed ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries));
+            job = JsonSerializer.SerializeToElement(fields);
+        }
         return Results.Ok(new { job, paused, freeRam = Tunables.QaFreeRam.Value, pressure = Tunables.QaPressure.Value,
             minutes = Tunables.QaDuration.Value });
     }
@@ -101,7 +108,7 @@ public static partial class OwnerQaEndpoints
         var job = work[0];
         var model = job.GetProperty("model").GetString()!;
         var row = await registry.FindByCodeAsync("opencode", ct);
-        if (model != QaModel || job.GetProperty("effort").GetString() != "high" ||
+        if (!System.Text.RegularExpressions.Regex.IsMatch(model, @"\Adeepseek-v[0-9]+(?:\.[0-9]+)*-flash\z") || job.GetProperty("effort").GetString() != "high" ||
             !GoConfigured(row, model) || string.IsNullOrWhiteSpace(await registry.GetPlatformKeyAsync("opencode", ct)))
             return Results.Ok(new { error = "OpenCode Go or the selected model is unavailable in AI Providers." });
 

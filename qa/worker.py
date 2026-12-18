@@ -169,15 +169,27 @@ def run(live, settings, job):
         threading.Thread(target=sample, daemon=True).start()
         monitor.start()
         try:
-            progress[0] = "Verifying DeepSeek Flash 1214 High on Go"
+            progress[0] = "Selecting latest DeepSeek Flash High on Go"
             label = job["model"]
-            with contextlib.suppress(OSError, ValueError, KeyError, StopIteration, TypeError):
+            with contextlib.suppress(OSError, ValueError, KeyError, AttributeError, TypeError, http.client.HTTPException):
                 request = urllib.request.Request("https://opencode.ai/zen/go/v1/models", headers={"User-Agent": "OET-QA/1.0"})
                 with urllib.request.urlopen(request, timeout=8) as response:
-                    model = next(m for m in json.load(response)["data"] if m["id"] == job["model"])
-                label += " (" + model["canonical_id"] + ")"
-            if label != "deepseek-v4.1-flash (deepseek/deepseek-v4.1-flash-1214)" or job["effort"] != "high":
-                raise ValueError("Unverified QA model")
+                    catalog = json.load(response)["data"]
+                allowed = job.get("allowed") or []
+                choices = []
+                for m in catalog:
+                    key = m.get("id", "")
+                    version = re.fullmatch(r"deepseek-v([0-9]+(?:\.[0-9]+)*)-flash", key)
+                    if not version or (allowed and key not in allowed):
+                        continue
+                    efforts = m.get("capabilities", {}).get("reasoning", {}).get("effort")
+                    if efforts and "high" not in efforts:
+                        continue
+                    canonical = m.get("canonical_id", "")
+                    suffix = " (" + canonical + ")" if re.fullmatch(r"deepseek/[a-z0-9.-]+", canonical) else ""
+                    choices.append((tuple(map(int, version[1].split("."))), key + suffix))
+                if choices:
+                    label = max(choices)[1]
             call("heartbeat", {"lease": lease, "detail": progress[0], "model": label})
             if interrupted:
                 raise InterruptedError()
