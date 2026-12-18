@@ -36,6 +36,11 @@ fi
 chown root:10001 "$key"
 chmod 0640 "$key"
 systemctl stop oet-qa.service 2>/dev/null || true
+openssl genpkey -quiet -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out /opt/oet-qa/zen.pem
+chmod 0600 /opt/oet-qa/zen.pem
+openssl pkey -in /opt/oet-qa/zen.pem -pubout -out /opt/oet-qa/control/zen.pub
+chown root:10001 /opt/oet-qa/control/zen.pub
+chmod 0640 /opt/oet-qa/control/zen.pub
 install -m 0644 worker.py zen.py compose.yml nginx.conf images /opt/oet-qa/
 install -m 0644 oet-qa.service oetqa.slice /etc/systemd/system/
 systemctl daemon-reload

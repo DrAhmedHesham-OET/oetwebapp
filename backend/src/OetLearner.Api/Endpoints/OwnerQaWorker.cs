@@ -34,7 +34,27 @@ public static partial class OwnerQaEndpoints
         worker.MapPost("/poll", Claim);
         worker.MapPost("/heartbeat", Heartbeat);
         worker.MapPost("/action", Action);
+        worker.MapPost("/zen-session", ZenSession);
         worker.MapPost("/finish", Finish);
+    }
+
+    // Only the fixed launcher holds the private key. Never accept a caller-supplied public key.
+    private static async Task<IResult> ZenSession(Selection value, HttpContext ctx, LearnerDbContext db,
+        IAiProviderRegistry registry, CancellationToken ct)
+    {
+        const string path = "/run/oet-qa/zen.pub";
+        if (Tunables.QaPause.Value || !File.Exists(path) || value.Channel != "zen"
+            || !(await Catalog(ctx, db, ct, verifyZen: true)).Any(x => x.Channel == "zen" && x.Free
+                && x.Id == value.Model && x.Efforts.Contains(value.Effort))
+            || !GoConfigured(await registry.FindByCodeAsync("opencode", ct))) return Results.Conflict();
+        var key = await registry.GetPlatformKeyAsync("opencode", ct);
+        if (string.IsNullOrWhiteSpace(key)) return Results.Conflict();
+        using var rsa = RSA.Create();
+        rsa.ImportFromPem(await File.ReadAllTextAsync(path, ct));
+        ctx.Response.Headers.CacheControl = "no-store";
+        var selection = await Preference(db, ct);
+        return Results.Ok(new { envelope = rsa.Encrypt(Encoding.UTF8.GetBytes(key), RSAEncryptionPadding.OaepSHA256),
+            automaticHigh = selection.Channel == "auto" && selection.Model == "auto" && selection.Effort == "high" });
     }
 
     private static async Task<IResult> Claim(Poll p, LearnerDbContext db, CancellationToken ct)
@@ -113,9 +133,14 @@ public static partial class OwnerQaEndpoints
         }
         else
         {
-            var option = (await Catalog(ctx, db, ct)).FirstOrDefault(x => x.Id == model && x.Channel == channel && x.Efforts.Contains(effort));
-            if (option is null || channel != "go")
+            var option = (await Catalog(ctx, db, ct, verifyZen: channel == "zen")).FirstOrDefault(x => x.Id == model && x.Channel == channel && x.Efforts.Contains(effort));
+            if (option is null || (channel == "zen" && !option.Free))
                 return Results.Ok(new { error = "Selected model or reasoning unavailable. Check QA settings." });
+            if (channel == "zen")
+            {
+                var input = JsonSerializer.Serialize(new { task = job.GetProperty("instructions"), observation = p.Snapshot });
+                return Results.Ok(new { zen = new { model, effort, prompt = BrowserInstructions + "\nDo not use tools.\n" + input } });
+            }
             protocol = option.Protocol;
             free = option.Free;
         }

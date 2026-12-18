@@ -30,13 +30,13 @@ public static partial class OwnerQaEndpoints
             && output.TryGetProperty("price", out var op) && op.ValueKind == JsonValueKind.Number && AllZero(cost);
     }
 
-    private static async Task<Option[]> Catalog(HttpContext ctx, LearnerDbContext db, CancellationToken ct)
+    private static async Task<Option[]> Catalog(HttpContext ctx, LearnerDbContext db, CancellationToken ct, bool verifyZen = false)
     {
         var cache = ctx.RequestServices.GetRequiredService<IMemoryCache>();
         var factory = ctx.RequestServices.GetRequiredService<IHttpClientFactory>();
         async Task<Option[]> Load(string channel, string url)
         {
-            if (ctx.Request.Query["refresh"] != "1"
+            if (ctx.Request.Query["refresh"] != "1" && !(verifyZen && channel == "zen")
                 && cache.TryGetValue<Option[]>("qa-models-" + channel, out var saved)) return saved!;
             var result = new List<Option>();
             using var client = factory.CreateClient();
@@ -89,8 +89,7 @@ public static partial class OwnerQaEndpoints
 
     private static async Task<IResult> SaveModel(Selection value, HttpContext ctx, LearnerDbContext db, CancellationToken ct)
     {
-        // Console free-tier chat requires the OpenCode client. Keep discovery separate from API eligibility.
-        if (value.Channel == "zen" || !(await Catalog(ctx, db, ct)).Any(x => x.Id == value.Model && x.Channel == value.Channel && x.Efforts.Contains(value.Effort)))
+        if (!(await Catalog(ctx, db, ct, verifyZen: value.Channel == "zen")).Any(x => x.Id == value.Model && x.Channel == value.Channel && x.Efforts.Contains(value.Effort)))
             return Results.BadRequest();
         var actor = OwnerAgentIdentity.GetAuthAccountId(ctx.User);
         await db.Database.ExecuteSqlAsync($"""

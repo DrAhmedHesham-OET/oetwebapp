@@ -1,4 +1,5 @@
-"""Signed-out OpenCode runtime. No host mounts, account keys or access to the QA network."""
+"""Disposable official client. No host mounts or access to the QA network."""
+import base64
 import json
 from pathlib import Path
 import re
@@ -11,10 +12,19 @@ SAMPLE = ('Return just a JSON object for the next browser action. Click Allow no
           'Use op "click", numeric target and reason. Controls: 2 Cancel, 7 Allow.')
 
 
-def complete(image, model, effort, prompt):
+def complete(image, model, effort, prompt, call):
     if not re.fullmatch(r"[a-zA-Z0-9_.-]{1,120}", model) or not re.fullmatch(r"[a-z0-9_-]{1,30}", effort):
         raise ValueError("Invalid Zen selection")
-    config = json.dumps({"permission": {"*": "deny"}, "autoupdate": False, "share": "disabled"})
+    session = call("zen-session", {"channel": "zen", "model": model, "effort": effort})
+    if prompt == SAMPLE and not session["automaticHigh"]:
+        raise ValueError("Unexpected default")
+    secret = subprocess.run(["openssl", "pkeyutl", "-decrypt", "-inkey", "/opt/oet-qa/zen.pem",
+                             "-pkeyopt", "rsa_padding_mode:oaep", "-pkeyopt", "rsa_oaep_md:sha256"],
+                            input=base64.b64decode(session["envelope"]), capture_output=True,
+                            timeout=5, check=True).stdout.decode()
+    config = json.dumps({"permission": {"*": "deny"}, "autoupdate": False, "share": "disabled",
+                         "enabled_providers": ["opencode"], "model": "opencode/" + model,
+                         "small_model": "opencode/" + model, "compaction": {"auto": False}})
     cmd = ["docker", "run", "--rm", "-i", "--pull=never", "--name=oet-qa-zen",
            "--cgroup-parent=oetqa.slice", "--memory=900m", "--memory-swap=900m",
            "--pids-limit=128", "--cap-drop=ALL", "--security-opt=no-new-privileges",
@@ -23,7 +33,8 @@ def complete(image, model, effort, prompt):
            "--env=OPENCODE_DISABLE_AUTOUPDATE=1", "--log-driver=none", "--entrypoint=timeout",
            image, "-k", "3", "85", "node", "/opt/browser/zen.mjs", model, effort]
     try:
-        proc = subprocess.run(cmd, input=prompt, text=True, capture_output=True, timeout=100)
+        proc = subprocess.run(cmd, input=json.dumps({"prompt": prompt, "key": secret}),
+                              text=True, capture_output=True, timeout=100)
     except subprocess.TimeoutExpired:
         subprocess.run(["docker", "stop", "-t", "1", "oet-qa-zen"], capture_output=True, timeout=10)
         return {"error": "OpenCode timed out."}, "timeout"
@@ -39,6 +50,8 @@ def complete(image, model, effort, prompt):
             continue
         if event.get("type") == "failure":
             status = event["status"]
+            if status in ("retry-429", "retry-free usage", "retry-rate limit", "retry-quota"):
+                return {"error": "Zen free usage limit reached. Waiting to retry.", "retry": True}, status
             return {"error": "OpenCode Zen unavailable (" + status + ")."}, status
         part = event.get("part") or {}
         if event.get("type") == "text":
@@ -69,7 +82,7 @@ def all_zero(x):
     return type(x) in (int, float) and x == 0
 
 
-def verify_next(image):
+def verify_next(image, call):
     try:
         go = {m["id"] for m in catalog("go/")}
         pairs = []
@@ -85,7 +98,7 @@ def verify_next(image):
         for model, effort in pairs:
             if f"{model} {effort} " in done:
                 continue
-            reply, signal = complete(image, model, effort, SAMPLE)
+            reply, signal = complete(image, model, effort, SAMPLE, call)
             valid = False
             try:
                 action = json.loads(re.sub(r"^\x60{3}(?:json)?|\x60{3}$", "", reply.get("action", "").strip()))
@@ -94,8 +107,6 @@ def verify_next(image):
                 pass
             with RESULTS.open("a") as stream:
                 print(model, effort, "PASS" if valid else "FAIL", signal, file=stream)
-            if not valid and done.count(" FAIL " + signal) >= 1 and " PASS " not in done:
-                MARK.unlink()
             return
         with RESULTS.open("a") as stream:
             print("DONE" if pairs else "EMPTY", len(pairs), file=stream)

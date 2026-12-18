@@ -226,7 +226,7 @@ def run(live, settings, job):
                         reply = call("action", {"lease": lease, "snapshot": message["snapshot"], "detail": progress[0]})
                         if "zen" in reply:
                             request = reply["zen"]
-                            reply, _ = complete(env["BROWSER_IMAGE"], request["model"], request["effort"], request["prompt"])
+                            reply, _ = complete(env["BROWSER_IMAGE"], request["model"], request["effort"], request["prompt"], call)
                         send(reply)
                 finally:
                     proc.terminate()
@@ -269,7 +269,7 @@ def main():
                 clean = True
                 continue
             if not wait and not settings.get("paused") and Path("/run/oetqa/verify-zen").exists():
-                verify_next(image_env(live)["BROWSER_IMAGE"])
+                verify_next(image_env(live)["BROWSER_IMAGE"], call)
                 time.sleep(3)
                 continue
         except Exception as error:

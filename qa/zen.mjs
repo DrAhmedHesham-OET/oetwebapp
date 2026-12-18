@@ -1,4 +1,4 @@
-// Runs inside a disposable container. Only the signed-out OpenCode provider is eligible.
+// Check the signed-out catalog before passing credentials to the local client.
 import { spawn, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 
@@ -15,8 +15,11 @@ if (item.id !== model || item.providerID !== 'opencode' || item.cost?.input !== 
   process.exit(43);
 if (effort !== 'default' && !Object.hasOwn(item.variants ?? {}, effort)) process.exit(44);
 
-const prompt = readFileSync(0,'utf8');
-const server = spawn('opencode', ['serve', '--hostname', '127.0.0.1', '--port', '4096'], { stdio: 'ignore' });
+const {prompt, key} = JSON.parse(readFileSync(0,'utf8'));
+if (!key || !item.api?.url?.startsWith('https://opencode.ai/')) process.exit(43);
+const server = spawn('opencode', ['serve', '--hostname', '127.0.0.1', '--port', '4096'], {
+  stdio: 'ignore', env: {...process.env, OPENCODE_API_KEY:key}
+});
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 const api = async (path, body, timeout = 5000) => {
   const res = await fetch('http://127.0.0.1:4096' + path, {
