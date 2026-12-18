@@ -791,6 +791,8 @@ public partial class LearnerService
                 invoiceId = transaction.GatewayTransactionId,
                 source = "status-poll-verification",
                 paidAt = invoiceStatus.PaidAt,
+                verifiedPaidAmount = invoiceStatus.Amount,
+                verifiedPaidCurrency = invoiceStatus.Currency,
             });
             webhookEvent.PayloadSha256 = ComputePayloadSha256(webhookEvent.PayloadJson);
             webhookEvent.ParserVersion = PaymentWebhookParserVersion;

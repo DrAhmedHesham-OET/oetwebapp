@@ -230,19 +230,33 @@ public sealed class FawaterakGateway : IPaymentGateway
             || statusRaw.Equals("failed", StringComparison.OrdinalIgnoreCase);
 
         // The signature covers the invoice id, key and payment method but not the status, so a paid claim is confirmed with Fawaterak itself
-        // (the same server-to-server lookup the reconciliation uses). Fawaterak saying "not paid" keeps the order pending, and the poll or the
-        // sweep completes it once it is. If Fawaterak cannot be reached the signed claim is kept (as before) and the state is recorded.
+        // (the same server-to-server lookup the reconciliation uses). Owner decision DEC-029 (18 Dec 2026): an unclear provider answer or
+        // missing amount/currency never completes the order. It stays pending for the sweep to re-check; only a confirmed paid record with
+        // both amount and currency is recorded as completed and handed to the authoritative order check.
         var apiVerification = "skipped";
+        decimal? verifiedPaidAmount = null;
+        string? verifiedPaidCurrency = null;
         if (succeeded && !string.IsNullOrWhiteSpace(invoiceId))
         {
             var provider = await GetInvoiceStatusAsync(invoiceId, ct);
             if (provider is null)
             {
                 apiVerification = "unavailable";
+                succeeded = false;
             }
             else if (provider.Paid)
             {
-                apiVerification = "confirmed";
+                if (provider.Amount is null || string.IsNullOrWhiteSpace(provider.Currency))
+                {
+                    apiVerification = "paid_amount_unavailable";
+                    succeeded = false;
+                }
+                else
+                {
+                    apiVerification = "confirmed";
+                    verifiedPaidAmount = provider.Amount;
+                    verifiedPaidCurrency = provider.Currency;
+                }
             }
             else
             {
@@ -266,6 +280,8 @@ public sealed class FawaterakGateway : IPaymentGateway
                 paymentMethod,
                 status = statusRaw,
                 apiVerification,
+                verifiedPaidAmount,
+                verifiedPaidCurrency,
             }),
             EventCategory: PaymentWebhookCategories.Payment,
             GatewayObjectId: invoiceId);
