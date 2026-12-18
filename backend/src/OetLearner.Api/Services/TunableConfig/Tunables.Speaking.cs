@@ -135,8 +135,8 @@ public static partial class Tunables
     // Owner addendum 11 Dec 2026: OpenAI funding priority. The accounts themselves are managed on Admin > AI Providers
     // (row "OpenAI funding sources" > Accounts): lowest priority number first, the configured paid key always last.
     public static readonly Tunable<bool> SpeakingOpenAiFundingPoolEnabled = Bool(
-        "speaking.openai_funding_pool_enabled", AreaSpeaking, "OpenAI funding priority for live voice",
-        "Off (default): live voice always uses the single configured OpenAI key. On: a new live voice session tries the active accounts on Admin > AI Providers > 'OpenAI funding sources' > Accounts in priority order (lowest number first, for example Support promotional credit, then Dr Hager promotional credit) and uses the configured paid key last. An account is skipped only when OpenAI says its credit or billing is exhausted or its key is refused; a timeout is never retried on another account. Keep the Gemini fallback and the configured key in place before switching this on.",
+        "speaking.openai_funding_pool_enabled", AreaSpeaking, "OpenAI funding priority for live voice and acoustic judge",
+        "Off (default): live voice and the Speaking audio judge always use the single configured OpenAI key. On: both a new live voice session and the acoustic judge try the active accounts on Admin > AI Providers > 'OpenAI funding sources' > Accounts in priority order (lowest number first, for example Support promotional credit, then Dr Hager promotional credit) and use the configured paid key last. An account is skipped only when OpenAI says its credit or billing is exhausted or its key is refused; a timeout or ambiguous answer is never retried on another account. Keep the Gemini fallback and the configured key in place before switching this on.",
         false);
 
     public static readonly Tunable<int> SpeakingOpenAiFundingParkHours = Int(

@@ -9,6 +9,7 @@ using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Ai;
 using OetLearner.Api.Services.AiManagement;
+using OetLearner.Api.Services.AiPipeline;
 using OetLearner.Api.Services.Content;
 using OetLearner.Api.Services.Rulebook;
 
@@ -127,7 +128,11 @@ public sealed class SpeakingAudioEvidenceService(
     IAiGatewayService gateway,
     IOptions<SpeakingAudioAssessmentOptions>? options = null,
     ILogger<SpeakingAudioEvidenceService>? logger = null,
-    IRemoteSpeakingJoin? remoteJoin = null) : ISpeakingAudioEvidenceService
+    IRemoteSpeakingJoin? remoteJoin = null,
+    // Owner decision DEC-009 (18 Dec 2026): optional gift-first acoustic judge. Off until the existing
+    // speaking.openai_funding_pool_enabled switch is turned on after verified account mapping; paid is the last fallback.
+    IOpenAiFundingPool? fundingPool = null,
+    IOpenAiPoolAlerts? poolAlerts = null) : ISpeakingAudioEvidenceService
 {
     // v2 (8 Oct 2026, owner guardrails): no native-speaker benchmark and no "concentration" test; a noticeable accent that does not
     // strain the listener is never a reason to score below 5; one stumble is counted once. A different brief is a different
@@ -336,7 +341,7 @@ public sealed class SpeakingAudioEvidenceService(
 
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
         budget.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(_options.TimeoutSeconds, 10, 600)));
-        return await gateway.CompleteAsync(new AiGatewayRequest
+        var request = new AiGatewayRequest
         {
             Prompt = prompt,
             // The model hears the clips; it is NEVER given the transcript text.
@@ -351,7 +356,47 @@ public sealed class SpeakingAudioEvidenceService(
             FreeSampleGrant = freeSampleGrant,
             AssessmentContext = context,
             AudioAttachments = [new AiProviderAudioAttachment { MimeType = "audio/mpeg", Data = join.Mp3 }],
-        }, budget.Token);
+        };
+        return await CompleteAudioJudgeAsync(request, budget.Token);
+    }
+
+    /// <summary>
+    /// Owner decision DEC-009: use the same authorised OpenAI funding pool and switch as live voice, but only
+    /// fall over when the provider itself proves an account unusable (quota exhausted or credential refused).
+    /// A timeout/ambiguous answer is never retried on another account — it could bill a second audio read.
+    /// With the pool switch off this is exactly the old single call on the configured paid key.
+    /// </summary>
+    private async Task<AiGatewayResult> CompleteAudioJudgeAsync(AiGatewayRequest request, CancellationToken ct)
+    {
+        if (fundingPool is null) return await gateway.CompleteAsync(request, ct);
+
+        var skipped = new List<string>();
+        var paidFallback = false;
+        while (true)
+        {
+            var funding = await fundingPool.PickAsync(skipped, ct);
+            if (funding is null && fundingPool.Enabled) paidFallback = true;
+            try
+            {
+                var result = await gateway.CompleteAsync(
+                    funding is null ? request : request with { ApiKeyOverride = funding.ApiKey }, ct);
+                if (paidFallback && poolAlerts is not null)
+                    await poolAlerts.NotePaidFallbackAsync("speaking.audio_judge", ct);
+                return result;
+            }
+            catch (Exception ex) when (funding is not null && !ct.IsCancellationRequested)
+            {
+                var errorClass = AiProviderErrorParser.Classify(ex);
+                if (errorClass is not (AiProviderErrorClass.QuotaExhausted or AiProviderErrorClass.Auth))
+                    throw;
+
+                await fundingPool.RejectAsync(funding, errorClass == AiProviderErrorClass.Auth, ct);
+                skipped.Add(funding.AccountId!);
+                logger?.LogWarning(
+                    "Speaking audio funding account '{Label}' ({Hint}) was refused ({Reason}); trying the next account.",
+                    funding.Label, funding.Hint, errorClass == AiProviderErrorClass.Auth ? "key refused" : "credit exhausted");
+            }
+        }
     }
 
     // What the candidate said, and which clip carries it
