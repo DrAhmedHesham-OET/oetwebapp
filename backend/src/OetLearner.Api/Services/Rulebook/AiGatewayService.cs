@@ -939,7 +939,7 @@ public sealed class AiGatewayService(
         // A single free model's capacity limit must not suspend the owner's Go subscription.
         // Keep the shared credential check and credit guard for the underlying account.
         var breakerKey = request.QaFreeModel && featureCode == AiFeatureCodes.OwnerQa
-            ? $"{circuitProviderKey}-{(request.QaFreeZen ? "zen" : "go")}-{effectiveModel}"
+            ? $"{circuitProviderKey}-go-{effectiveModel}"
             : circuitProviderKey;
         if (circuitBreaker is not null && prospectiveKeySource == AiKeySource.Platform)
         {
@@ -973,12 +973,12 @@ public sealed class AiGatewayService(
                         throw new InvalidOperationException("Invalid QA route.");
                     qaKey = await providerRegistry.GetPlatformKeyAsync("opencode", ct);
                     if (string.IsNullOrWhiteSpace(qaKey)) throw new InvalidOperationException("OpenCode key unavailable.");
-                    qaUrl = request.QaFreeZen ? Seeding.OpenCodeProviderDefaults.ZenBaseUrl : Seeding.OpenCodeProviderDefaults.GoBaseUrl;
+                    qaUrl = Seeding.OpenCodeProviderDefaults.GoBaseUrl;
                     adapter = request.QaProtocol switch
                     {
                         "messages" => providers.First(x => x.Name == "anthropic"),
                         "responses" => providers.First(x => x.Name == "opencode-responses"),
-                        "generate-content" when !request.QaFreeZen => new QaGoogleProvider(),
+                        "generate-content" => new QaGoogleProvider(),
                         "chat-completions" => providers.First(x => x.Name == "registry"),
                         _ => throw new InvalidOperationException("Unsupported QA protocol.")
                     };
@@ -1338,7 +1338,6 @@ public sealed class AiGatewayService(
         return new AiGatewayResult
         {
             Completion = completion.Text,
-            ReasoningObserved = completion.ReasoningObserved,
             Usage = aggregatedUsage,
             Metadata = request.Prompt.Metadata,
             RulebookVersion = request.Prompt.Metadata.RulebookVersion,
@@ -2767,7 +2766,6 @@ public sealed record AiGatewayRequest
 {
     public string? ConversationKey { get; init; }
     internal string? QaProtocol { get; init; }
-    internal bool QaFreeZen { get; init; }
     internal bool QaFreeModel { get; init; }
     public AiGroundedPrompt? Prompt { get; init; }
     public string? UserInput { get; init; }
@@ -2959,7 +2957,6 @@ public sealed record AiBatchHandle(string BatchId, DateTimeOffset SubmittedAt);
 
 public sealed class AiGatewayResult
 {
-    internal bool ReasoningObserved { get; init; }
     public string Completion { get; init; } = "";
     public JevResponseAdvisory? JevAdvisory { get; init; }
     public AiUsage? Usage { get; init; }
@@ -3223,11 +3220,6 @@ public sealed class AiProviderDocumentAttachment
 
 public sealed class AiProviderCompletion
 {
-    internal bool ReasoningObserved { get; init; }
-    internal static bool HasReasoningTokens(JsonElement usage, string field)
-        => usage.ValueKind == JsonValueKind.Object && usage.TryGetProperty(field, out var details)
-            && details.ValueKind == JsonValueKind.Object && details.TryGetProperty("reasoning_tokens", out var tokens)
-            && tokens.ValueKind == JsonValueKind.Number && tokens.TryGetInt64(out var count) && count > 0;
     public string Text { get; init; } = "";
     public string? ProviderState { get; init; }
     public string? ReasoningContent { get; init; }

@@ -235,7 +235,6 @@ public sealed class RegistryBackedProvider(
             {
                 Text = completed.Text, Usage = completed.Usage, ToolCalls = completed.ToolCalls,
                 ServedModel = completed.ServedModel, FinishReason = completed.FinishReason,
-                ReasoningObserved = completed.ReasoningObserved || !string.IsNullOrWhiteSpace(completed.ReasoningContent),
                 ProviderState = OpenCodeProviderState.Protect(stateProtection, request.SessionKey, completed.ReasoningContent ?? ""),
             };
         }
@@ -625,7 +624,6 @@ public sealed class RegistryBackedProvider(
         return new AiProviderCompletion
         {
             Text = text, Usage = usage, ToolCalls = toolCalls, FinishReason = toolCalls is { Count: > 0 } ? "tool_calls" : finishReason, ServedModel = servedModel,
-            ReasoningObserved = openCode && AiProviderCompletion.HasReasoningTokens(usageEl, "completion_tokens_details"),
             ServedCredential = servedCredential, ProviderJobId = providerJobId,
             ReasoningContent = openCode && message.TryGetProperty("reasoning_content", out var reasoning)
                 && reasoning.ValueKind == JsonValueKind.String ? reasoning.GetString() : null,

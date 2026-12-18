@@ -107,7 +107,7 @@ function ModelSettings() {
       }).catch(() => { if (active) setMessage('Could not load the model list.'); });
     return () => { active = false; };
   }, [reload, dirty, saving]);
-  const current = models.find(m => m.id === choice?.model && m.channel === choice.channel);
+  const current = models.find(m => m.channel !== 'zen' && m.id === choice?.model && m.channel === choice.channel);
   async function save() {
     if (!choice || !current || saving) return;
     setSaving(true);
@@ -127,7 +127,10 @@ function ModelSettings() {
           setMessage('');
         }}>
         {!current && <option value="" disabled>{choice ? choice.model + ' (unavailable)' : 'Select model'}</option>}
-        {models.map(m => <option key={m.id} value={m.id}>{m.label} · {m.channel === 'zen' ? 'Zen Free' : m.free ? 'Go Free' : m.channel === 'auto' ? 'Auto' : 'Go'}</option>)}
+        {models.filter(m => m.channel !== 'zen').map(m => <option key={m.id} value={m.id}>{m.label} · {m.free ? 'Go Free' : m.channel === 'auto' ? 'Auto' : 'Go'}</option>)}
+        {models.some(m => m.channel === 'zen') && <optgroup label="Zen Free · Requires OpenCode client">
+          {models.filter(m => m.channel === 'zen').map(m => <option key={m.id} value={m.id} disabled>{m.label}</option>)}
+        </optgroup>}
       </select>
     </label>
     <label className="grid gap-1">Reasoning
