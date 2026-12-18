@@ -4186,7 +4186,9 @@ async function gpTasks() {
       flagged += 1;
       const exported = await adminTry(`/v1/admin/writing/tasks/${t.id}/export`);
       const answer = await adminTry(`/v1/admin/writing/tasks/${t.id}/model-answer`);
-      report.data.gpTasks.push({ profession, id: t.id, code: t.internalCode, letterType: t.letterType, title: t.title, detail, exported, modelAnswer: answer?.modelAnswerText ?? null });
+      // The case-note sentences have no admin read route; the discharge tasks' stimulus PDF carries them for writing the matched letters.
+      const pdf = t.letterType === 'LT-DG' && detail?.stimulusPdfDownloadPath ? await adminBytes(detail.stimulusPdfDownloadPath) : null;
+      report.data.gpTasks.push({ profession, id: t.id, code: t.internalCode, letterType: t.letterType, title: t.title, detail, exported, modelAnswer: answer?.modelAnswerText ?? null, stimulusPdfBase64: pdf?.ok ? pdf.bytes.toString('base64') : null });
       say(`  ${profession} ${t.internalCode ?? '-'} ${t.id} ${t.letterType}`);
     }
     check('GPT-' + profession, `${items.length} published tasks, ${flagged} look like a letter to a GP`, flagged >= 4 ? 'PASS' : 'FAIL');
@@ -4196,8 +4198,8 @@ async function gpTasks() {
 async function gpHandover() {
   let letters = null;
   try { letters = JSON.parse(process.env.QA_GP_INPUT || 'null'); } catch { letters = null; }
-  if (!Array.isArray(letters) || !letters.length || !letters.every((l) => l?.ref && l?.letterText && (l.linkedTaskId || (l.taskText && l.caseNotes)))) {
-    check('GPH0', 'needs the temporary secret QA_GP_INPUT ([{ ref, check, profession, letterType, linkedTaskId | taskText+caseNotes, letterText, expect }]); nothing was called', 'BLOCKED');
+  if (!Array.isArray(letters) || !letters.length || !letters.every((l) => l?.ref && l?.letterText && (l.linkedTaskId || l.fromRef || (l.taskText && l.caseNotes)))) {
+    check('GPH0', 'needs the temporary secret QA_GP_INPUT ([{ ref, check, profession, letterType, linkedTaskId | fromRef+taskReplace | taskText+caseNotes, letterText, expect }]); nothing was called', 'BLOCKED');
     return;
   }
   const pipelines = await admin.get('/v1/admin/ai/pipelines');
@@ -4211,13 +4213,22 @@ async function gpHandover() {
   check('GPH2', `${letters.length} letters; estimate per assessment ${usd(each)} (subscription-equivalent, not billed while the API is left out); cap on billed spend ${usd(cap)}`, 'INFO');
   report.data.gpHandover = { mode, estimatePerRun: each, runs: [] };
   let billed = 0;
+  const inputs = new Map();
   for (const l of letters) {
     say(`--- ${l.ref} (${l.check}) ---`);
-    const body = l.linkedTaskId
+    // A variant reuses the task and case notes an earlier run loaded, with exact text replacements in the task (for example, a new GP as the reader).
+    const from = l.fromRef ? inputs.get(l.fromRef) : null;
+    if (l.fromRef && !from) { check('GP-' + l.ref, `no completed earlier run ${l.fromRef} to reuse; skipped`, 'FAIL'); continue; }
+    const replaced = from ? (l.taskReplace ?? []).reduce((text, [a, b]) => text.split(a).join(b), from.taskText) : null;
+    if (from && (l.taskReplace ?? []).some(([a]) => !from.taskText.includes(a))) { check('GP-' + l.ref, 'a task replacement did not match the stored task text; skipped', 'FAIL'); continue; }
+    const body = from
+      ? { profession: from.profession, letterType: from.letterType, taskText: replaced, caseNotes: from.caseNotes, todayDate: from.todayDate ?? null, letterText: l.letterText }
+      : l.linkedTaskId
       ? { linkedTaskId: l.linkedTaskId, profession: l.profession ?? 'auto', letterType: l.letterType ?? 'auto', letterText: l.letterText }
       : { profession: l.profession, letterType: l.letterType, taskText: l.taskText, caseNotes: l.caseNotes, todayDate: l.todayDate ?? null, letterText: l.letterText };
     const run = await assess('GP-' + l.ref, { ...body, label: `QA GP handover ${l.ref} ${RUN_KEY}` });
     const r = run?.view?.result;
+    if (run?.view?.input?.caseNotes) inputs.set(l.ref, run.view.input);
     const paidApi = (run?.view?.route ?? []).some((s) => s.provider === 'anthropic' && /serv|success|ok/i.test(String(s.outcome)));
     const cost = (run?.usage ?? []).filter((u) => [u.providerId, u.providerCode, u.provider].includes('anthropic')).reduce((sum, u) => sum + Number(u.costEstimateUsd ?? 0), 0);
     billed += cost;
