@@ -3563,6 +3563,13 @@ private async Task AttachTaskModelAnswerAsync(
 
         [JsonPropertyName("criterionCode")]
         public string? CriterionCode { get; set; }
+
+        // Internal evidence for the owner GP-handover omission rules. Never projected to a candidate.
+        [JsonPropertyName("evidence")]
+        public string? Evidence { get; set; }
+
+        [JsonPropertyName("reason")]
+        public string? Reason { get; set; }
     }
 
     private sealed record RubricAiCriteriaScores
@@ -3658,7 +3665,9 @@ private async Task AttachTaskModelAnswerAsync(
         // True when the grader stamped no usable criterionCode and Criterion came from the
         // keyword heuristic — the only findings Jev may reclassify. Optional so rows persisted
         // before this field existed read as "grader-assigned" and are left alone.
-        bool CriterionInferred = false);
+        bool CriterionInferred = false,
+        string? SourceEvidence = null,
+        string? InternalReason = null);
 
     private static readonly HashSet<string> SixCriteria = new(StringComparer.Ordinal)
     {
@@ -3681,7 +3690,9 @@ private async Task AttachTaskModelAnswerAsync(
                     string.IsNullOrWhiteSpace(f.Message) ? null : f.Message!.Trim(),
                     string.IsNullOrWhiteSpace(f.FixSuggestion) ? null : f.FixSuggestion!.Trim(),
                     criterion,
-                    inferred);
+                    inferred,
+                    string.IsNullOrWhiteSpace(f.Evidence) ? null : f.Evidence!.Trim(),
+                    string.IsNullOrWhiteSpace(f.Reason) ? null : f.Reason!.Trim());
             })
             .ToList();
 
@@ -3710,6 +3721,8 @@ private async Task AttachTaskModelAnswerAsync(
             Message = f.Message,
             FixSuggestion = f.FixSuggestion,
             CriterionCode = f.Criterion,
+            Evidence = f.SourceEvidence,
+            Reason = f.InternalReason,
         }).ToList();
 
     /// <summary>Converts AI findings into v1.1 report rows (deduplicated
@@ -3766,7 +3779,9 @@ private async Task AttachTaskModelAnswerAsync(
                     : OetLearner.Api.Services.Rulebook.WritingProvenanceTags.OetOfficial,
                 CandidateBehavior: registered
                     ? provenance!.CandidateBehavior
-                    : OetLearner.Api.Services.Rulebook.WritingCandidateBehaviors.ScoreBearing), out _, letter));
+                    : OetLearner.Api.Services.Rulebook.WritingCandidateBehaviors.ScoreBearing,
+                SourceEvidence: f.SourceEvidence,
+                InternalReason: f.InternalReason), out _, letter));
         }
         return list;
     }

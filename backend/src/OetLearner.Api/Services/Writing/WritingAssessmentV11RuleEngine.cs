@@ -21,7 +21,10 @@ public sealed record WritingAssessmentRuleFinding(
     string CandidateBehavior = WritingCandidateBehaviors.CoachingOnly,
     // The detector's own severity before WritingCandidateSeverityPolicy calibrated it for the
     // candidate. Admin audit only (FeatureRecordJson); never shown to a candidate.
-    string? EngineSeverity = null);
+    string? EngineSeverity = null,
+    // Internal evidence for a scored writing omission (owner GP-handover policy, 18 Dec 2026). Admin audit only.
+    string? SourceEvidence = null,
+    string? InternalReason = null);
 
 /// <summary>
 /// v1.1 adapter around the deterministic Writing Rulebook engine: assigns

@@ -123,6 +123,9 @@ public static class WritingGradingParityCheck
     private static readonly string[] ContractMarkers =
     [
         "28. Known reader",
+        "WR-GP-01",
+        "WR-REQ-02",
+        "WR-PUR-03",
         "29. Person descriptors",
         "30. Age notation",
         "31. Value and unit notation",
@@ -431,6 +434,9 @@ public static class WritingGradingParityCheck
                 && texts.All(t => t.Contains("Valid English is never a fault, in any profession", StringComparison.Ordinal)
                     && t.Contains("Owner-taught clinical wording is valid English", StringComparison.Ordinal)
                     && t.Contains("Owner rules of 1 Dec 2026 (WA-05..WA-13)", StringComparison.Ordinal)
+                    && t.Contains("WR-GP-01", StringComparison.Ordinal)
+                    && t.Contains("WR-REQ-02", StringComparison.Ordinal)
+                    && t.Contains("WR-PUR-03", StringComparison.Ordinal)
                     && t.Contains("Never double-count", StringComparison.Ordinal)
                     && t.Contains("wording check (computed)", StringComparison.Ordinal)
                     && t.Contains("Apply the SAME standard to every profession", StringComparison.Ordinal));

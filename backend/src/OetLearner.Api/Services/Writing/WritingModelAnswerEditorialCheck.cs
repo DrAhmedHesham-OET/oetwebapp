@@ -75,6 +75,7 @@ public static class WritingModelAnswerEditorialCheck
 
         // Reader: who this is to the patient, what they hold and what the task asks for.
         var reader = WritingReaderKnowledge.Review(task, lines, letter, letterType);
+        var gpHandover = WritingReaderKnowledge.IsGpHandover(task, string.Join("\n", lines), letterType);
         if (reader.NeedsHumanReview)
             flags.Add(("reader_unclear", "The task names a GP but neither the task nor the notes say whether they know the patient. Record the evidence and a human decision before approval: never assume.", reader.Evidence));
         foreach (var item in reader.KnownBackground)
@@ -122,7 +123,8 @@ public static class WritingModelAnswerEditorialCheck
         var hasContact = paragraphs.Count >= 2 && ContactOffer.IsMatch(paragraphs[^1]);
         var closure = hasContact && paragraphs.Count >= 3 ? paragraphs[^2] : null;
         var closureIsRequest = closure is not null && RequestOpen.IsMatch(closure);
-        if (hasContact && !closureIsRequest && RequestBearingTypes.Contains(WritingLetterTypeTaxonomy.ToLegacyLetterType(letterType)))
+        if (hasContact && !closureIsRequest && !gpHandover
+            && RequestBearingTypes.Contains(WritingLetterTypeTaxonomy.ToLegacyLetterType(letterType)))
             flags.Add(("closure_no_request", "No closure request. Correct when the only documented action is already in the introduction. Confirm that the source documents no distinct next step.", null));
         if (closureIsRequest)
         {
@@ -135,7 +137,7 @@ public static class WritingModelAnswerEditorialCheck
                 if (shared >= 2 && shared * 2 >= closureStems.Count)
                     flags.Add(("closure_may_repeat_intro", "The closing request may ask for the same thing as the introduction in different words. The same functional request appears once.", requestSentence));
             }
-            if (!IntroRequest.IsMatch(intro))
+            if (!IntroRequest.IsMatch(intro) && !gpHandover)
                 flags.Add(("intro_no_reader_action", "The closure asks the reader to do something the opening does not mention. Confirm the opening still says what the reader needs to do, or that this letter's purpose is informational.", intro.Length > 120 ? intro[..120] : intro));
             var verb = ClosureVerb.Match(requestSentence);
             if (verb.Success)

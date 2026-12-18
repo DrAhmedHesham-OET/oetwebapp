@@ -217,6 +217,7 @@ public sealed partial class WritingRuleEngine
     private static IEnumerable<LintFinding> DetectSaG4CanonicalRequestParagraphMissing(OetRule rule, WritingLintInput input, LetterStructure s)
     {
         if (!input.IsModelAnswer) yield break;
+        if (WritingReaderKnowledge.IsGpHandover(input.TaskText, input.CaseNotesText, input.LetterType)) yield break;
         var count = s.BodyParagraphs.Count;
         if (count < 3 || !SaG4RequestBearingLetterTypes.Contains(input.LetterType ?? string.Empty)) yield break;
         if (SaG4TaskRequestsNoAction(input)) yield break;
@@ -263,6 +264,7 @@ public sealed partial class WritingRuleEngine
     private static IEnumerable<LintFinding> DetectSaG4DischargeIntroWithoutCareRequest(OetRule rule, WritingLintInput input, LetterStructure s)
     {
         if (!input.IsModelAnswer) yield break;
+        if (WritingReaderKnowledge.IsGpHandover(input.TaskText, input.CaseNotesText, input.LetterType)) yield break;
         if (s.BodyParagraphs.Count < 2) yield break;
         var intro = s.BodyParagraphs[0];
         // Shapes the existing intro_purpose_vague branches already report.

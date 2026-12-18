@@ -187,7 +187,20 @@ public sealed class WritingReviewAdminNotes
     public List<string> EnhancedFailures { get; } = new();
 
     public List<string> UsageRecordIds { get; } = new();
+
+    /// <summary>Internal evidence retained for an admin audit of a GP-handover finding. Never sent to a candidate.</summary>
+    public List<WritingReviewEvidenceNote> Evidence { get; } = new();
 }
+
+/// <summary>The rule, exact source line and recipient-specific reason behind a GP-handover finding (admin notes only).</summary>
+public sealed record WritingReviewEvidenceNote(
+    string Id,
+    string Origin,
+    string RuleId,
+    string Criterion,
+    string? SourceEvidence,
+    string? Reason,
+    string? Quote);
 
 // The parsed reviewer reply. Tolerant: absent members read as empty, never as a failure.
 
@@ -198,7 +211,8 @@ public sealed record WritingReviewFindingVerdict(
     string? DuplicateOf,
     string? Message,
     string? Fix,
-    string? Reason);
+    string? Reason,
+    string? Evidence = null);
 
 public sealed record WritingReviewAddedFinding(
     string Criterion,

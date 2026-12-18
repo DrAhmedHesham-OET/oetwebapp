@@ -27,7 +27,7 @@ public static class WritingReviewPrompt
           "decision": "agree | wording_only | corrected",
           "summary": "one internal sentence",
           "findings": [
-            { "id": "f3", "verdict": "confirmed | false_positive | severity_change | advisory | duplicate", "severity": "critical | major | minor", "duplicateOf": "f1", "message": "plain-English explanation for the candidate", "fix": "Suggested fix wording", "reason": "internal reason" }
+            { "id": "f3", "verdict": "confirmed | false_positive | severity_change | advisory | duplicate", "severity": "critical | major | minor", "duplicateOf": "f1", "message": "plain-English explanation for the candidate", "fix": "Suggested fix wording", "reason": "internal reason", "evidence": "for a confirmed GP handover finding, the verbatim supporting task or case-note line; otherwise null" }
           ],
           "added": [
             { "criterion": "purpose | content | conciseness_clarity | genre_style | organisation_layout | language", "severity": "critical | major | minor", "quote": "exact wording from the letter, or the omitted case-note fact", "message": "plain-English explanation", "fix": "Suggested fix wording", "evidence": "the case-note or task line that proves it", "ruleId": "applicable GP handover rule ID, otherwise null", "reason": "for a GP handover finding, why this recipient needs the fact or action; confirm absence after reading the whole letter when applicable" }
@@ -184,6 +184,8 @@ public static class WritingReviewPrompt
             sb.AppendLine($"   quote: {OneLine(f.Quote)}");
             sb.AppendLine($"   explanation: {OneLine(f.Message)}");
             sb.AppendLine($"   suggested fix: {OneLine(f.FixSuggestion)}");
+            if (!string.IsNullOrWhiteSpace(f.SourceEvidence)) sb.AppendLine($"   source evidence (internal): {OneLine(f.SourceEvidence)}");
+            if (!string.IsNullOrWhiteSpace(f.InternalReason)) sb.AppendLine($"   recipient need (internal): {OneLine(f.InternalReason)}");
             if (row.Origin == WritingReviewFindingOrigin.Rule) continue;
             if (WritingValidWordingGuard.QuoteIsUnanchored(f.Quote, request.Letter, request.CaseNotesSnapshot, request.TaskSnapshot))
             {

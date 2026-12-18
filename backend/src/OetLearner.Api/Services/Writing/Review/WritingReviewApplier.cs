@@ -229,6 +229,19 @@ public static class WritingReviewApplier
             notes.Dispositions.Add(verdict.Id + ":" + kind);
             if (hit.Removed) continue;
 
+            var citedRule = finding.RuleId.StartsWith("AI:", StringComparison.OrdinalIgnoreCase)
+                ? finding.RuleId[3..]
+                : finding.RuleId;
+            if (kind == "confirmed"
+                && citedRule is "WR-GP-01" or "WR-REQ-02" or "WR-PUR-03"
+                && hit.Current.Severity != "info"
+                && hit.Current.Severity != "advisory")
+            {
+                notes.Evidence.Add(new WritingReviewEvidenceNote(
+                    verdict.Id, "primary", citedRule, finding.PrimaryCriterionCode,
+                    verdict.Evidence, verdict.Reason, finding.Quote));
+            }
+
             // (f) Wording rewrites.
             var message = AcceptRewrite(verdict.Message, hit.Current.Message, baseHaystack, notes, verdict.Id + ".message");
             var fix = AcceptRewrite(verdict.Fix, hit.Current.FixSuggestion, baseHaystack, notes, verdict.Id + ".fix");
@@ -352,7 +365,7 @@ public static class WritingReviewApplier
 
             int? startOffset = start >= 0 ? start : (int?)null;
             var created = new WritingAssessmentRuleFinding(
-                RuleId: "AI." + criterion,
+                RuleId: gpHandoverFinding ? "AI:" + proposal.RuleId : "AI." + criterion,
                 Category: WritingSubmissionEvaluationPipeline.AiCategoryForCriterion(criterion),
                 Severity: severity,
                 Message: message,
@@ -365,6 +378,12 @@ public static class WritingReviewApplier
                 CandidateBehavior: WritingCandidateBehaviors.ScoreBearing);
             added.Add(WritingReviewFinding.From(id, WritingReviewFindingOrigin.Reviewer, created));
             notes.Dispositions.Add(id + ":added");
+            if (gpHandoverFinding)
+            {
+                notes.Evidence.Add(new WritingReviewEvidenceNote(
+                    id, "reviewer-added", proposal.RuleId!, criterion,
+                    proposal.Evidence, proposal.Reason, quote));
+            }
         }
 
         foreach (var row in rows.Where(r => !r.Removed && r.Source.Origin != WritingReviewFindingOrigin.Rule))

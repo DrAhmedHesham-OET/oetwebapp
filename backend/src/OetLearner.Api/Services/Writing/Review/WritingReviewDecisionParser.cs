@@ -110,7 +110,8 @@ public static class WritingReviewDecisionParser
                 Text(item, "duplicateOf"),
                 Text(item, "message"),
                 Text(item, "fix"),
-                Text(item, "reason")));
+                Text(item, "reason"),
+                Text(item, "evidence")));
         }
 
         var added = new List<WritingReviewAddedFinding>();

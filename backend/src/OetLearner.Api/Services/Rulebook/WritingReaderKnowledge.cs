@@ -22,7 +22,8 @@ public sealed record WritingReaderProfile(
     string Evidence,
     string RecipientText,
     bool TaskAsksForHistory,
-    bool TaskAsksForMedicines)
+    bool TaskAsksForMedicines,
+    bool IsGp = false)
 {
     public bool ReaderKnowsPatient => Relationship == WritingReaderRelationship.KnownTreatingDoctor;
 
@@ -118,7 +119,7 @@ public static class WritingReaderKnowledge
         var surname = Surname(recipient);
 
         WritingReaderProfile Result(WritingReaderRelationship relationship, string evidence)
-            => new(relationship, evidence, recipient, askHistory, askMedicines);
+            => new(relationship, evidence, recipient, askHistory, askMedicines, isGp);
 
         if (isDoctor)
         {
@@ -154,6 +155,22 @@ public static class WritingReaderKnowledge
 
         if (isGp) return Result(WritingReaderRelationship.Unclear, "the task names a GP but neither the task nor the notes say whether they know the patient");
         return Result(WritingReaderRelationship.Other, string.Empty);
+    }
+
+    private static readonly Regex GpHandoverCue = new(
+        @"\b(?:discharg\w*|update|follow[\s-]?up|handover|hand over)\b", Opt);
+
+    /// <summary>
+    /// The owner's GP discharge/update/follow-up handover scope (18 December 2026). The recipient must be a GP and
+    /// the task, notes or letter type must describe a handover; a routine specialist referral is not in scope.
+    /// </summary>
+    public static bool IsGpHandover(string? taskText, string? caseNotesText, string? letterType = null)
+    {
+        var profile = Classify(taskText, caseNotesText, letterType);
+        if (!profile.IsGp) return false;
+        var legacy = WritingLetterTypeTaxonomy.ToLegacyLetterType(letterType);
+        return string.Equals(legacy, "discharge", StringComparison.OrdinalIgnoreCase)
+            || GpHandoverCue.IsMatch((taskText ?? string.Empty) + "\n" + (caseNotesText ?? string.Empty) + "\n" + (letterType ?? string.Empty));
     }
 
     private static string RecipientText(string task)

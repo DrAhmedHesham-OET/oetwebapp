@@ -1214,6 +1214,7 @@ public sealed partial class WritingRuleEngine
     private static IEnumerable<LintFinding> DetectClosureRequestParagraph(OetRule rule, WritingLintInput input, LetterStructure s)
     {
         if (!input.IsModelAnswer || s.BodyParagraphs.Count < 2) yield break;
+        if (WritingReaderKnowledge.IsGpHandover(input.TaskText, input.CaseNotesText, input.LetterType)) yield break;
         var requestParagraphIndex = -1;
         for (var i = s.BodyParagraphs.Count - 1; i >= 0; i--)
         {
