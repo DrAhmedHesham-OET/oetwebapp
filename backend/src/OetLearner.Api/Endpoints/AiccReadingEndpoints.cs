@@ -96,6 +96,11 @@ public static class AiccReadingEndpoints
                 => Results.Ok(await svc.VersionAsync(skill, versionId, ct)))
             .WithAdminRead("AdminAiccReview");
 
+        if (skill == AiccSkills.Reading)
+            r.MapPost("/versions/{versionId}/correct-part-c", async (string versionId, [Microsoft.AspNetCore.Mvc.FromBody] System.Text.Json.Nodes.JsonArray edits, HttpContext http, IAiccRdService svc, CancellationToken ct)
+                    => Results.Ok(new { jobId = await svc.CorrectPartCAsync(skill, versionId, edits, AiccActor.FromPrincipal(http.User), ct) }))
+                .WithAdminWrite("AdminAiccEdit");
+
         r.MapPost("/versions/{versionId}/signoff", async (string versionId, AiccRdSignoffBody body, HttpContext http, IAiccRdService svc, CancellationToken ct)
                 => Results.Ok(await svc.SignOffAsync(skill, versionId, body, AiccActor.FromPrincipal(http.User), ct)))
             .WithAdminWrite("AdminAiccEdit");

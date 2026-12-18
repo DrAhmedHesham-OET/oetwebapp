@@ -40,6 +40,7 @@ public interface IAiccRdService
     Task<AiccRdReadiness> ReadinessAsync(string skill, CancellationToken ct);
     Task<string> PlanAsync(string skill, AiccRdCommission commission, AiccActor actor, CancellationToken ct);
     Task<string> AcceptAsync(string skill, string planJobId, string? blueprintJson, AiccActor actor, CancellationToken ct);
+    Task<string> CorrectPartCAsync(string skill, string versionId, JsonArray edits, AiccActor actor, CancellationToken ct);
     Task<IReadOnlyList<AiccRdJobView>> JobsAsync(string skill, CancellationToken ct);
     Task<AiccRdVersionView> VersionAsync(string skill, string versionId, CancellationToken ct);
     Task<AiccRdVersionView> SignOffAsync(string skill, string versionId, AiccRdSignoffBody body, AiccActor actor, CancellationToken ct);
@@ -183,6 +184,67 @@ public sealed class AiccRdService(
             await db.SaveChangesAsync(ct);
         }, ct);
         return jobId;
+    }
+
+    public async Task<string> CorrectPartCAsync(string skill, string versionId, JsonArray edits, AiccActor actor, CancellationToken ct)
+    {
+        static ApiException Fail(string message) => ApiException.Validation("aicc_rd_edit", message);
+        static bool Text(JsonObject o, string k) => o[k] is JsonValue v && v.TryGetValue<string>(out var raw) && !string.IsNullOrWhiteSpace(raw);
+
+        RequireEditor(actor, skill);
+        await EnsureReadyAsync(skill, ct);
+        var draft = await DraftVersionAsync(skill, versionId, ct);
+        var paper = ParseObject(draft.ContentJson) ?? throw Fail("The original draft cannot be read.");
+        if (skill != AiccSkills.Reading || AiccRdReport.PartOf(paper) != AiccRdPart.C)
+            throw Fail("Choose a Reading Part C draft.");
+        var items = Objects(paper["items"]);
+        if (edits is null || edits.Count == 0 || edits.Count > items.Count) throw Fail("Include one entry for each changed question.");
+        var seen = new HashSet<int>();
+        string[] fields = ["revised", "evidence", "rationale", "distractors"];
+        foreach (var node in edits)
+        {
+            if (node is not JsonObject e || e.Count != fields.Length + 1 || fields.Any(k => !e.ContainsKey(k)))
+                throw Fail("Each edit needs number, revised, evidence, rationale and distractors.");
+            var n = Int(e, "number") ?? 0;
+            if (!seen.Add(n)) throw Fail($"Question {n} appears twice.");
+            if (e["revised"] is not JsonObject revised || revised.Count != 3 || !Text(revised, "stem") ||
+                Str(revised, "key") is not ("A" or "B" or "C" or "D") || revised["options"] is not JsonObject options || options.Count != 4)
+                throw Fail($"Question {n} needs a stem, options A to D and a key.");
+            if (e["evidence"] is not JsonObject evidence || evidence.Count != 2 || !Text(evidence, "quote") ||
+                !Text(evidence, "location") || !Text(e, "rationale"))
+                throw Fail($"Question {n} needs a quote, its location and a rationale.");
+            if (e["distractors"] is not JsonObject distractors || distractors.Count != 3)
+                throw Fail($"Explain all three wrong options for question {n}.");
+            foreach (var label in new[] { "A", "B", "C", "D" })
+                if (label != Str(revised, "key") && (distractors[label] is not JsonObject d || d.Count != 2 ||
+                    !Text(d, "attraction") || !Text(d, "failure")))
+                    throw Fail($"Explain why option {label} seems plausible and why it fails in question {n}.");
+            var item = items.FirstOrDefault(x => Int(x, "number") == n) ?? throw Fail($"Question {n} is missing.");
+            foreach (var field in fields) item[field] = e[field]!.DeepClone();
+            if (item["gs"] is not JsonObject gs || gs["evidence_record"] is not JsonObject record ||
+                record["positions"] is not JsonArray positions || positions.Count != 1 || positions[0] is not JsonObject position)
+                throw Fail($"Question {n} needs a single evidence location for this editor.");
+            record["original_wording"] = Str(evidence, "quote");
+            record["paraphrase"] = Str(revised, "stem");
+            record["alternative_key_risk"] = "Revised draft awaiting independent review.";
+            position["section"] = Str(evidence, "location");
+        }
+        foreach (var item in items)
+            if (item["gs"] is JsonObject gs)
+            {
+                gs.Remove("solves");
+                gs.Remove("leakage");
+                gs.Remove("check");
+            }
+        if (AiccRdReport.PaperProblems(paper).FirstOrDefault() is { } problem) throw Fail(problem.Detail);
+        var input = new JsonObject
+        {
+            ["part"] = "C", ["paperId"] = Str(paper, "paper_id"), ["sourceVersionId"] = versionId,
+            ["topic"] = "Revision of " + Str(paper, "title"),
+            ["passages"] = paper["texts"]!.DeepClone(), ["items"] = paper["items"]!.DeepClone(),
+        }.ToJsonString();
+        return await StartAsync(skill, AiccRd.WriteJob, $"rd-correct:{versionId}:{AiccHash.Sha256Hex(input)[..12]}", input,
+            [AiccRd.StepSolve, AiccRd.StepLeak, AiccRd.StepValidate], actor, ct);
     }
 
     public async Task<IReadOnlyList<AiccRdJobView>> JobsAsync(string skill, CancellationToken ct)

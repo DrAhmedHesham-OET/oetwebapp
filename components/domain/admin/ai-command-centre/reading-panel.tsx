@@ -387,7 +387,9 @@ function ListeningAudioCard({ jobs }: { jobs: RdJob[] }) {
   );
 }
 
-function ResultCard({ skill, versionId }: { skill: RdSkill; versionId: string }) {
+function ResultCard({ skill, versionId, reloadJobs }: { skill: RdSkill; versionId: string; reloadJobs: () => void }) {
+  const canEdit = useCanEdit();
+  const [corrections, setCorrections] = useState('');
   const api = aiccFactoryApi[skill];
   const version = useAccData<RdVersion>(() => api.version(versionId), versionId);
   const { busy, message, act } = useAction();
@@ -435,6 +437,23 @@ function ResultCard({ skill, versionId }: { skill: RdSkill; versionId: string })
                 )),
               )}
             </div>
+            {canEdit && skill === 'reading' && items[0]?.part === 'C' ? (
+              <details>
+                <summary className="cursor-pointer">Correct Reading Part C</summary>
+                <label className="block">
+                  Changed questions (JSON array)
+                  <textarea className={`${fieldClass} mt-1 h-40 font-mono`} value={corrections} onChange={(event) => setCorrections(event.target.value)} />
+                </label>
+                <p>Include number, revised, evidence, rationale and distractors for each changed question. Both paid checks run on all 16 questions. The original draft stays unchanged.</p>
+                <Button disabled={!!busy || !corrections.trim()} onClick={() => void act('correct', 'Recheck requested. Follow its progress in Jobs.', async () => {
+                  const edits: unknown = JSON.parse(corrections);
+                  if (!Array.isArray(edits)) throw new Error('Enter a JSON array of changed questions.');
+                  await api.correctPartC(versionId, edits);
+                  setCorrections('');
+                  reloadJobs();
+                })}>Recheck corrected draft</Button>
+              </details>
+            ) : null}
             {message ? <Notice tone={message.tone}>{message.text}</Notice> : null}
 
             <div className="overflow-x-auto">
@@ -733,7 +752,7 @@ export default function ReadingPanel({ skill = 'reading' }: { skill?: RdSkill })
       {isSuper ? <DraftPaperCard api={api} jobs={list} /> : null}
       {isSuper && skill === 'listening' ? <ListeningAudioCard jobs={list} /> : null}
 
-      {openVersion ? <ResultCard skill={skill} versionId={openVersion} /> : null}
+      {openVersion ? <ResultCard key={openVersion} skill={skill} versionId={openVersion} reloadJobs={jobs.reload} /> : null}
     </div>
   );
 }
