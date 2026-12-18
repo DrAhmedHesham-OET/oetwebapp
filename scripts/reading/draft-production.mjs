@@ -57,6 +57,10 @@ async function main() {
       const v = await api('/versions/'+encodeURIComponent(j.resultAssetVersionId));
       const parsed = JSON.parse(v.contentJson);
       const counts = parsed.items.length;
+      for (const c of v.checks.filter(x => ['leakage_diagnostic','solver_agreement'].includes(x.key))) {
+        const match = c.detail?.match(/question\(s\) ([0-9]+(?:, [0-9]+)*)\./);
+        if (match) console.log('items', c.key, match[1]);
+      }
       console.log('items',counts, 'rules',v.matrix.length, 'checks',v.checks.map(c=>c.key+'='+c.result).join(' '));
       if (j.topic === revised) console.log('changes matched', edits.filter(e=>parsed.items.some(i=>i.number==e.number && i.revised.stem===e.revised.stem)).length);
     }

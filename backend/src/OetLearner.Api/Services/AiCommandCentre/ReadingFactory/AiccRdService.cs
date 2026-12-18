@@ -237,9 +237,16 @@ public sealed class AiccRdService(
                 gs.Remove("check");
             }
         if (AiccRdReport.PaperProblems(paper).FirstOrDefault() is { } problem) throw Fail(problem.Detail);
+        var sourceInput = await db.AiccJobs.AsNoTracking()
+            .Where(j => j.ResultAssetVersionId == versionId && j.Kind == AiccRd.WriteJob)
+            .Select(j => j.InputJson).FirstOrDefaultAsync(ct);
+        var blueprint = sourceInput is null ? null : ParseObject(sourceInput)?["blueprint"];
+        if (!AiccRdBlueprint.Usable(blueprint, AiccRdPart.C))
+            throw Fail("Choose the original Part C draft with a complete blueprint.");
         var input = new JsonObject
         {
             ["part"] = "C", ["paperId"] = Str(paper, "paper_id"), ["sourceVersionId"] = versionId,
+            ["blueprint"] = blueprint!.DeepClone(),
             ["topic"] = "Revision of " + Str(paper, "title"),
             ["passages"] = paper["texts"]!.DeepClone(), ["items"] = paper["items"]!.DeepClone(),
         }.ToJsonString();
