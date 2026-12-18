@@ -120,6 +120,25 @@ public static partial class OwnerQaEndpoints
         if (!GoConfigured(row) || string.IsNullOrWhiteSpace(await registry.GetPlatformKeyAsync("opencode", ct)))
             return Results.Ok(new { error = "OpenCode Go or the selected model is unavailable in AI Providers." });
 
+        return await Ask(gateway, model, channel, effort, protocol, job.GetProperty("instructions").GetString()!, p.Snapshot, p.Lease, false, ct);
+    }
+
+    private static async Task<IResult> CheckModel(Selection value, HttpContext ctx, LearnerDbContext db,
+        IAiProviderRegistry registry, IAiGatewayService gateway, CancellationToken ct)
+    {
+        if (Tunables.QaPause.Value || !GoConfigured(await registry.FindByCodeAsync("opencode", ct))) return Results.Conflict();
+        var option = (await Catalog(ctx, db, ct, verifyZen: true)).FirstOrDefault(x => x.Free &&
+            x.Id == value.Model && x.Channel == value.Channel && x.Efforts.Contains(value.Effort));
+        if (option is null) return Results.BadRequest();
+        return await Ask(gateway, option.Id, option.Channel, value.Effort, option.Protocol,
+            "Click the Allow button now. Return just the next click action.",
+            """{"role":"admin","path":"/admin/qa","controls":[{"id":2,"text":"Cancel"},{"id":7,"text":"Allow"}]}""",
+            Guid.NewGuid(), true, ct);
+    }
+
+    private static async Task<IResult> Ask(IAiGatewayService gateway, string model, string? channel, string effort,
+        string protocol, string task, string observation, Guid lease, bool check, CancellationToken ct)
+    {
         var prompt = gateway.BuildGroundedPrompt(new AiGroundingContext { Kind = RuleKind.Vocabulary, Task = AiTaskMode.ReviewContent });
         try
         {
@@ -130,18 +149,38 @@ public static partial class OwnerQaEndpoints
                     Metadata = prompt.Metadata, SystemPrompt = prompt.SystemPrompt + "\n" + BrowserInstructions,
                     TaskInstruction = BrowserInstructions
                 },
-                UserInput = JsonSerializer.Serialize(new { task = job.GetProperty("instructions"), observation = p.Snapshot }),
+                UserInput = JsonSerializer.Serialize(new { task, observation }),
                 Provider = "opencode", Model = model, FeatureCode = AiFeatureCodes.OwnerQa,
-                ConversationKey = p.Lease.ToString(), ThinkingEffort = effort == "default" ? null : effort,
+                ConversationKey = lease.ToString(), ThinkingEffort = effort == "default" ? null : effort,
                 QaProtocol = protocol, QaFreeZen = channel == "zen",
                 EnableExtendedThinking = protocol == "messages" && effort is not ("default" or "none"),
                 Temperature = 0.1
             }, ct);
+            if (check)
+            {
+                var valid = false;
+                var text = reply.Completion ?? "";
+                var start = text.IndexOf('{');
+                var end = text.LastIndexOf('}');
+                if (start >= 0 && end > start)
+                {
+                    try
+                    {
+                        using var doc = JsonDocument.Parse(text[start..(end + 1)]);
+                        valid = doc.RootElement.TryGetProperty("op", out var op) && op.ToString() == "click"
+                            && doc.RootElement.TryGetProperty("target", out var target) && target.ToString() == "7";
+                    }
+                    catch (JsonException) { }
+                }
+                return Results.Ok(new { valid, reply.ReasoningObserved, reply.LatencyMs, reply.ResolvedModel });
+            }
             return Results.Ok(new { action = reply.Completion });
         }
         catch (Exception error) when (!ct.IsCancellationRequested)
         {
             var message = error.ToString();
+            if (check) return Results.Ok(new { valid = false, failure = error.GetType().Name,
+                status = System.Text.RegularExpressions.Regex.Match(message, @"\b[45]\d\d\b").Value });
             if (new[] { "429", "rate limit", "quota", "allowance", "usage limit", "subscription limit" }
                 .Any(term => message.Contains(term, StringComparison.OrdinalIgnoreCase)))
                 return Results.Ok(new { retry = true, error = "Waiting for OpenCode Go allowance" });

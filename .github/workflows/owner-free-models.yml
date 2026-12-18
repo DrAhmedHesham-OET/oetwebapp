@@ -1,0 +1,61 @@
+name: Owner free model verification
+on:
+  workflow_dispatch:
+    inputs:
+      filter:
+        description: Model ID or model/effort pairs separated by spaces
+        required: false
+permissions:
+  contents: read
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - name: Request synthetic actions from the owner QA gateway
+        env:
+          OET_ADMIN_EMAIL: ${{ secrets.OET_ADMIN_EMAIL }}
+          OET_ADMIN_PASSWORD: ${{ secrets.OET_ADMIN_PASSWORD }}
+          FILTER: ${{ inputs.filter }}
+        run: |
+          node --input-type=module <<'JS'
+          import { signIn, sleep } from './scripts/qa/test-login.mjs';
+          let api = await signIn('ADMIN');
+          async function call(path, body) {
+            const request = () => api(body ? 'POST' : 'GET', '/v1/admin/qa/models' + path, body);
+            let res = await request();
+            if (res.status === 401) {
+              api = await signIn('ADMIN');
+              res = await request();
+            }
+            if (!res.ok) throw Error('Owner API HTTP ' + res.status);
+            return res.json;
+          }
+          async function list() {
+            const { selection, models } = await call('?refresh=1');
+            if (selection.model !== 'auto' || selection.channel !== 'auto' || selection.effort !== 'high') throw Error('Unexpected preference');
+            const free = models.filter(m => m.free);
+            console.log('Default auto high, free models', free.length);
+            return free;
+          }
+          const filter = process.env.FILTER.trim().split(/\s+/).filter(Boolean);
+          let jobs = (await list()).flatMap(({ id, channel, efforts }) => efforts.map(effort => ({ model:id, channel, effort })))
+            .filter(j => !filter.length || filter.includes(j.model) || filter.includes(j.model+'/'+j.effort));
+          if (!jobs.length) throw Error('No matching models');
+          for (let pass = 1; pass <= 2 && jobs.length; pass++) {
+            const failed = [];
+            for (const j of jobs) {
+              const r = await call('/check?refresh=1',j).catch(e => ({ failure: e.message.startsWith('Owner API HTTP') ? e.message : 'network' }));
+              console.log('PROBE',pass,j.channel,j.model,j.effort,r.valid ? 'PASS':'FAIL',r.reasoningObserved ? 'observed':'unreported',r.latencyMs ?? '-',r.failure ?? '-',r.status ?? '-',r.resolvedModel ?? '-');
+              if (!r.valid || r.resolvedModel !== j.model) failed.push(j);
+              await sleep(1800);
+            }
+            jobs = failed;
+            if (pass === 1 && jobs.length) await sleep(20000);
+          }
+          await list();
+          if (jobs.length) throw Error('Outstanding combinations ' + jobs.length);
+          JS

@@ -211,7 +211,8 @@ public sealed class RegistryBackedProvider(
         {
             // "none" means the model accepts no effort value at all, so none is sent (the row's own
             // default would otherwise be applied and rejected).
-            reasoningEffort = string.Equals(request.ThinkingEffort.Trim(), "none", StringComparison.OrdinalIgnoreCase)
+            // QA validates explicit "none" against the live catalog. Only "default" omits the field there.
+            reasoningEffort = !request.OwnerQaCatalogModel && string.Equals(request.ThinkingEffort.Trim(), "none", StringComparison.OrdinalIgnoreCase)
                 ? null
                 : request.ThinkingEffort.Trim().ToLowerInvariant();
         }
@@ -234,6 +235,7 @@ public sealed class RegistryBackedProvider(
             {
                 Text = completed.Text, Usage = completed.Usage, ToolCalls = completed.ToolCalls,
                 ServedModel = completed.ServedModel, FinishReason = completed.FinishReason,
+                ReasoningObserved = completed.ReasoningObserved || !string.IsNullOrWhiteSpace(completed.ReasoningContent),
                 ProviderState = OpenCodeProviderState.Protect(stateProtection, request.SessionKey, completed.ReasoningContent ?? ""),
             };
         }
@@ -623,6 +625,7 @@ public sealed class RegistryBackedProvider(
         return new AiProviderCompletion
         {
             Text = text, Usage = usage, ToolCalls = toolCalls, FinishReason = toolCalls is { Count: > 0 } ? "tool_calls" : finishReason, ServedModel = servedModel,
+            ReasoningObserved = openCode && AiProviderCompletion.HasReasoningTokens(usageEl, "completion_tokens_details"),
             ServedCredential = servedCredential, ProviderJobId = providerJobId,
             ReasoningContent = openCode && message.TryGetProperty("reasoning_content", out var reasoning)
                 && reasoning.ValueKind == JsonValueKind.String ? reasoning.GetString() : null,

@@ -340,6 +340,7 @@ public sealed class OpenCodeResponsesProvider(IHttpClientFactory httpClientFacto
             Text = text.ToString(),
             ToolCalls = calls.Count > 0 ? calls : null,
             Usage = usage,
+            ReasoningObserved = AiProviderCompletion.HasReasoningTokens(u, "output_tokens_details"),
             FinishReason = finish,
             ServedModel = root.TryGetProperty("model", out var model) && model.ValueKind == JsonValueKind.String ? model.GetString() : requestedModel,
         };

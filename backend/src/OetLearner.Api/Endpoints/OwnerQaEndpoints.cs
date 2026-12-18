@@ -21,6 +21,7 @@ public static partial class OwnerQaEndpoints
         owner.MapGet("", List);
         owner.MapGet("/models", Models);
         owner.MapPost("/models", SaveModel);
+        owner.MapPost("/models/check", CheckModel);
         owner.MapGet("/count", async (LearnerDbContext db, CancellationToken ct) =>
             (await db.Database.SqlQuery<int>($"SELECT count(*)::int FROM owner_qa WHERE state='pending'").ToListAsync(ct)).Single());
         owner.MapGet("/pending", async (LearnerDbContext db, string? search, CancellationToken ct) =>

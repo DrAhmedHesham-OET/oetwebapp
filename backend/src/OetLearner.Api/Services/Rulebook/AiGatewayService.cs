@@ -1332,6 +1332,7 @@ public sealed class AiGatewayService(
         return new AiGatewayResult
         {
             Completion = completion.Text,
+            ReasoningObserved = completion.ReasoningObserved,
             Usage = aggregatedUsage,
             Metadata = request.Prompt.Metadata,
             RulebookVersion = request.Prompt.Metadata.RulebookVersion,
@@ -2951,6 +2952,7 @@ public sealed record AiBatchHandle(string BatchId, DateTimeOffset SubmittedAt);
 
 public sealed class AiGatewayResult
 {
+    internal bool ReasoningObserved { get; init; }
     public string Completion { get; init; } = "";
     public JevResponseAdvisory? JevAdvisory { get; init; }
     public AiUsage? Usage { get; init; }
@@ -3214,6 +3216,11 @@ public sealed class AiProviderDocumentAttachment
 
 public sealed class AiProviderCompletion
 {
+    internal bool ReasoningObserved { get; init; }
+    internal static bool HasReasoningTokens(JsonElement usage, string field)
+        => usage.ValueKind == JsonValueKind.Object && usage.TryGetProperty(field, out var details)
+            && details.ValueKind == JsonValueKind.Object && details.TryGetProperty("reasoning_tokens", out var tokens)
+            && tokens.ValueKind == JsonValueKind.Number && tokens.TryGetInt64(out var count) && count > 0;
     public string Text { get; init; } = "";
     public string? ProviderState { get; init; }
     public string? ReasoningContent { get; init; }
