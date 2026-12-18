@@ -63,7 +63,19 @@ async function main() {
   }
   if (action === 'advance') {
     requireValue((await api('/readiness')).ready, 'factory readiness');
-    await advance(jobs,edits);
+    const resumed = new Set();
+    for (const j of jobs.filter(j => topics.includes(j.topic) || j.topic === revised)) {
+      if (j.status !== 'paused' || resumed.has(j.id)) continue;
+      const detail = await request(root+'/jobs/'+encodeURIComponent(j.id));
+      if (detail.job?.errorCode !== 'interrupted' || detail.job?.spendCapUsd !== 20) continue;
+      if (detail.job.status !== 'paused' || !detail.steps.every(s => ['running','pending','succeeded'].includes(s.status))) continue;
+      const cost = detail.steps.reduce((n,s)=>n+(s.costUsd??0),0);
+      if (!(cost < 20)) continue;
+      resumed.add(j.id);
+      console.log('resume steps', j.id, detail.steps.map(s => s.status));
+      await request(root+'/jobs/'+encodeURIComponent(j.id)+'/resume', {});
+    }
+    await advance(resumed.size ? (await api('/jobs')).items : jobs, edits);
   }
   if (action === 'restore') {
     requireValue(!jobs.some(j=>['running','queued','run_requested'].includes(j.status)), 'busy');
