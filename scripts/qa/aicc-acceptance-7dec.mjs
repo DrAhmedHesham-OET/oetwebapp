@@ -55,6 +55,9 @@
 //                  actions across one, several, all 12 and the 9 independent libraries, Default/Only/Leave out previews, signed-out refusals, web playback policy
 //   checklist-checks  (final QA checklist 16 Dec 2026, items 03 to 08) read only: AICC self-check (Speaking failed-card gate and OW-012 medicine-date rows),
 //                  Writing validator self-check, Free Practice and Free Trial self-checks, campaign/trial state unchanged, Speaking live coverage
+//   gp-tasks       read only: published Medicine and Nursing tasks that look like a letter to a GP, full task export and Model Answer in the evidence
+//   gp-handover    paid (owner in chat 18 Dec 2026): matched letters from the temporary secret QA_GP_INPUT through the letter test, only while the
+//                  credit guard keeps the paid API out of the plan (subscription first); stops if the paid API serves a grade or QA_MAX_USD is passed
 // Paid phases refuse unless QA_CONFIRM_PAID=yes. The log carries ids, statuses, scores, counts and costs only: never letter, Model
 // Answer, case-note, transcript or finding text, an e-mail address, password, token or a real learner's data. Everything else is in
 // the evidence file, encrypted for the person who dispatched the run (QA_EVIDENCE_PUBLIC_KEY). The inhaler sentences to change come
@@ -84,7 +87,7 @@ const INHALER_V2 = 'e06bf45914b84b90bb297eb54c3cced8';
 const SPEAKING_TITLE = 'Discharge Home with a Lower-Leg Dressing';
 const AUDIO_GROUP = 'Speaking audio checks (7 Dec 2026)';
 const SYNTHETIC = 'synthetic handwriting-style font, not real handwriting';
-const PAID_PHASES = new Set(['review', 'assess-full', 'handwriting', 'paper-learner', 'vet-grade', 'radiography-grade', 'repeatability', 'coverage-sweep', 'bulk', 'bulk-convert', 'bulk-retry', 'w1-repeat', 'bd-check', 'sizing', 'vet-answer', 'vet-review', 'pharmacy-paper', 'vet-accept', 'prof-generate', 'prof-review', 'prof-card-test', 'prof-fix']);
+const PAID_PHASES = new Set(['review', 'assess-full', 'handwriting', 'paper-learner', 'vet-grade', 'radiography-grade', 'repeatability', 'coverage-sweep', 'bulk', 'bulk-convert', 'bulk-retry', 'w1-repeat', 'gp-handover', 'bd-check', 'sizing', 'vet-answer', 'vet-review', 'pharmacy-paper', 'vet-accept', 'prof-generate', 'prof-review', 'prof-card-test', 'prof-fix']);
 function inhalerChanges() {
   let edits = null;
   try { edits = JSON.parse(process.env.QA_INHALER_EDITS || 'null'); } catch { edits = null; }
@@ -4165,6 +4168,69 @@ async function w1Repeat() {
   for (const x of report.data.w1Repeat.runs) say('  ' + x.ref + ' ' + x.variant + ': final ' + x.score + ' raw ' + x.raw + '; first grade ' + (x.primary ? x.primary.score + ' raw ' + x.primary.raw : 'n/a') + '; ' + x.criteria.join(' '));
 }
 
+// GP handover QA (owner in chat, 18 Dec 2026). gp-tasks is read only: published Medicine and Nursing tasks that look like a letter to a GP, with
+// their full task export and Model Answer in the encrypted evidence. gp-handover grades matched letters from the temporary secret QA_GP_INPUT
+// through the letter test (the website engine; no submission, grade, credit or learner row) while the credit guard keeps the paid API out.
+const GP_LIKE = /\bG\.?P\b|general practitioner|discharge|follow[- ]?up|update/i;
+
+async function gpTasks() {
+  report.data.gpTasks = [];
+  for (const profession of ['medicine', 'nursing']) {
+    const list = await admin.get(`/v1/admin/writing/tasks?profession=${profession}&status=published&pageSize=200`);
+    const items = list.items ?? list.tasks ?? (Array.isArray(list) ? list : []);
+    let flagged = 0;
+    for (const t of items) {
+      const detail = await adminTry(`/v1/admin/writing/tasks/${t.id}`);
+      const text = `${t.title ?? ''} ${t.letterType ?? ''} ${detail?.taskPromptMarkdown ?? ''} ${detail?.recipientRawText ?? ''}`;
+      if (!GP_LIKE.test(text)) continue;
+      flagged += 1;
+      const exported = await adminTry(`/v1/admin/writing/tasks/${t.id}/export`);
+      const answer = await adminTry(`/v1/admin/writing/tasks/${t.id}/model-answer`);
+      report.data.gpTasks.push({ profession, id: t.id, code: t.internalCode, letterType: t.letterType, title: t.title, detail, exported, modelAnswer: answer?.modelAnswerText ?? null });
+      say(`  ${profession} ${t.internalCode ?? '-'} ${t.id} ${t.letterType}`);
+    }
+    check('GPT-' + profession, `${items.length} published tasks, ${flagged} look like a letter to a GP`, flagged >= 4 ? 'PASS' : 'FAIL');
+  }
+}
+
+async function gpHandover() {
+  let letters = null;
+  try { letters = JSON.parse(process.env.QA_GP_INPUT || 'null'); } catch { letters = null; }
+  if (!Array.isArray(letters) || !letters.length || !letters.every((l) => l?.ref && l?.letterText && (l.linkedTaskId || (l.taskText && l.caseNotes)))) {
+    check('GPH0', 'needs the temporary secret QA_GP_INPUT ([{ ref, check, profession, letterType, linkedTaskId | taskText+caseNotes, letterText, expect }]); nothing was called', 'BLOCKED');
+    return;
+  }
+  const pipelines = await admin.get('/v1/admin/ai/pipelines');
+  const mode = String(pipelines?.creditGuard?.mode ?? '').toLowerCase();
+  const apiOut = ['2', '3', 'skipped', 'unverified'].includes(mode);
+  check('GPH1', `credit guard mode ${mode || 'unknown'}: the paid API hop is ${apiOut ? 'left out, so the subscription grades' : 'still in the plan'}`, apiOut ? 'PASS' : 'BLOCKED');
+  if (!apiOut) return;
+  const estimates = await admin.get(AICC + '/writing/assess/estimates');
+  const each = Number(estimates?.full?.usd ?? 0);
+  const cap = Number(process.env.QA_MAX_USD || 1);
+  check('GPH2', `${letters.length} letters; estimate per assessment ${usd(each)} (subscription-equivalent, not billed while the API is left out); cap on billed spend ${usd(cap)}`, 'INFO');
+  report.data.gpHandover = { mode, estimatePerRun: each, runs: [] };
+  let billed = 0;
+  for (const l of letters) {
+    say(`--- ${l.ref} (${l.check}) ---`);
+    const body = l.linkedTaskId
+      ? { linkedTaskId: l.linkedTaskId, profession: l.profession ?? 'auto', letterType: l.letterType ?? 'auto', letterText: l.letterText }
+      : { profession: l.profession, letterType: l.letterType, taskText: l.taskText, caseNotes: l.caseNotes, todayDate: l.todayDate ?? null, letterText: l.letterText };
+    const run = await assess('GP-' + l.ref, { ...body, label: `QA GP handover ${l.ref} ${RUN_KEY}` });
+    const r = run?.view?.result;
+    const paidApi = (run?.view?.route ?? []).some((s) => s.provider === 'anthropic' && /serv|success|ok/i.test(String(s.outcome)));
+    const cost = (run?.usage ?? []).filter((u) => [u.providerId, u.providerCode, u.provider].includes('anthropic')).reduce((sum, u) => sum + Number(u.costEstimateUsd ?? 0), 0);
+    billed += cost;
+    report.data.gpHandover.runs.push({ ref: l.ref, check: l.check, expect: l.expect, id: run?.id, status: run?.view?.status, result: r ?? null, route: run?.view?.route ?? [], cost: run?.view?.cost ?? null, usage: run?.usage ?? [] });
+    say(`  ${l.ref}: ${r ? `${r.estimatedScaledScore}/500 ${r.gradeLetter} ${(r.criteria ?? []).map((c) => c.code + ':' + c.score).join(' ')}` : 'no result'}`);
+    if (paidApi || billed > cap) {
+      check('GPH3', paidApi ? 'the paid API served a grade; stopping' : `billed spend ${usd(billed)} passed the cap ${usd(cap)}; stopping`, 'BLOCKED');
+      return;
+    }
+  }
+  check('GPH3', `${letters.length} letters assessed on the subscription route; billed API spend ${usd(billed)}`, 'PASS');
+}
+
 // B + D live check (owner chose "Switch on and test" in chat on 12 Dec 2026). Turns on the repeat grade (writing.second_grade_enabled) and the reviewer evidence rule
 // (writing.review_evidence_rule_enabled) through the audited tunable endpoint, waits for every process to pick them up, then grades the stored W1 letter text through the
 // letter test (the website engine, no submission written) up to twice: the with-blank-line variant, then the without-blank-line variant, whose earlier scores sat on both
@@ -4954,6 +5020,8 @@ const PHASES = {
   'pharmacy-paper': pharmacyPaper,
   'writing-cost-report': writingCostReport,
   'w1-repeat': w1Repeat,
+  'gp-tasks': gpTasks,
+  'gp-handover': gpHandover,
   'bd-check': bdCheck,
   sizing,
   inventory,

@@ -71,6 +71,8 @@ on:
           - pharmacy-paper
           - writing-cost-report
           - w1-repeat
+          - gp-tasks
+          - gp-handover
           - bd-check
           - sizing
           - library-admin
@@ -172,6 +174,7 @@ jobs:
           PAPER_QA_LEARNER_DEVICE_ID: ${{ secrets.PAPER_QA_LEARNER_DEVICE_ID }}
           QA_INHALER_EDITS: ${{ secrets.QA_INHALER_EDITS }}
           QA_W1_INPUT: ${{ secrets.QA_W1_INPUT }}
+          QA_GP_INPUT: ${{ secrets.QA_GP_INPUT }}
           QA_VET_INPUT: ${{ secrets.QA_VET_INPUT }}
           QA_VET_EDITS: ${{ secrets.QA_VET_EDITS }}
           QA_PKG_KEY: ${{ secrets.QA_PKG_KEY }}
