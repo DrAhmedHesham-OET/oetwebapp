@@ -97,7 +97,7 @@ function ModelSettings() {
   useEffect(() => {
     if (saving) return;
     let active = true;
-    void apiClient.get<{ models: ModelOption[]; selection: Selection }>(qa + '/models')
+    void apiClient.get<{ models: ModelOption[]; selection: Selection }>(qa + '/models' + (reload ? '?refresh=1' : ''))
       .then(({ models, selection }) => {
         if (!active) return;
         setModels(models); setSaved(selection);

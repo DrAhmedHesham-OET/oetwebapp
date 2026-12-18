@@ -963,8 +963,7 @@ public sealed class AiGatewayService(
                 if (request.QaProtocol is not null)
                 {
                     if (featureCode != AiFeatureCodes.OwnerQa || selectedProviderCode != "opencode"
-                        || effectiveModel != request.Model || providerRegistry is null
-                        || (request.QaFreeZen && !effectiveModel.EndsWith("-free", StringComparison.Ordinal)))
+                        || effectiveModel != request.Model || providerRegistry is null)
                         throw new InvalidOperationException("Invalid QA route.");
                     qaKey = await providerRegistry.GetPlatformKeyAsync("opencode", ct);
                     if (string.IsNullOrWhiteSpace(qaKey)) throw new InvalidOperationException("OpenCode key unavailable.");

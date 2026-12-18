@@ -120,7 +120,7 @@ public static partial class OwnerQaEndpoints
         }
         else
         {
-            var option = (await Catalog(ctx, db, ct)).FirstOrDefault(x => x.Id == model && x.Channel == channel && x.Efforts.Contains(effort));
+            var option = (await Catalog(ctx, db, ct, verifyZen: channel == "zen")).FirstOrDefault(x => x.Id == model && x.Channel == channel && x.Efforts.Contains(effort));
             if (option is null || (channel == "zen" && !option.Free))
                 return Results.Ok(new { error = "Selected model or reasoning unavailable. Check QA settings." });
             protocol = option.Protocol;

@@ -1,5 +1,10 @@
 name: Owner first request
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      settings:
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -24,6 +29,19 @@ jobs:
             return response.json;
           };
           const sha = '1b22ada83a5a75fad283c3beb1a8f1dff898bc03';
+          if (${{ inputs.settings }}) {
+            const {models,selection} = await call('/models?refresh=1');
+            console.log('Catalog',models.filter(x=>x.channel==='go').length,'Go',models.filter(x=>x.channel==='zen').length,'Zen',
+              'free',models.filter(x=>x.free).length,'default',selection.model,selection.effort);
+            if (!models.some(x=>x.channel==='zen')||models.some(x=>x.channel==='zen'&&!x.free)||!models.some(x=>x.channel==='go'&&x.free)) throw Error('Catalog incomplete');
+            if (selection.model==='auto') {
+              await call('/models',selection);
+              const saved=(await call('/models')).selection;
+              if (saved.model!=='auto'||saved.effort!=='high') throw Error('Preference mismatch');
+              console.log('Saved auto high and read back');
+            }
+            process.exit(0);
+          }
           const rows = (await Promise.all(['pending','running','completed'].map(tab => call('?tab='+tab+'&search='+sha)))).flatMap(x=>x.rows);
           let row = rows.filter(r=>r.sha===sha).sort((a,b)=>Date.parse(b.created)-Date.parse(a.created))[0];
           if (!row) throw Error('First change unavailable');
