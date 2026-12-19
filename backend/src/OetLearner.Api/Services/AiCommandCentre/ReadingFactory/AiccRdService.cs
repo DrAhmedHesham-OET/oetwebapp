@@ -6,6 +6,7 @@ using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.AiCommandCentre.Library;
 using OetLearner.Api.Services.AiCommandCentre.Writing;
+using OetLearner.Api.Services.Listening;
 using OetLearner.Api.Services.TunableConfig;
 using static OetLearner.Api.Services.AiCommandCentre.ReadingFactory.AiccRdText;
 
@@ -40,7 +41,7 @@ public interface IAiccRdService
     Task<AiccRdReadiness> ReadinessAsync(string skill, CancellationToken ct);
     Task<string> PlanAsync(string skill, AiccRdCommission commission, AiccActor actor, CancellationToken ct);
     Task<string> AcceptAsync(string skill, string planJobId, string? blueprintJson, AiccActor actor, CancellationToken ct);
-    Task<string> CorrectPartCAsync(string skill, string versionId, JsonArray edits, AiccActor actor, CancellationToken ct);
+    Task<string> CorrectAsync(string skill, string versionId, JsonArray edits, AiccActor actor, CancellationToken ct, bool legacyPartC = false);
     Task<IReadOnlyList<AiccRdJobView>> JobsAsync(string skill, CancellationToken ct);
     Task<AiccRdVersionView> VersionAsync(string skill, string versionId, CancellationToken ct);
     Task<AiccRdVersionView> SignOffAsync(string skill, string versionId, AiccRdSignoffBody body, AiccActor actor, CancellationToken ct);
@@ -186,7 +187,7 @@ public sealed class AiccRdService(
         return jobId;
     }
 
-    public async Task<string> CorrectPartCAsync(string skill, string versionId, JsonArray edits, AiccActor actor, CancellationToken ct)
+    public async Task<string> CorrectAsync(string skill, string versionId, JsonArray edits, AiccActor actor, CancellationToken ct, bool legacyPartC = false)
     {
         static ApiException Fail(string message) => ApiException.Validation("aicc_rd_edit", message);
         static bool Text(JsonObject o, string k) => o[k] is JsonValue v && v.TryGetValue<string>(out var raw) && !string.IsNullOrWhiteSpace(raw);
@@ -195,33 +196,72 @@ public sealed class AiccRdService(
         await EnsureReadyAsync(skill, ct);
         var draft = await DraftVersionAsync(skill, versionId, ct);
         var paper = ParseObject(draft.ContentJson) ?? throw Fail("The original draft cannot be read.");
-        if (skill != AiccSkills.Reading || AiccRdReport.PartOf(paper) != AiccRdPart.C)
-            throw Fail("Choose a Reading Part C draft.");
+        var part = AiccRdReport.PartOf(paper);
+        if (part.Skill != skill || (legacyPartC && part != AiccRdPart.C))
+            throw Fail("Choose a draft for this skill and part.");
         var items = Objects(paper["items"]);
         if (edits is null || edits.Count == 0 || edits.Count > items.Count) throw Fail("Include one entry for each changed question.");
         var seen = new HashSet<int>();
         string[] fields = ["revised", "evidence", "rationale", "distractors"];
         foreach (var node in edits)
         {
-            if (node is not JsonObject e || e.Count != fields.Length + 1 || fields.Any(k => !e.ContainsKey(k)))
+            if (node is not JsonObject e || !e.ContainsKey("number") || fields.Any(k => !e.ContainsKey(k)) ||
+                e.Count != fields.Length + (legacyPartC ? 1 : 2))
                 throw Fail("Each edit needs number, revised, evidence, rationale and distractors.");
             var n = Int(e, "number") ?? 0;
             if (!seen.Add(n)) throw Fail($"Question {n} appears twice.");
-            if (e["revised"] is not JsonObject revised || revised.Count != 3 || !Text(revised, "stem") ||
-                Str(revised, "key") is not ("A" or "B" or "C" or "D") || revised["options"] is not JsonObject options || options.Count != 4)
-                throw Fail($"Question {n} needs a stem, options A to D and a key.");
-            if (e["evidence"] is not JsonObject evidence || evidence.Count != 2 || !Text(evidence, "quote") ||
+            var item = items.FirstOrDefault(x => Int(x, "number") == n) ?? throw Fail($"Question {n} is missing.");
+            if (e["revised"] is not JsonObject revised || !Text(revised, "stem") || !Text(revised, "key"))
+                throw Fail($"Question {n} needs a stem and a key.");
+            if (e["evidence"] is not JsonObject evidence || (legacyPartC && evidence.Count != 2) || !Text(evidence, "quote") ||
                 !Text(evidence, "location") || !Text(e, "rationale"))
                 throw Fail($"Question {n} needs a quote, its location and a rationale.");
-            if (e["distractors"] is not JsonObject distractors || distractors.Count != 3)
-                throw Fail($"Explain all three wrong options for question {n}.");
-            foreach (var label in new[] { "A", "B", "C", "D" })
-                if (label != Str(revised, "key") && (distractors[label] is not JsonObject d || d.Count != 2 ||
-                    !Text(d, "attraction") || !Text(d, "failure")))
-                    throw Fail($"Explain why option {label} seems plausible and why it fails in question {n}.");
-            var item = items.FirstOrDefault(x => Int(x, "number") == n) ?? throw Fail($"Question {n} is missing.");
+            if (part.ChoiceType is not null)
+            {
+                if (revised.Count != 3 || revised["options"] is not JsonObject options || options.Count != part.Options ||
+                    !options.ContainsKey(Str(revised, "key")!) || e["distractors"] is not JsonObject distractors || distractors.Count != part.Options - 1)
+                    throw Fail($"Question {n} needs {part.Options} options and an explanation for each wrong answer.");
+                foreach (var label in options.Select(p => p.Key).Where(l => l != Str(revised, "key")))
+                    if (distractors[label] is not JsonObject d || (legacyPartC && d.Count != 2) ||
+                        !Text(d, "attraction") || !Text(d, "failure") ||
+                        (part.Listening && !ListeningStructureService.AllowedDistractorCategories.Contains(Str(d, "category") ?? "")))
+                        throw Fail($"Check the explanation and category for option {label} in question {n}.");
+            }
+            else
+            {
+                if (revised.Count != (part.Listening ? 4 : 3) || (part.Listening && !Text(revised, "heading")) ||
+                    revised["accepted"] is not JsonArray forms || forms.Any(v => v is not JsonValue value ||
+                        !value.TryGetValue<string>(out var form) || string.IsNullOrWhiteSpace(form)))
+                    throw Fail($"Include the accepted forms for question {n} and the heading for a Listening note.");
+                if (Str(item, "type") == AiccRd.Matching)
+                {
+                    var key = Str(revised, "key");
+                    if (key is not ("A" or "B" or "C" or "D") || forms.Count != 0)
+                        throw Fail($"Use one text letter and no alternative keys for question {n}.");
+                    item["text_ref"] = Objects(paper["texts"]).Select(t => Str(t, "id")).SingleOrDefault(id => id?.Split('-')[^1] == key)
+                        ?? throw Fail($"The text for question {n} is missing.");
+                }
+                if (e["distractors"] is not JsonArray { Count: > 0 } alternatives || alternatives.Any(a => a is not JsonObject d ||
+                    (!Text(d, "answer") && !Text(d, "option") && !Text(d, "form")) || !Text(d, "attraction") || !Text(d, "failure")))
+                    throw Fail($"Explain each plausible wrong answer for question {n}.");
+            }
+            if (!legacyPartC && fields.All(field => JsonNode.DeepEquals(item[field], e[field])))
+                throw Fail($"Question {n} is unchanged. Include only revised questions.");
             foreach (var field in fields) item[field] = e[field]!.DeepClone();
-            if (item["gs"] is not JsonObject gs || gs["evidence_record"] is not JsonObject record ||
+            if (item["gs"] is not JsonObject gs) throw Fail($"Question {n} has no evidence record.");
+            if (!legacyPartC)
+            {
+                if (e["evidence_record"] is not JsonObject updated || updated["positions"] is not JsonArray { Count: > 0 } locations ||
+                    locations.Any(l => l is not JsonObject { Count: > 0 }) || !locations.Any(l =>
+                        Str(l, "text_ref") == Str(item, "text_ref") && Str(l, "location") == Str(evidence, "location") && Str(l, "quote") == Str(evidence, "quote")) ||
+                    !Text(updated, "alternative_key_risk") ||
+                    !Text(updated, "difficulty_justification") || !Text(updated, "skill") || !Text(updated, "mechanism_tag") ||
+                    Str(updated, "original_wording") != Str(evidence, "quote") || Str(updated, "paraphrase") != Str(revised, "stem"))
+                    throw Fail($"Update the evidence record, including positions, quote, paraphrase, skill, mechanism, difficulty and alternative answer risk for question {n}.");
+                gs["evidence_record"] = updated.DeepClone();
+                continue;
+            }
+            if (gs["evidence_record"] is not JsonObject record ||
                 record["positions"] is not JsonArray positions || positions.Count != 1 || positions[0] is not JsonObject position)
                 throw Fail($"Question {n} needs a single evidence location for this editor.");
             record["original_wording"] = Str(evidence, "quote");
@@ -237,20 +277,20 @@ public sealed class AiccRdService(
                 gs.Remove("check");
             }
         if (AiccRdReport.PaperProblems(paper).FirstOrDefault() is { } problem) throw Fail(problem.Detail);
-        var sourceInput = await db.AiccJobs.AsNoTracking()
-            .Where(j => j.ResultAssetVersionId == versionId && j.Kind == AiccRd.WriteJob)
-            .Select(j => j.InputJson).FirstOrDefaultAsync(ct);
-        var blueprint = sourceInput is null ? null : ParseObject(sourceInput)?["blueprint"];
-        if (!AiccRdBlueprint.Usable(blueprint, AiccRdPart.C))
-            throw Fail("Choose the original Part C draft with a complete blueprint.");
-        var input = new JsonObject
+        var kind = part.Listening ? AiccRd.ListeningWriteJob : AiccRd.WriteJob;
+        var blueprint = await BlueprintAsync(versionId, kind, ct);
+        if (!AiccRdBlueprint.Usable(blueprint, part))
+            throw Fail($"Choose the original Part {part.Letter} draft with a complete blueprint.");
+        var request = new JsonObject
         {
-            ["part"] = "C", ["paperId"] = Str(paper, "paper_id"), ["sourceVersionId"] = versionId,
+            ["part"] = part.Letter, ["paperId"] = Str(paper, "paper_id"), ["sourceVersionId"] = versionId,
             ["blueprint"] = blueprint!.DeepClone(),
             ["topic"] = "Revision of " + Str(paper, "title"),
             ["passages"] = paper["texts"]!.DeepClone(), ["items"] = paper["items"]!.DeepClone(),
-        }.ToJsonString();
-        return await StartAsync(skill, AiccRd.WriteJob, $"rd-correct:{versionId}:{AiccHash.Sha256Hex(input)[..12]}", input,
+        };
+        if (part.Listening) request["skill"] = skill;
+        var input = request.ToJsonString();
+        return await StartAsync(skill, kind, $"rd-correct:{versionId}:{AiccHash.Sha256Hex(input)[..12]}", input,
             [AiccRd.StepSolve, AiccRd.StepLeak, AiccRd.StepValidate], actor, ct);
     }
 
@@ -311,16 +351,22 @@ public sealed class AiccRdService(
         var version = await DraftVersionAsync(skill, versionId, ct);
         if (decision == "pass" && stage == "06" && string.IsNullOrWhiteSpace(note))
             throw ApiException.Validation("aicc_rd_signoff_invalid", "Reference the independent difficulty evidence in the stage 06 note.");
-        if (decision == "pass" && stage == "09")
+        if (decision == "pass")
         {
             var result = await ResultAsync(versionId, ct);
-            if (result is null || result.VersionId != versionId || result.Verdict == AiccRdReport.Fail
-                || !result.Checks.Any(c => c.Key == "solver_agreement" && c.Result == AiccRdReport.Pass)
-                || !result.Checks.Any(c => c.Key == "leakage_diagnostic" && c.Result == AiccRdReport.Pass))
-                throw ApiException.Validation("aicc_rd_signoff_invalid", "Recheck this version and resolve failed checks, disputed answers and answer clues before final acceptance.");
             var paper = JsonNode.Parse(version.ContentJson) as JsonObject;
             if (paper is null || AiccRdReport.PaperProblems(paper).Count != 0)
-                throw ApiException.Validation("aicc_rd_signoff_invalid", "Correct the paper validation errors before final acceptance.");
+                throw ApiException.Validation("aicc_rd_signoff_invalid", "Correct the paper validation errors before recording a pass.");
+            var kind = AiccRd.IsListening(skill) ? AiccRd.ListeningWriteJob : AiccRd.WriteJob;
+            var pack = await source.LoadAsync(skill, ct);
+            var current = AiccRdReport.Evaluate(paper, await BlueprintAsync(versionId, kind, ct), pack[AiccRdFiles.Rules], pack[AiccRdFiles.PaperSchema]);
+            if (result is null || result.VersionId != versionId || result.Verdict == AiccRdReport.Fail
+                || current.Verdict == AiccRdReport.Fail || current.Checks.Any(c => c.Result != AiccRdReport.Pass)
+                || result.Checks.Any(c => c.Result != AiccRdReport.Pass)
+                || !result.Checks.Any(c => c.Key == "solver_agreement")
+                || !result.Checks.Any(c => c.Key == "leakage_diagnostic")
+                || current.Matrix.Count == 0 || !current.Matrix.Select(m => (m.Id, m.Version)).SequenceEqual(result.Matrix.Select(m => (m.Id, m.Version))))
+                throw ApiException.Validation("aicc_rd_signoff_invalid", "Resolve all automatic findings and recheck this version against the current rules before recording a pass.");
         }
 
         await tx.RunAsync(async () =>
@@ -436,6 +482,13 @@ public sealed class AiccRdService(
             candidate["texts"] = new JsonArray(texts
                 .Select(t => (JsonNode?)new JsonObject { ["label"] = Str(t, "label"), ["title"] = Str(t, "title"), ["body"] = Str(t, "body") }).ToArray());
         return candidate;
+    }
+
+    private async Task<JsonNode?> BlueprintAsync(string versionId, string kind, CancellationToken ct)
+    {
+        var input = await db.AiccJobs.AsNoTracking().Where(j => j.ResultAssetVersionId == versionId && j.Kind == kind)
+            .Select(j => j.InputJson).FirstOrDefaultAsync(ct);
+        return input is null ? null : ParseObject(input)?["blueprint"];
     }
 
     private async Task<AiccVersionContent> DraftVersionAsync(string skill, string versionId, CancellationToken ct)

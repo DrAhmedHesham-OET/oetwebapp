@@ -91,6 +91,13 @@ public static class AiccRdSelfCheck
 
         Clean(Listening, PartC());
 
+        var note = new JsonObject { ["revised"] = new JsonObject { ["heading"] = "Visit on Tuesday", ["stem"] = "Day of visit ____", ["key"] = "Tuesday" } };
+        check(Listening, "A heading that gives away the answer is flagged", AiccRdReport.PrintedInStem(note), "Note heading");
+        var incomplete = Item(PartB(), 0);
+        incomplete["rationale"] = "The notice gives this instruction.";
+        incomplete["distractors"] = new JsonObject { ["A"] = new JsonObject { ["attraction"] = "Mentioned.", ["failure"] = "Cancelled." } };
+        check(Reading, "A missing wrong answer explanation puts the question on hold", !AiccRdReport.Explained(incomplete, AiccRdPart.B), "Missing explanation");
+
         paper = PartC();
         var first = Item(paper, 0)["evidence"]!.DeepClone();
         Item(paper, 0)["evidence"] = Item(paper, 1)["evidence"]!.DeepClone();

@@ -210,7 +210,7 @@ public static class AiccRdReport
     {
         if (item["revised"] is not JsonObject revised || revised["options"] is JsonObject
             || string.Equals(AiccRdText.Str(item, "type"), AiccRd.Matching, StringComparison.OrdinalIgnoreCase)) return false;
-        var stem = AiccRdText.Normalise(AiccRdText.Str(revised, "stem"));
+        var stem = AiccRdText.Normalise(AiccRdText.Str(revised, "heading") + " " + AiccRdText.Str(revised, "stem"));
         var accepted = revised["accepted"] is JsonArray a ? a.Select(x => x?.ToString()) : Enumerable.Empty<string?>();
         return accepted.Append(AiccRdText.Str(revised, "key")).Select(x => AiccRdText.Normalise(x).TrimEnd('.'))
             .Any(x => x.Length > 0 && Regex.IsMatch(stem, $@"(?<!\w){Regex.Escape(x)}(?!\w)", RegexOptions.None, TimeSpan.FromSeconds(1)));
@@ -378,7 +378,7 @@ public static class AiccRdReport
         }
 
         var candidateText = string.Join('\n', texts.SelectMany(t => new[] { AiccRdText.Str(t, "title"), AiccRdText.Str(t, "body") })
-            .Concat(items.SelectMany(i => new[] { AiccRdText.Str(i["revised"], "stem"), (i["revised"] as JsonObject)?["options"]?.ToJsonString() })));
+            .Concat(items.SelectMany(i => new[] { AiccRdText.Str(i["revised"], "heading"), AiccRdText.Str(i["revised"], "stem"), (i["revised"] as JsonObject)?["options"]?.ToJsonString() })));
         if (AiccRdText.HasBannedWording(candidateText))
             problems.Add(new AiccRdProblem("candidate_wording", null, "The candidate text uses a word candidate files must never contain."));
         return problems;
@@ -413,6 +413,10 @@ public static class AiccRdReport
             .Select(i => AiccRdText.Str(i, "number") ?? "?").ToList();
 
         var checks = new List<AiccRdCheck>();
+        var unexplained = items.Where(i => !Explained(i, part)).Select(i => AiccRdText.Str(i, "number") ?? "?").ToList();
+        checks.Add(new("answer_explanations", unexplained.Count == 0 ? Pass : Hold, unexplained.Count == 0
+            ? "Rationales and wrong answer explanations are present."
+            : "Check the rationale and wrong answer explanations for question(s) " + string.Join(", ", unexplained) + "."));
         var missing = AiccRdText.MissingRequired(paper, paperSchemaJson);
         checks.Add(new("schema_required_fields", missing.Count == 0 ? Pass : Fail, missing.Count == 0 ? "All required fields are present." : "Missing: " + string.Join(", ", missing)));
         checks.Add(new("item_counts", mix is null ? Hold : mixOk ? Pass : Fail,
@@ -506,6 +510,20 @@ public static class AiccRdReport
 
         var all = checks.Select(c => c.Result).Concat(matrix.Select(m => m.Result)).ToList();
         return (all.Contains(Fail) ? Fail : all.Contains(Hold) ? Hold : Pass, checks, matrix);
+    }
+
+    internal static bool Explained(JsonObject item, AiccRdPart part)
+    {
+        static bool Has(JsonObject o, string key) => o[key] is JsonValue v && v.TryGetValue<string>(out var s) && !string.IsNullOrWhiteSpace(s);
+        if (!Has(item, "rationale")) return false;
+        if (part.ChoiceType is null)
+            return item["distractors"] is JsonArray { Count: > 0 } alternatives && alternatives.All(a => a is JsonObject d &&
+                (Has(d, "answer") || Has(d, "option") || Has(d, "form")) && (Has(d, "reason") || (Has(d, "attraction") && Has(d, "failure"))));
+
+        var key = AiccRdText.Str(item["revised"], "key");
+        return item["distractors"] is JsonObject reasons && reasons.Count == part.Options - 1 &&
+            "ABCD".Take(part.Options).Select(c => c.ToString()).Where(l => l != key).All(l =>
+                reasons[l] is JsonObject d && Has(d, "attraction") && (Has(d, "failure") || Has(d, "why_wrong")));
     }
 }
 

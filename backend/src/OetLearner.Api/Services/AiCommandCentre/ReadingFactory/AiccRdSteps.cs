@@ -232,7 +232,7 @@ public sealed class AiccRdPassagesStep(IAiccRdSourceService source, IAiccModelCa
 
 // rd.items: the questions, keys and evidence quotes; the code keeps the key
 
-public sealed class AiccRdItemsStep(IAiccRdSourceService source, IAiccModelCaller caller) : AiccRdStepBase(source, caller)
+public sealed class AiccRdItemsStep(IAiccRdSourceService source, IAiccModelCaller caller, LearnerDbContext db) : AiccRdStepBase(source, caller)
 {
     public override string StepName => AiccRd.StepItems;
 
@@ -244,13 +244,14 @@ public sealed class AiccRdItemsStep(IAiccRdSourceService source, IAiccModelCalle
             .Select(p => new JsonObject { ["id"] = Str(p, "id"), ["label"] = Str(p, "label"), ["title"] = Str(p, "title"), ["body"] = Str(p, "body") }).ToList();
         var prefix = RulebookPrefix(pack) + "RUBRIC\n" + pack[AiccRdFiles.Rubric] + "\n\nLABELLED EXAMPLES\n" + pack[AiccRdFiles.Exemplars] + "\n\n";
 
-        // ponytail: a long part goes one text per call because all its items with their reasons do not fit one reply; a failed second call repeats the first.
+        // Long parts use one call per text. Keep completed batches on the step across interruptions and retries.
         var batches = part.PerText > 0
             ? texts.Select((t, i) => (Texts: new[] { t }, First: part.FirstNumber + i * part.PerText, Count: part.PerText, Role: $"rd_item_writer_{i + 1}")).ToList()
             : new[] { (Texts: texts.ToArray(), First: part.FirstNumber, Count: part.Items, Role: "rd_item_writer") }.ToList();
 
         var paperId = Str(state, "paperId") ?? part.SkillName.ToUpperInvariant() + "-" + part.Letter;
         var items = new JsonArray();
+        var checkpoint = ctx.Step.OutputJson is null ? new JsonObject() : JsonNode.Parse(ctx.Step.OutputJson)!.AsObject();
         foreach (var batch in batches)
         {
             var passages = new JsonArray(batch.Texts.Select(t => (JsonNode?)t.DeepClone()).ToArray());
@@ -260,7 +261,19 @@ public sealed class AiccRdItemsStep(IAiccRdSourceService source, IAiccModelCalle
                              .Replace("{BLUEPRINT}", state["blueprint"]?.ToJsonString() ?? "{}")
                              .Replace("{RUBRIC}", "(given above under RUBRIC)")
                              .Replace("{EXEMPLARS}", "(given above under LABELLED EXAMPLES)")
-                         + ItemBrief(part, batch.First, batch.Count);
+                         + ItemBrief(part, batch.First, batch.Count)
+                         + "\nReturn one complete JSON object with an items array. Start with {\"items\":[ and end with ]}. "
+                         + "Do not emit examples, separate objects or commentary. Make all options similar in register, specificity, "
+                         + "length and grammatical fit. Check that no other question, common knowledge or distinctive wording gives away the answer.";
+
+            var fingerprint = AiccHash.Sha256Hex(prompt + pack[AiccRdFiles.ItemIo]);
+            if (checkpoint[batch.Role] is JsonObject saved)
+            {
+                if (Str(saved, "fingerprint") != fingerprint || saved["items"] is not JsonArray prior || prior.Count != batch.Count)
+                    throw ApiException.Conflict("aicc_rd_batch_changed", "The saved questions no longer match the writing instructions. Review the source pack before resuming.");
+                foreach (var item in prior) items.Add(item!.DeepClone());
+                continue;
+            }
 
             var written = await AskAsync(ctx, AiccPurposes.Generation, batch.Role, AiccRdModels.Writer(ctx.Bundle), prompt, pack[AiccRdFiles.ItemIo], prefix.Length, reply =>
             {
@@ -269,7 +282,7 @@ public sealed class AiccRdItemsStep(IAiccRdSourceService source, IAiccModelCalle
                 // Numbers must be distinct: they become the item ids the solver answers by.
                 if (own.Count == 0 || own.Any(i => Int(i, "number") is null || string.IsNullOrWhiteSpace(Str(i["revised"], "stem")) || string.IsNullOrWhiteSpace(Str(i["revised"], "key")))
                     || own.Select(i => Int(i, "number")).Distinct().Count() != own.Count) return null;
-                if (part.ChoiceType is null) return !part.Listening || own.Count == batch.Count ? own : null;
+                if (part.ChoiceType is null) return own.Count == batch.Count ? own : null;
                 return own.Count == batch.Count && own.All(i => i["revised"] is JsonObject r && r["options"] is JsonObject options && options.Count == part.Options
                     && TextLetter(Str(r, "key")) is { } letter && options.ContainsKey(letter)) ? own : null;
             }, ct);
@@ -294,6 +307,16 @@ public sealed class AiccRdItemsStep(IAiccRdSourceService source, IAiccModelCalle
                     ["distractors"] = i["distractors"]?.DeepClone(),
                     ["gs"] = new JsonObject { ["status"] = "DRAFT", ["evidence_record"] = i["evidence_record"]?.DeepClone() },
                 });
+            }
+            if (batches.Count > 1)
+            {
+                checkpoint[batch.Role] = new JsonObject
+                {
+                    ["fingerprint"] = fingerprint,
+                    ["items"] = new JsonArray(items.TakeLast(batch.Count).Select(i => i!.DeepClone()).ToArray()),
+                };
+                ctx.Step.OutputJson = checkpoint.ToJsonString();
+                await db.SaveChangesAsync(ct);
             }
         }
 
@@ -415,7 +438,7 @@ public sealed class AiccRdValidateStep(
             .Select(l => new { l.InputUnits, l.OutputUnits, l.EstimatedCostUsd, l.ActualChargeUsd })
             .ToListAsync(ct);
         RecordCost(paper, calls.Count, calls.Sum(c => c.InputUnits), calls.Sum(c => c.OutputUnits), calls.Sum(c => c.EstimatedCostUsd),
-            calls.Any(c => c.ActualChargeUsd is not null) ? calls.Sum(c => c.ActualChargeUsd ?? 0m) : null);
+            calls.Count > 0 && calls.All(c => c.ActualChargeUsd is not null) ? calls.Sum(c => c.ActualChargeUsd) : null);
         var (verdict, checks, matrix) = AiccRdReport.Evaluate(paper, state["blueprint"], pack[AiccRdFiles.Rules], pack[AiccRdFiles.PaperSchema]);
 
         var part = PartOf(state);
@@ -449,7 +472,7 @@ public sealed class AiccRdValidateStep(
         var items = Objects(paper["items"]);
         paper["cost"] = new JsonObject
         {
-            ["method"] = "Calls recorded for this part's blueprint and writing jobs; each question carries an even share.",
+            ["method"] = "Calls recorded for this job and its linked plan, if any. Each question carries an even share.",
             ["model_calls"] = calls,
             ["input_units"] = inputUnits,
             ["output_units"] = outputUnits,

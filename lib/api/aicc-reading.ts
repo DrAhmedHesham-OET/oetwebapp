@@ -98,8 +98,8 @@ const factoryApi = (base: string) => ({
   // Renders three PDFs and imports them, so it gets a longer wait and is never sent twice by itself.
   draftPaper: (input: { versionA: string; versionB: string; versionC: string }) =>
     apiClient.request<RdDraftPaper>(`${base}/draft-paper`, { method: 'POST', body: JSON.stringify(input) }, { json: true, maxRetries: 0, timeoutMs: 180000 }),
-  correctPartC: (versionId: string, edits: unknown[]) =>
-    apiClient.post<{ jobId: string }>(`${base}/versions/${encodeURIComponent(versionId)}/correct-part-c`, edits),
+  correct: (versionId: string, edits: unknown[]) =>
+    apiClient.post<{ jobId: string }>(`${base}/versions/${encodeURIComponent(versionId)}/correct`, edits),
   version: (versionId: string) => apiClient.get<RdVersion>(`${base}/versions/${encodeURIComponent(versionId)}`),
   recordDifficulty: (paperId: string, review: { partA: boolean; partB: boolean; partC: boolean; whole: boolean; evidence: string }) =>
     apiClient.post<{ recorded: boolean }>(`${base}/draft-paper/${encodeURIComponent(paperId)}/difficulty`, review),

@@ -413,8 +413,7 @@ function ResultCard({ skill, versionId, reloadJobs }: { skill: RdSkill; versionI
       <CardHeader>
         <CardTitle>Result</CardTitle>
         <CardDescription>
-          A rule passes only when the code checks all of it. HOLD means a person still has to judge it. Drafts are marked DRAFT - NOT APPROVED and nothing is
-          published to learners.
+          Resolve automatic checks on HOLD before recording a pass. Reviewers assess the remaining rules in the matrix. Drafts stay hidden from learners.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3 text-sm">
@@ -437,18 +436,19 @@ function ResultCard({ skill, versionId, reloadJobs }: { skill: RdSkill; versionI
                 )),
               )}
             </div>
-            {canEdit && skill === 'reading' && items[0]?.part === 'C' ? (
+            {canEdit && items.length > 0 ? (
               <details>
-                <summary className="cursor-pointer">Correct Reading Part C</summary>
+                <summary className="cursor-pointer">Correct Part {items[0]?.part}</summary>
                 <label className="block">
                   Changed questions (JSON array)
                   <textarea className={`${fieldClass} mt-1 h-40 font-mono`} value={corrections} onChange={(event) => setCorrections(event.target.value)} />
                 </label>
-                <p>Include number, revised, evidence, rationale and distractors for each changed question. Both paid checks run on all 16 questions. The original draft stays unchanged.</p>
+                <p>Include number, revised, evidence, rationale, distractors and the updated evidence_record for each edit. In positions, give the source text_ref, location and quote. Explain the attraction and failure of each wrong answer.</p>
+                <p>Both paid checks run on the revised part. The original stays unchanged.</p>
                 <Button disabled={!!busy || !corrections.trim()} onClick={() => void act('correct', 'Recheck requested. Follow its progress in Jobs.', async () => {
                   const edits: unknown = JSON.parse(corrections);
                   if (!Array.isArray(edits)) throw new Error('Enter a JSON array of changed questions.');
-                  await api.correctPartC(versionId, edits);
+                  await api.correct(versionId, edits);
                   setCorrections('');
                   reloadJobs();
                 })}>Recheck corrected draft</Button>
