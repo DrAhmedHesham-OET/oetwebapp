@@ -94,11 +94,11 @@ internal static class AiccRdPdf
                         if (texts.Count == 4 && i == 2) column.Item().PageBreak();
                         column.Item().Column(block =>
                         {
-                            block.Spacing(2);
+                            block.Spacing(1);
                             Passage(block, texts[i], booklet: true);
                         });
                     }
-                }));
+                }, margin: 28));
                 document.Page(page => Frame(page, title + " - Question paper", draft, column =>
                 {
                     foreach (var group in questions.GroupBy(q => Str(q, "type") ?? ""))
@@ -236,10 +236,10 @@ internal static class AiccRdPdf
         _ => "Answer each question with a word or short phrase from one of the texts.",
     };
 
-    private static void Frame(PageDescriptor page, string heading, bool draft, Action<ColumnDescriptor> content, bool furniture = true)
+    private static void Frame(PageDescriptor page, string heading, bool draft, Action<ColumnDescriptor> content, bool furniture = true, float margin = 36)
     {
         page.Size(PageSizes.A4);
-        page.Margin(36);
+        page.Margin(margin);
         // Ligatures off so the PDF text layer reads back cleanly, as in the other exports.
         page.DefaultTextStyle(t => t.FontSize(10).FontFamily("Lato").DisableFontFeature("clig").DisableFontFeature("liga"));
         if (draft) page.Background().AlignCenter().AlignMiddle().Rotate(-30).Text("DRAFT - NOT APPROVED").FontSize(60).Bold().FontColor(Colors.Red.Lighten4);
@@ -307,19 +307,20 @@ internal static class AiccRdPdf
                 }
             });
             // The first row is the heading row: printed again on each new page. A row is never cut across two pages.
+            var verticalPadding = booklet ? 1.5f : 3f;
             table.Header(header =>
             {
-                for (var i = 0; i < width; i++) Cell(header.Cell(), rows[0], i, head: true);
+                for (var i = 0; i < width; i++) Cell(header.Cell(), rows[0], i, verticalPadding, head: true);
             });
             foreach (var row in rows.Skip(1))
-                for (var i = 0; i < width; i++) Cell(table.Cell(), row, i);
+                for (var i = 0; i < width; i++) Cell(table.Cell(), row, i, verticalPadding);
         });
     }
 
-    private static void Cell(IContainer cell, string[] row, int i, bool head = false)
+    private static void Cell(IContainer cell, string[] row, int i, float verticalPadding, bool head = false)
     {
         var value = i < row.Length ? row[i] : "";
-        var box = cell.Border(0.5f).BorderColor(Colors.Grey.Lighten1).Padding(3);
+        var box = cell.Border(0.5f).BorderColor(Colors.Grey.Lighten1).PaddingHorizontal(3).PaddingVertical(verticalPadding);
         // A very long cell may still break: kept whole it could outgrow a page and fail the export.
         var text = (value.Length <= 400 ? box.ShowEntire() : box).Text(value);
         if (head) text.Bold();
