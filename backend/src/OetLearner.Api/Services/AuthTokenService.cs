@@ -59,7 +59,13 @@ public sealed class AuthTokenService(
     private readonly AuthTokenOptions _options = authTokenOptions.Value;
     private readonly IRuntimeSettingsProvider? _runtimeSettings = runtimeSettings;
 
-    public IssuedAuthSession IssueSession(AuthenticatedSessionSubject subject, Guid? sessionId = null, Guid? sessionFamilyId = null)
+    public IssuedAuthSession IssueSession(
+        AuthenticatedSessionSubject subject,
+        Guid? sessionId = null,
+        Guid? sessionFamilyId = null,
+        bool isRecording = false,
+        Guid? recordingSessionId = null,
+        DateTimeOffset? expiresAtCap = null)
     {
         var now = timeProvider.GetUtcNow();
         // Token lifetimes are DB-overridable (Wave 4). Token issuance is a
@@ -69,6 +75,11 @@ public sealed class AuthTokenService(
         var (accessLifetime, refreshLifetime) = ResolveTokenLifetimes();
         var accessTokenExpiresAt = now.Add(accessLifetime);
         var refreshTokenExpiresAt = now.Add(refreshLifetime);
+        if (expiresAtCap is { } cap)
+        {
+            if (accessTokenExpiresAt > cap) accessTokenExpiresAt = cap;
+            if (refreshTokenExpiresAt > cap) refreshTokenExpiresAt = cap;
+        }
         var refreshToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
 
         var signingKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_options.AccessTokenSigningKey!));
@@ -98,9 +109,15 @@ public sealed class AuthTokenService(
             claims.Add(new Claim(AuthenticatorEnabledAtClaimType, subject.AuthenticatorEnabledAt.Value.ToString("O")));
         }
 
-        if (subject.AdminPermissions is { Length: > 0 })
+        if (!isRecording && subject.AdminPermissions is { Length: > 0 })
         {
             claims.Add(new Claim(AdminPermissionsClaimType, string.Join(",", subject.AdminPermissions)));
+        }
+
+        if (isRecording && recordingSessionId is not null)
+        {
+            claims.Add(new Claim(RecordingSessionClaims.IsRecording, "true"));
+            claims.Add(new Claim(RecordingSessionClaims.RecordingSessionId, recordingSessionId.Value.ToString()));
         }
 
         if (!string.IsNullOrEmpty(subject.SubscriptionTier))

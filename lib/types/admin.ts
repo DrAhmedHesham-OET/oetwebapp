@@ -271,6 +271,7 @@ export interface AdminUserSecuritySnapshot {
   maxDevicesOverride?: number | null;
   effectiveMaxDevices?: number;
   activeDeviceCount?: number;
+  activeRecordingSessionCount?: number;
 }
 
 export interface AdminUserSubscriptionSnapshot {
@@ -349,6 +350,7 @@ export interface AdminUserDetail {
     canForceSignOut?: boolean;
     canUnlock?: boolean;
     canResendInvite?: boolean;
+    canStartRecordingSession?: boolean;
   };
 }
 

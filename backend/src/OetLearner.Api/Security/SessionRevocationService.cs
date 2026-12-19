@@ -16,11 +16,13 @@ public sealed class SessionRevocationService(
     TimeProvider timeProvider) : ISessionRevocationService
 {
     public async Task<int> RevokeAllFamiliesAsync(
-        string authAccountId, Guid? exceptFamilyId, string reason, CancellationToken ct)
+        string authAccountId, Guid? exceptFamilyId, string reason, CancellationToken ct, bool includeRecordingSessions = true)
     {
         var now = timeProvider.GetUtcNow();
         var tokens = await db.RefreshTokenRecords
-            .Where(t => t.ApplicationUserAccountId == authAccountId && t.RevokedAt == null)
+            .Where(t => t.ApplicationUserAccountId == authAccountId
+                        && t.RevokedAt == null
+                        && (includeRecordingSessions || t.RecordingSessionId == null))
             .ToListAsync(ct);
 
         var familyIds = tokens
@@ -31,10 +33,12 @@ public sealed class SessionRevocationService(
         if (familyIds.Count == 0) return 0;
 
         var familySet = familyIds.ToHashSet();
-        foreach (var token in tokens.Where(t => familySet.Contains(t.FamilyId)))
+        var affectedTokens = tokens.Where(t => familySet.Contains(t.FamilyId)).ToList();
+        foreach (var token in affectedTokens)
         {
             token.RevokedAt = now;
         }
+        await MarkRecordingSessionsEndedAsync(affectedTokens, now, reason, ct);
         // A disconnect must not cancel the security boundary after the
         // revocation decision has been made.
         await db.SaveChangesAsync(CancellationToken.None);
@@ -56,9 +60,11 @@ public sealed class SessionRevocationService(
         {
             token.RevokedAt = now;
         }
+        var isRecordingOnly = tokens.All(t => t.RecordingSessionId.HasValue);
+        await MarkRecordingSessionsEndedAsync(tokens, now, reason, ct);
         await db.SaveChangesAsync(CancellationToken.None);
 
-        await RevokePlaybackAndNotifyAsync(authAccountId, [familyId], reason, ct);
+        await RevokePlaybackAndNotifyAsync(authAccountId, [familyId], reason, ct, skipPlaybackRevoke: isRecordingOnly);
         return true;
     }
 
@@ -88,17 +94,45 @@ public sealed class SessionRevocationService(
         return revoked;
     }
 
+    private async Task MarkRecordingSessionsEndedAsync(
+        IReadOnlyList<RefreshTokenRecord> revokedTokens,
+        DateTimeOffset now,
+        string reason,
+        CancellationToken ct)
+    {
+        var recIds = revokedTokens
+            .Where(t => t.RecordingSessionId.HasValue)
+            .Select(t => t.RecordingSessionId!.Value)
+            .Distinct()
+            .ToList();
+        if (recIds.Count == 0) return;
+
+        var sessions = await db.RecordingSessions
+            .Where(s => recIds.Contains(s.Id) && s.EndedAt == null)
+            .ToListAsync(ct);
+        foreach (var session in sessions)
+        {
+            session.EndedAt = now;
+            session.RevokedAt ??= now;
+            session.EndReason = reason == "admin_revoke"
+                ? RecordingSessionEndReasons.Revoked
+                : RecordingSessionEndReasons.AccountSessionsRevoked;
+        }
+    }
+
     private async Task RevokePlaybackAndNotifyAsync(
-        string authAccountId, IReadOnlyList<Guid> familyIds, string reason, CancellationToken ct)
+        string authAccountId, IReadOnlyList<Guid> familyIds, string reason, CancellationToken ct, bool skipPlaybackRevoke = false)
     {
         // Video playback sessions key on LearnerUser.Id, not the auth-account
         // id these families are keyed on — resolve it once. Null for
         // expert/admin accounts (no video library access), which is fine:
         // there's nothing to revoke there.
-        var learnerId = await db.Users.AsNoTracking()
-            .Where(u => u.AuthAccountId == authAccountId)
-            .Select(u => u.Id)
-            .FirstOrDefaultAsync(CancellationToken.None);
+        var learnerId = skipPlaybackRevoke
+            ? null
+            : await db.Users.AsNoTracking()
+                .Where(u => u.AuthAccountId == authAccountId)
+                .Select(u => u.Id)
+                .FirstOrDefaultAsync(CancellationToken.None);
         if (!string.IsNullOrWhiteSpace(learnerId))
         {
             try

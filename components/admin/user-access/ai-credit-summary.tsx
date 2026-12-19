@@ -235,6 +235,65 @@ export function AiCreditSummary({
         {credits.expiresAt ? new Date(credits.expiresAt).toLocaleString() : 'no expiry'}
         {credits.expiredBecausePassed ? ' · expired because candidate passed OET' : ''}
       </p>
+
+      {credits.transactions.length > 0 ? (
+        <div
+          role="region"
+          aria-label="Recent credit activity"
+          tabIndex={0}
+          className="overflow-x-auto rounded-lg border border-admin-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-primary"
+        >
+          <table className="w-full min-w-[38rem] text-left text-xs">
+            <caption className="bg-admin-bg-subtle px-3 py-2 text-left text-2xs font-semibold uppercase tracking-wide text-admin-fg-muted">
+              Recent credit activity
+            </caption>
+            <thead className="border-t border-admin-border bg-admin-bg-subtle text-2xs uppercase tracking-wide text-admin-fg-muted">
+              <tr>
+                <th scope="col" className="px-3 py-1.5 font-medium">When</th>
+                <th scope="col" className="px-3 py-1.5 font-medium">Activity</th>
+                <th scope="col" className="px-3 py-1.5 font-medium">Source</th>
+                <th scope="col" className="px-3 py-1.5 text-right font-medium">Delta</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-admin-border">
+              {credits.transactions.slice(0, 20).map((tx) => {
+                const delta =
+                  (tx.sharedCreditsDelta ?? 0)
+                  + tx.flexibleCreditsDelta
+                  + tx.writingOnlyCreditsDelta
+                  + tx.speakingOnlyCreditsDelta
+                  + tx.listeningTestsDelta
+                  + tx.readingTestsDelta
+                  + tx.mockExamsDelta;
+                return (
+                  <tr key={tx.id}>
+                    <td className="whitespace-nowrap px-3 py-2 tabular-nums text-admin-fg-muted">
+                      {new Date(tx.createdAt).toLocaleString()}
+                    </td>
+                    <td className="px-3 py-2 text-admin-fg-strong">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span>{tx.description || tx.reason}</span>
+                        {tx.recordingSessionId ? (
+                          <span
+                            className="inline-flex items-center rounded-full bg-[var(--admin-warning-tint)] px-1.5 py-0.5 text-3xs font-semibold uppercase tracking-wide text-[var(--admin-warning-active)]"
+                            title={`Recording session ${tx.recordingSessionId}`}
+                          >
+                            Recording
+                          </span>
+                        ) : null}
+                      </div>
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2 text-admin-fg-muted">{tx.reason}</td>
+                    <td className="whitespace-nowrap px-3 py-2 text-right font-medium tabular-nums text-admin-fg-strong">
+                      {delta > 0 ? `+${delta}` : delta}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
     </div>
   );
 }

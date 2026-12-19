@@ -59,6 +59,7 @@ export function mapAiPackageCreditSnapshot(data: ApiRecord): AiPackageCreditSnap
       validFrom: toNullableString(item.validFrom),
       expiresAt: toNullableString(item.expiresAt),
       createdAt: String(item.createdAt ?? ''),
+      recordingSessionId: toNullableString(item.recordingSessionId),
     })),
     creditsGranted: Number(data.creditsGranted ?? 0),
     creditsUsed: Number(data.creditsUsed ?? 0),
@@ -88,6 +89,7 @@ export function mapAiPackageCreditSnapshot(data: ApiRecord): AiPackageCreditSnap
       authorizingPackage: toNullableString(item.authorizingPackage),
       creditsUsed: Number(item.creditsUsed ?? 0),
       remainingAfterStart: Number(item.remainingAfterStart ?? 0),
+      recordingSessionId: toNullableString(item.recordingSessionId),
     })),
   };
 }

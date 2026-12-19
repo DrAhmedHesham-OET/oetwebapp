@@ -247,7 +247,8 @@ public partial class AdminService
                         && authAccount.EmailVerifiedAt is null,
                     canForceSignOut = (security?.ActiveSessionCount ?? 0) > 0,
                     canUnlock = security?.LockedOut ?? false,
-                    canResendInvite = CanResendInvite(authAccount, status)
+                    canResendInvite = CanResendInvite(authAccount, status),
+                    canStartRecordingSession = authAccount is not null && status is ActiveUserStatus
                 }
             };
         }
@@ -292,7 +293,8 @@ public partial class AdminService
                         && authAccount.EmailVerifiedAt is null,
                     canForceSignOut = (security?.ActiveSessionCount ?? 0) > 0,
                     canUnlock = security?.LockedOut ?? false,
-                    canResendInvite = CanResendInvite(authAccount, status)
+                    canResendInvite = CanResendInvite(authAccount, status),
+                    canStartRecordingSession = authAccount is not null && status is ActiveUserStatus
                 }
             };
         }
@@ -328,7 +330,8 @@ public partial class AdminService
                     canVerifyEmail = status is not DeletedUserStatus && adminAccount.EmailVerifiedAt is null,
                     canForceSignOut = (security?.ActiveSessionCount ?? 0) > 0,
                     canUnlock = security?.LockedOut ?? false,
-                    canResendInvite = CanResendInvite(adminAccount, status)
+                    canResendInvite = CanResendInvite(adminAccount, status),
+                    canStartRecordingSession = status is ActiveUserStatus
                 }
             };
         }
@@ -1947,7 +1950,8 @@ public partial class AdminService
         bool DeviceVerificationExempt,
         int? MaxDevicesOverride,
         int EffectiveMaxDevices,
-        int ActiveDeviceCount);
+        int ActiveDeviceCount,
+        int ActiveRecordingSessionCount = 0);
 
     private async Task<AdminUserSecuritySnapshot?> BuildSecuritySnapshotAsync(
         ApplicationUserAccount? authAccount,
@@ -1968,11 +1972,13 @@ public partial class AdminService
                 t.CreatedAt,
                 t.IpAddress,
                 t.DeviceInfo,
+                t.RecordingSessionId,
             })
             .ToListAsync(ct);
 
         var activeCount = sessions.Count;
-        var latest = sessions.FirstOrDefault();
+        var activeRecordingCount = sessions.Count(s => s.RecordingSessionId.HasValue);
+        var latest = sessions.FirstOrDefault(s => !s.RecordingSessionId.HasValue) ?? sessions.FirstOrDefault();
         var activeDeviceCount = await db.TrustedDevices.AsNoTracking()
             .Where(d => d.ApplicationUserAccountId == authAccount.Id && d.RevokedAt == null)
             .Select(d => d.DeviceId)
@@ -2004,7 +2010,8 @@ public partial class AdminService
             DeviceVerificationExempt: deviceVerificationExempt,
             MaxDevicesOverride: authAccount.MaxDevicesOverride,
             EffectiveMaxDevices: effectiveMaxDevices,
-            ActiveDeviceCount: activeDeviceCount);
+            ActiveDeviceCount: activeDeviceCount,
+            ActiveRecordingSessionCount: activeRecordingCount);
     }
 
     private async Task<object?> BuildLearnerSubscriptionAsync(string userId, CancellationToken ct)

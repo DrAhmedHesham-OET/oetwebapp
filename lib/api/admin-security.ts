@@ -64,6 +64,8 @@ export interface AdminSecuritySession {
   expiresAt: string;
   deviceId: string | null;
   platform: string | null;
+  isRecording?: boolean;
+  recordingSessionId?: string | null;
 }
 
 export interface AdminSecurityDevice {

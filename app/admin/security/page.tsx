@@ -4,6 +4,7 @@ import { Suspense, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { AlertCircle, AlertTriangle, Info, ShieldAlert } from 'lucide-react';
 import { HubTabs, type HubTab } from '@/components/admin/hub-tabs';
+import { GlobalRecordingSessionsPanel } from '@/components/admin/security/recording-sessions-panel';
 import { AdminTableLayout } from '@/components/admin/layout/admin-table-layout';
 import { Card, CardContent } from '@/components/admin/ui/card';
 import { EmptyState } from '@/components/admin/ui/empty-state';
@@ -47,6 +48,8 @@ const KIND_OPTIONS = [
   'playback.session_started', 'playback.sessions_revoked',
   'risk.country_changed', 'risk.impossible_travel', 'risk.step_up_required', 'risk.sign_in_blocked',
   'admin.session_revoked', 'admin.device_reset', 'admin.device_limit_override', 'admin.account_suspended', 'admin.playback_blocked',
+  'recording.session_started', 'recording.session_claimed', 'recording.session_revoked', 'recording.session_ended',
+  'recording.session_blocked_action', 'recording.client_created', 'recording.client_revoked',
 ];
 
 function maskDeviceId(value: string): string {
@@ -335,6 +338,7 @@ function AdminSecurityPageInner() {
   const tabs: HubTab[] = [
     { id: 'events', label: 'Events', render: () => eventsPanel },
     { id: 'policy', label: 'Device policy', render: () => policyPanel },
+    { id: 'recording', label: 'Recording sessions', render: () => <GlobalRecordingSessionsPanel /> },
   ];
 
   return (

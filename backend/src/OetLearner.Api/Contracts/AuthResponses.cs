@@ -22,7 +22,12 @@ public sealed record CurrentUserResponse(
     // Ads funnel (1 Dec 2026): true only for an account the ads checkout created whose registration is not finished, so the app
     // can send it to /complete-registration; omitted from the JSON for every other account.
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    bool? AccountSetupPending = null);
+    bool? AccountSetupPending = null,
+    // Set only inside an admin-issued recording session; omitted for ordinary sessions.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    bool? IsRecording = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    DateTimeOffset? RecordingExpiresAt = null);
 
 public sealed record AuthSessionResponse(
     string AccessToken,

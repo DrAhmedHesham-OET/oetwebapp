@@ -111,6 +111,9 @@ public class AiPackageCreditTransaction
 
     [MaxLength(64)]
     public string? CreatedByAdminId { get; set; }
+
+    /// <summary>Set when this credit movement occurred inside an admin-issued recording session.</summary>
+    public Guid? RecordingSessionId { get; set; }
 }
 
 [Index(nameof(UserId), nameof(Expired), nameof(ExpiresAt))]

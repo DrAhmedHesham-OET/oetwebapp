@@ -580,12 +580,89 @@ public sealed partial class AuthService(
         refreshToken.RevokedAt = now;
 
         var account = refreshToken.ApplicationUserAccount;
+        if (refreshToken.RecordingSessionId is { } recId)
+        {
+            return await RefreshRecordingSessionAsync(refreshToken, account, recId, now, cancellationToken);
+        }
+
         var authenticatedLearner = await EnsureAccountCanAuthenticateAsync(account, cancellationToken);
         var subject = await ResolveSubjectAsync(account, cancellationToken, authenticatedLearner);
         var session = await CreateSessionCoreAsync(account, subject, cancellationToken, refreshToken.FamilyId);
 
         await db.SaveChangesAsync(cancellationToken);
         return session;
+    }
+
+    internal async Task<AuthenticatedSessionSubject> ResolveSubjectForRecordingAsync(
+        ApplicationUserAccount account,
+        CancellationToken cancellationToken)
+    {
+        var authenticatedLearner = await EnsureAccountCanAuthenticateAsync(account, cancellationToken);
+        return await ResolveSubjectAsync(account, cancellationToken, authenticatedLearner, skipSideEffects: true, stripAdminPermissions: true);
+    }
+
+    private async Task<AuthSessionResponse> RefreshRecordingSessionAsync(
+        RefreshTokenRecord oldToken,
+        ApplicationUserAccount account,
+        Guid recordingSessionId,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        var recordingSession = await db.RecordingSessions.AsNoTracking()
+            .FirstOrDefaultAsync(s => s.Id == recordingSessionId, cancellationToken);
+        if (recordingSession is null
+            || recordingSession.RevokedAt is not null
+            || recordingSession.EndedAt is not null
+            || recordingSession.ExpiresAt <= now
+            || !string.Equals(recordingSession.TargetAuthAccountId, account.Id, StringComparison.Ordinal))
+        {
+            await db.SaveChangesAsync(cancellationToken);
+            throw ApiException.Forbidden("invalid_refresh_token", "This recording session has ended or expired.");
+        }
+
+        var subject = await ResolveSubjectForRecordingAsync(account, cancellationToken);
+        var newSessionId = Guid.NewGuid();
+        var issued = tokenService.IssueSession(
+            subject,
+            sessionId: newSessionId,
+            sessionFamilyId: oldToken.FamilyId,
+            isRecording: true,
+            recordingSessionId: recordingSession.Id,
+            expiresAtCap: recordingSession.ExpiresAt);
+
+        db.RefreshTokenRecords.Add(new RefreshTokenRecord
+        {
+            Id = newSessionId,
+            ApplicationUserAccountId = account.Id,
+            TokenHash = issued.RefreshTokenHash,
+            FamilyId = oldToken.FamilyId,
+            ExpiresAt = recordingSession.ExpiresAt,
+            CreatedAt = now,
+            LastUsedAt = now,
+            DeviceInfo = oldToken.DeviceInfo,
+            IpAddress = oldToken.IpAddress,
+            CountryCode = oldToken.CountryCode,
+            DeviceId = null,
+            Platform = "recording",
+            RecordingSessionId = recordingSession.Id,
+        });
+
+        await db.SaveChangesAsync(cancellationToken);
+        SetRefreshCookie(issued.RefreshToken, recordingSession.ExpiresAt);
+        SetRecordingHintCookies(recordingSession.ExpiresAt);
+
+        var currentUser = BuildCurrentUserResponse(subject) with
+        {
+            AdminPermissions = null,
+            IsRecording = true,
+            RecordingExpiresAt = recordingSession.ExpiresAt,
+        };
+        return new AuthSessionResponse(
+            issued.AccessToken,
+            RefreshToken: null,
+            issued.AccessTokenExpiresAt,
+            recordingSession.ExpiresAt,
+            currentUser);
     }
 
     public async Task<OtpChallengeResponse> SendEmailVerificationOtpAsync(SendEmailOtpRequest request, CancellationToken cancellationToken = default)
@@ -708,9 +785,14 @@ public sealed partial class AuthService(
     private async Task<        AuthenticatedSessionSubject> ResolveSubjectAsync(
         ApplicationUserAccount account,
         CancellationToken cancellationToken,
-        LearnerUser? authenticatedLearner = null)
+        LearnerUser? authenticatedLearner = null,
+        bool skipSideEffects = false,
+        bool stripAdminPermissions = false)
     {
-        await ApplySecurityExemptionAsync(account, cancellationToken, authenticatedLearner?.Email);
+        if (!skipSideEffects)
+        {
+            await ApplySecurityExemptionAsync(account, cancellationToken, authenticatedLearner?.Email);
+        }
 
         if (string.Equals(account.Role, ApplicationUserRoles.Learner, StringComparison.Ordinal))
         {
@@ -747,9 +829,9 @@ public sealed partial class AuthService(
             return await BuildSubjectAsync(account, expert.Id, expert.DisplayName, cancellationToken);
         }
 
-        // Admin: load granular permissions
+        // Admin: load granular permissions (omitted for recording sessions).
         string[]? adminPerms = null;
-        if (string.Equals(account.Role, ApplicationUserRoles.Admin, StringComparison.Ordinal))
+        if (!stripAdminPermissions && string.Equals(account.Role, ApplicationUserRoles.Admin, StringComparison.Ordinal))
         {
             adminPerms = await db.AdminPermissionGrants
                 .AsNoTracking()

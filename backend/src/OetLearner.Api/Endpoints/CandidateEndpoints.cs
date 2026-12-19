@@ -49,7 +49,7 @@ public static class CandidateEndpoints
         me.MapPost("/presence", async (PresenceBeatRequest request, HttpContext http, CandidatePresenceTracker presence, LearnerDbContext db, TimeProvider clock, CancellationToken ct) =>
         {
             var nextSeconds = Tunables.PresenceHeartbeatSeconds.Value;
-            if (!Tunables.PresenceEnabled.Value) return Results.Ok(new { enabled = false, nextSeconds });
+            if (!Tunables.PresenceEnabled.Value || http.IsRecordingSession()) return Results.Ok(new { enabled = false, nextSeconds });
 
             var userId = CurrentUserId(http);
             var sessionId = string.IsNullOrWhiteSpace(request.SessionId) ? "default" : request.SessionId.Trim();

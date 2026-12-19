@@ -48,15 +48,38 @@ public sealed partial class AuthService
             return;
         }
 
+        if (refreshToken.RecordingSessionId is { } recId)
+        {
+            await EndRecordingSessionOnSignOutAsync(recId, refreshToken.FamilyId, cancellationToken);
+            return;
+        }
+
         await RevokeRefreshTokenFamilyAsync(refreshToken.FamilyId, cancellationToken);
     }
 
     public async Task<CurrentUserResponse> GetCurrentUserAsync(ClaimsPrincipal principal, CancellationToken cancellationToken = default)
     {
         var (account, authenticatedLearner) = await ResolveTrackedAccountFromPrincipalAsync(principal, cancellationToken);
-        var subject = await ResolveSubjectAsync(account, cancellationToken, authenticatedLearner);
+        var isRecording = principal.IsRecordingSession();
+        var subject = await ResolveSubjectAsync(
+            account,
+            cancellationToken,
+            authenticatedLearner,
+            skipSideEffects: isRecording,
+            stripAdminPermissions: isRecording);
 
         var response = BuildCurrentUserResponse(subject);
+        if (isRecording)
+        {
+            var recId = principal.GetRecordingSessionId();
+            DateTimeOffset? recExpiresAt = recId.HasValue
+                ? await db.RecordingSessions.AsNoTracking()
+                    .Where(s => s.Id == recId.Value)
+                    .Select(s => (DateTimeOffset?)s.ExpiresAt)
+                    .FirstOrDefaultAsync(cancellationToken)
+                : null;
+            response = response with { AdminPermissions = null, IsRecording = true, RecordingExpiresAt = recExpiresAt };
+        }
         // Ads funnel (1 Dec 2026): an ads-checkout account whose registration is not finished is sent to /complete-registration.
         var setupPending = await db.LearnerRegistrationProfiles.AsNoTracking()
             .AnyAsync(p => p.ApplicationUserAccountId == account.Id && p.AccountSetupPending, cancellationToken);
@@ -137,7 +160,7 @@ public sealed partial class AuthService
 
         var tokens = await db.RefreshTokenRecords
             .AsNoTracking()
-            .Where(t => t.ApplicationUserAccountId == account.Id && t.RevokedAt == null && t.ExpiresAt > now)
+            .Where(t => t.ApplicationUserAccountId == account.Id && t.RecordingSessionId == null && t.RevokedAt == null && t.ExpiresAt > now)
             .OrderByDescending(t => t.LastUsedAt ?? t.CreatedAt)
             .ToListAsync(cancellationToken);
 
@@ -341,6 +364,91 @@ public sealed partial class AuthService
             SameSite = isLocalDev ? SameSiteMode.Lax : SameSiteMode.None,
             Path = RefreshCookiePath,
         });
+        httpContext.Response.Cookies.Delete("oet_rec", new CookieOptions
+        {
+            HttpOnly = false,
+            Secure = !isLocalDev,
+            SameSite = SameSiteMode.Lax,
+            Path = RefreshCookiePath,
+        });
+    }
+
+    private void SetRecordingHintCookies(DateTimeOffset expires)
+    {
+        var httpContext = httpContextAccessor.HttpContext;
+        if (httpContext is null) return;
+        var isLocalDev = IsLocalhostDevelopmentRequest(httpContext);
+        httpContext.Response.Cookies.Append("oet_auth", "1", new CookieOptions
+        {
+            HttpOnly = false,
+            Secure = !isLocalDev,
+            SameSite = SameSiteMode.Lax,
+            Path = RefreshCookiePath,
+            Expires = expires,
+            IsEssential = true,
+        });
+        httpContext.Response.Cookies.Append("oet_rec", "1", new CookieOptions
+        {
+            HttpOnly = false,
+            Secure = !isLocalDev,
+            SameSite = SameSiteMode.Lax,
+            Path = RefreshCookiePath,
+            Expires = expires,
+            IsEssential = true,
+        });
+    }
+
+    private async Task EndRecordingSessionOnSignOutAsync(Guid recordingSessionId, Guid familyId, CancellationToken cancellationToken)
+    {
+        var now = timeProvider.GetUtcNow();
+        var tokens = await db.RefreshTokenRecords
+            .Where(t => t.FamilyId == familyId && t.RevokedAt == null)
+            .ToListAsync(cancellationToken);
+        foreach (var token in tokens)
+        {
+            token.RevokedAt = now;
+        }
+
+        var session = await db.RecordingSessions.FirstOrDefaultAsync(s => s.Id == recordingSessionId, cancellationToken);
+        if (session is not null && session.EndedAt is null)
+        {
+            session.EndedAt = now;
+            session.RevokedAt ??= now;
+            session.EndReason = RecordingSessionEndReasons.SignedOut;
+            db.AuditEvents.Add(new AuditEvent
+            {
+                Id = $"AUD-{Guid.NewGuid():N}",
+                OccurredAt = now,
+                ActorId = session.TargetAuthAccountId,
+                ActorName = "Recording session",
+                Action = "Recording Session Ended",
+                ResourceType = "User",
+                ResourceId = session.TargetUserId,
+                Details = $"[Recording] Recording session {session.Id} for {session.TargetEmail} signed out.",
+            });
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+        if (httpContextAccessor.HttpContext is { } httpContext)
+        {
+            var isLocalDev = IsLocalhostDevelopmentRequest(httpContext);
+            httpContext.Response.Cookies.Delete("oet_auth", new CookieOptions
+            {
+                HttpOnly = false,
+                Secure = !isLocalDev,
+                SameSite = SameSiteMode.Lax,
+                Path = RefreshCookiePath,
+            });
+        }
+        if (session is not null)
+        {
+            await securityEventLogger.TryLogAsync(
+                session.TargetAuthAccountId,
+                SecurityEventKinds.RecordingSessionEnded,
+                sessionFamilyId: familyId,
+                details: new { recordingSessionId = session.Id, endReason = RecordingSessionEndReasons.SignedOut },
+                cancellationToken: cancellationToken);
+        }
     }
 
     private async Task<string?> ResolveDeviceIdForRequestAsync(
@@ -427,6 +535,12 @@ public sealed partial class AuthService
         if (refreshToken is null)
         {
             return false;
+        }
+
+        if (refreshToken.RecordingSessionId is { } recId)
+        {
+            await EndRecordingSessionOnSignOutAsync(recId, refreshToken.FamilyId, cancellationToken);
+            return true;
         }
 
         await RevokeRefreshTokenFamilyAsync(refreshToken.FamilyId, cancellationToken);
@@ -783,7 +897,7 @@ public sealed partial class AuthService
                 && (securitySettings.SingleActiveSessionEnabled || securitySettings.TrustedDeviceRequired))
             {
                 await sessionRevocationService.RevokeAllFamiliesAsync(
-                    account.Id, exceptFamilyId: resolvedFamilyId, reason: "new_sign_in", cancellationToken);
+                    account.Id, exceptFamilyId: resolvedFamilyId, reason: "new_sign_in", cancellationToken, includeRecordingSessions: false);
             }
         }
 

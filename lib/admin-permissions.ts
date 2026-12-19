@@ -37,6 +37,8 @@ export const AdminPermission = {
   SecurityRead: 'security:read',
   /** Security spec §4.4: revoke a session/device or block playback for an account. */
   SecurityWrite: 'security:write',
+  /** Start and revoke short-lived recording sessions and manage recording-client credentials. */
+  RecordingSessions: 'security:recording',
   /** Marketing Analytics: view the reports (never candidate personal data). */
   MarketingAnalyticsRead: 'marketing:analytics_read',
   /** Marketing Analytics: download the aggregated (agency level) exports. */

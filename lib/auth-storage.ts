@@ -54,6 +54,7 @@ export function setAuthIndicatorCookie(): void {
 export function clearAuthIndicatorCookie(): void {
   if (typeof document === 'undefined') return;
   document.cookie = `${AUTH_INDICATOR_COOKIE}=; path=/; max-age=0; SameSite=Lax`;
+  document.cookie = 'oet_rec=; path=/; max-age=0; SameSite=Lax';
   writeAuthHintCookie(false);
 }
 

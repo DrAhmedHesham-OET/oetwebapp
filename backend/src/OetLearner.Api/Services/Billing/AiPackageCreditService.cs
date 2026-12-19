@@ -1,5 +1,6 @@
 ﻿using System.Data;
 using System.Text.Json;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using OetLearner.Api.Data;
@@ -7,7 +8,10 @@ using OetLearner.Api.Domain;
 
 namespace OetLearner.Api.Services.Billing;
 
-public sealed partial class AiPackageCreditService(LearnerDbContext db, ILogger<AiPackageCreditService> logger) : IAiPackageCreditService
+public sealed partial class AiPackageCreditService(
+    LearnerDbContext db,
+    ILogger<AiPackageCreditService> logger,
+    IHttpContextAccessor? httpContextAccessor = null) : IAiPackageCreditService
 {
     private const string NoCreditsMessage =
         "You do not have enough credits to start this activity. Please purchase another package or upgrade your plan.";

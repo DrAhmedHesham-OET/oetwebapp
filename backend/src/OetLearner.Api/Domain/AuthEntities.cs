@@ -118,6 +118,9 @@ public class RefreshTokenRecord
     [MaxLength(64)]
     public string? AppVersion { get; set; }
 
+    /// <summary>Set when this refresh-token family belongs to an admin-issued recording session.</summary>
+    public Guid? RecordingSessionId { get; set; }
+
     public ApplicationUserAccount ApplicationUserAccount { get; set; } = default!;
 }
 
@@ -311,6 +314,8 @@ public static class AdminPermissions
     /// <summary>Security spec §4.4: revoke a session/device, reset a user's
     /// trusted device, or block playback immediately.</summary>
     public const string SecurityWrite = "security:write";
+    /// <summary>Start and revoke short-lived recording sessions for any account and manage recording-client credentials.</summary>
+    public const string RecordingSessions = "security:recording";
     public const string CustomerSupportRead = "support:ticket_read";
     public const string CustomerSupportWrite = "support:ticket_write";
 
@@ -350,7 +355,7 @@ public static class AdminPermissions
         UsersRead, UsersWrite,
         ReviewOps, QualityAnalytics, AiConfig,
         FeatureFlags, Notifications, AuditLogs, SystemAdmin,
-        ManagePermissions, SecurityRead, SecurityWrite,
+        ManagePermissions, SecurityRead, SecurityWrite, RecordingSessions,
         CustomerSupportRead, CustomerSupportWrite,
         MarketingAnalyticsRead, MarketingAnalyticsExport,
         UsersExport, UsersExportMarketing,

@@ -791,10 +791,11 @@ void ConfigureJwtBearer(JwtBearerOptions options)
     {
         OnMessageReceived = context =>
         {
-            // Remote-worker node tokens (orw1_...) and the fleet-service credential (ofs1_...) are NOT JWTs (they carry no dot).
-            // Never let the learner JWT pipeline parse them: it would log a failure per request, and nothing here may reach
-            // OnTokenValidated's account-liveness query for them. Their own schemes authenticate them.
-            if (OetLearner.Api.Services.RemoteJobs.RemoteTokenFormat.LooksLikeRemoteToken(context.Request.Headers.Authorization.ToString()))
+            // Remote-worker node tokens (orw1_...), fleet-service credentials (ofs1_...), and recording-client credentials (orc1_...)
+            // are NOT JWTs (they carry no dot). Skip JwtBearer parsing so their own handlers validate them without log noise.
+            var authHeader = context.Request.Headers.Authorization.ToString();
+            if (OetLearner.Api.Services.RemoteJobs.RemoteTokenFormat.LooksLikeRemoteToken(authHeader)
+                || OetLearner.Api.Domain.RecordingTokenFormat.LooksLikeRecordingClientToken(authHeader))
             {
                 context.NoResult();
                 return Task.CompletedTask;
@@ -840,6 +841,56 @@ void ConfigureJwtBearer(JwtBearerOptions options)
                 ? parsedFamilyId
                 : (Guid?)null;
 
+            // Recording sessions bypass UserStateCache so revoke is immediate and expiry hits at the exact timestamp (no skew grace).
+            var isRecordingClaim = string.Equals(
+                principal?.FindFirst(OetLearner.Api.Domain.RecordingSessionClaims.IsRecording)?.Value,
+                "true",
+                StringComparison.Ordinal);
+            var recordingSessionClaim = principal?.FindFirst(OetLearner.Api.Domain.RecordingSessionClaims.RecordingSessionId)?.Value;
+            var recordingSessionId = Guid.TryParse(recordingSessionClaim, out var parsedRecId)
+                ? parsedRecId
+                : (Guid?)null;
+            if (isRecordingClaim || recordingSessionId.HasValue)
+            {
+                if (!isRecordingClaim || !recordingSessionId.HasValue || !sessionFamilyId.HasValue)
+                {
+                    context.Fail("recording_session_invalid");
+                    return;
+                }
+
+                var recRow = await db.RecordingSessions.AsNoTracking()
+                    .Where(s => s.Id == recordingSessionId.Value)
+                    .Select(s => new { s.TargetAuthAccountId, s.SessionFamilyId, s.RevokedAt, s.EndedAt, s.ExpiresAt })
+                    .SingleOrDefaultAsync(context.HttpContext.RequestAborted);
+                if (recRow is null
+                    || !string.Equals(recRow.TargetAuthAccountId, authAccountId, StringComparison.Ordinal)
+                    || recRow.SessionFamilyId != sessionFamilyId.Value
+                    || recRow.RevokedAt is not null
+                    || recRow.EndedAt is not null)
+                {
+                    await securityEventLogger.TryLogAsync(
+                        authAccountId,
+                        SecurityEventKinds.AuthTokenRejected,
+                        sessionFamilyId: sessionFamilyId,
+                        details: new { reason = "recording_session_revoked", recordingSessionId },
+                        cancellationToken: context.HttpContext.RequestAborted);
+                    context.Fail("recording_session_revoked");
+                    return;
+                }
+
+                if (recRow.ExpiresAt <= now)
+                {
+                    await securityEventLogger.TryLogAsync(
+                        authAccountId,
+                        SecurityEventKinds.AuthTokenRejected,
+                        sessionFamilyId: sessionFamilyId,
+                        details: new { reason = "recording_session_expired", recordingSessionId },
+                        cancellationToken: context.HttpContext.RequestAborted);
+                    context.Fail("recording_session_expired");
+                    return;
+                }
+            }
+
             // Owner-approved (2026-10-05): a per-process 15 s cache of this liveness row, so a
             // busy learner stops paying one database round trip per request. Only an ACCEPTED
             // state is ever stored (a denial is always re-read), the learner access expiry is
@@ -853,14 +904,15 @@ void ConfigureJwtBearer(JwtBearerOptions options)
             var cacheReadToken = default(UserStateReadToken);
             JwtAccountState? accountState = null;
             var cacheable = false;
-            if (userStateCache.TryGet(UserStateCacheKinds.JwtAccount, cacheSubject, cacheVariant, out JwtAccountState? cachedState)
+            if (!isRecordingClaim
+                && userStateCache.TryGet(UserStateCacheKinds.JwtAccount, cacheSubject, cacheVariant, out JwtAccountState? cachedState)
                 && cachedState is not null)
             {
                 accountState = cachedState;
             }
             else
             {
-                cacheable = userStateCache.IsEnabled;
+                cacheable = !isRecordingClaim && userStateCache.IsEnabled;
                 cacheReadToken = userStateCache.BeginRead(cacheSubject);
                 var loadedState = await db.ApplicationUserAccounts
                     .AsNoTracking()
@@ -1207,6 +1259,9 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy("AdminSecurityWrite", policy => policy
         .RequireAuthenticatedUser().RequireRole("admin")
         .RequireAssertion(ctx => HasAdminPermission(ctx, "security:write", "system_admin")));
+    options.AddPolicy("AdminRecordingSessions", policy => policy
+        .RequireAuthenticatedUser().RequireRole("admin")
+        .RequireAssertion(ctx => HasAdminPermission(ctx, "security:recording", "system_admin")));
     options.AddPolicy("AdminCustomerSupportRead", policy => policy
         .RequireAuthenticatedUser().RequireRole("admin")
         .RequireAssertion(ctx => HasAdminPermission(ctx, "support:ticket_read", "system_admin")));
@@ -1540,6 +1595,7 @@ builder.Services.AddScoped<AdminAlertService>();
 builder.Services.AddScoped<LearnerActionsService>();
 builder.Services.AddScoped<AdminService>();
 builder.Services.AddScoped<AdminSecurityService>();
+builder.Services.AddScoped<OetLearner.Api.Services.Security.RecordingSessionService>();
 builder.Services.AddScoped<CustomerSupportCaseService>();
 builder.Services.AddScoped<AnswerKeyReportService>();
 builder.Services.AddScoped<OetLearner.Api.Services.Billing.ExamFormatChangeService>();
@@ -3436,6 +3492,7 @@ if (remoteJobsPostgres && !oetRunModeIsWorker)
 
 app.UseAuthentication();
 app.UseRateLimiter();
+app.UseMiddleware<OetLearner.Api.Security.RecordingSessionGuardMiddleware>();
 app.UseAuthorization();
 // Forced-update enforcement: reject out-of-date desktop/mobile shells with 426.
 // Inert until an admin enables it; header-gated so the website is never affected.
@@ -3652,6 +3709,7 @@ app.MapVoiceDesignAdminEndpoints();
 app.MapAdminAlertEndpoints();
 app.MapAdminSearchEndpoints();
 app.MapAdminSecurityEndpoints();
+app.MapRecordingSessionEndpoints();
 app.MapCustomerSupportAdminEndpoints();
 app.MapAnswerKeyReportAdminEndpoints();
 app.MapAdminCampaignEndpoints();

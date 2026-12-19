@@ -43,6 +43,12 @@ import { CreditBucketAdjuster } from '@/components/admin/user-access/credit-buck
 import { ManageAccessPanel } from '@/components/admin/user-access/manage-access-panel';
 import { SamiAccessCard } from '@/components/admin/user-access/sami-access-card';
 import { QuickGrantModal } from '@/components/admin/user-access/quick-grant-modal';
+import {
+  RecordingSessionActiveBanner,
+  StartRecordingSessionModal,
+  UserRecordingSessionsPanel,
+  useCanManageRecordingSessions,
+} from '@/components/admin/security/recording-sessions-panel';
 import type { AiPackageCreditSnapshot } from '@/lib/billing-types';
 import type { GrantUserPackageInput, UserAccessSubscriptionRow } from '@/lib/api/user-access-packages';
 import {
@@ -88,6 +94,11 @@ import {
   type AdminSecurityDevice,
   type AdminSecuritySession,
 } from '@/lib/api/admin-security';
+import {
+  fetchRecordingSessions,
+  revokeRecordingSession,
+  type RecordingSessionSummary,
+} from '@/lib/api/recording-sessions';
 import { readErrorMessage } from '@/lib/read-error-message';
 import { TARGET_COUNTRY_OPTIONS } from '@/lib/auth/target-countries';
 import { useAdminAuth } from '@/lib/hooks/use-admin-auth';
@@ -224,6 +235,7 @@ function UserDetailPageInner() {
   const router = useRouter();
   const userId = params?.id ?? '';
   const { isAuthenticated, role } = useAdminAuth();
+  const canManageRecording = useCanManageRecordingSessions();
   const [pageStatus, setPageStatus] = useState<PageStatus>('loading');
   const [retryNonce, setRetryNonce] = useState(0);
   const [user, setUser] = useState<AdminUserDetail | null>(null);
@@ -255,6 +267,36 @@ function UserDetailPageInner() {
   const [securityDevices, setSecurityDevices] = useState<AdminSecurityDevice[]>([]);
   const [playbackSessions, setPlaybackSessions] = useState<AdminPlaybackSession[]>([]);
   const [isLoadingSecurityDetail, setIsLoadingSecurityDetail] = useState(false);
+  const [recordingSessions, setRecordingSessions] = useState<RecordingSessionSummary[]>([]);
+  const [recordingLoading, setRecordingLoading] = useState(false);
+  const [recordingError, setRecordingError] = useState<string | null>(null);
+  const [isRecordingModalOpen, setIsRecordingModalOpen] = useState(false);
+  const [revokingRecordingId, setRevokingRecordingId] = useState<string | null>(null);
+
+  const hasLinkedAuthAccount = Boolean(user?.security);
+  const refreshRecordingSessions = useCallback(async (targetUserId: string) => {
+    setRecordingLoading(true);
+    setRecordingError(null);
+    try {
+      const rows = await fetchRecordingSessions({ userId: targetUserId, limit: 50 });
+      setRecordingSessions(rows);
+    } catch (error) {
+      console.error(error);
+      setRecordingSessions([]);
+      setRecordingError(readErrorMessage(error, 'Could not load recording sessions for this account.'));
+    } finally {
+      setRecordingLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!user?.id || !hasLinkedAuthAccount || !canManageRecording) {
+      setRecordingSessions([]);
+      setRecordingError(null);
+      return;
+    }
+    void refreshRecordingSessions(user.id);
+  }, [user?.id, hasLinkedAuthAccount, canManageRecording, refreshRecordingSessions]);
 
   useEffect(() => {
     if (typeof window !== 'undefined' && window.location.hash === '#access') {
@@ -619,13 +661,36 @@ function UserDetailPageInner() {
     try {
       await revokeAdminUserSession(user.id, familyId);
       setToast({ variant: 'success', message: 'Session revoked.' });
-      const [sessions] = await Promise.all([fetchAdminUserSessions(user.id), reloadUser()]);
+      const [sessions] = await Promise.all([
+        fetchAdminUserSessions(user.id),
+        reloadUser(),
+        canManageRecording ? refreshRecordingSessions(user.id) : Promise.resolve(),
+      ]);
       setSecuritySessions(sessions);
     } catch (error) {
       console.error(error);
       setToast({ variant: 'error', message: readErrorMessage(error, 'Unable to revoke this session.') });
     } finally {
       setIsMutating(false);
+    }
+  }
+
+  async function handleRevokeRecordingSession(sessionId: string) {
+    if (!user) return;
+    setRevokingRecordingId(sessionId);
+    try {
+      await revokeRecordingSession(sessionId);
+      setToast({ variant: 'success', message: 'Recording session revoked. The recorder’s next request will fail.' });
+      await Promise.all([
+        refreshRecordingSessions(user.id),
+        fetchAdminUserSessions(user.id).then(setSecuritySessions).catch(() => undefined),
+        reloadUser().catch(() => undefined),
+      ]);
+    } catch (error) {
+      console.error(error);
+      setToast({ variant: 'error', message: readErrorMessage(error, 'Unable to revoke this recording session.') });
+    } finally {
+      setRevokingRecordingId(null);
     }
   }
 
@@ -1090,6 +1155,12 @@ function UserDetailPageInner() {
                     Resend Invite
                   </Button>
                 ) : null}
+                {canManageRecording && user.availableActions.canStartRecordingSession ? (
+                  <Button variant="outline" onClick={() => setIsRecordingModalOpen(true)} className="gap-2">
+                    <Video className="h-4 w-4" aria-hidden="true" />
+                    Start recording session
+                  </Button>
+                ) : null}
                 {user.availableActions.canForceSignOut ? (
                   <Button variant="outline" onClick={handleForceSignOut} loading={isMutating} className="gap-2">
                     <LogOut className="h-4 w-4" />
@@ -1132,6 +1203,14 @@ function UserDetailPageInner() {
                 ) : null}
               </div>
             </div>
+
+            {canManageRecording ? (
+              <RecordingSessionActiveBanner
+                sessions={recordingSessions}
+                onRevoke={(id) => void handleRevokeRecordingSession(id)}
+                revokingId={revokingRecordingId}
+              />
+            ) : null}
 
             <UserDetailTabs
               tabs={[
@@ -1428,6 +1507,24 @@ function UserDetailPageInner() {
                     <SamiAccessCard userId={user.id} />
                   </SettingsSection>
                 ) : null}
+
+                {user.security && canManageRecording ? (
+                  <SettingsSection
+                    title="Recording sessions"
+                    description="Short-lived, audited sessions for filming video guides."
+                  >
+                    <UserRecordingSessionsPanel
+                      sessions={recordingSessions}
+                      loading={recordingLoading}
+                      error={recordingError}
+                      canManage={canManageRecording}
+                      revokingId={revokingRecordingId}
+                      onRetry={() => void refreshRecordingSessions(user.id)}
+                      onStartClick={() => setIsRecordingModalOpen(true)}
+                      onRevoke={(id) => void handleRevokeRecordingSession(id)}
+                    />
+                  </SettingsSection>
+                ) : null}
             </div>
                 ) },
                 { id: 'activity', label: 'Activity', content: (
@@ -1471,7 +1568,12 @@ function UserDetailPageInner() {
                       </div>
                       <div className="rounded-2xl border border-border/60 bg-admin-bg-subtle p-4">
                         <p className="text-2xs font-semibold uppercase tracking-[0.12em] text-muted">Active sessions</p>
-                        <p className="mt-1 text-sm font-medium text-admin-fg-strong">{user.security.activeSessionCount}</p>
+                        <p className="mt-1 text-sm font-medium text-admin-fg-strong">
+                          {user.security.activeSessionCount}
+                          {(user.security.activeRecordingSessionCount ?? 0) > 0
+                            ? ` (${user.security.activeRecordingSessionCount} Recording)`
+                            : ''}
+                        </p>
                       </div>
                       <div className="rounded-2xl border border-border/60 bg-admin-bg-subtle p-4 md:col-span-2">
                         <p className="text-2xs font-semibold uppercase tracking-[0.12em] text-muted">Last seen</p>
@@ -1511,7 +1613,10 @@ function UserDetailPageInner() {
                                 className="flex items-center justify-between gap-3 rounded-2xl border border-border/60 bg-admin-bg-subtle p-3 text-sm"
                               >
                                 <div className="min-w-0">
-                                  <p className="truncate font-medium text-admin-fg-strong">{session.deviceInfo ?? 'Unknown device'}</p>
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <p className="truncate font-medium text-admin-fg-strong">{session.deviceInfo ?? 'Unknown device'}</p>
+                                    {session.isRecording ? <Badge variant="warning">Recording</Badge> : null}
+                                  </div>
                                   <p className="truncate text-xs text-muted">
                                     {session.ipAddress ?? 'Unknown IP'}
                                     {session.countryCode ? ` - ${session.countryCode}` : ''}
@@ -1708,6 +1813,24 @@ function UserDetailPageInner() {
                         </div>
                       </div>
                     </div>
+                  </SettingsSection>
+                ) : null}
+
+                {user.security && canManageRecording ? (
+                  <SettingsSection
+                    title="Recording sessions"
+                    description="Short-lived, audited sessions for filming video guides."
+                  >
+                    <UserRecordingSessionsPanel
+                      sessions={recordingSessions}
+                      loading={recordingLoading}
+                      error={recordingError}
+                      canManage={canManageRecording}
+                      revokingId={revokingRecordingId}
+                      onRetry={() => void refreshRecordingSessions(user.id)}
+                      onStartClick={() => setIsRecordingModalOpen(true)}
+                      onRevoke={(id) => void handleRevokeRecordingSession(id)}
+                    />
                   </SettingsSection>
                 ) : null}
             </div>
@@ -1968,6 +2091,27 @@ function UserDetailPageInner() {
             void reloadUser();
             void refreshAiCredits(user.id);
             setToast({ variant: 'success', message: `Access updated for ${user.email}.` });
+          }}
+        />
+      ) : null}
+      {user && canManageRecording ? (
+        <StartRecordingSessionModal
+          open={isRecordingModalOpen}
+          onClose={() => setIsRecordingModalOpen(false)}
+          userId={user.id}
+          userEmail={user.email}
+          userName={user.name || user.email}
+          userRole={user.role}
+          onStarted={(session) => {
+            setToast({
+              variant: 'success',
+              message: `Recording session started by ${session.startedByAdminName}. Expires ${new Date(session.expiresAt).toLocaleString()}.`,
+            });
+            void Promise.all([
+              refreshRecordingSessions(user.id),
+              fetchAdminUserSessions(user.id).then(setSecuritySessions).catch(() => undefined),
+              reloadUser().catch(() => undefined),
+            ]);
           }}
         />
       ) : null}

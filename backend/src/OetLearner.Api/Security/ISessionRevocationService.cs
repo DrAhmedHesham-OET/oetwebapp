@@ -15,7 +15,7 @@ public interface ISessionRevocationService
     /// except <paramref name="exceptFamilyId"/> (pass null to revoke all).
     /// Returns the number of families revoked.</summary>
     Task<int> RevokeAllFamiliesAsync(
-        string authAccountId, Guid? exceptFamilyId, string reason, CancellationToken ct);
+        string authAccountId, Guid? exceptFamilyId, string reason, CancellationToken ct, bool includeRecordingSessions = true);
 
     /// <summary>Revokes one specific family. Returns false if it was already
     /// revoked or didn't exist.</summary>

@@ -587,6 +587,7 @@ export async function getAdminUserDetailData(userId: string): Promise<AdminUserD
         maxDevicesOverride: securityRaw.maxDevicesOverride == null ? null : toNumberValue(securityRaw.maxDevicesOverride),
         effectiveMaxDevices: toNumberValue(securityRaw.effectiveMaxDevices, 1),
         activeDeviceCount: toNumberValue(securityRaw.activeDeviceCount),
+        activeRecordingSessionCount: toNumberValue(securityRaw.activeRecordingSessionCount),
       }
     : null;
   const subscription = raw.subscription
@@ -671,6 +672,7 @@ export async function getAdminUserDetailData(userId: string): Promise<AdminUserD
       canForceSignOut: toBooleanValue(actionsRaw.canForceSignOut),
       canUnlock: toBooleanValue(actionsRaw.canUnlock),
       canResendInvite: toBooleanValue(actionsRaw.canResendInvite),
+      canStartRecordingSession: toBooleanValue(actionsRaw.canStartRecordingSession),
     },
   };
 }

@@ -145,6 +145,7 @@ public sealed partial class AiPackageCreditService
         row.JobId = FitColumn(row.JobId, 64);
         row.PackageId = FitColumn(row.PackageId, 64);
         row.CreatedByAdminId = FitColumn(row.CreatedByAdminId, 64);
+        row.RecordingSessionId ??= OetLearner.Api.Security.RecordingSessionPrincipalExtensions.GetRecordingSessionId(httpContextAccessor?.HttpContext);
         db.AiPackageCreditTransactions.Add(row);
     }
 

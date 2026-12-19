@@ -36,7 +36,8 @@ public sealed partial class AiPackageCreditService
                      row.ExpiresAt,
                      row.CreatedAt,
                      row.SourceReferenceId,
-                     row.ValidFrom))
+                     row.ValidFrom,
+                     row.RecordingSessionId))
                 .ToListAsync(ct);
 
         var ledgerRows = await db.AiPackageCreditTransactions.AsNoTracking()
@@ -56,7 +57,8 @@ public sealed partial class AiPackageCreditService
                  row.ExpiresAt,
                  row.CreatedAt,
                  row.ReferenceId,
-                 row.SourceReferenceId))
+                 row.SourceReferenceId,
+                 row.RecordingSessionId))
             .ToListAsync(ct);
 
         var grantRows = ledgerRows.Where(row => IsGrantReason(row.Reason)).ToList();
@@ -93,7 +95,8 @@ public sealed partial class AiPackageCreditService
                 row.CreatedAt,
                 row.PackageId,
                 Math.Max(0, -row.SharedCreditsDelta) + Math.Max(0, -row.FlexibleCreditsDelta) + Math.Max(0, -row.WritingOnlyCreditsDelta) + Math.Max(0, -row.SpeakingOnlyCreditsDelta),
-                creditsRemaining))
+                creditsRemaining,
+                row.RecordingSessionId))
             .ToList();
         var buckets = BuildBucketDtos(account, grantRows, usage, writingUnlimited, speakingUnlimited, listeningUnlimited, readingUnlimited, lots, ledgerRows);
 
@@ -145,7 +148,8 @@ public sealed partial class AiPackageCreditService
         DateTimeOffset? ExpiresAt,
         DateTimeOffset CreatedAt,
         string? ReferenceId,
-        string? SourceReferenceId);
+        string? SourceReferenceId,
+        Guid? RecordingSessionId = null);
 
     /// <summary>Genuine learner consumption (never admin adjustments / reversals /
     /// expiry). Per-bucket usage used to project Total = Used + Remaining.</summary>

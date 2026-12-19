@@ -241,7 +241,8 @@ public sealed record AiPackageOpenedActivityDto(
     DateTimeOffset StartedAt,
     string? AuthorizingPackage,
     int CreditsUsed,
-    int RemainingAfterStart);
+    int RemainingAfterStart,
+    Guid? RecordingSessionId = null);
 
 public sealed record AiPackageCreditSnapshot(
     string UserId,
@@ -374,7 +375,8 @@ public sealed record AiPackageCreditTransactionDto(
     DateTimeOffset? ExpiresAt,
     DateTimeOffset CreatedAt,
     string? SourceReferenceId = null,
-    DateTimeOffset? ValidFrom = null);
+    DateTimeOffset? ValidFrom = null,
+    Guid? RecordingSessionId = null);
 
 public sealed record AiPackageDebitResult(
     bool Debited,

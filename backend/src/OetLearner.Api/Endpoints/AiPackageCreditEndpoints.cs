@@ -50,6 +50,7 @@ public static class AiPackageCreditEndpoints
     private static AiPackageCreditSnapshot RedactAdminDetails(AiPackageCreditSnapshot snapshot) => snapshot with
     {
         Transactions = snapshot.Transactions.Select(RedactTransaction).ToList(),
+        Activities = snapshot.Activities?.Select(activity => activity.RecordingSessionId.HasValue ? activity with { RecordingSessionId = null } : activity).ToList(),
         Buckets = snapshot.Buckets?.Select(RedactBucket).ToList(),
         Shared = RedactNamedBucket(snapshot.Shared),
         Flexible = RedactNamedBucket(snapshot.Flexible),
@@ -61,9 +62,12 @@ public static class AiPackageCreditEndpoints
     };
 
     private static AiPackageCreditTransactionDto RedactTransaction(AiPackageCreditTransactionDto transaction)
-        => string.Equals(transaction.Reason, AdminAdjustmentReason, StringComparison.Ordinal)
-            ? transaction with { ReferenceId = null, SourceReferenceId = null, Description = SupportAdjustmentLabel }
-            : transaction;
+    {
+        var sanitized = transaction.RecordingSessionId.HasValue ? transaction with { RecordingSessionId = null } : transaction;
+        return string.Equals(sanitized.Reason, AdminAdjustmentReason, StringComparison.Ordinal)
+            ? sanitized with { ReferenceId = null, SourceReferenceId = null, Description = SupportAdjustmentLabel }
+            : sanitized;
+    }
 
     // Admin adjustments are stored without a PackageId (their admin lots use "admin").
     private static bool IsAdminPackageId(string? packageId)

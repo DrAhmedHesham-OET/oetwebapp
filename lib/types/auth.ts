@@ -21,6 +21,9 @@ export interface CurrentUser {
   writingUnrestricted?: boolean | null;
   /** Ads funnel: a quiet account made at checkout whose registration is not finished yet (docs/ADS-FUNNEL-2026-12-01.md). */
   accountSetupPending?: boolean | null;
+  /** Set only inside an admin-issued recording session. */
+  isRecording?: boolean | null;
+  recordingExpiresAt?: string | null;
 }
 
 export interface AuthSession {

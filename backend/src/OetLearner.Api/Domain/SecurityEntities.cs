@@ -131,6 +131,14 @@ public static class SecurityEventKinds
     public const string OwnerAgentUnlocked = "owner_agent.unlocked";
     public const string OwnerAgentLocked = "owner_agent.locked";
 
+    public const string RecordingSessionStarted = "recording.session_started";
+    public const string RecordingSessionClaimed = "recording.session_claimed";
+    public const string RecordingSessionRevoked = "recording.session_revoked";
+    public const string RecordingSessionEnded = "recording.session_ended";
+    public const string RecordingSessionBlockedAction = "recording.session_blocked_action";
+    public const string RecordingClientCreated = "recording.client_created";
+    public const string RecordingClientRevoked = "recording.client_revoked";
+
     public static readonly IReadOnlySet<string> All = new HashSet<string>(StringComparer.Ordinal)
     {
         AuthSignInSucceeded, AuthSignInFailed, AuthSignOut, AuthMfaFailed,
@@ -143,6 +151,8 @@ public static class SecurityEventKinds
         VideoProtectionEngaged, VideoProtectionUnavailable, VideoCaptureDetected, VideoScreenshotDetected,
         VideoWatermarkTampered, VideoDevtoolsSuspected, VideoVisibilityHidden, VideoFocusLost, VideoIntegritySignal,
         AuthStepUpSucceeded, AuthAuthenticatorReenrolled, OwnerAgentUnlocked, OwnerAgentLocked,
+        RecordingSessionStarted, RecordingSessionClaimed, RecordingSessionRevoked, RecordingSessionEnded,
+        RecordingSessionBlockedAction, RecordingClientCreated, RecordingClientRevoked,
     };
 
     public static readonly IReadOnlySet<string> Severities = new HashSet<string>(StringComparer.Ordinal)
@@ -154,7 +164,8 @@ public static class SecurityEventKinds
     public static string DefaultSeverity(string kind) => kind switch
     {
         AuthSignInFailed or AuthMfaFailed or DeviceChangeBlockedCooldown or DeviceTrustRejected or RiskCountryChanged
-            or RiskStepUpRequired or AuthAuthenticatorReenrolled or OwnerAgentUnlocked or OwnerAgentLocked => "warning",
+            or RiskStepUpRequired or AuthAuthenticatorReenrolled or OwnerAgentUnlocked or OwnerAgentLocked
+            or RecordingSessionBlockedAction => "warning",
         AuthRefreshReuseDetected or AuthRefreshDeviceMismatch or RiskImpossibleTravel or RiskSignInBlocked
             or AdminAccountSuspended or AdminPlaybackBlocked => "critical",
         // Matches VideoProtectionKinds.DefaultSeverity exactly — kept in sync

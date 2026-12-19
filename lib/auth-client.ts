@@ -453,6 +453,20 @@ export async function restoreSession(): Promise<AuthSession | null> {
   await hydrateAuthStorage();
   const record = loadStoredSessionRecord();
   if (!record) {
+    // Recording sessions bootstrap purely from HttpOnly cookies set by /v1/recording-sessions/claim.
+    if (readCookie('oet_rec') === '1') {
+      try {
+        const claimed = await refreshSessionDeduped(null);
+        if (claimed.currentUser) {
+          saveStoredSession(claimed, 'session');
+          return claimed;
+        }
+      } catch {
+        clearStoredSession();
+        return null;
+      }
+      clearStoredSession();
+    }
     return null;
   }
 

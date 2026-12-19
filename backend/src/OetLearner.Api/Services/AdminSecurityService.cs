@@ -38,8 +38,11 @@ public sealed class AdminSecurityService(
             .OrderByDescending(t => t.LastUsedAt ?? t.CreatedAt)
             .Take(20)
             .Select(t => new AdminSecuritySessionResponse(
-                t.FamilyId, t.IpAddress, t.CountryCode, t.DeviceInfo, t.CreatedAt, t.LastUsedAt, t.ExpiresAt,
-                t.DeviceId, t.Platform))
+                t.FamilyId, t.IpAddress, t.CountryCode,
+                t.RecordingSessionId != null && string.IsNullOrWhiteSpace(t.DeviceInfo) ? "Recording session" : t.DeviceInfo,
+                t.CreatedAt, t.LastUsedAt, t.ExpiresAt,
+                t.DeviceId, t.Platform,
+                t.RecordingSessionId != null, t.RecordingSessionId))
             .ToListAsync(ct);
     }
 
@@ -381,7 +384,9 @@ public sealed record AdminSecuritySessionResponse(
     DateTimeOffset? LastUsedAt,
     DateTimeOffset ExpiresAt,
     string? DeviceId,
-    string? Platform);
+    string? Platform,
+    bool IsRecording = false,
+    Guid? RecordingSessionId = null);
 
 public sealed record AdminPlaybackSessionResponse(
     string Id,

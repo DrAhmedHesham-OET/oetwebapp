@@ -23,6 +23,18 @@ const CSRF_HEADER = 'x-csrf-token';
  */
 const AUTH_BOOTSTRAP_PATH_PATTERN = /^\/?api\/backend\/v1\/auth\/(?:register|sign-in|refresh|sign-out|external\/[^/]+\/exchange|email\/(?:send-verification-otp|verify-otp)|forgot-password|reset-password|mfa\/(?:challenge|recovery))\/?$/i;
 
+// Machine-to-machine recording session routes authenticate with an `orc1_` Bearer credential (never cookies).
+const RECORDING_CLIENT_PATH_PATTERN = /^\/?api\/backend\/v1\/recording-sessions\/(?:claim|pending|end)\/?$/i;
+
+function isRecordingClientRequest(request: Request): boolean {
+  try {
+    const { pathname } = new URL(request.url);
+    return RECORDING_CLIENT_PATH_PATTERN.test(pathname);
+  } catch {
+    return false;
+  }
+}
+
 function isAuthBootstrapRequest(request: Request): boolean {
   try {
     const { pathname } = new URL(request.url);
@@ -83,6 +95,7 @@ export function validateRequestOrigin(request: Request): boolean {
   const method = request.method.toUpperCase();
   if (CSRF_SAFE_METHODS.has(method)) return true;
   if (isPaymentWebhookRequest(request)) return true;
+  if (isRecordingClientRequest(request)) return true;
 
   const origin = request.headers.get('origin');
   const referer = request.headers.get('referer');
@@ -126,6 +139,9 @@ export function validateProxyCsrf(request: Request): boolean {
 
   // Payment gateway webhooks are server-to-server POST callbacks
   if (isPaymentWebhookRequest(request)) return true;
+
+  // Machine-to-machine recording session claim/end authenticate with a Bearer credential, not cookies.
+  if (isRecordingClientRequest(request)) return true;
 
   // Public webinar forms (register, resend, public join) are anonymous: no cookie authorises them. A visitor who
   // once signed in still carries `oet_rt` but often no `oet_csrf` there, and was refused. Origin is still checked.

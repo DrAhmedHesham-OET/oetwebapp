@@ -138,6 +138,16 @@ public partial class AdminService(
             revoked++;
         }
 
+        var openRecordingSessions = await db.RecordingSessions
+            .Where(s => s.TargetAuthAccountId == authAccountId && s.EndedAt == null)
+            .ToListAsync(ct);
+        foreach (var session in openRecordingSessions)
+        {
+            session.EndedAt = now;
+            session.RevokedAt ??= now;
+            session.EndReason = RecordingSessionEndReasons.AccountSessionsRevoked;
+        }
+
         return revoked;
     }
 

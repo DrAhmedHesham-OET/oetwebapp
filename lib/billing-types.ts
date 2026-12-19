@@ -240,6 +240,7 @@ export interface AiPackageCreditTransaction {
   validFrom?: string | null;
   expiresAt?: string | null;
   createdAt: string;
+  recordingSessionId?: string | null;
 }
 
 export interface AiPackageCreditNamedBucket {
@@ -261,6 +262,7 @@ export interface AiPackageOpenedActivity {
   authorizingPackage?: string | null;
   creditsUsed: number;
   remainingAfterStart: number;
+  recordingSessionId?: string | null;
 }
 
 /**

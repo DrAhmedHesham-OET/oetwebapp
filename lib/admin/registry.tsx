@@ -384,6 +384,7 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
   page('system', '/admin/notifications?tab=audit', 'Notification audit', 'policy change audit trail'),
   page('system', '/admin/notifications?tab=access', 'Access activations', 'access ready email candidate confirmation course package activated resend delivery'),
   page('system', '/admin/security?tab=policy', 'Device policy', 'anti-sharing account sharing devices identities replacement otp'),
+  page('system', '/admin/security?tab=recording', 'Recording sessions', 'muse video guides screen recorder credentials'),
   page('system', '/admin/playbook?tab=reviews', 'Playbook: reviews', 'sla tutor calibration analytics weekly review'),
   page('system', '/admin/playbook?tab=billing', 'Playbook: billing', 'refund credits plan change proration'),
   page('system', '/admin/playbook?tab=incidents', 'Playbook: incidents', 'sla breach outage escalation'),
