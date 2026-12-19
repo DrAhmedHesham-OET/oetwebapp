@@ -3,9 +3,9 @@
 Session: reading-listening
 Goal: Complete Reading and Listening exam generation and independent acceptance
 Mode: blocked
-Updated: 2026-12-19T09:37:35Z
+Updated: 2026-12-19T09:48:38Z
 Branch: main
-HEAD: b0faa2312
+HEAD: 3d2d12720
 
 ## Objective
 
@@ -41,6 +41,7 @@ Generate validated, original exam papers from the verified private reference mat
 | Reading review intake | owner Admin API | 50456461141, both papers in review | HIDDEN |
 | Missing review evidence | production-deploy.yml | 50457294905, web and API serving b0faa2312 | LIVE |
 | Reading review readback | owner Admin API | 50471616045, six source versions on hold with no sign-offs | HIDDEN |
+| Reading corrections | owner Admin API | 50472617473, six edits saved as four separate held versions | HIDDEN |
 | academic | Independent review | Pending source and pilot validation | NOT RUN |
 
 ## Blockers
@@ -51,4 +52,4 @@ Generate validated, original exam papers from the verified private reference mat
 
 ## Next action
 
-1. Use the private 19 December recovery register for exact revisions. Reconcile provider charges before paid rechecks. Preserve earlier assemblies. Verify Listening derivatives and casting sources before new production. Both factories remain planned.
+1. Use the private R2 review packets for the latest proposed forms. The earlier assemblies retain their original versions. Do not transfer results between editions. Reconcile provider charges before paid rechecks. Verify Listening derivatives and casting sources before new production.

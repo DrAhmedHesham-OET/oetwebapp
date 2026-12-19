@@ -1,5 +1,9 @@
 # AI Command Centre: requirements register
 
+## Separate Reading revisions, 19 December 2026
+
+The editorial operation stored six corrections as four held part versions. The two assemblies already in review retain their original sources. The revised forms require fresh independent review and later assembly against the exact accepted versions. No sign-off, paid request, publication or change to scoring was made.
+
 ## Reading review intake, 19 December 2026
 
 Both complete hidden papers are in review. All 84 questions entered academic review. The production readback confirmed that none of the six source versions has a sign-off. Incomplete independent responses remain on hold. The report distinguishes absent answers from disputed keys and excludes matching items from the questions-only count. The historical audit record stays intact. No new generation or paid review was requested.

@@ -10,6 +10,12 @@ Last updated: 2026-12-19
   Verified evidence is `VERIFICATION.md` (machine-written — never hand-edit it).
 - Do not paste historical ledgers here. Older history lives in git (`git log -- PROGRESS.md`).
 
+## Separate Reading corrections (2026-12-19)
+
+- Admin operation 50472617473 stored six corrections across four held drafts without changing either submitted assembly.
+- New candidate and tutor exports retrieved. No new provider requests. Independent academic assignments still required.
+- Temporary credential removed and operation retired. Not tested - owner QA.
+
 ## Reading academic intake (2026-12-19)
 
 - Owner operation 50456461141 submitted both hidden papers for independent academic review.
