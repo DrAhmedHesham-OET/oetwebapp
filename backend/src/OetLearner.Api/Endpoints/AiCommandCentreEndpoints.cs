@@ -22,7 +22,7 @@ public static class AiCommandCentreEndpoints
 
     public sealed record PromoteRequest(string BundleId, string Environment, string Reason);
     public sealed record RollbackPointerRequest(string Environment, string Reason);
-    public sealed record ActivationRequest(string Activation, string Reason);
+    public sealed record ActivationRequest(string Activation, string Reason, long? RestoreFromSeq = null);
     public sealed record JobRequest(string AgentId, string Kind, string IdempotencyKey, string? InputJson, string[]? Steps, string? BundleId, decimal? EstimatedCostUsd, decimal? SpendCapUsd, bool? Batch = null);
     public sealed record AssetRequest(string Skill, string? Profession, string AssetType, string? Topic, string? Difficulty, string Title, string ContentJson, string? SourceBundleId, string? RulebookVersion, bool RequiresSecondApproval);
     public sealed record VersionRequest(string ContentJson, string? ParentVersionId, string? SourceBundleId, string? RulebookVersion);
@@ -115,7 +115,7 @@ public static class AiCommandCentreEndpoints
             .WithAdminWrite("AdminSystemAdmin");
 
         g.MapPost("/agents/{agentId}/activation", async (string agentId, ActivationRequest body, HttpContext http, IAiccRegistryService registry, CancellationToken ct)
-                => Results.Ok(await registry.SetActivationAsync(agentId, body.Activation, body.Reason, AiccActor.FromPrincipal(http.User), ct)))
+                => Results.Ok(await registry.SetActivationAsync(agentId, body.Activation, body.Reason, AiccActor.FromPrincipal(http.User), ct, body.RestoreFromSeq)))
             .WithAdminWrite("AdminSystemAdmin");
 
         g.MapPost("/agents/{agentId}/rollback", async (string agentId, RollbackPointerRequest body, HttpContext http, IAiccRegistryService registry, CancellationToken ct)

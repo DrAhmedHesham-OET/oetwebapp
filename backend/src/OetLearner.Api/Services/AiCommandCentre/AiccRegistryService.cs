@@ -34,7 +34,7 @@ public sealed record AiccBundleComparison(
 public interface IAiccRegistryService
 {
     Task EnsureSeededAsync(CancellationToken ct);
-    Task<AiccAgentView> SetActivationAsync(string agentId, string activation, string reason, AiccActor actor, CancellationToken ct);
+    Task<AiccAgentView> SetActivationAsync(string agentId, string activation, string reason, AiccActor actor, CancellationToken ct, long? restoreFromSeq = null);
     Task<IReadOnlyList<AiccAgentView>> ListAgentsAsync(CancellationToken ct);
     Task<AiccAgentDetail> GetAgentAsync(string agentId, CancellationToken ct);
     Task<AiccBundleDetail> GetBundleAsync(string agentId, string bundleId, CancellationToken ct);
@@ -123,7 +123,7 @@ public sealed class AiccRegistryService(LearnerDbContext db, IAiccTransaction tx
         }, ct);
     }
 
-    public async Task<AiccAgentView> SetActivationAsync(string agentId, string activation, string reason, AiccActor actor, CancellationToken ct)
+    public async Task<AiccAgentView> SetActivationAsync(string agentId, string activation, string reason, AiccActor actor, CancellationToken ct, long? restoreFromSeq = null)
     {
         if (!actor.IsSuperAdmin) throw ApiException.Forbidden("aicc_forbidden", "Only a Super Admin can activate or deactivate an agent.");
         if (activation is not (AiccActivation.Active or AiccActivation.Planned or AiccActivation.Disabled))
@@ -136,6 +136,19 @@ public sealed class AiccRegistryService(LearnerDbContext db, IAiccTransaction tx
         {
             var agent = await db.AiccAgents.FirstOrDefaultAsync(a => a.Id == agentId, ct)
                         ?? throw ApiException.NotFound("aicc_agent_not_found", "That agent does not exist.");
+            if (restoreFromSeq is { } expected)
+            {
+                var last = await db.AiccAuditEntries.AsNoTracking()
+                    .Where(e => e.EntityKind == "agent" && e.EntityId == agentId && e.Action == "agent.activation_changed")
+                    .OrderByDescending(e => e.Seq).FirstOrDefaultAsync(ct);
+                if (activation != AiccActivation.Planned || agent.Activation != AiccActivation.Active ||
+                    last is null || last.Seq != expected || last.Actor != actor.Id ||
+                    last.BeforeJson != JsonSupport.Serialize(new { Activation = AiccActivation.Planned }))
+                    throw ApiException.Conflict("aicc_activation_changed", "The temporary activation has changed. Check the agent history.");
+                if (await db.AiccJobs.AnyAsync(j => j.AgentId == agentId && j.Status != AiccJobStatuses.Completed &&
+                    j.Status != AiccJobStatuses.Cancelled && j.Status != AiccJobStatuses.Failed, ct))
+                    throw ApiException.Conflict("aicc_agent_busy", "Finish the outstanding jobs before restoring the planned state.");
+            }
             if (activation == AiccActivation.Active && agent.Activation != AiccActivation.Active)
             {
                 var missing = JsonSupport.Deserialize(agent.MissingDependenciesJson, new List<string>());
