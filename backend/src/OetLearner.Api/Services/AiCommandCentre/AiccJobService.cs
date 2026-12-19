@@ -372,6 +372,12 @@ public sealed class AiccJobService(
                       ?? throw ApiException.NotFound("aicc_job_not_found", "That job does not exist.");
             if (job.Status is not (AiccJobStatuses.Failed or AiccJobStatuses.Paused or AiccJobStatuses.Blocked))
                 throw ApiException.Conflict("aicc_job_not_resumable", $"A {job.Status} job cannot be resumed.");
+            if (job.Kind == ReadingFactory.AiccRd.WriteJob)
+            {
+                var recovered = ReadingFactory.AiccRdService.RecoveryId(job.Id);
+                if (await db.AiccDocuments.AnyAsync(d => d.Kind == ReadingFactory.AiccRdService.EditKind && d.Id == recovered, ct))
+                    throw ApiException.Conflict("aicc_job_not_resumable", "The saved passages already have an editorial draft. Open that draft for review.");
+            }
 
             // Only the failed step is reset: steps that already succeeded are never repeated, so no duplicate asset or ledger entry appears.
             var failed = await db.AiccJobSteps.Where(s => s.JobId == jobId && (s.Status == AiccStepStatuses.Failed || s.Status == AiccStepStatuses.Running)).ToListAsync(ct);

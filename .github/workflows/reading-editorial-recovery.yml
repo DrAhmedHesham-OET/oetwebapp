@@ -1,0 +1,43 @@
+name: Reading editorial recovery
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        type: choice
+        required: true
+        options: [recover, assemble]
+        default: recover
+      evidence_public_key:
+        description: Base64 SPKI public key only
+        type: string
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: writing-qa-admin-singleton
+  cancel-in-progress: false
+jobs:
+  drafts:
+    if: github.repository == 'DrAhmedHesham-OET/oetwebapp' && github.ref == 'refs/heads/main' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Process the authorised Reading drafts
+        env:
+          OET_ADMIN_EMAIL: ${{ secrets.OET_ADMIN_EMAIL }}
+          OET_ADMIN_PASSWORD: ${{ secrets.OET_ADMIN_PASSWORD }}
+          READING_PACKET: ${{ secrets.READING_R26_EDIT_GZIP }}
+          ACTION: ${{ inputs.action }}
+          EVIDENCE_PUBLIC_KEY: ${{ inputs.evidence_public_key }}
+        run: node scripts/reading/editorial-recovery.mjs
+      - uses: actions/upload-artifact@v4
+        if: always() && github.actor == github.repository_owner
+        with:
+          name: draft-evidence
+          path: draft-evidence.enc.json
+          retention-days: 1
+          if-no-files-found: error
+

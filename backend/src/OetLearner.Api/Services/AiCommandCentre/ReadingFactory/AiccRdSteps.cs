@@ -467,7 +467,7 @@ public sealed class AiccRdValidateStep(
         => new(true, JsonSupport.Serialize(new { result.AssetId, result.VersionId, result.Verdict }), ResultAssetVersionId: result.VersionId);
 
     /// <summary>The ledger records cost per model call, not per question, so a question's record is an even share of the calls made for its part.</summary>
-    private static void RecordCost(JsonObject paper, int calls, long inputUnits, long outputUnits, decimal estimatedUsd, decimal? actualUsd)
+    internal static void RecordCost(JsonObject paper, int calls, long inputUnits, long outputUnits, decimal estimatedUsd, decimal? actualUsd)
     {
         var items = Objects(paper["items"]);
         paper["cost"] = new JsonObject
@@ -488,7 +488,7 @@ public sealed class AiccRdValidateStep(
                 };
     }
 
-    private static JsonObject BuildPaper(JsonObject state)
+    internal static JsonObject BuildPaper(JsonObject state)
     {
         var solves = Objects(state["solves"]).Where(s => Str(s, "id") is not null).GroupBy(s => Str(s, "id")!).ToDictionary(g => g.Key, g => g.First());
         var leaks = Objects(state["leakage"]).Where(s => Str(s, "id") is not null).GroupBy(s => Str(s, "id")!).ToDictionary(g => g.Key, g => g.First());

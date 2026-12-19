@@ -6,7 +6,7 @@ import { Badge } from '@/components/admin/ui/badge';
 import { Button } from '@/components/admin/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/admin/ui/card';
 import { aiCommandCentreApi } from '@/lib/api/ai-command-centre';
-import { aiccFactoryApi, aiccListeningAudioApi, type RdApi, type RdAudience, type RdAudioEstimate, type RdAudioRun, type RdDraftPaper, type RdFormat, type RdJob, type RdPart, type RdSkill, type RdVersion } from '@/lib/api/aicc-reading';
+import { aiccFactoryApi, aiccListeningAudioApi, type RdApi, type RdAudience, type RdAudioEstimate, type RdAudioRun, type RdDraftPaper, type RdEditorialDraft, type RdFormat, type RdJob, type RdPart, type RdSkill, type RdVersion } from '@/lib/api/aicc-reading';
 import { saveBlob } from '@/lib/api/aicc-library';
 import { Notice, StatusBadge, errorText, fieldClass, formatTime, tableClass, tdClass, thClass, useAccData, useCanEdit, useIsSuperAdmin } from './shared';
 
@@ -193,7 +193,7 @@ function DifficultyReview({ api, paperId, alerts }: { api: RdApi; paperId: strin
 }
 
 /** One Part A, B and C version become a platform paper that stays a draft and hidden from learners. */
-function DraftPaperCard({ api, jobs }: { api: RdApi; jobs: RdJob[] }) {
+function DraftPaperCard({ api, jobs, drafts }: { api: RdApi; jobs: RdJob[]; drafts: RdEditorialDraft[] }) {
   const isSuper = useIsSuperAdmin();
   const [chosen, setChosen] = useState<Record<RdPart, string>>({ A: '', B: '', C: '' });
   const [paper, setPaper] = useState<RdDraftPaper | null>(null);
@@ -214,6 +214,9 @@ function DraftPaperCard({ api, jobs }: { api: RdApi; jobs: RdJob[] }) {
             Part {p}
             <select className={fieldClass} disabled={busy === 'load'} value={chosen[p]} onChange={(e) => { setPaper(null); setChosen({ ...chosen, [p]: e.target.value }); }}>
               <option value="">Choose a draft</option>
+              {drafts.filter((d) => d.part === p).map((d) => (
+                <option key={d.versionId} value={d.versionId}>{d.title} ({formatTime(d.createdAt)}, HOLD)</option>
+              ))}
               {jobs
                 .filter((j) => j.part === p && j.resultAssetVersionId)
                 .map((j) => (
@@ -399,7 +402,37 @@ function ListeningAudioCard({ jobs }: { jobs: RdJob[] }) {
   );
 }
 
-function ResultCard({ skill, versionId, reloadJobs }: { skill: RdSkill; versionId: string; reloadJobs: () => void }) {
+function RecoveryEditor({ jobId, onSaved }: { jobId: string; onSaved: (id: string) => void }) {
+  const [edits, setEdits] = useState('');
+  const { busy, message, act } = useAction();
+  const [texts, setTexts] = useState<{ title: string; body: string }[]>([]);
+  const api = aiccFactoryApi.reading;
+  return (
+    <div className="space-y-2">
+      <Button variant="outline" size="sm" loading={busy === 'read'} onClick={() => void act('read', '', async () => {
+        setTexts((await api.passages(jobId)).passages);
+      })}>View saved passages</Button>
+      {texts.map((text, i) => <details key={i}><summary>{text.title}</summary><p className="whitespace-pre-wrap">{text.body}</p></details>)}
+      {texts.length > 0 && (
+        <>
+          <label className="block">Replacement questions 7–22 (JSON array in correction format)
+            <textarea className={`${fieldClass} mt-1 h-40 font-mono`} value={edits} onChange={(e) => setEdits(e.target.value)} />
+          </label>
+          <p>Saving keeps the original texts, prevents a paid restart of this job and leaves the draft on hold for review.</p>
+          <Button disabled={!edits.trim() || !!busy} onClick={() => void act('save', 'Draft saved without a provider call.', async () => {
+            const questions: unknown = JSON.parse(edits);
+            if (!Array.isArray(questions)) throw new Error('Enter a JSON array of questions.');
+            onSaved((await api.saveEdit({ failedJobId: jobId, edits: questions })).versionId);
+            setEdits('');
+          })}>Save recovered draft</Button>
+        </>
+      )}
+      {message ? <Notice tone={message.tone}>{message.text}</Notice> : null}
+    </div>
+  );
+}
+
+function ResultCard({ skill, versionId, reloadJobs, onSaved, editorial }: { skill: RdSkill; versionId: string; reloadJobs: () => void; onSaved: (id: string) => void; editorial: boolean }) {
   const canEdit = useCanEdit();
   const [corrections, setCorrections] = useState('');
   const api = aiccFactoryApi[skill];
@@ -456,9 +489,16 @@ function ResultCard({ skill, versionId, reloadJobs }: { skill: RdSkill; versionI
                   <textarea className={`${fieldClass} mt-1 h-40 font-mono`} value={corrections} onChange={(event) => setCorrections(event.target.value)} />
                 </label>
                 <p>Include number, revised, evidence, rationale, distractors and the updated evidence_record for each edit. In positions, give the source text_ref, location and quote. Explain the attraction and failure of each wrong answer.</p>
-                <p>Both paid checks run on the revised part. The original stays unchanged.</p>
-                <Button disabled={!!busy || !corrections.trim()} onClick={() => void act('correct', 'Recheck requested. Follow its progress in Jobs.', async () => {
-                  const edits: unknown = JSON.parse(corrections);
+                {skill === 'reading' ? (
+                  <Button variant="outline" disabled={!!busy || !corrections.trim()} onClick={() => void act('save', 'Saved for review.', async () => {
+                    const edits: unknown = JSON.parse(corrections);
+                    if (!Array.isArray(edits)) throw new Error('Enter a JSON array of changed questions.');
+                    onSaved((await api.saveEdit({ versionId, edits })).versionId);
+                  })}>Save draft without paid checks</Button>
+                ) : null}
+                <p>Rechecking runs two paid checks. The original stays unchanged.</p>
+                <Button disabled={!!busy || (!editorial && !corrections.trim())} onClick={() => void act('correct', 'Recheck requested. Follow its progress in Jobs.', async () => {
+                  const edits: unknown = JSON.parse(corrections.trim() || '[]');
                   if (!Array.isArray(edits)) throw new Error('Enter a JSON array of changed questions.');
                   await api.correct(versionId, edits);
                   setCorrections('');
@@ -571,6 +611,8 @@ export default function ReadingPanel({ skill = 'reading' }: { skill?: RdSkill })
   const [openVersion, setOpenVersion] = useState<string | null>(null);
 
   const list = jobs.data?.items ?? [];
+  const drafts = jobs.data?.drafts ?? [];
+  const onSaved = (id: string) => { setOpenVersion(id); jobs.reload(); };
   const inFlight = list.some((j) => j.status === 'run_requested' || j.status === 'running');
   const reloadJobs = jobs.reload;
   useEffect(() => {
@@ -735,6 +777,8 @@ export default function ReadingPanel({ skill = 'reading' }: { skill?: RdSkill })
                 ))}
               </p>
               {job.errorMessage ? <Notice tone="error">{job.errorMessage}</Notice> : null}
+              {canEdit && skill === 'reading' && job.part === 'C' && job.status === 'failed' && job.steps.some((s) => s.name === 'rd.items' && s.status === 'failed')
+                ? <RecoveryEditor jobId={job.id} onSaved={onSaved} /> : null}
               {canEdit && ['failed', 'paused', 'blocked'].includes(job.status) ? (
                 <Button
                   variant="outline"
@@ -761,10 +805,19 @@ export default function ReadingPanel({ skill = 'reading' }: { skill?: RdSkill })
         </CardContent>
       </Card>
 
-      {isSuper ? <DraftPaperCard api={api} jobs={list} /> : null}
+      {drafts.length > 0 ? <Card>
+        <CardHeader><CardTitle>Editorial drafts awaiting independent checks</CardTitle></CardHeader>
+        <CardContent className="space-y-2">
+          {drafts.map((d) => <div key={d.versionId}>
+            <Button size="sm" variant="outline" onClick={() => setOpenVersion(d.versionId)}>Open Part {d.part}</Button>{' '}
+            {d.title} · {formatTime(d.createdAt)}
+          </div>)}
+        </CardContent>
+      </Card> : null}
+      {isSuper ? <DraftPaperCard api={api} jobs={list} drafts={drafts} /> : null}
       {isSuper && skill === 'listening' ? <ListeningAudioCard jobs={list} /> : null}
 
-      {openVersion ? <ResultCard key={openVersion} skill={skill} versionId={openVersion} reloadJobs={jobs.reload} /> : null}
+      {openVersion ? <ResultCard key={openVersion} skill={skill} versionId={openVersion} reloadJobs={jobs.reload} onSaved={onSaved} editorial={drafts.some((d) => d.versionId === openVersion)} /> : null}
     </div>
   );
 }

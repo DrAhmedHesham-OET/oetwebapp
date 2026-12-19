@@ -49,8 +49,21 @@ public static class AiccReadingEndpoints
             .DisableAntiforgery()
             .WithAdminWrite("AdminSystemAdmin");
 
-        r.MapGet("/jobs", async (IAiccRdService svc, CancellationToken ct) => Results.Ok(new { items = await svc.JobsAsync(skill, ct) }))
+        r.MapGet("/jobs", async (IAiccRdService svc, CancellationToken ct) => Results.Ok(new
+            { items = await svc.JobsAsync(skill, ct), drafts = skill == AiccSkills.Reading ? await svc.EditsAsync(ct) : null }))
             .WithAdminRead("AdminAiccReview");
+
+        if (skill == AiccSkills.Reading)
+        {
+            r.MapGet("/jobs/{jobId}/passages", async (string jobId, HttpContext http, IAiccRdService svc, CancellationToken ct) =>
+                {
+                    http.Response.Headers.CacheControl = "private, no-store";
+                    return Results.Ok(await svc.PassagesAsync(jobId, AiccActor.FromPrincipal(http.User), ct));
+                }).WithAdminRead("AdminAiccEdit");
+            r.MapPost("/editorial-drafts", async (AiccRdEditRequest body, HttpContext http, IAiccRdService svc, CancellationToken ct) =>
+                    Results.Ok(new { versionId = await svc.SaveEditAsync(body, AiccActor.FromPrincipal(http.User), ct) }))
+                .WithAdminWrite("AdminAiccEdit");
+        }
 
         r.MapPost("/plan", async (AiccRdCommission body, HttpContext http, IAiccRdService svc, CancellationToken ct)
                 => Results.Ok(new { jobId = await svc.PlanAsync(skill, body, AiccActor.FromPrincipal(http.User), ct) }))

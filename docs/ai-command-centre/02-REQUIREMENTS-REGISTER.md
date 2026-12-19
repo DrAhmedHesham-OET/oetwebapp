@@ -1,5 +1,9 @@
 # AI Command Centre: requirements register
 
+## Reading draft recovery, 19 December 2026
+
+The editor can save a separate draft without calling a provider. A failed Reading C item step with no saved batch can reuse the two completed passages and accepted blueprint. A saved recovery prevents a paid resume of the failed writer. The original ledger and jobs remain intact. Editorial drafts have no independent solves or leakage decisions and stay on hold. A paid recheck remains a separate operation subject to activation, readiness and budget controls. Independent academic, clinical, difficulty and technical acceptance remain open.
+
 ## Reading and Listening, 18 December 2026
 
 ### Live controls and source comparison

@@ -26,6 +26,13 @@ export interface RdJob {
   verdict: string | null;
 }
 
+export interface RdEditorialDraft {
+  versionId: string;
+  part: RdPart;
+  title: string;
+  createdAt: string;
+}
+
 export interface RdVersion {
   versionId: string;
   assetId: string;
@@ -92,7 +99,10 @@ const factoryApi = (base: string) => ({
     for (const file of files) form.append('files', file, file.name);
     return apiClient.postForm<RdSourceList>(`${base}/source`, form, undefined, { maxRetries: 0, timeoutMs: 120000 });
   },
-  jobs: () => apiClient.get<{ items: RdJob[] }>(`${base}/jobs`),
+  jobs: () => apiClient.get<{ items: RdJob[]; drafts?: RdEditorialDraft[] }>(`${base}/jobs`),
+  passages: (jobId: string) => apiClient.get<{ passages: { title: string; body: string }[] }>(`${base}/jobs/${encodeURIComponent(jobId)}/passages`),
+  saveEdit: (body: { versionId?: string; failedJobId?: string; edits: unknown[] }) =>
+    apiClient.post<{ versionId: string }>(`${base}/editorial-drafts`, body),
   plan: (input: { part: RdPart; topic: string; paperId?: string; notes?: string }) => apiClient.post<{ jobId: string }>(`${base}/plan`, input),
   accept: (jobId: string, blueprintJson: string) =>
     apiClient.post<{ jobId: string }>(`${base}/plan/${encodeURIComponent(jobId)}/accept`, { blueprintJson }),
