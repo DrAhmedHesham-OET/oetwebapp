@@ -407,6 +407,62 @@ public static class AiccRdReport
         return problems;
     }
 
+    internal static (AiccRdCheck Solver, AiccRdCheck Blind) ReviewChecks(IReadOnlyList<JsonObject> items)
+    {
+        static bool HasResponse(JsonNode? response, bool matching, JsonObject? options)
+        {
+            var answer = AiccRdText.Str(response, "answer")?.Trim();
+            if (string.IsNullOrEmpty(answer) || answer.Equals("null", StringComparison.OrdinalIgnoreCase)) return false;
+            if (!matching && options is null) return true;
+            var letter = AiccRdText.TextLetter(answer);
+            return letter != null && (matching ? letter is "A" or "B" or "C" or "D" : options!.ContainsKey(letter));
+        }
+
+        var missing = new List<string>();
+        var disputed = new List<string>();
+        var unreviewed = new List<string>();
+        var clues = new List<string>();
+        var reviewed = 0;
+        var matches = 0;
+        foreach (var item in items)
+        {
+            var n = AiccRdText.Str(item, "number") ?? "?";
+            var gs = item["gs"] as JsonObject;
+            var matching = string.Equals(AiccRdText.Str(item, "type"), AiccRd.Matching, StringComparison.OrdinalIgnoreCase);
+            var options = (item["revised"] as JsonObject)?["options"] as JsonObject;
+            if (gs?["solves"] is not JsonArray { Count: > 0 } solves)
+                missing.Add(n);
+            else
+            {
+                if (solves.Any(s => !HasResponse(s, matching, options) ||
+                    AiccRdText.Str(s, "agrees") is not ("true" or "false"))) missing.Add(n);
+                if (solves.Any(s => HasResponse(s, matching, options) && AiccRdText.Str(s, "agrees") == "false")) disputed.Add(n);
+            }
+
+            if (matching) continue;
+            var leak = gs?["leakage"];
+            var guess = HasResponse(leak, false, options) ? AiccRdText.Str(leak, "guessed") : null;
+            if (guess is "true" or "false") reviewed++;
+            else unreviewed.Add(n);
+            if (guess == "true") matches++;
+            if (PrintedInStem(item) || (guess == "true" && (options is null ||
+                !string.Equals(AiccRdText.Str(leak, "confidence"), "low", StringComparison.OrdinalIgnoreCase))))
+                clues.Add(n);
+        }
+
+        var solver = new List<string>();
+        if (missing.Count > 0) solver.Add($"Missing or invalid source-based answers for questions {string.Join(", ", missing)}.");
+        if (disputed.Count > 0) solver.Add($"The solver disagreed or identified another defensible answer for questions {string.Join(", ", disputed)}.");
+        var blind = new List<string>();
+        if (unreviewed.Count > 0) blind.Add($"Missing or invalid blind responses for questions {string.Join(", ", unreviewed)}.");
+        if (reviewed > 0) blind.Add($"{matches} of {reviewed} questions-only responses matched the key.");
+        if (clues.Count > 0) blind.Add($"Check possible answer clues in questions {string.Join(", ", clues)}.");
+        return (new AiccRdCheck("solver_agreement", solver.Count == 0 ? Pass : Hold,
+                    solver.Count == 0 ? "The no-key solver agreed on every item." : string.Join(" ", solver)),
+                new AiccRdCheck("leakage_diagnostic", unreviewed.Count == 0 && clues.Count == 0 ? Pass : Hold,
+                    blind.Count == 0 ? "No eligible questions." : string.Join(" ", blind)));
+    }
+
     public static (string Verdict, List<AiccRdCheck> Checks, List<AiccRdRow> Matrix) Evaluate(
         JsonObject paper, JsonNode? blueprint, string rulesJson, string paperSchemaJson)
     {
@@ -424,16 +480,7 @@ public static class AiccRdReport
         var perTextOk = perText is { } p && words.All(w => w >= p.Low && w <= p.High);
         var counts = items.GroupBy(i => AiccRdText.Str(i, "type") ?? "").ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
         var mixOk = mix is not null && items.Count == mix.Values.Sum() && mix.All(m => counts.GetValueOrDefault(m.Key) == m.Value);
-        var disputed = items.Where(i => !((i["gs"] as JsonObject)?["solves"] is JsonArray { Count: > 0 } solves && solves.All(s => AiccRdText.Str(s, "agrees") == "true")))
-            .Select(i => AiccRdText.Str(i, "number") ?? "?").ToList();
-        var missingBlind = items.Where(i => !string.Equals(AiccRdText.Str(i, "type"), AiccRd.Matching, StringComparison.OrdinalIgnoreCase)
-                && AiccRdText.Str((i["gs"] as JsonObject)?["leakage"], "guessed") is not ("true" or "false"))
-            .Select(i => AiccRdText.Str(i, "number") ?? "?").ToList();
-        var matched = items.Where(i => AiccRdText.Str((i["gs"] as JsonObject)?["leakage"], "guessed") == "true").ToList();
-        // A blind pick of one option in three or four is right by chance; only a guess the reader was sure of is a cue worth a person's time.
-        var guessed = items.Where(i => PrintedInStem(i)
-                || (matched.Contains(i) && (part.ChoiceType is null || !string.Equals(AiccRdText.Str((i["gs"] as JsonObject)?["leakage"], "confidence"), "low", StringComparison.OrdinalIgnoreCase))))
-            .Select(i => AiccRdText.Str(i, "number") ?? "?").ToList();
+        var review = ReviewChecks(items);
 
         var checks = new List<AiccRdCheck>();
         var unexplained = items.Where(i => !Explained(i, part)).Select(i => AiccRdText.Str(i, "number") ?? "?").ToList();
@@ -455,12 +502,8 @@ public static class AiccRdReport
 
         checks.Add(new("word_count_total", range is null ? Hold : totalOk ? Pass : Fail, $"{total} words" + (range is { } whole ? $"; blueprint range {whole.Low} to {whole.High}." : ".")));
         checks.Add(new("word_count_per_text", perTextOk ? Pass : Hold, string.Join(", ", words) + (perText is { } each ? $"; blueprint range {each.Low} to {each.High}." : ".")));
-        checks.Add(new("solver_agreement", disputed.Count == 0 ? Pass : Hold,
-            disputed.Count == 0 ? "The no-key solver agreed on every item." : "Disagreement or a second defensible answer on question(s) " + string.Join(", ", disputed) + "."));
-        checks.Add(new("leakage_diagnostic", guessed.Count == 0 && missingBlind.Count == 0 ? Pass : Hold,
-            (missingBlind.Count == 0 ? "" : "Missing blind review for questions " + string.Join(", ", missingBlind) + ". ")
-            + (guessed.Count == 0 ? "No confirmed clues in reviewed questions." : "Guessed without the texts, or printed in the question: question(s) " + string.Join(", ", guessed) + ".")
-            + (part.ChoiceType is null ? "" : $" {matched.Count} of {items.Count} blind picks matched in all.")));
+        checks.Add(review.Solver);
+        checks.Add(review.Blind);
         checks.AddRange(AiccRdPatterns.Run(paper, part));
 
         var structureFailed = problems.Any(x => x.Check == "texts");
@@ -527,9 +570,7 @@ public static class AiccRdReport
                         break;
                     case "STP-01":
                     case "MK-01":
-                        (method, result, note) = disputed.Count == 0
-                            ? ("code and independent solver", Pass, "")
-                            : ("code and independent solver", Hold, "Questions " + string.Join(", ", disputed) + ".");
+                        (method, result, note) = ("code and independent solver", review.Solver.Result, review.Solver.Detail);
                         break;
                     default:
                         (method, result, note) = enforcement == "code"

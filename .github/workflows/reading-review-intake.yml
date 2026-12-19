@@ -1,4 +1,4 @@
-name: Submit held Reading papers for academic review
+name: Read hidden Reading review status
 on:
   workflow_dispatch:
     inputs:
@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Submit the two hidden Reading papers for academic review
+      - name: Read academic review findings for the two hidden papers
         env:
           OET_ADMIN_EMAIL: ${{ secrets.OET_ADMIN_EMAIL }}
           OET_ADMIN_PASSWORD: ${{ secrets.OET_ADMIN_PASSWORD }}

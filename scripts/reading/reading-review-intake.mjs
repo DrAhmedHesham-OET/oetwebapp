@@ -6,12 +6,7 @@ let token;
 import { isDeepStrictEqual } from 'node:util';
 
 async function request(path, body) {
-  if (body && path !== '/v1/auth/sign-in') {
-    const target = targets.find(t => path.startsWith(t.path+'/'));
-    requireValue(target && (path === target.path+'/submit-for-review' ||
-      (/^\/reading\/questions\/[a-f0-9]{32}\/review-transition$/.test(path.slice(target.path.length)) &&
-        body.toState === 'AcademicReview' && body.isAdminOverride === false)), 'review request');
-  }
+  if (body && path !== '/v1/auth/sign-in') throw Error();
   const response = await fetch('https://api.oetwithdrhesham.co.uk' + path, {
     method: body ? 'POST' : 'GET', redirect: 'error', signal: AbortSignal.timeout(180000),
     headers: { 'Content-Type': 'application/json', 'X-OET-Client-Platform': 'web',
@@ -102,7 +97,7 @@ async function inventory(target) {
 
 async function main() {
   const recipient=recipientKey();
-  const evidence={before:[],after:[],submitted:[],peers:[]};
+  const evidence={after:[]};
   try {
     const requestBody=process.env.REVIEW_TARGETS.trim();
     requireValue(createHash('sha256').update(requestBody).digest('hex')==='cefee0c0d4c17994aeda322ca161d206fdeaf6855da500ddc94aa8e6f2cc2133','intake list');
@@ -119,26 +114,7 @@ async function main() {
     }
     evidence.activation=(await request(root+'/agents/reading_factory')).agent.activation;
     requireValue(evidence.activation==='planned','activation');
-    for(const target of targets) evidence.before.push(await inventory(target));
-    const peers=await request('/v1/admin/papers?subtest=reading&search=AICC&pageSize=100');
-    for (const p of peers) {
-      if(p.tagsCsv!=='aicc-draft' || p.subtestCode!=='reading' || p.candidateVisible!==false ||
-        !['Draft','InReview'].includes(p.status) || !/^[a-f0-9]{32}$/.test(p.id)) continue;
-      const {parts}=await request('/v1/admin/papers/'+p.id+'/reading/structure');
-      evidence.peers.push({id:p.id,status:p.status,parts:parts.map(t=>({code:t.partCode,source:t.texts[0]?.source,
-        keys:t.partCode==='A'?null:t.questions.map(q=>JSON.parse(q.correctAnswerJson)).join('')}))});
-    }
     for (const [i,target] of targets.entries()) {
-      const current=await inventory(target);
-      requireValue(isDeepStrictEqual(current,evidence.before[i]),'changed inventory');
-      for(const q of current.questions.filter(x=>x.state==='Draft')) {
-        await request(target.path+'/reading/questions/'+q.id+'/review-transition',
-          {toState:'AcademicReview',note,isAdminOverride:false});
-        evidence.submitted.push(q.id);
-      }
-      const ready=await inventory(target);
-      requireValue(ready.questions.every(q=>q.state==='AcademicReview'),'intake');
-      if (ready.status==='Draft') await request(target.path+'/submit-for-review',{});
       const result=await inventory(target);
       evidence.after.push(result);
       requireValue(result.status==='InReview' && result.questions.every(q=>q.state==='AcademicReview'),'readback');

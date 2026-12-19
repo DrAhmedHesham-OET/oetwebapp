@@ -472,7 +472,7 @@ public sealed class AiccRdService(
     public async Task<AiccRdVersionView> VersionAsync(string skill, string versionId, CancellationToken ct)
     {
         var content = await DraftVersionAsync(skill, versionId, ct);
-        var result = await ResultAsync(versionId, ct);
+        var result = await ResultAsync(versionId, ct, content.ContentJson);
         var stored = await db.AiccDocuments.AsNoTracking().Where(d => d.Kind == AiccRd.DocSignoff && d.RefId == versionId)
             .Select(d => d.BodyJson).FirstOrDefaultAsync(ct);
         var signoffs = JsonSerializer.Deserialize<List<AiccRdSignoff>>(stored ?? "[]") ?? new List<AiccRdSignoff>();
@@ -560,7 +560,7 @@ public sealed class AiccRdService(
         }
         else
         {
-            var result = await ResultAsync(versionId, ct);
+            var result = await ResultAsync(versionId, ct, content.ContentJson);
             if (format == "pdf")
             {
                 bytes = AiccRdPdf.Tutor(paper, result, draft);
@@ -647,13 +647,29 @@ public sealed class AiccRdService(
         return content;
     }
 
-    /// <summary>The checks and matrix saved when the writing job made this version; a version edited by hand has none.</summary>
-    private async Task<AiccRdResult?> ResultAsync(string versionId, CancellationToken ct)
+    private async Task<AiccRdResult?> ResultAsync(string versionId, CancellationToken ct, string? displayContent = null)
     {
         var jobId = await db.AiccJobs.AsNoTracking()
             .Where(j => j.ResultAssetVersionId == versionId && (j.Kind == AiccRd.WriteJob || j.Kind == AiccRd.ListeningWriteJob))
             .Select(j => j.Id).FirstOrDefaultAsync(ct);
-        if (jobId is null) return (await SavedAsync(versionId, ct))?.Result;
+        if (jobId is null)
+        {
+            var saved = (await SavedAsync(versionId, ct))?.Result;
+            if (saved is null || displayContent is null || ParseObject(displayContent) is not { } paper) return saved;
+            // Older editorial holds described absent answers as disagreements. Keep the recorded results and sign-off evidence intact.
+            var review = AiccRdReport.ReviewChecks(Objects(paper["items"]));
+            return saved with
+            {
+                Checks = saved.Checks.Select(c => c.Key switch
+                {
+                    "solver_agreement" when c.Result == review.Solver.Result => review.Solver,
+                    "leakage_diagnostic" when c.Result == review.Blind.Result => review.Blind,
+                    _ => c,
+                }).ToList(),
+                Matrix = saved.Matrix.Select(m => (m.Id is "STP-01" or "MK-01") && m.Result == review.Solver.Result
+                    ? m with { Note = review.Solver.Detail } : m).ToList(),
+            };
+        }
         var body = await db.AiccDocuments.AsNoTracking().Where(d => d.Kind == AiccRd.DocResult && d.RefId == jobId).Select(d => d.BodyJson).FirstOrDefaultAsync(ct);
         return JsonSupport.Deserialize<AiccRdResult?>(body, null);
     }
