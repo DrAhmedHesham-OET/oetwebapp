@@ -10,6 +10,7 @@ using OetLearner.Api.Configuration;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Settings;
 using OetLearner.Api.Services;
+using OetLearner.Api.Services.Billing;
 using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Billing.Gateways;
@@ -238,7 +239,7 @@ public sealed class FawaterakGateway : IPaymentGateway
         string? verifiedPaidCurrency = null;
         if (succeeded && !string.IsNullOrWhiteSpace(invoiceId))
         {
-            var provider = await GetInvoiceStatusAsync(invoiceId, ct);
+            var provider = await GetInvoiceStatusAsync(invoiceId, ct, quoteId);
             if (provider is null)
             {
                 apiVerification = "unavailable";
@@ -257,6 +258,11 @@ public sealed class FawaterakGateway : IPaymentGateway
                     verifiedPaidAmount = provider.Amount;
                     verifiedPaidCurrency = provider.Currency;
                 }
+            }
+            else if (provider.RawStatus is FawaterakSweepOutcome.ReferenceMismatch or FawaterakSweepOutcome.ReferenceUnverifiable)
+            {
+                apiVerification = provider.RawStatus!;
+                succeeded = false;
             }
             else
             {
@@ -298,14 +304,16 @@ public sealed class FawaterakGateway : IPaymentGateway
         string? PaidAt,
         string? RawStatus,
         decimal? Amount = null,
-        string? Currency = null);
+        string? Currency = null,
+        string? QuoteReference = null);
 
     /// <summary>
     /// Server-to-server invoice lookup (GET /api/v2/getInvoiceData/{id}). Returns null
     /// when the provider cannot be reached or the response is unusable — callers must
     /// treat null as "unknown", never as "unpaid".
     /// </summary>
-    public async Task<FawaterakInvoiceStatus?> GetInvoiceStatusAsync(string invoiceId, CancellationToken ct)
+    public async Task<FawaterakInvoiceStatus?> GetInvoiceStatusAsync(
+        string invoiceId, CancellationToken ct, string? expectedQuoteId = null)
     {
         var opts = (await _runtimeSettings.GetAsync(ct)).Fawaterak;
         if (string.IsNullOrWhiteSpace(opts.HashApiKey) || string.IsNullOrWhiteSpace(invoiceId))
@@ -317,7 +325,7 @@ public sealed class FawaterakGateway : IPaymentGateway
         // not a UUID), so anything that is not all digits is looked up on v3.
         if (!IsV2InvoiceId(invoiceId))
         {
-            return await GetV3TransactionStatusAsync(invoiceId, opts, ct);
+            return await GetV3TransactionStatusAsync(invoiceId, opts, ct, expectedQuoteId);
         }
 
         if (!Tunables.BillingFawaterakV2LookupEnabled.Value)
@@ -357,7 +365,7 @@ public sealed class FawaterakGateway : IPaymentGateway
                 return null;
             }
 
-            return ReadV2InvoiceStatus(invoiceId, data);
+            return ReadV2InvoiceStatus(invoiceId, data, expectedQuoteId);
         }
         catch (Exception ex) when (ex is JsonException or HttpRequestException or InvalidOperationException or TaskCanceledException)
         {
@@ -370,7 +378,8 @@ public sealed class FawaterakGateway : IPaymentGateway
     /// Reads one v2 <c>getInvoiceData</c> body: paid flag, paid time, and the total/currency Fawaterak says it collected.
     /// Internal so the paid-claim amount guard can be unit-tested against the provider's real response shape.
     /// </summary>
-    internal static FawaterakInvoiceStatus? ReadV2InvoiceStatus(string invoiceId, JsonElement data)
+    internal static FawaterakInvoiceStatus? ReadV2InvoiceStatus(
+        string invoiceId, JsonElement data, string? expectedQuoteId = null)
     {
         var paidRaw = ReadString(data, "paid");
         var status = ReadString(data, "invoice_status")
@@ -391,13 +400,47 @@ public sealed class FawaterakGateway : IPaymentGateway
             currency ??= ReadString(breakdown, "original_currency");
         }
 
+        var reference = ReadInvoiceReference(data);
+        var normalizedCurrency = string.IsNullOrWhiteSpace(currency) ? null : currency.Trim().ToUpperInvariant();
+        if (paid && !string.IsNullOrWhiteSpace(expectedQuoteId))
+        {
+            if (string.IsNullOrWhiteSpace(reference))
+            {
+                return new FawaterakInvoiceStatus(
+                    invoiceId, false, paidAt, FawaterakSweepOutcome.ReferenceUnverifiable,
+                    amount, normalizedCurrency, reference);
+            }
+            if (!string.Equals(reference, expectedQuoteId.Trim(), StringComparison.Ordinal))
+            {
+                return new FawaterakInvoiceStatus(
+                    invoiceId, false, paidAt, FawaterakSweepOutcome.ReferenceMismatch,
+                    amount, normalizedCurrency, reference);
+            }
+        }
+
         return new FawaterakInvoiceStatus(
             invoiceId,
             paid,
             paidAt,
             status,
             amount,
-            string.IsNullOrWhiteSpace(currency) ? null : currency.Trim().ToUpperInvariant());
+            normalizedCurrency,
+            reference);
+    }
+
+    private static string? ReadInvoiceReference(JsonElement data)
+    {
+        foreach (var key in new[]
+        {
+            "payLoad", "pay_load", "payload", "quote_id", "quoteId",
+            "order_id", "orderId", "referenceId", "reference_id", "invoice_number", "invoiceNumber",
+        })
+        {
+            var raw = ReadString(data, key);
+            var normalized = NormalizeQuotePayload(raw);
+            if (!string.IsNullOrWhiteSpace(normalized)) return normalized;
+        }
+        return null;
     }
 
     // API v3 (OAuth client credentials)
@@ -596,7 +639,8 @@ public sealed class FawaterakGateway : IPaymentGateway
                || uri.Host.Equals("fawaterak.com", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Confirms a v3 transaction with Fawaterak and checks the paid total against the amount we asked for.</summary>
-    private async Task<FawaterakInvoiceStatus?> GetV3TransactionStatusAsync(string intentKey, FawaterakSettings opts, CancellationToken ct)
+    private async Task<FawaterakInvoiceStatus?> GetV3TransactionStatusAsync(
+        string intentKey, FawaterakSettings opts, CancellationToken ct, string? expectedQuoteId = null)
     {
         if (!opts.IsV3Configured)
         {
@@ -637,21 +681,37 @@ public sealed class FawaterakGateway : IPaymentGateway
 
             var reportedAmount = ReadDecimal(data, "total");
             var reportedCurrency = ReadString(data, "currency");
-            var matches = AmountMatches(expected.Value, reportedAmount, reportedCurrency);
+            var matches = AmountMatches((expected.Value.Amount, expected.Value.Currency), reportedAmount, reportedCurrency);
             if (!matches && data.TryGetProperty("financial_breakdown", out var fb) && fb.ValueKind == JsonValueKind.Object)
             {
                 reportedAmount = ReadDecimal(fb, "original_amount") ?? reportedAmount;
                 reportedCurrency = ReadString(fb, "original_currency") ?? reportedCurrency;
-                matches = AmountMatches(expected.Value, reportedAmount, reportedCurrency);
+                matches = AmountMatches((expected.Value.Amount, expected.Value.Currency), reportedAmount, reportedCurrency);
             }
 
             if (!matches)
             {
                 _logger?.LogWarning("Fawaterak v3 transaction {IntentKey} paid total does not match the amount charged; not granting.", intentKey);
-                return new FawaterakInvoiceStatus(intentKey, false, paidAt, "amount_mismatch", reportedAmount, NormalizeCurrency(reportedCurrency));
+                return new FawaterakInvoiceStatus(intentKey, false, paidAt, "amount_mismatch", reportedAmount, NormalizeCurrency(reportedCurrency), expected.Value.QuoteId);
             }
 
-            return new FawaterakInvoiceStatus(intentKey, true, paidAt, statusText, reportedAmount, NormalizeCurrency(reportedCurrency));
+            if (!string.IsNullOrWhiteSpace(expectedQuoteId))
+            {
+                if (string.IsNullOrWhiteSpace(expected.Value.QuoteId))
+                {
+                    _logger?.LogWarning("Fawaterak v3 transaction {IntentKey} paid but carries no quote reference; not granting.", intentKey);
+                    return new FawaterakInvoiceStatus(intentKey, false, paidAt, FawaterakSweepOutcome.ReferenceUnverifiable,
+                        reportedAmount, NormalizeCurrency(reportedCurrency), expected.Value.QuoteId);
+                }
+                if (!string.Equals(expected.Value.QuoteId, expectedQuoteId.Trim(), StringComparison.Ordinal))
+                {
+                    _logger?.LogWarning("Fawaterak v3 transaction {IntentKey} paid but its quote reference does not match this order; not granting.", intentKey);
+                    return new FawaterakInvoiceStatus(intentKey, false, paidAt, FawaterakSweepOutcome.ReferenceMismatch,
+                        reportedAmount, NormalizeCurrency(reportedCurrency), expected.Value.QuoteId);
+                }
+            }
+
+            return new FawaterakInvoiceStatus(intentKey, true, paidAt, statusText, reportedAmount, NormalizeCurrency(reportedCurrency), expected.Value.QuoteId);
         }
         catch (Exception ex) when (ex is JsonException or HttpRequestException or InvalidOperationException or TaskCanceledException or PaymentGatewayApiException)
         {
@@ -660,7 +720,7 @@ public sealed class FawaterakGateway : IPaymentGateway
         }
     }
 
-    private static (decimal Amount, string Currency)? ReadExpectedPayLoad(JsonElement data)
+    private static (decimal Amount, string Currency, string? QuoteId)? ReadExpectedPayLoad(JsonElement data)
     {
         if (!data.TryGetProperty("pay_load", out var raw))
         {
@@ -690,7 +750,9 @@ public sealed class FawaterakGateway : IPaymentGateway
 
             var amount = ReadDecimal(element, "amount");
             var currency = ReadString(element, "currency");
-            return amount is null || string.IsNullOrWhiteSpace(currency) ? null : (amount.Value, currency.Trim().ToUpperInvariant());
+            if (amount is null || string.IsNullOrWhiteSpace(currency)) return null;
+            var quoteId = NormalizeQuotePayload(ReadString(element, "quote_id") ?? ReadString(element, "quoteId"));
+            return (amount.Value, currency.Trim().ToUpperInvariant(), quoteId);
         }
         catch (JsonException)
         {
@@ -769,11 +831,11 @@ public sealed class FawaterakGateway : IPaymentGateway
             // ever grants on the signature alone (it carries no amount we can trust).
             // An all-digit key is a v2 invoice (the routing rule GetInvoiceStatusAsync uses). v3 holds no amount of ours for it,
             // so a "paid" answer there would read as unverifiable and block the v2 confirmation.
-            var provider = IsV2InvoiceId(transactionKey) ? null : await GetV3TransactionStatusAsync(transactionKey, opts, ct);
+            var provider = IsV2InvoiceId(transactionKey) ? null : await GetV3TransactionStatusAsync(transactionKey, opts, ct, quoteId);
             var needsInvoiceFallback = provider is not { Paid: true }
-                && provider?.RawStatus is not ("amount_mismatch" or "amount_unverifiable");
+                && provider?.RawStatus is not ("amount_mismatch" or "amount_unverifiable" or "reference_mismatch" or "reference_unverifiable");
             var invoice = needsInvoiceFallback && IsV2InvoiceId(invoiceId)
-                ? await GetInvoiceStatusAsync(invoiceId, ct)
+                ? await GetInvoiceStatusAsync(invoiceId, ct, quoteId)
                 : null;
 
             var verdict = ClassifyPaidClaim(
@@ -853,7 +915,8 @@ public sealed class FawaterakGateway : IPaymentGateway
             return new PaidClaimVerdict(true, "confirmed", transactionKey, v3Provider.Amount, v3Provider.Currency);
         }
 
-        if (v3Provider?.RawStatus is not ("amount_mismatch" or "amount_unverifiable") && v2Invoice is { Paid: true })
+        if (v3Provider?.RawStatus is not ("amount_mismatch" or "amount_unverifiable" or "reference_mismatch" or "reference_unverifiable")
+            && v2Invoice is { Paid: true })
         {
             if (!IsV2InvoiceId(invoiceIdFromPayload)
                 || v2Invoice.Amount is null
@@ -872,9 +935,11 @@ public sealed class FawaterakGateway : IPaymentGateway
             return new PaidClaimVerdict(true, "confirmed_v2_invoice", v2Invoice.InvoiceId, v2Invoice.Amount, v2Invoice.Currency);
         }
 
-        var reason = v3Provider?.RawStatus is "amount_mismatch" or "amount_unverifiable"
+        var reason = v3Provider?.RawStatus is "amount_mismatch" or "amount_unverifiable" or "reference_mismatch" or "reference_unverifiable"
             ? v3Provider.RawStatus!
-            : v3Provider is null && v2Invoice is null ? "unavailable" : "not_paid";
+            : v2Invoice?.RawStatus is "reference_mismatch" or "reference_unverifiable" or "amount_mismatch" or "amount_unverifiable"
+                ? v2Invoice.RawStatus!
+                : v3Provider is null && v2Invoice is null ? "unavailable" : "not_paid";
         return new PaidClaimVerdict(false, reason, transactionKey, null, null);
     }
 

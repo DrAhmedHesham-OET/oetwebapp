@@ -484,6 +484,16 @@ public partial class LearnerService
                 PaymentGatewayOfRecord.MismatchMessage(transaction.Gateway, webhookEvent.Gateway));
         }
 
+        // A signed callback that carries our quote id must name the same order as the transaction it settles.
+        var providerReference = ReadWebhookProviderReference(webhookEvent.PayloadJson);
+        if (!string.IsNullOrWhiteSpace(providerReference)
+            && !string.Equals(providerReference, transaction.QuoteId, StringComparison.Ordinal))
+        {
+            throw ApiException.Conflict(
+                "payment_reference_mismatch",
+                $"The payment reference '{providerReference}' does not match this order.");
+        }
+
         // A gateway that converted the order (an ads order paid through Whop in GBP, owner 2 Dec 2026) reports what it really charged:
         // the amount and currency LOCKED on the transaction at checkout, never a client value.
         var expectedAmount = quote.TotalAmount;
@@ -551,6 +561,31 @@ public partial class LearnerService
         }
 
         return null;
+    }
+
+    private static string? ReadWebhookProviderReference(string? safePayloadJson)
+    {
+        if (string.IsNullOrWhiteSpace(safePayloadJson)) return null;
+        try
+        {
+            using var doc = JsonDocument.Parse(safePayloadJson);
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object) return null;
+            foreach (var name in new[] { "quoteId", "quote_id", "referenceId", "reference_id" })
+            {
+                if (root.TryGetProperty(name, out var value)
+                    && value.ValueKind == JsonValueKind.String
+                    && !string.IsNullOrWhiteSpace(value.GetString()))
+                {
+                    return value.GetString()!.Trim();
+                }
+            }
+            return null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
     }
 
     private static (decimal? Amount, string? Currency) ReadWebhookProviderReportedAmount(string? safePayloadJson)

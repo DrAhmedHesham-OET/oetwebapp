@@ -730,7 +730,7 @@ public partial class LearnerService
                 return FawaterakSweepOutcome.Skipped;
             }
 
-            var invoiceStatus = await gateway.GetInvoiceStatusAsync(transaction.GatewayTransactionId!, ct);
+            var invoiceStatus = await gateway.GetInvoiceStatusAsync(transaction.GatewayTransactionId!, ct, transaction.QuoteId);
 
             // What Fawaterak answered, kept on the row so an admin can see why a payment is still pending.
             var lookupResult = invoiceStatus switch
@@ -739,6 +739,8 @@ public partial class LearnerService
                 { Paid: true } => FawaterakSweepOutcome.ProviderPaid,
                 { RawStatus: FawaterakSweepOutcome.AmountMismatch } => FawaterakSweepOutcome.AmountMismatch,
                 { RawStatus: FawaterakSweepOutcome.AmountUnverifiable } => FawaterakSweepOutcome.AmountUnverifiable,
+                { RawStatus: FawaterakSweepOutcome.ReferenceMismatch } => FawaterakSweepOutcome.ReferenceMismatch,
+                { RawStatus: FawaterakSweepOutcome.ReferenceUnverifiable } => FawaterakSweepOutcome.ReferenceUnverifiable,
                 _ => FawaterakSweepOutcome.Unpaid,
             };
             await StampPollVerifyAsync(transaction.Id, "lastFawaterakVerifyAt", "lastFawaterakVerifyResult", lookupResult, ct);
@@ -789,6 +791,7 @@ public partial class LearnerService
             webhookEvent.PayloadJson = JsonSerializer.Serialize(new
             {
                 invoiceId = transaction.GatewayTransactionId,
+                quoteId = transaction.QuoteId,
                 source = "status-poll-verification",
                 paidAt = invoiceStatus.PaidAt,
                 verifiedPaidAmount = invoiceStatus.Amount,

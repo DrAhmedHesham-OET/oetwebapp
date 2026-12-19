@@ -1,7 +1,9 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
+using OetLearner.Api.Services.Billing.Gateways;
 using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services.Billing;
@@ -49,6 +51,7 @@ public sealed class CheckoutSelfCheck(
         UnconfiguredGatewayDropsOnlyItself(checks);
         AiPackageOrderRules(checks);
         GatewayOfRecordRules(checks);
+        FawaterakReferenceRules(checks);
         checks.Add(services.GetService<IOfflineOrderFulfilment>() is null
             ? Item("offline-fulfilment", "Offline payment fulfilment is wired", Fail,
                 "IOfflineOrderFulfilment is not registered: an approved InstaPay / Vodafone Cash / bank / UK transfer for a package would grant nothing.")
@@ -196,6 +199,29 @@ public sealed class CheckoutSelfCheck(
                 "Whop paying a checkout started on Fawaterak relabels it to Whop and keeps 'started on Fawaterak, not paid'; a genuine payment on its own gateway is unchanged; a later payment on the abandoned gateway is parked as a duplicate and never fulfils again; an id that is not the order's quote id, a refund or a dispute from another gateway fails closed.")
             : Item("gateway-of-record", "A payment is recorded on the gateway that confirmed it", Fail,
                 $"Relabel={whopPaysFawaterakIntent}, Whop-own={whopPaysOnOwnIntent}, Fawaterak-own={fawaterakPaysOnOwnIntent}, late-Fawaterak={laterFawaterakAfterRelabel}, voided={fawaterakOnVoidedIntent}, foreign-id={foreignIdNeverRelabels}, foreign-refund={foreignRefundFailsClosed}, foreign-failed={foreignFailedIgnored}, metadata={metadataOk}. A payment could be recorded on the wrong gateway or fulfilled twice."));
+    }
+
+    /// <summary>
+    /// Fawaterak provider-record quote/reference matching (owner direction 19 Dec 2026): a provider "paid" record is granted
+    /// only when its own reference matches the order we asked about. Missing and mismatched references fail closed.
+    /// </summary>
+    private static void FawaterakReferenceRules(List<CheckoutSelfCheckItem> checks)
+    {
+        using var matched = JsonDocument.Parse("{\"invoice_status\":\"paid\",\"total\":\"4.00\",\"currency\":\"GBP\",\"invoice_number\":\"quote-abc\"}");
+        using var mismatched = JsonDocument.Parse("{\"invoice_status\":\"paid\",\"total\":\"4.00\",\"currency\":\"GBP\",\"invoice_number\":\"quote-other\"}");
+        using var missing = JsonDocument.Parse("{\"invoice_status\":\"paid\",\"total\":\"4.00\",\"currency\":\"GBP\"}");
+
+        var good = FawaterakGateway.ReadV2InvoiceStatus("123", matched.RootElement, "quote-abc");
+        var bad = FawaterakGateway.ReadV2InvoiceStatus("123", mismatched.RootElement, "quote-abc");
+        var none = FawaterakGateway.ReadV2InvoiceStatus("123", missing.RootElement, "quote-abc");
+        var ok = good is { Paid: true, QuoteReference: "quote-abc" }
+                 && bad is { Paid: false, RawStatus: FawaterakSweepOutcome.ReferenceMismatch }
+                 && none is { Paid: false, RawStatus: FawaterakSweepOutcome.ReferenceUnverifiable };
+        checks.Add(ok
+            ? Item("fawaterak-reference", "A provider-paid Fawaterak record must match the order reference", Pass,
+                "Matching quote reference confirms; a different reference parks as reference_mismatch; a missing reference parks as reference_unverifiable. Neither grants.")
+            : Item("fawaterak-reference", "A provider-paid Fawaterak record must match the order reference", Fail,
+                $"matched={(good?.Paid, good?.QuoteReference)}, mismatched={(bad?.Paid, bad?.RawStatus)}, missing={(none?.Paid, none?.RawStatus)}. A paid record could be bound to another order."));
     }
 
     private async Task LiveGatewaysAsync(List<CheckoutSelfCheckItem> checks, CancellationToken ct)

@@ -14,6 +14,8 @@ internal static class FawaterakSweepOutcome
     public const string LookupUnavailable = "lookup_unavailable";
     public const string AmountMismatch = "amount_mismatch";
     public const string AmountUnverifiable = "amount_unverifiable";
+    public const string ReferenceMismatch = "reference_mismatch";
+    public const string ReferenceUnverifiable = "reference_unverifiable";
     /// <summary>Fawaterak said paid; the apply result is a separate outcome below.</summary>
     public const string ProviderPaid = "paid";
     public const string PaidCompleted = "paid_completed";
