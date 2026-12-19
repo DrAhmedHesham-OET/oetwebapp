@@ -199,8 +199,7 @@ function QuestionCard({
   const selectedKey = answers[question.id];
   const isMarked = markedForReview.has(question.id);
   const hasOptions = question.options.length > 0;
-  // In drill / review the candidate sees feedback as soon as they answer.
-  const feedbackVisible = (mode === 'drill' || mode === 'review') && question.id in answers;
+  const feedbackVisible = correctKey !== null && (mode === 'drill' || mode === 'review') && question.id in answers;
 
   return (
     <div

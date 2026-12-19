@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
@@ -19,6 +20,9 @@ public static class ReadingLearnerView
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     public sealed record Built(IReadOnlyList<ReadingLearnerAssetView> QuestionPaperAssets, IReadOnlyList<object> Parts);
+
+    private static string? PublicText(string? value)
+        => value?.StartsWith("AI Command Centre draft", StringComparison.Ordinal) == true ? null : value;
 
     public static async Task<Built> BuildAsync(LearnerDbContext db, string paperId, CancellationToken ct)
     {
@@ -61,7 +65,7 @@ public static class ReadingLearnerView
             partCode = p.PartCode.ToString(),
             p.TimeLimitMinutes,
             p.MaxRawScore,
-            p.Instructions,
+            Instructions = PublicText(p.Instructions),
             sections = ReadingStructureService.ProjectLearnerSections(p).Select(section => new
             {
                 section.Id,
@@ -73,7 +77,7 @@ public static class ReadingLearnerView
                 {
                     q.Id,
                     q.ReadingSectionId,
-                    q.ReadingTextId,
+                    ReadingTextId = p.PartCode == ReadingPartCode.A ? null : q.ReadingTextId,
                     q.DisplayOrder,
                     q.Points,
                     questionType = q.QuestionType.ToString(),
@@ -83,13 +87,13 @@ public static class ReadingLearnerView
             }),
             texts = p.Texts.Select(t => new
             {
-                t.Id, t.DisplayOrder, t.Title, t.Source, t.BodyHtml, t.WordCount, t.TopicTag,
+                t.Id, t.DisplayOrder, t.Title, Source = PublicText(t.Source), t.BodyHtml, t.WordCount, t.TopicTag,
             }),
             questions = p.Questions.Select(q => new
             {
                 q.Id,
                 q.ReadingSectionId,
-                q.ReadingTextId,
+                ReadingTextId = p.PartCode == ReadingPartCode.A ? null : q.ReadingTextId,
                 q.DisplayOrder,
                 q.Points,
                 questionType = q.QuestionType.ToString(),
@@ -120,11 +124,29 @@ public static class ReadingLearnerView
                 return null;
             }
 
-            return (assets, parts);
+            var safeParts = parts.Deserialize<JsonArray>()!;
+            foreach (var part in safeParts.OfType<JsonObject>())
+            {
+                part["instructions"] = PublicText(part["instructions"]?.ToString());
+                if (part["texts"] is JsonArray texts)
+                    foreach (var text in texts.OfType<JsonObject>())
+                        text["source"] = PublicText(text["source"]?.ToString());
+                if (part["partCode"]?.ToString() is "B" or "C") continue;
+                HideTextLinks(part);
+                if (part["sections"] is JsonArray sections)
+                    foreach (var section in sections.OfType<JsonObject>()) HideTextLinks(section);
+            }
+            return (assets, JsonSerializer.SerializeToElement(safeParts));
         }
         catch (JsonException)
         {
             return null;
         }
+    }
+
+    private static void HideTextLinks(JsonObject group)
+    {
+        if (group["questions"] is JsonArray questions)
+            foreach (var question in questions.OfType<JsonObject>()) question["readingTextId"] = null;
     }
 }

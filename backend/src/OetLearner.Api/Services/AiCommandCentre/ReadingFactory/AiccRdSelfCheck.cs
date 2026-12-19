@@ -100,6 +100,19 @@ public static class AiccRdSelfCheck
         Item(speakerOnly, 0)["evidence"] = new JsonObject { ["quote"] = "Dr Lee" };
         Blocks(Listening, "A speaker label cannot stand in for spoken evidence", speakerOnly);
         var repeated = AiccRdPatterns.PaperAlerts(PartB(), PartC(), [PartB("ABCAAC")]);
+        var repeatedPart = PartC();
+        for (var i = 0; i < 6; i++) Revised(repeatedPart, i + 6)["key"] = Revised(repeatedPart, i)["key"]!.DeepClone();
+        check(Listening, "Repeated answers within a part need editorial review",
+            AiccRdPatterns.PaperAlerts(PartB(), repeatedPart, []).Any(a => a.Contains("repeat the answer sequence", StringComparison.Ordinal)),
+            "The second extract repeats the first sequence");
+        var disputed = Item(PartB(), 0);
+        disputed["gs"] = new JsonObject { ["solves"] = new JsonArray(
+            new JsonObject { ["answer"] = "B", ["agrees"] = true }, null,
+            new JsonObject { ["answer"] = "A", ["agrees"] = false }) };
+        var summary = AiccRdReport.SolveSummary(disputed);
+        check(Reading, "A missing response and a later dispute both remain visible",
+            summary.Contains("No valid response") && summary.Contains("does not agree")
+            && AiccRdReport.ReviewChecks([disputed]).Solver.Result == AiccRdReport.Hold, summary);
         var decision = new AiccDifficultyReview(true, true, true, true, "Example reference");
         check(Reading, "A shifted answer sequence needs a separate editorial review",
             repeated.Any(a => a.Contains("share an answer sequence", StringComparison.Ordinal))

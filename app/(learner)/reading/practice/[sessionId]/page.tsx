@@ -35,6 +35,8 @@ export default function PracticeSessionPage() {
     }
 
     let cancelled = false;
+    setSession(null);
+    setError(null);
 
     async function loadFromApi() {
       try {
@@ -46,29 +48,13 @@ export default function PracticeSessionPage() {
           focusSkill: loaded.focusSkill ?? undefined,
           timeLimitSeconds: loaded.timeLimitSeconds ?? undefined,
         };
-        if (typeof sessionStorage !== 'undefined') {
-          sessionStorage.setItem(`practice_session_${sessionId}`, JSON.stringify(hydrated));
-        }
         if (!cancelled) setSession(hydrated);
       } catch {
         if (!cancelled) setError('Session not found. Please start a new practice session.');
       }
     }
 
-    const key = `practice_session_${sessionId}`;
-    const raw = sessionStorage.getItem(key);
-
-    if (!raw) {
-      void loadFromApi();
-    } else {
-      try {
-        const parsed = JSON.parse(raw) as StoredPracticeSession;
-        setSession(parsed);
-      } catch {
-        sessionStorage.removeItem(key);
-        void loadFromApi();
-      }
-    }
+    void loadFromApi();
 
     return () => {
       cancelled = true;

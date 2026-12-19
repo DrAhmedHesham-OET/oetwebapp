@@ -249,6 +249,11 @@ public static partial class Tunables
         "A Reading or Listening draft is held for the editor when the same key letter appears this many times in a row (default 3, 2 to 10). Alerts never change a key.",
         3, 2, 10, "questions");
 
+    public static readonly Tunable<int> AiccRdRepeatedKeys = Int(
+        "aicc.reading.repeated_keys", AreaAiCommandCentre, "Repeated answer sequence within a part",
+        "Flag two non-overlapping runs of the same answers in Part B or C for editorial review. Default 4 letters. Choose 3 to 6.",
+        4, 3, 6, "letters");
+
     public static readonly Tunable<int> AiccRdSharedKeys = Int(
         "aicc.reading.shared_keys", AreaAiCommandCentre, "Shared answer sequence across papers",
         "Flag a matching run in Parts B and C even when it starts at different positions. Default 5 letters. Choose 3 to 5.",

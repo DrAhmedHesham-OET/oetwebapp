@@ -41,7 +41,8 @@ public static class AiccRdPatterns
         checks.Add(Result("option_tells", Tells(paper, choice), "No option stands out by length, hedging, negation or borrowed wording."));
         var negative = choice.Where(i => NegativeStem.IsMatch(Str(i["revised"], "stem") ?? "")).Select(Number).ToList();
         checks.Add(Result("negative_stems", negative.Count == 0 ? [] : [$"Negative stem in question(s) {string.Join(", ", negative)}."], "No negative stem."));
-        checks.Add(Result("evidence_position", Position(paper, choice, part.Listening), "The evidence sits in varied places."));
+        if (Position(paper, choice, part.Listening) is { } positions)
+            checks.Add(Result("evidence_position", positions, "The evidence sits in varied places."));
         return checks;
     }
 
@@ -92,6 +93,18 @@ public static class AiccRdPatterns
         return alerts;
     }
 
+    internal static IEnumerable<string> RepeatedSequences(List<JsonObject> block)
+    {
+        var repeat = Tunables.AiccRdRepeatedKeys.Value;
+        var sequence = new string(block.Select(Key).ToArray());
+        for (var i = 0; i + 2 * repeat <= sequence.Length; i++)
+        {
+            var next = sequence.IndexOf(sequence.Substring(i, repeat), i + repeat, StringComparison.Ordinal);
+            if (next < 0) continue;
+            yield return $"Part {Str(block[i], "part")} questions {Number(block[i])} to {Number(block[i + repeat - 1])} repeat the answer sequence in questions {Number(block[next])} to {Number(block[next + repeat - 1])}.";
+        }
+    }
+
     internal static List<string> PaperAlerts(JsonObject b, JsonObject c, IEnumerable<JsonObject> peers)
     {
         static List<JsonObject> Ordered(JsonObject paper) => Objects(paper["items"]).OrderBy(i => Int(i, "number")).ToList();
@@ -120,8 +133,11 @@ public static class AiccRdPatterns
             var sequence = Sequence(Ordered(peer));
             for (var i = 0; i + length <= sequence.Length; i++) shared.Add(sequence.Substring(i, length));
         }
-        foreach (var block in new[] { first, second })
+        foreach (var (paper, block) in new[] { (b, first), (c, second) })
         {
+            if (block.Count > 0 && Position(paper, block, AiccRdReport.PartOf(paper).Listening) is null)
+                alerts.Add($"Part {Str(block[0], "part")} has too few comparable evidence positions. Review them manually.");
+            alerts.AddRange(RepeatedSequences(block));
             var sequence = Sequence(block);
             for (var i = 0; i + length <= sequence.Length; i++)
                 if (shared.Contains(sequence.Substring(i, length)))
@@ -203,8 +219,8 @@ public static class AiccRdPatterns
                || Opposites.Any(o => left.Contains(o.Item1) && right.Contains(o.Item2) || left.Contains(o.Item2) && right.Contains(o.Item1));
     }
 
-    /// <summary>Where each answer's evidence starts: Reading counts sentences of the text, Listening sentences of the speaker's turn.</summary>
-    private static List<string> Position(JsonObject paper, List<JsonObject> items, bool listening)
+    /// <summary>Reading uses the paragraph containing the evidence. Listening uses the speaker's turn.</summary>
+    private static List<string>? Position(JsonObject paper, List<JsonObject> items, bool listening)
     {
         var texts = Objects(paper["texts"]);
         var first = 0;
@@ -214,7 +230,7 @@ public static class AiccRdPatterns
         {
             var body = Str(AiccRdText.TextOf(texts, item), "body") ?? "";
             var quote = Str(item["evidence"], "quote");
-            var unit = listening ? body.Split('\n', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault(l => QuoteInText(quote, l)) : body;
+            var unit = body.Split('\n', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault(l => QuoteInText(quote, l));
             if (unit is null) continue;
             var sentences = SentenceEnd.Split(unit).Where(s => s.Trim().Length > 0).ToList();
             var at = QuoteStart(quote, unit);
@@ -232,10 +248,11 @@ public static class AiccRdPatterns
         }
 
         var share = Tunables.AiccRdPatternTellShare.Value;
-        var where = listening ? "speaker's turn" : "text";
+        var where = listening ? "speaker's turn" : "paragraph";
         var alerts = new List<string>();
-        if (placed >= 3 && first > share * placed) alerts.Add($"The answer is in the first sentence of its {where} in {first} of {placed} questions.");
-        if (placed >= 3 && last > share * placed) alerts.Add($"The answer is in the last sentence of its {where} in {last} of {placed} questions.");
+        if (placed < 3) return null;
+        if (first > share * placed) alerts.Add($"The answer is in the first sentence of its {where} in {first} of {placed} questions.");
+        if (last > share * placed) alerts.Add($"The answer is in the last sentence of its {where} in {last} of {placed} questions.");
         return alerts;
     }
 }

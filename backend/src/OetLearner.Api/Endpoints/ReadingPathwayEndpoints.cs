@@ -156,6 +156,7 @@ public static class ReadingPathwayEndpoints
             Guid sessionId,
             SubmitAnswerRequest request,
             HttpContext http,
+            IPracticeSelectionService selection,
             ISkillScoringService scoring,
             IXpService xp,
             IStreakService streak,
@@ -179,6 +180,7 @@ public static class ReadingPathwayEndpoints
 
             // ReadingQuestion.Id is a string PK in the canonical authoring schema.
             var questionStringId = request.QuestionId;
+            if (!await selection.CanOpenQuestionsAsync(userId, [questionStringId], ct)) return Results.NotFound();
             var question = await db.ReadingQuestions.AsNoTracking()
                 .Include(q => q.Part)
                 .FirstOrDefaultAsync(q => q.Id == questionStringId, ct);
@@ -263,8 +265,9 @@ public static class ReadingPathwayEndpoints
         });
 
         group.MapGet("/practice/sessions/{sessionId}/questions", async (
-            Guid sessionId, HttpContext http, LearnerDbContext db, CancellationToken ct) =>
+            Guid sessionId, HttpContext http, LearnerDbContext db, IPracticeSelectionService selection, CancellationToken ct) =>
         {
+            http.Response.Headers.CacheControl = "private, no-store";
             var userId = http.User.FindFirstValue(ClaimTypes.NameIdentifier)
                 ?? throw new InvalidOperationException("auth required");
             var session = await db.ReadingPracticeSessions
@@ -286,6 +289,7 @@ public static class ReadingPathwayEndpoints
                     Passages: []));
             }
 
+            if (!await selection.CanOpenQuestionsAsync(userId, questionIds, ct)) return Results.NotFound();
             var questionOrder = questionIds
                 .Select((id, index) => new { id, index })
                 .ToDictionary(x => x.id, x => x.index, StringComparer.OrdinalIgnoreCase);
@@ -296,8 +300,19 @@ public static class ReadingPathwayEndpoints
                 .Where(q => questionIds.Contains(q.Id))
                 .ToListAsync(ct);
 
+            // A Part A source link gives away the matching answer. Show the whole booklet for every item in the part.
+            var bookletIds = questions.Where(q => q.Part?.PartCode == ReadingPartCode.A)
+                .Select(q => q.ReadingPartId).Distinct().ToList();
+            var texts = await db.ReadingTexts.AsNoTracking()
+                .Where(t => bookletIds.Contains(t.ReadingPartId))
+                .OrderBy(t => t.DisplayOrder).ToListAsync(ct);
+            var booklets = texts.GroupBy(t => t.ReadingPartId)
+                .Select(group => new PracticeSessionPassageResponse(
+                    group.Key, "Part A",
+                    string.Join("", group.Select(t => $"<p><strong>{System.Net.WebUtility.HtmlEncode(t.Title)}</strong></p>{t.BodyHtml}")),
+                    (int)ReadingPartCode.A));
             var passages = questions
-                .Where(q => q.Text is not null)
+                .Where(q => q.Part?.PartCode != ReadingPartCode.A && q.Text?.ReadingPartId == q.ReadingPartId)
                 .GroupBy(q => q.Text!.Id)
                 .Select(group =>
                 {
@@ -309,20 +324,21 @@ public static class ReadingPathwayEndpoints
                         PartCode = (int)(question.Part?.PartCode ?? ReadingPartCode.A)
                     };
                 })
-                .OrderBy(item => item.PartCode)
-                .ThenBy(item => item.Text.DisplayOrder)
+                .OrderBy(item => item.Text.DisplayOrder)
                 .Select(item => new PracticeSessionPassageResponse(
                     Id: item.Text.Id,
                     Title: item.Text.Title,
                     BodyHtml: item.Text.BodyHtml,
                     PartCode: item.PartCode))
+                .Concat(booklets)
+                .OrderBy(p => p.PartCode)
                 .ToList();
 
             var responseQuestions = questions
                 .OrderBy(q => questionOrder.TryGetValue(q.Id, out var index) ? index : int.MaxValue)
                 .Select(q => new PracticeSessionQuestionResponse(
                     Id: q.Id,
-                    PassageId: q.Text?.Id ?? q.ReadingTextId ?? string.Empty,
+                    PassageId: q.Part?.PartCode == ReadingPartCode.A ? q.ReadingPartId : q.Text?.Id ?? q.ReadingTextId ?? string.Empty,
                     Stem: q.Stem,
                     Options: ReadingLearnerSafeProjection.ProjectOptionsElement(q.OptionsJson),
                     QuestionType: q.QuestionType.ToString(),
@@ -437,9 +453,7 @@ public static class ReadingPathwayEndpoints
             var questionOrderById = questionIds
                 .Select((questionId, index) => new { questionId, index })
                 .ToDictionary(item => item.questionId, item => item.index);
-            var questionIdStrings = questionIds
-                .Select(id => id.ToString())
-                .ToList();
+            var questionIdStrings = PracticeSelectionService.MockQuestionKeys(questionIds);
             var questionParts = await (
                 from question in db.ReadingQuestions.AsNoTracking()
                 join part in db.ReadingParts.AsNoTracking()
@@ -457,6 +471,8 @@ public static class ReadingPathwayEndpoints
                     question.CorrectAnswerJson,
                     question.OptionDistractorsJson,
                 }).ToListAsync(ct);
+            if (questionParts.Select(q => Guid.Parse(q.Id)).Distinct().Count() != questionParts.Count)
+                return Results.NotFound();
             // The stored, validated "Source Evidence & Reasoning" only. The legacy explanation / evidence strings on the question
             // are key-only placeholders and are never sent to a candidate (owner brief 21 Oct 2026).
             var reasoningQuestions = await db.ReadingQuestions.AsNoTracking()

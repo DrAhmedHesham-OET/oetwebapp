@@ -94,6 +94,17 @@ public static class AiccRdText
 
     public static List<JsonObject> Objects(JsonNode? node) => node is JsonArray a ? a.OfType<JsonObject>().ToList() : [];
 
+    public static IEnumerable<string> DistractorReasons(JsonObject item)
+    {
+        static string? Reason(JsonNode? value) => value is JsonObject o
+            ? Str(o, "reason") ?? $"{Str(o, "attraction")} {Str(o, "failure") ?? Str(o, "why_wrong")}"
+            : value?.ToString();
+        if (item["distractors"] is JsonObject wrong)
+            foreach (var other in wrong) yield return $"Why not {other.Key}: {Reason(other.Value)}";
+        foreach (var other in Objects(item["distractors"]))
+            yield return $"Why not {Str(other, "answer") ?? Str(other, "option") ?? Str(other, "form")}: {Reason(other)}";
+    }
+
     public static JsonObject? ParseObject(string? completion)
     {
         var raw = AiccWrStepSupport.ExtractJson(completion);
@@ -416,6 +427,19 @@ public static class AiccRdReport
         return letter != null && (matching ? letter is "A" or "B" or "C" or "D" : options!.ContainsKey(letter));
     }
 
+    internal static string SolveSummary(JsonObject item)
+    {
+        if ((item["gs"] as JsonObject)?["solves"] is not JsonArray { Count: > 0 } solves)
+            return "No valid response";
+        return string.Join(" | ", solves.Select((solve, index) =>
+        {
+            var second = AiccRdText.Str(solve, "second_defensible")?.Trim();
+            var other = string.IsNullOrEmpty(second) || second.Equals("null", StringComparison.OrdinalIgnoreCase)
+                ? "" : $" (second defensible answer: {second})";
+            return (solves.Count > 1 ? $"#{index + 1} " : "") + ReviewAnswer(item, solve) + other;
+        }));
+    }
+
     internal static string ReviewAnswer(JsonObject item, JsonNode? response, bool blind = false)
     {
         var matching = string.Equals(AiccRdText.Str(item, "type"), AiccRd.Matching, StringComparison.OrdinalIgnoreCase);
@@ -518,6 +542,8 @@ public static class AiccRdReport
         checks.Add(review.Blind);
         checks.AddRange(AiccRdPatterns.Run(paper, part));
 
+        var repeats = part.ChoiceType is null ? "" : string.Join(" ", AiccRdPatterns.RepeatedSequences(
+            items.OrderBy(i => AiccRdText.Int(i, "number")).ToList()));
         var structureFailed = problems.Any(x => x.Check == "texts");
         var markingFailed = problems.Any(x => x.Check is "keys" or "evidence");
         var matrix = new List<AiccRdRow>();
@@ -566,11 +592,15 @@ public static class AiccRdReport
                     case "DAT-08" when !part.Listening:
                         (result, note) = Quotes(texts, items);
                         break;
+                    case "X-09" when part.ChoiceType is not null && !checks.Any(c => c.Key == "evidence_position"):
+                        (method, result, note) = ("editor", Hold, "Too few evidence positions for comparison. Review the source manually.");
+                        break;
                     // Code checks only part of these rules, so the row stays HOLD and carries what the code found.
                     case "X-02" or "X-03" or "X-09" or "X-13" or "DIF-08" or "RC-10" or "AC-02"
                         when checks.FirstOrDefault(c => c.Key == PatternCheck(id)) is { } seen:
                         (method, result, note) = ("code (part of the rule)", Hold,
-                            (seen.Result == Pass ? "Code found no pattern. " : seen.Detail + " ") + "The rest of this rule needs a person.");
+                            (seen.Result == Pass ? "" : seen.Detail + " ") +
+                            (id is "X-02" or "X-03" && repeats.Length > 0 ? repeats + " " : "") + "The rest of this rule needs a person.");
                         break;
                     case "PTA-06":
                         (result, note) = markingFailed

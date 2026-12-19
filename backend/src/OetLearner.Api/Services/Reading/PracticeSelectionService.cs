@@ -28,6 +28,8 @@ namespace OetLearner.Api.Services.Reading;
 
 public interface IPracticeSelectionService
 {
+    Task<bool> CanOpenQuestionsAsync(string userId, List<string> questionIds, CancellationToken ct);
+
     /// <summary>
     /// Select up to <paramref name="targetCount"/> published questions for a
     /// targeted drill on <paramref name="focusSkill"/>.  Questions seen in the
@@ -98,25 +100,7 @@ public sealed class PracticeSelectionService(LearnerDbContext db, IContentEntitl
         var recentSet = recentQuestionIds.ToHashSet();
 
         // 3. Candidate questions, only from papers this learner may open. Free-practice attempts are rationed, so they do not unlock drills.
-        var tagged = await db.ReadingQuestions
-            .AsNoTracking()
-            .Where(q => q.SkillTag == focusSkill && q.ReviewState == ReadingReviewState.Published)
-            .Select(q => new { q.Id, PaperId = q.Part!.PaperId })
-            .ToListAsync(ct);
-        var paperIds = tagged.Select(q => q.PaperId).Distinct().ToList();
-        var papers = await db.ContentPapers
-            .AsNoTracking()
-            .WhereCandidateVisible()
-            .Where(p => paperIds.Contains(p.Id))
-            .ToListAsync(ct);
-        var openPapers = new HashSet<string>();
-        foreach (var paper in papers)
-        {
-            var access = await entitlements.AllowAccessAsync(userId, paper, ct);
-            if (access.Allowed && !access.Reason.StartsWith("free_practice", StringComparison.Ordinal)) openPapers.Add(paper.Id);
-        }
-
-        var open = tagged.Where(q => openPapers.Contains(q.PaperId)).Select(q => q.Id).ToList();
+        var open = await OpenQuestionsAsync(userId, db.ReadingQuestions.Where(q => q.SkillTag == focusSkill), ct);
         var candidates = open.Where(id => !recentSet.Contains(StableGuidFromQuestionId(id))).ToList();
 
         // Fallback: relax recency constraint if pool is empty
@@ -161,21 +145,45 @@ public sealed class PracticeSelectionService(LearnerDbContext db, IContentEntitl
         return result;
     }
 
-    // SelectWrongAnswerReviewQueueAsync
+    private async Task<List<string>> OpenQuestionsAsync(string userId, IQueryable<ReadingQuestion> questions, CancellationToken ct)
+    {
+        var tagged = await questions.AsNoTracking()
+            .Where(q => q.ReviewState == ReadingReviewState.Published)
+            .Select(q => new { q.Id, PaperId = q.Part!.PaperId })
+            .ToListAsync(ct);
+        var paperIds = tagged.Select(q => q.PaperId).Distinct().ToList();
+        var papers = await db.ContentPapers.AsNoTracking().WhereCandidateVisible()
+            .Where(p => paperIds.Contains(p.Id)).ToListAsync(ct);
+        var openPapers = new HashSet<string>();
+        foreach (var paper in papers)
+        {
+            var access = await entitlements.AllowAccessAsync(userId, paper, ct);
+            if (access.Allowed && !access.Reason.StartsWith("free_practice", StringComparison.Ordinal)) openPapers.Add(paper.Id);
+        }
+
+        return tagged.Where(q => openPapers.Contains(q.PaperId)).Select(q => q.Id).ToList();
+    }
+
+    public async Task<bool> CanOpenQuestionsAsync(string userId, List<string> questionIds, CancellationToken ct)
+    {
+        var open = await OpenQuestionsAsync(userId, db.ReadingQuestions.Where(q => questionIds.Contains(q.Id)), ct);
+        return open.Count == questionIds.Count;
+    }
 
     public async Task<List<string>> SelectWrongAnswerReviewQueueAsync(
         string userId,
         int targetCount,
         CancellationToken ct)
     {
-        return await db.ReadingErrorBankEntries
+        var ids = await db.ReadingErrorBankEntries
             .AsNoTracking()
             .Where(e => e.UserId == userId && !e.IsResolved)
             .OrderByDescending(e => e.LastSeenWrongAt)
             .ThenByDescending(e => e.TimesWrong)
-            .Take(targetCount)
             .Select(e => e.ReadingQuestionId)
             .ToListAsync(ct);
+        var open = await OpenQuestionsAsync(userId, db.ReadingQuestions.Where(q => ids.Contains(q.Id)), ct);
+        return ids.Intersect(open).Take(targetCount).ToList();
     }
 
     // SelectMockQuestionsAsync
@@ -193,15 +201,29 @@ public sealed class PracticeSelectionService(LearnerDbContext db, IContentEntitl
 
         if (template is null) return [];
 
+        var ids = new List<Guid>();
         try
         {
-            return JsonSerializer.Deserialize<List<Guid>>(template) ?? [];
+            foreach (var key in JsonSerializer.Deserialize<List<string>>(template) ?? [])
+            {
+                if (!Guid.TryParse(key, out var id)) return [];
+                ids.Add(id);
+            }
         }
         catch (JsonException)
         {
             return [];
         }
+
+        if (ids.Count == 0 || ids.Distinct().Count() != ids.Count) return [];
+        var keys = MockQuestionKeys(ids);
+        var open = await OpenQuestionsAsync(userId, db.ReadingQuestions.Where(q => keys.Contains(q.Id)), ct);
+        return open.Count == ids.Count && ids.ToHashSet().SetEquals(open.Select(Guid.Parse)) ? ids : [];
     }
+
+    // Templates store GUIDs, while imported question keys omit the dashes.
+    internal static List<string> MockQuestionKeys(IEnumerable<Guid> ids)
+        => ids.SelectMany(id => new[] { id.ToString("D"), id.ToString("N") }).ToList();
 
     private static void Shuffle<T>(List<T> list)
     {

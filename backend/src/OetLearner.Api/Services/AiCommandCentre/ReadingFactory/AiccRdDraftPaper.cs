@@ -545,7 +545,7 @@ public sealed class AiccRdDraftPaperService(
 
     private static string Explanation(JsonObject item)
         => string.Join("\n\n", new[] { Str(item, "rationale"), Str(item["evidence"], "quote") is { Length: > 0 } quote ? $"Evidence: \"{quote}\"" : null }
-            .Where(v => !string.IsNullOrWhiteSpace(v)));
+            .Concat(DistractorReasons(item)).Where(v => !string.IsNullOrWhiteSpace(v)));
 
     private static string Paragraphs(string? body)
         => string.Concat((body ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)

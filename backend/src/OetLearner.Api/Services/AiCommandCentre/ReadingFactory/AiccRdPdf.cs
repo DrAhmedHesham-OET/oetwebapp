@@ -184,13 +184,15 @@ internal static class AiccRdPdf
                 if (paper["cost"] is JsonObject cost)
                     column.Item().Text($"Cost of this part: {Str(cost, "model_calls")} model calls, estimated USD {Str(cost, "estimated_usd")}"
                                        + (Str(cost, "actual_charge_usd") is { Length: > 0 } paid ? $", charged USD {paid}." : ", no charge reported by a provider."));
-                foreach (var item in Objects(paper["items"]))
+                var items = Objects(paper["items"]);
+                foreach (var item in items)
                 {
                     // One block per question, so its key and reasons stay under it. An unusually long one may still break:
                     // kept whole it could outgrow a page and fail the export.
                     var revised = item["revised"] as JsonObject;
                     var gs = item["gs"] as JsonObject;
-                    var size = new[] { revised, item["distractors"], item["evidence"] }.Sum(n => n?.ToJsonString().Length ?? 0) + (Str(item, "rationale")?.Length ?? 0);
+                    var summary = AiccRdReport.SolveSummary(item);
+                    var size = new[] { revised, item["distractors"], item["evidence"] }.Sum(n => n?.ToJsonString().Length ?? 0) + (Str(item, "rationale")?.Length ?? 0) + summary.Length;
                     var entry = column.Item().PaddingTop(6);
                     (size <= EntryKeptWhole ? entry.ShowEntire() : entry.EnsureSpace(60)).Column(block =>
                     {
@@ -200,20 +202,25 @@ internal static class AiccRdPdf
                         if (revised?["options"] is JsonObject choices) Choices(block, choices);
                         block.Item().Text($"Key: {Str(revised, "key")}{accepted}");
                         if (Str(item, "rationale") is { Length: > 0 } why) block.Item().Text("Why: " + why);
-                        if (item["distractors"] is JsonObject wrong)
-                            foreach (var other in wrong)
-                                block.Item().PaddingLeft(20).Text($"Why not {other.Key}: " + (other.Value is JsonObject o ? $"{Str(o, "attraction")} {Str(o, "failure")}" : other.Value?.ToString()));
+                        foreach (var reason in DistractorReasons(item)) block.Item().PaddingLeft(20).Text(reason);
                         block.Item().Text($"Evidence ({Str(item["evidence"], "location")}): \"{Str(item["evidence"], "quote")}\"");
-                        var solve = Objects(gs?["solves"]).FirstOrDefault();
-                        block.Item().Text("Independent solve: " + AiccRdReport.ReviewAnswer(item, solve)
-                              + (Str(solve, "second_defensible") is { Length: > 0 } second ? $"; second defensible answer: {second}" : ""));
+                        block.Item().Text("Independent solve: " + summary);
                         if (gs?["leakage"] is JsonObject leak)
                             block.Item().Text("Question-only guess: " + AiccRdReport.ReviewAnswer(item, leak, blind: true));
                     });
                 }
 
                 column.Item().PageBreak();
-                if (AiccRd.IsListening(Str(paper, "skill"))) column.Item().Text("Scripts (never shown to candidates)").Bold();
+                var part = AiccRdReport.PartOf(paper);
+                column.Item().Text($"Score sheet for {part.SkillName} Part {part.Letter}").Bold();
+                column.Item().Text("Award one mark for each correct answer. Accept the listed alternatives.");
+                foreach (var item in items)
+                    column.Item().Text($"Question {Str(item, "number")}       _____ / 1");
+                column.Item().Text($"Part {part.Letter} total       _____ / {items.Count}").Bold();
+                if (part.Letter == "C")
+                    column.Item().Text("Complete paper only       A _____ + B _____ + C _____ = _____ / 42");
+                column.Item().PageBreak();
+                if (part.Listening) column.Item().Text("Scripts (never shown to candidates)").Bold();
                 foreach (var text in Objects(paper["texts"])) Passage(column, text);
             }));
             if (result is not null)

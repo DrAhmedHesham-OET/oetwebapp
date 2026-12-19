@@ -479,8 +479,7 @@ public sealed class AiccRdService(
         var signoffs = JsonSerializer.Deserialize<List<AiccRdSignoff>>(stored ?? "[]") ?? new List<AiccRdSignoff>();
         return new AiccRdVersionView(versionId, content.Version.AssetId, content.Version.VersionNumber, content.Version.Status, result?.Verdict,
             result?.Checks ?? [], result?.Matrix ?? [], content.ContentJson, signoffs,
-            Objects(ParseObject(content.ContentJson)?["items"]).Select(item =>
-                AiccRdReport.ReviewAnswer(item, Objects((item["gs"] as JsonObject)?["solves"]).FirstOrDefault())).ToList());
+            Objects(ParseObject(content.ContentJson)?["items"]).Select(AiccRdReport.SolveSummary).ToList());
     }
 
     // Stages 06, 07 and 09 of the source-defined workflow are people's decisions. Recording one never publishes anything.
@@ -655,26 +654,27 @@ public sealed class AiccRdService(
         var jobId = await db.AiccJobs.AsNoTracking()
             .Where(j => j.ResultAssetVersionId == versionId && (j.Kind == AiccRd.WriteJob || j.Kind == AiccRd.ListeningWriteJob))
             .Select(j => j.Id).FirstOrDefaultAsync(ct);
-        if (jobId is null)
+        AiccRdResult? saved;
+        if (jobId is null) saved = (await SavedAsync(versionId, ct))?.Result;
+        else
         {
-            var saved = (await SavedAsync(versionId, ct))?.Result;
-            if (saved is null || displayContent is null || ParseObject(displayContent) is not { } paper) return saved;
-            // Older editorial holds described absent answers as disagreements. Keep the recorded results and sign-off evidence intact.
-            var review = AiccRdReport.ReviewChecks(Objects(paper["items"]));
-            return saved with
-            {
-                Checks = saved.Checks.Select(c => c.Key switch
-                {
-                    "solver_agreement" when c.Result == review.Solver.Result => review.Solver,
-                    "leakage_diagnostic" when c.Result == review.Blind.Result => review.Blind,
-                    _ => c,
-                }).ToList(),
-                Matrix = saved.Matrix.Select(m => (m.Id is "STP-01" or "MK-01") && m.Result == review.Solver.Result
-                    ? m with { Note = review.Solver.Detail } : m).ToList(),
-            };
+            var body = await db.AiccDocuments.AsNoTracking().Where(d => d.Kind == AiccRd.DocResult && d.RefId == jobId).Select(d => d.BodyJson).FirstOrDefaultAsync(ct);
+            saved = JsonSupport.Deserialize<AiccRdResult?>(body, null);
         }
-        var body = await db.AiccDocuments.AsNoTracking().Where(d => d.Kind == AiccRd.DocResult && d.RefId == jobId).Select(d => d.BodyJson).FirstOrDefaultAsync(ct);
-        return JsonSupport.Deserialize<AiccRdResult?>(body, null);
+        if (saved is null || displayContent is null || ParseObject(displayContent) is not { } paper) return saved;
+        // Older holds described absent answers as disagreements. Keep the recorded results and sign-off evidence intact.
+        var review = AiccRdReport.ReviewChecks(Objects(paper["items"]));
+        return saved with
+        {
+            Checks = saved.Checks.Select(c => c.Key switch
+            {
+                "solver_agreement" when c.Result == review.Solver.Result => review.Solver,
+                "leakage_diagnostic" when c.Result == review.Blind.Result => review.Blind,
+                _ => c,
+            }).ToList(),
+            Matrix = saved.Matrix.Select(m => (m.Id is "STP-01" or "MK-01") && m.Result == review.Solver.Result
+                ? m with { Note = review.Solver.Detail } : m).ToList(),
+        };
     }
 
     private static void RequireEditor(AiccActor actor, string skill)
