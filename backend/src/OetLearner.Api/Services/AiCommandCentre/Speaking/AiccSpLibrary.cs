@@ -682,8 +682,23 @@ public sealed class AiccSpLibraryService(
                 "The selected card was not found.", [new AiccSpLibraryBlocker("selection_missing", "The selected card does not exist.", "Refresh the Library list.")]);
 
         if (item.Stage == "published")
+        {
+            // Record any missing release audit entry for a version already published (for example one that was published before
+            // the audit entry was saved); a repeat attempt never creates a duplicate card or a second publication row.
+            var hasAudit = await db.AiccAuditEntries.AsNoTracking().AnyAsync(a => a.Action == "speaking.library_published"
+                && a.EntityKind == "asset_version" && a.EntityId == item.VersionId, ct);
+            if (!hasAudit)
+            {
+                await audit.AppendAsync(actor, "speaking.library_published", "asset_version", item.VersionId, null,
+                    new { assetId = item.AssetId, versionId = item.VersionId, versionNumber = item.VersionNumber, contentHash = item.ContentHash,
+                        cardId = item.LinkedCardId, profession = item.Profession, professionSlug = item.ProfessionSlug, category = item.Category,
+                        target = AiccSp.TargetCard, recordedOnRepeat = true },
+                    "Repeat release recorded the Library publication audit entry for this exact version; nothing new was created.", ct);
+                await db.SaveChangesAsync(ct);
+            }
             return new AiccSpLibraryPublishItem(item.AssetId, item.VersionId, item.Title, item.Profession, item.Category, true, true, "published",
                 item.LinkedCardId, "Already published for this exact version: nothing new was created.", []);
+        }
         if (!item.Eligible)
             return new AiccSpLibraryPublishItem(item.AssetId, item.VersionId, item.Title, item.Profession, item.Category, false, false,
                 "held", item.LinkedCardId, item.Blockers.Count > 0 ? item.Blockers[0].Message : "This card is held.", item.Blockers);
@@ -747,6 +762,7 @@ public sealed class AiccSpLibraryService(
                 cardId = link.CardId, profession = item.Profession, professionSlug = item.ProfessionSlug, category = item.Category,
                 cardPreparedNow = beforeCardId is null, target = AiccSp.TargetCard },
             "Released to the candidate Speaking practice library only (never a mock set).", ct);
+        await db.SaveChangesAsync(ct);
         return new AiccSpLibraryPublishItem(item.AssetId, item.VersionId, item.Title, item.Profession, item.Category, true, false, "published",
             link.CardId, beforeCardId is null ? "Published: the platform card was prepared and released to the Library." : "Published: the prepared platform card was released to the Library.",
             []);

@@ -493,8 +493,21 @@ public sealed class AiccWrReleaseService(
             return new AiccWrReleasePublishItem(selection.AssetId, selection.VersionId ?? "", "", "", "", false, false, "held", null,
                 "The selected task was not found.", [new AiccWrReleaseBlocker("selection_missing", "The selected task does not exist.", "Refresh the release list and choose an existing task.")]);
         if (item.Stage == "published")
+        {
+            var hasAudit = await db.AiccAuditEntries.AsNoTracking().AnyAsync(a => a.Action == "writing.library_published"
+                && a.EntityKind == "asset_version" && a.EntityId == item.VersionId, ct);
+            if (!hasAudit)
+            {
+                await audit.AppendAsync(actor, "writing.library_published", "asset_version", item.VersionId, null,
+                    new { assetId = item.AssetId, versionId = item.VersionId, versionNumber = item.VersionNumber, contentHash = item.ContentHash,
+                        scenarioId = item.ScenarioId, profession = item.Profession, letterType = item.LetterType, intendedModes = item.IntendedModes,
+                        recordedOnRepeat = true },
+                    "Repeat release recorded the Writing Practice publication audit entry for this exact version; nothing new was created.", ct);
+                await db.SaveChangesAsync(ct);
+            }
             return new AiccWrReleasePublishItem(item.AssetId, item.VersionId, item.Title, item.Profession, item.LetterType, true, true, "published",
                 item.ScenarioId, "Already published for this exact version: no duplicate task, credit or grade was created.", []);
+        }
         if (!item.Eligible)
             return new AiccWrReleasePublishItem(item.AssetId, item.VersionId, item.Title, item.Profession, item.LetterType, false, false, "held",
                 item.ScenarioId, item.Blockers.Count > 0 ? item.Blockers[0].Message : "This task is held.", item.Blockers);
@@ -566,6 +579,7 @@ public sealed class AiccWrReleaseService(
                 scenarioId = plan.ScenarioId, profession = item.Profession, letterType = item.LetterType, intendedModes = plan.IntendedModes,
                 stimulusPdfMediaAssetId = plan.StimulusPdfAttached ? plan.StimulusPdfAttached.ToString() : null, signOffRecorded },
             "Released to Writing Practice through the standard approval and publication gates (no override).", ct);
+        await db.SaveChangesAsync(ct);
         return new AiccWrReleasePublishItem(item.AssetId, item.VersionId, item.Title, item.Profession, item.LetterType, true, false, "published",
             plan.ScenarioId, signOffRecorded || plan.SignOff is null
                 ? "Published to Writing Practice; the learner task and its candidate stimulus PDF were created once and the website sign-off was recorded from the Factory evidence."

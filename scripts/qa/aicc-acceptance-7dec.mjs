@@ -5268,8 +5268,9 @@ async function speakingLibraryRelease() {
       let singleLearner = null;
       try { singleLearner = await qaLearner(`sp-lib-${single.professionSlug || 'single'}`, single.professionSlug || 'medicine'); } catch (e) { check('SLR13-learner', `disposable learner failed: ${message(e)}`, 'BLOCKED'); }
       if (singleLearner) {
-        const hidden = await singleLearner.call('GET', `/v1/speaking/role-play-cards/${encodeURIComponent(sr.cardId)}`);
-        check('SLR13-learner', `withdrawn card hidden from a ${single.professionSlug} learner: HTTP ${hidden.status}`, hidden.status === 404);
+        const hiddenList = await singleLearner.call('GET', '/v1/speaking/role-play-cards');
+        const stillListed = (hiddenList.json?.rolePlayCards ?? []).some((c) => c.cardId === sr.cardId);
+        check('SLR13-learner', `withdrawn card hidden from the ${single.professionSlug} learner list: HTTP ${hiddenList.status}, listed ${stillListed} (the direct archived-card link stays resolvable by the platform's in-progress-session rule)`, hiddenList.ok && !stillListed);
       }
       const restored = await admin.post(`${AICC}/assets/${single.assetId}/rollback`, { targetVersionId: single.versionId, confirmedWhereUsed: true, reason: 'QA acceptance check: restore the withdrawn Library card.' });
       check('SLR14', `rollback restored asset ${single.assetId}: status ${restored?.status}`, restored?.status === 'published');
@@ -5304,6 +5305,26 @@ async function speakingLibraryRelease() {
     const cleanNow = afterMixed.items.find((i) => i.assetId === clean2.assetId && i.versionId === clean2.versionId);
     check('SLR18', `after mixed batch: clean asset ${clean2.assetId} ${cleanNow?.stage}; blocked asset ${held.assetId} still ${heldNow?.stage} (${heldNow?.versionStatus})`, cleanNow?.stage === 'published' && heldNow?.stage !== 'published' && !['approved', 'staged'].includes(String(heldNow?.versionStatus)));
   } else check('SLR16', `mixed batch needs an eligible card (${Boolean(clean2)}) and a held card (${Boolean(held)})`, 'BLOCKED');
+
+  // Every published Library card has its own release audit entry; a repeat release of an older published card records any entry
+  // missing from the earlier build (never a duplicate card or publication).
+  const publishedBefore = (await admin.get(`${SP_LIB}/inventory`)).items.filter((i) => i.stage === 'published');
+  let backfilled = 0;
+  for (const p of publishedBefore) {
+    const h0 = await adminTry(`${SP_LIB}/versions/${p.versionId}/history`);
+    if (!(h0?.items ?? []).some((x) => x.action === 'speaking.library_published')) {
+      const retry = await admin.post(`${SP_LIB}/publish`, { items: [{ assetId: p.assetId, versionId: p.versionId }], confirmed: true });
+      if (retry.results?.[0]?.ok && retry.results[0].alreadyPublished) backfilled += 1;
+    }
+  }
+  const publishedAfter = (await admin.get(`${SP_LIB}/inventory`)).items.filter((i) => i.stage === 'published');
+  const missingAudit = [];
+  for (const p of publishedAfter) {
+    const h = await adminTry(`${SP_LIB}/versions/${p.versionId}/history`);
+    if (!(h?.items ?? []).some((x) => x.action === 'speaking.library_published')) missingAudit.push(p.assetId);
+  }
+  out.publishedAudit = { published: publishedAfter.length, backfilled, missing: missingAudit.length };
+  check('SLR20', `every published Library card carries its per-card release audit entry: ${publishedAfter.length} published, ${backfilled} earlier card(s) recorded on safe repeat, ${missingAudit.length} missing`, publishedAfter.length >= 4 && missingAudit.length === 0);
 
   const cov = await adminTry(`${AICC}/speaking/live-coverage`);
   const samples = (cov?.professions ?? []).flatMap((p) => p.samples ?? []);
