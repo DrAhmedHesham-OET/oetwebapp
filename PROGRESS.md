@@ -10,6 +10,12 @@ Last updated: 2026-12-19
   Verified evidence is `VERIFICATION.md` (machine-written — never hand-edit it).
 - Do not paste historical ledgers here. Older history lives in git (`git log -- PROGRESS.md`).
 
+## Reading booklet and review evidence (2026-12-19)
+
+- Deployment 50474008352 aligned the Admin response summaries and tutor labels. Run 50474506318 showed one remaining print overflow.
+- Deployment 50475235696 fixed the return section. Run 50475658333 retrieved both two-page booklets and confirmed all six versions remain on hold.
+- No paid request or publication. The read-only runner was retired. Independent decisions and specialist checks are pending. Not tested - owner QA.
+
 ## Separate Reading corrections (2026-12-19)
 
 - Admin operation 50472617473 stored six corrections across four held drafts without changing either submitted assembly.

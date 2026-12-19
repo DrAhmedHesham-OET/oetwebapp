@@ -1,5 +1,9 @@
 # AI Command Centre: requirements register
 
+## Reading exports and reviewer evidence, 19 December 2026
+
+The Admin version table and tutor print use the same response labels. The booklet export keeps the first two Part A texts on a separate page from the last pair and allocates table space by content length. Both current Part A exports fit the two-page requirement. Future editions still need their own print checks. The prior attachments remain historical. Use the fresh export for review, and verify the selected files at final assembly.
+
 ## Separate Reading revisions, 19 December 2026
 
 The editorial operation stored six corrections as four held part versions. The two assemblies already in review retain their original sources. The revised forms require fresh independent review and later assembly against the exact accepted versions. No sign-off, paid request, publication or change to scoring was made.

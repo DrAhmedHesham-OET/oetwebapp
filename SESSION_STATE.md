@@ -3,9 +3,9 @@
 Session: reading-listening
 Goal: Complete Reading and Listening exam generation and independent acceptance
 Mode: blocked
-Updated: 2026-12-19T09:48:38Z
+Updated: 2026-12-19T10:21:40Z
 Branch: main
-HEAD: 3d2d12720
+HEAD: 950ed6fc8
 
 ## Objective
 
@@ -42,6 +42,9 @@ Generate validated, original exam papers from the verified private reference mat
 | Missing review evidence | production-deploy.yml | 50457294905, web and API serving b0faa2312 | LIVE |
 | Reading review readback | owner Admin API | 50471616045, six source versions on hold with no sign-offs | HIDDEN |
 | Reading corrections | owner Admin API | 50472617473, six edits saved as four separate held versions | HIDDEN |
+| Admin and tutor response labels | production-deploy.yml | 50474008352, serving 647109bda | LIVE |
+| Part A printable layout | production-deploy.yml | 50475235696, web and API serving 950ed6fc8 | LIVE |
+| Fresh print copies | owner Admin API | 50475658333, both text booklets span two pages, all six versions still held | HIDDEN |
 | academic | Independent review | Pending source and pilot validation | NOT RUN |
 
 ## Blockers
@@ -51,5 +54,7 @@ Generate validated, original exam papers from the verified private reference mat
 - Source reconciliation, verified original recordings, provider balances, independent ratings and technical sign-offs remain open.
 
 ## Next action
+
+Use the private execution register and owner response PDF. Match DEC-101 through DEC-105 to their access records. Continue only cleared dependencies and retain all unrelated holds.
 
 1. Use the private R2 review packets for the latest proposed forms. The earlier assemblies retain their original versions. Do not transfer results between editions. Reconcile provider charges before paid rechecks. Verify Listening derivatives and casting sources before new production.
