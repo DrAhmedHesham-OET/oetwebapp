@@ -3,9 +3,9 @@
 Session: reading-listening
 Goal: Complete Reading and Listening exam generation and independent acceptance
 Mode: blocked
-Updated: 2026-12-19T04:57:38Z
+Updated: 2026-12-19T09:37:35Z
 Branch: main
-HEAD: 004018a72
+HEAD: b0faa2312
 
 ## Objective
 
@@ -38,11 +38,14 @@ Generate validated, original exam papers from the verified private reference mat
 | source and cross-paper review | production-deploy.yml | 50440486621, web and API serving 1f46babdc | LIVE |
 | Reading editorial recovery | production-deploy.yml | 50442710177, web and API serving 8629b8bae | LIVE |
 | Listening editorial drafts | production-deploy.yml | 50444804388, web and API serving 004018a72 | LIVE |
+| Reading review intake | owner Admin API | 50456461141, both papers in review | HIDDEN |
+| Missing review evidence | production-deploy.yml | 50457294905, web and API serving b0faa2312 | LIVE |
+| Reading review readback | owner Admin API | 50471616045, six source versions on hold with no sign-offs | HIDDEN |
 | academic | Independent review | Pending source and pilot validation | NOT RUN |
 
 ## Blockers
 
-- Both new Reading papers have 42 questions and remain hidden. The second Part C reuses saved texts and has replacement items. Never restart the original failed job.
+- Both new Reading papers are in review with all 84 questions in AcademicReview. Do not submit again or restart the failed writer. Independent private reviewer assignments remain open.
 - The trial Listening corrections are held separately. Fresh independent solves, blind reviews, difficulty evidence and editorial decisions on patterns and duplicate sources are pending.
 - Source reconciliation, verified original recordings, provider balances, independent ratings and technical sign-offs remain open.
 

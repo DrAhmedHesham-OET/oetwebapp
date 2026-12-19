@@ -10,6 +10,13 @@ Last updated: 2026-12-19
   Verified evidence is `VERIFICATION.md` (machine-written — never hand-edit it).
 - Do not paste historical ledgers here. Older history lives in git (`git log -- PROGRESS.md`).
 
+## Reading academic intake (2026-12-19)
+
+- Owner operation 50456461141 submitted both hidden papers for independent academic review.
+- Deployment 50457294905, web and API verified on green. Missing responses are distinguished from disputes.
+- Readback 50471616045 confirmed six held versions, 84 questions in academic review and no approvals.
+- Temporary access and runner retired. No new paid call. Independent reviews and funding checks remain open. Not tested - owner QA.
+
 ## Reading recovery and Listening trial edits (2026-12-19)
 
 - Deployments 50442710177 and 50444804388. Both serving images verified, latest 004018a72 on blue.

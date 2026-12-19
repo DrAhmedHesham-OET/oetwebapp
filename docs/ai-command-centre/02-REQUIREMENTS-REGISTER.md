@@ -1,5 +1,11 @@
 # AI Command Centre: requirements register
 
+## Reading review intake, 19 December 2026
+
+Both complete hidden papers are in review. All 84 questions entered academic review. The production readback confirmed that none of the six source versions has a sign-off. Incomplete independent responses remain on hold. The report distinguishes absent answers from disputed keys and excludes matching items from the questions-only count. The historical audit record stays intact. No new generation or paid review was requested.
+
+The independent source solves, questions-only reviews, human difficulty and timing evidence, pattern decisions, duplicate-source review and specialist decisions are outstanding. Use the private review packets for these versions. Do not repeat intake or treat submission as approval.
+
 ## Reading draft recovery, 19 December 2026
 
 Production readback confirmed two hidden 42-question Reading drafts. Saved Listening scripts also support corrections without a paid recheck. Each skill lists its own editorial versions. Only Reading can recover a failed item step. Neither action approves a draft or creates audio. The updated trial versions require new source-based and question-only review. No trial counts towards the new paper requirement.
