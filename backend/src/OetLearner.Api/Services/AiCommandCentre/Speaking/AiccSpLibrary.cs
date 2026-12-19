@@ -444,6 +444,7 @@ public sealed class AiccSpLibraryService(
         var channel = signals.Count > 0
             ? AiccSpLibraryPolicy.Mock
             : AiccSpLibraryPolicy.InLibrarySource(profession, asset.CreatedAt, ctx.LibrarySinceUtc, ctx.ExcludedLibraryProfessions)
+              && !asset.IsArchived && version.Status != AiccAssetStatuses.Archived
                 ? AiccSpLibraryPolicy.Library
                 : AiccSpLibraryPolicy.Legacy;
 
