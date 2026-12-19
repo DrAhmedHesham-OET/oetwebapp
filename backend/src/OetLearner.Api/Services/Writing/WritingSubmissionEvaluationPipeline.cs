@@ -2002,7 +2002,8 @@ private async Task AttachTaskModelAnswerAsync(
             // Owner decision (19 Sep 2026): a candidate is not penalised for omitting the letter date
             // when the task's source gives no day-level date to put in it.
             DateAnchor: WritingScenarioSourceExceptions.DateAnchor(submission.ScenarioId, preflight.TodayDate, preflight.CaseNotesSnapshot, preflight.TaskSnapshot),
-            PatientAgeContradicted: WritingScenarioSourceExceptions.PatientAgeContradicted(submission.ScenarioId)));
+            PatientAgeContradicted: WritingScenarioSourceExceptions.PatientAgeContradicted(submission.ScenarioId),
+            ReaderProfile: WritingReaderKnowledge.Classify(preflight.TaskSnapshot, preflight.CaseNotesSnapshot, preflight.LetterType)));
         return ruleFindings
             .Concat(ToReportFindings(aiFindings, ruleFindings, submission.LetterContent ?? string.Empty))
             .ToList();

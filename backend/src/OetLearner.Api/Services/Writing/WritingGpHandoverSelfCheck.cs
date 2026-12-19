@@ -31,7 +31,7 @@ public static class WritingGpHandoverSelfCheck
         + "Please arrange a medication review.\n\n"
         + "Yours sincerely,\nDoctor";
 
-    public static IReadOnlyList<WritingValidatorSelfCheck.CaseResult> Run()
+    public static IReadOnlyList<WritingValidatorSelfCheck.CaseResult> Run(WritingRuleEngine engine)
     {
         var policy = WritingRev8HouseStyle.GpHandoverPolicy;
         var candidate = WritingRev8HouseStyle.CandidateGradingRules;
@@ -125,7 +125,48 @@ public static class WritingGpHandoverSelfCheck
         Add("POLICY", "one versioned policy is carried by both grading lanes and reviewer v8 for all professions",
             WritingRev8HouseStyle.Version == "owner-review-2026-12-18.1" && shared,
             $"version {WritingRev8HouseStyle.Version}; candidate/model/reviewer copies agree");
+
+        // Owner direction 19 Dec 2026: remove the false existing-GP discharge-plan warning that demanded unchanged
+        // medicines/doses (WR-0130-B and WR-0020-B). The check still applies to a new or unconfirmed GP.
+        var knownGpLetter = GpDischargeWithoutMedicines;
+        var knownGpFinding = HasDischargePlanWarning(engine, GpTask, GpDischargeNotes, knownGpLetter, ExamProfession.Medicine);
+        var knownGpNursingFinding = HasDischargePlanWarning(engine, GpTask, GpDischargeNotes, knownGpLetter, ExamProfession.Nursing);
+        var unclearGpFinding = HasDischargePlanWarning(engine, UnclearTask, UnclearGpDischargeNotes, knownGpLetter, ExamProfession.Medicine);
+        var newGpFinding = HasDischargePlanWarning(engine, NewGpTask, GpDischargeNotes, knownGpLetter, ExamProfession.Medicine);
+        Add("W01", "known GP discharge: omitting unchanged medicines raises no discharge-plan warning (WR-0130-B / WR-0020-B)",
+            !knownGpFinding && !knownGpNursingFinding,
+            $"Medicine warning={knownGpFinding}; Nursing warning={knownGpNursingFinding}");
+        Add("W02", "new or unconfirmed GP discharge without medicines still raises the discharge-plan warning",
+            newGpFinding && unclearGpFinding,
+            $"new GP warning={newGpFinding}; unconfirmed GP warning={unclearGpFinding}");
         return rows;
+    }
+
+    private const string GpDischargeNotes =
+        "Her regular GP is Dr Helen Moore.\nRegular medicines: ramipril 5 mg once daily.\nMedical history: osteoarthritis since 2010.\nDischarged home on 3 March.";
+
+    private const string UnclearGpDischargeNotes =
+        "GP: Dr Helen Moore\nRegular medicines: ramipril 5 mg once daily.\nDischarged home on 3 March.";
+
+    private const string GpDischargeWithoutMedicines =
+        "Dear Dr Moore,\nRe: Mrs Collins\n\n"
+        + "I am writing to update you on Mrs Collins's recent admission and discharge.\n\n"
+        + "She was admitted on 1 March and discharged home on 3 March. Please review her in one week.\n\n"
+        + "Yours sincerely,\nDoctor";
+
+    private static bool HasDischargePlanWarning(
+        WritingRuleEngine engine, string task, string notes, string letter, ExamProfession profession)
+    {
+        var profile = WritingReaderKnowledge.Classify(task, notes, "LT-DG");
+        var findings = engine.Lint(new WritingLintInput(
+            LetterText: letter,
+            LetterType: "LT-DG",
+            CaseNotesText: notes,
+            TaskText: task,
+            CaseNotesMarkers: WritingCaseNotesMarkerExtractor.Derive(notes),
+            Profession: profession,
+            ReaderProfile: profile));
+        return findings.Any(f => f.RuleId.Contains("discharge_plan_present", StringComparison.Ordinal));
     }
 
     private static bool ApplyAdded(bool withReason, bool withEvidence)

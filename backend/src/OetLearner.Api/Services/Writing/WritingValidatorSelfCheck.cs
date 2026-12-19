@@ -558,7 +558,7 @@ public static class WritingValidatorSelfCheck
         results.AddRange(WritingModelAnswerEditorialSelfCheck.Run(engine));
 
         // Owner GP-handover addendum (18 Dec 2026): the deterministic contract/reader/evidence probes.
-        results.AddRange(WritingGpHandoverSelfCheck.Run());
+        results.AddRange(WritingGpHandoverSelfCheck.Run(engine));
 
         var passed = results.Count(r => r.Ok);
         return new SelfCheckReport(now, WritingRuleEngine.ValidatorVersion, results.Count, passed, results.Count - passed, results);

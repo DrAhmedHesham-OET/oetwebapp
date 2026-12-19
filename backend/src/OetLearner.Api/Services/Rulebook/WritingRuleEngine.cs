@@ -1641,6 +1641,16 @@ public sealed partial class WritingRuleEngine(IRulebookLoader loader, ILogger<Wr
     private static IEnumerable<LintFinding> DetectDischargePlanPresent(OetRule rule, WritingLintInput input, LetterStructure s)
     {
         if (!string.Equals(input.LetterType, "discharge", StringComparison.OrdinalIgnoreCase)) yield break;
+
+        // Owner direction (19 Dec 2026): a known GP already holds the patient's established history and unchanged
+        // medicines. A discharge letter to that GP is not required to repeat unchanged medicines or doses; any real
+        // new, changed, task-required or safety-relevant omission is a relevance judgement for the grader (WR-GP-01 /
+        // R4 guard), never this blanket deterministic warning (the WR-0130-B / WR-0020-B false warning).
+        var reader = input.ReaderProfile;
+        if (reader is null && (input.TaskText is not null || input.CaseNotesText is not null))
+            reader = WritingReaderKnowledge.Classify(input.TaskText, input.CaseNotesText, input.LetterType);
+        if (reader is { IsGp: true, ReaderKnowsPatient: true }) yield break;
+
         var hasInstr = Regex.IsMatch(s.Body, @"\b(follow[- ]up|review|advised|should|must|recommend)", RegexOptions.IgnoreCase);
         if (NonPrescribingProfessions.Contains(input.Profession) || !SourceRecordsDose(input.CaseNotesText))
         {

@@ -385,7 +385,11 @@ public sealed record WritingLintInput(
     LetterDateAnchor DateAnchor = LetterDateAnchor.Unknown,
     // Owner decision (22 Sep 2026): the source states two different ages for the patient with no DOB
     // to settle it (WritingScenarioSourceExceptions), so no Re: line age may be demanded.
-    bool PatientAgeContradicted = false);
+    bool PatientAgeContradicted = false,
+    // Owner direction (19 Dec 2026): the reader relationship read from the task and case notes. A candidate
+    // assessment passes it so reader-aware detectors (for example the known-GP discharge-plan check) can see
+    // that the reader already holds the patient's history and medicines. Null keeps every caller's old behaviour.
+    WritingReaderProfile? ReaderProfile = null);
 
 /// <summary>
 /// What date evidence a scenario's source provides. Governs whether a letter date is required,
