@@ -770,7 +770,7 @@ public static class AiccSpLibraryPolicy
     public const string Legacy = "legacy";
 
     /// <summary>Default start of the Library import set (the 100-card 19 Dec 2026 source): older Factory assets stay in the Factory only.</summary>
-    public static readonly DateTimeOffset DefaultLibrarySinceUtc = new(2026, 12, 8, 0, 0, 0, TimeSpan.Zero);
+    public static readonly DateTimeOffset DefaultLibrarySinceUtc = new(2026, 12, 7, 0, 0, 0, TimeSpan.Zero);
 
     /// <summary>The admin-editable Library import start instant (UTC); an unreadable value falls back to the built-in default.</summary>
     public static DateTimeOffset LibraryScopeSince()

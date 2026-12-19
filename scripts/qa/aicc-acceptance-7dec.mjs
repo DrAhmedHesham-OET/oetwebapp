@@ -5104,7 +5104,7 @@ async function libraryInventory() {
     const legacy = sp.items.filter((i) => i.channel === 'legacy');
     const dates = lib.map((i) => String(i.assetCreatedAt ?? i.updatedAt).slice(0, 10)).sort();
     const codes = {};
-    for (const i of sp.items) for (const b of i.blockers ?? []) codes[b.code] = (codes[b.code] ?? 0) + 1;
+    for (const i of lib) for (const b of i.blockers ?? []) codes[b.code] = (codes[b.code] ?? 0) + 1;
     out.speakingBlockerCodes = codes;
     out.speakingChannels = { library: lib.length, mock: mock.length, legacy: legacy.length, excludedMock: sp.excludedMock, excludedLegacy: sp.excludedLegacy };
     check('LI1', `Speaking Factory Library list: ${sp.total} Library card(s) reconciled by asset id and exact version (${lib.length} library channel, ${mock.length} mock excluded, ${legacy.length} older Factory cards outside the Library set; created ${dates[0] ?? '-'}..${dates.at(-1) ?? '-'}), eligible ${sp.eligible}, published ${sp.published}, held ${sp.held}; blocker codes ${JSON.stringify(codes)}`,
@@ -5129,14 +5129,21 @@ async function libraryInventory() {
     out.mockSets = { count: mockSets.length, ids: mockSets.map((m) => m.mockSetId ?? m.id) };
     check('LI4', `Speaking mock sets on record: ${mockSets.length} (the Library release never edits or places into any mock set)`, 'INFO');
     const bulk = await adminTry(`${AICC}/bulk?skill=speaking&take=50`);
-    const batches = Array.isArray(bulk) ? bulk : bulk?.items ?? [];
+    const summaries = Array.isArray(bulk) ? bulk : bulk?.items ?? [];
+    const batches = [];
+    for (const s of summaries) {
+      const detail = await adminTry(`${AICC}/bulk/${s.id}`);
+      if (detail && !detail.error) batches.push(detail);
+    }
     const rows = batches.flatMap((b) => b.items ?? []);
     const batchAssetIds = new Set(rows.map((i) => i.assetId).filter(Boolean));
+    const inLibrary = new Set(lib.map((i) => i.assetId));
     out.bulkBatches = {
       count: batches.length, rows: rows.length, distinctAssets: batchAssetIds.size,
+      matchingLibraryAssets: [...batchAssetIds].filter((id) => inLibrary.has(id)).length,
       batches: batches.map((b) => ({ id: b.id, rows: (b.items ?? []).length, createdAt: b.createdAt, updatedAt: b.updatedAt })),
     };
-    check('LI6', `Speaking bulk batches on record: ${batches.length} batch(es), ${rows.length} row(s), ${batchAssetIds.size} distinct asset id(s); Library release reconciles ${lib.length} Library cards by stable asset id and exact version (batches are not the source of truth)`, lib.length > 0);
+    check('LI6', `Speaking bulk batches on record: ${batches.length} batch(es), ${rows.length} row(s), ${batchAssetIds.size} distinct asset id(s), ${out.bulkBatches.matchingLibraryAssets} matching the ${lib.length}-card Library source; the Library release reconciles by stable asset id and exact version, not by batch rows`, lib.length > 0);
   });
   await section('Writing release inventory', async () => {
     const wr = await admin.get(`${WR_RELEASE}/inventory`);
@@ -5313,7 +5320,7 @@ async function writingReleaseDemo() {
   const before = await admin.get(`${WR_RELEASE}/inventory`);
   out.before = before;
   const eligible = before.items.filter((i) => i.eligible);
-  const alliedEligible = eligible.find((i) => /dentistry|occupational/i.test(String(i.profession ?? '')) && !i.paperAvailable && !i.paperEligibleProfession);
+  const alliedEligible = eligible.find((i) => /dentistry|occupational|physiotherapy|dietetics|pharmacy|podiatry|radiography|optometry|speech.?pathology|veterinary/i.test(String(i.profession ?? '')) && !i.paperAvailable && !i.paperEligibleProfession);
   const single = alliedEligible ?? eligible[0] ?? null;
   out.singleSelected = single;
   if (!single) { check('WRR0', 'no eligible Writing Factory task exists for a clean release; nothing was published', 'BLOCKED'); return; }

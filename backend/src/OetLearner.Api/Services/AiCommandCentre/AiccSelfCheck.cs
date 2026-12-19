@@ -392,12 +392,12 @@ public static class AiccSelfCheck
             && Writing.AiccWrModePolicy.ForProfession("medicine") == "both" && Writing.AiccWrModePolicy.ForProfession("nursing") == "both",
             "allied professions computer-only; Medicine/Nursing both");
         var spExcluded = new HashSet<string>(["Medicine", "Nursing"], StringComparer.OrdinalIgnoreCase);
-        var spSince = new DateTimeOffset(2026, 12, 8, 0, 0, 0, TimeSpan.Zero);
+        var spSince = new DateTimeOffset(2026, 12, 7, 0, 0, 0, TimeSpan.Zero);
         Check("Release rules", "The Speaking Library release lists the Library import set only: older Factory assets and Medicine/Nursing stay out",
             Speaking.AiccSpLibraryPolicy.InLibrarySource("Dentistry", spSince, spSince, spExcluded)
             && !Speaking.AiccSpLibraryPolicy.InLibrarySource("Medicine", spSince.AddDays(2), spSince, spExcluded)
             && !Speaking.AiccSpLibraryPolicy.InLibrarySource("Dentistry", spSince.AddDays(-1), spSince, spExcluded),
-            "10 allied professions since 2026-12-08 in; Medicine/Nursing and earlier assets out");
+            "10 allied professions since 2026-12-07 in; Medicine/Nursing and earlier assets out");
         Check("Bulk", "Queued and running reviews are shown apart",
             AiccBulkService.StageOf(AiccSkills.Writing, AiccAssetStatuses.InReview, "queued", null, false, 0, none).Stage == AiccBulkStages.Queued
             && AiccBulkService.StageOf(AiccSkills.Writing, AiccAssetStatuses.InReview, "running", null, false, 0, none).Stage == AiccBulkStages.Reviewing,

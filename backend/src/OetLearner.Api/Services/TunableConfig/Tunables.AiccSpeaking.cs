@@ -176,8 +176,8 @@ public static partial class Tunables
 
     public static readonly Tunable<string> AiccSpLibrarySinceUtc = Text(
         "aicc.speaking.library_release_since_utc", AreaAiccSpeaking, "Speaking Library release starts from (UTC)",
-        "Only Speaking Factory cards created on or after this UTC instant belong to the Library release list; earlier Factory assets are counted as legacy and never released. Default 2026-12-08T00:00:00Z (the start of the 100-card Library import set). An unreadable value falls back to the default.",
-        "2026-12-08T00:00:00Z");
+        "Only Speaking Factory cards created on or after this UTC instant belong to the Library release list; earlier Factory assets are counted as legacy and never released. Default 2026-12-07T00:00:00Z (the 100-card Library source was imported on 7 Dec 2026 UTC). An unreadable value falls back to the default.",
+        "2026-12-07T00:00:00Z");
 
     public static readonly Tunable<bool> AiccSpLiveTestRequired = Bool(
         "aicc.speaking.live_test_required", AreaAiccSpeaking, "Require real-audio evidence per profession before a card is published",
