@@ -6,10 +6,10 @@ using Microsoft.Extensions.Caching.Memory;
 using OetLearner.Api.Contracts;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
-using OetLearner.Api.Security;
+using OetLearner.Api.Services;
 using OetLearner.Api.Services.TunableConfig;
 
-namespace OetLearner.Api.Services.Security;
+namespace OetLearner.Api.Security;
 
 public sealed record RecordingConfigResponse(
     bool Enabled,

@@ -1595,7 +1595,7 @@ builder.Services.AddScoped<AdminAlertService>();
 builder.Services.AddScoped<LearnerActionsService>();
 builder.Services.AddScoped<AdminService>();
 builder.Services.AddScoped<AdminSecurityService>();
-builder.Services.AddScoped<OetLearner.Api.Services.Security.RecordingSessionService>();
+builder.Services.AddScoped<OetLearner.Api.Security.RecordingSessionService>();
 builder.Services.AddScoped<CustomerSupportCaseService>();
 builder.Services.AddScoped<AnswerKeyReportService>();
 builder.Services.AddScoped<OetLearner.Api.Services.Billing.ExamFormatChangeService>();

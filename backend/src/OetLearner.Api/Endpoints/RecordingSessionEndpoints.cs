@@ -1,5 +1,5 @@
 using System.Security.Claims;
-using OetLearner.Api.Services.Security;
+using OetLearner.Api.Security;
 
 namespace OetLearner.Api.Endpoints;
 
