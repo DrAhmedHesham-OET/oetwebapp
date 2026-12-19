@@ -46,6 +46,9 @@ public static class AiccRdSelfCheck
         check(Reading, "A title saved with the wrong part letter prints the right one",
             AiccRdReport.Heading(mislabelled) == "Reading Part B: Notices", AiccRdReport.Heading(mislabelled) ?? "no title");
         Clean(Reading, PartB());
+        var wrongSource = PartB();
+        Item(wrongSource, 1)["text_ref"] = "B-1";
+        Blocks(Reading, "A matching quote in the wrong extract blocks approval", wrongSource);
 
         var duplicate = PartB();
         Revised(duplicate, 1)["stem"] = Revised(duplicate, 0)["stem"]!.DeepClone();
@@ -90,6 +93,19 @@ public static class AiccRdSelfCheck
         Noted("A negative stem is listed for the editor", "negative_stems", paper);
 
         Clean(Listening, PartC());
+        var titleOnly = PartC();
+        Item(titleOnly, 0)["evidence"] = new JsonObject { ["quote"] = "Presentation 1" };
+        Blocks(Listening, "A title cannot stand in for spoken evidence", titleOnly);
+        var speakerOnly = PartC();
+        Item(speakerOnly, 0)["evidence"] = new JsonObject { ["quote"] = "Dr Lee" };
+        Blocks(Listening, "A speaker label cannot stand in for spoken evidence", speakerOnly);
+        var repeated = AiccRdPatterns.PaperAlerts(PartB(), PartC(), [PartB("ABCAAC")]);
+        var decision = new AiccDifficultyReview(true, true, true, true, "Example reference");
+        check(Reading, "A shifted answer sequence needs a separate editorial review",
+            repeated.Any(a => a.Contains("share an answer sequence", StringComparison.Ordinal))
+            && !AiccRdPaperGate.PatternsReviewed(decision, repeated)
+            && !AiccRdPaperGate.PatternsReviewed(decision with { PatternAlerts = repeated, PatternEvidence = "Old review" }, []),
+            "Shifted sequence in a second paper");
 
         var note = new JsonObject { ["revised"] = new JsonObject { ["heading"] = "Visit on Tuesday", ["stem"] = "Day of visit ____", ["key"] = "Tuesday" } };
         check(Listening, "A heading that gives away the answer is flagged", AiccRdReport.PrintedInStem(note), "Note heading");

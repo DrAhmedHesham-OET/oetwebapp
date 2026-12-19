@@ -154,7 +154,8 @@ function SignOffs({ api, version, onSaved }: { api: RdApi; version: RdVersion; o
   );
 }
 
-function DifficultyReview({ api, paperId }: { api: RdApi; paperId: string }) {
+function DifficultyReview({ api, paperId, alerts }: { api: RdApi; paperId: string; alerts: string[] }) {
+  const [patternEvidence, setPatternEvidence] = useState('');
   const [review, setReview] = useState({ partA: false, partB: false, partC: false, whole: false, evidence: '' });
   const { busy, message, act } = useAction();
   const pass = review.partA && review.partB && review.partC && review.whole;
@@ -174,9 +175,15 @@ function DifficultyReview({ api, paperId }: { api: RdApi; paperId: string }) {
         Reference to the independent review and learner results
         <input className={fieldClass} value={review.evidence} onChange={(event) => setReview({ ...review, evidence: event.target.value })} required />
       </label>
-      <Button size="sm" disabled={!review.evidence.trim()} loading={busy === 'difficulty'}
+      {alerts.length > 0 && (
+        <label className="block">
+          Reference to the editor’s decision on the answer patterns
+          <input className={fieldClass} value={patternEvidence} onChange={(event) => setPatternEvidence(event.target.value)} required={pass} />
+        </label>
+      )}
+      <Button size="sm" disabled={!review.evidence.trim() || (pass && alerts.length > 0 && !patternEvidence.trim())} loading={busy === 'difficulty'}
         onClick={() => void act('difficulty', pass ? 'Difficulty review passed.' : 'Paper placed on hold.', async () => {
-          await api.recordDifficulty(paperId, review);
+          await api.recordDifficulty(paperId, { ...review, patternAlerts: alerts, patternEvidence });
         })}>
         {pass ? 'Record difficulty pass' : 'Record difficulty hold'}
       </Button>
@@ -239,7 +246,12 @@ function DraftPaperCard({ api, jobs }: { api: RdApi; jobs: RdJob[] }) {
               </Link>
             </p>
             {paper.issues.length ? <p className="text-admin-fg-muted">The publish check still reports: {paper.issues.join('; ')}</p> : null}
-            {isSuper ? <DifficultyReview key={paper.paperId} api={api} paperId={paper.paperId} /> : null}
+            {paper.patternAlerts?.length ? (
+              <ul className="list-disc pl-5" aria-label="Answer patterns for editorial review">
+                {paper.patternAlerts.map((alert) => <li key={alert}>{alert}</li>)}
+              </ul>
+            ) : null}
+            {isSuper ? <DifficultyReview key={JSON.stringify([paper.paperId, paper.patternAlerts])} api={api} paperId={paper.paperId} alerts={paper.patternAlerts ?? []} /> : null}
           </div>
         ) : null}
       </CardContent>

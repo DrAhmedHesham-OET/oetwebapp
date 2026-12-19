@@ -92,6 +92,44 @@ public static class AiccRdPatterns
         return alerts;
     }
 
+    internal static List<string> PaperAlerts(JsonObject b, JsonObject c, IEnumerable<JsonObject> peers)
+    {
+        static List<JsonObject> Ordered(JsonObject paper) => Objects(paper["items"]).OrderBy(i => Int(i, "number")).ToList();
+        static string Sequence(IEnumerable<JsonObject> items) => new(items.Select(Key).ToArray());
+        var alerts = new List<string>();
+        var first = Ordered(b);
+        var second = Ordered(c);
+        var opening = Sequence(first.Take(3));
+        if (opening.Length == 3 && second.GroupBy(i => Str(i, "text_ref")).Any(g => Sequence(g.Take(3)) == opening))
+            alerts.Add("Parts B and C open with the same three answer letters.");
+        var items = first.Concat(second).ToList();
+        if (AiccRdReport.PartOf(b).Listening)
+        {
+            var limit = Tunables.AiccRdMechanismLimit.Value;
+            foreach (var group in items.GroupBy(i => Normalise(Str((i["gs"] as JsonObject)?["evidence_record"], "mechanism_tag"))))
+            {
+                var numbers = string.Join(", ", group.Select(Number));
+                if (group.Key.Length == 0) alerts.Add($"Check missing listening mechanisms for questions {numbers}.");
+                else if (group.Count() > limit) alerts.Add($"Questions {numbers} use the same listening mechanism.");
+            }
+        }
+        var length = Tunables.AiccRdSharedKeys.Value;
+        var shared = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var peer in peers)
+        {
+            var sequence = Sequence(Ordered(peer));
+            for (var i = 0; i + length <= sequence.Length; i++) shared.Add(sequence.Substring(i, length));
+        }
+        foreach (var block in new[] { first, second })
+        {
+            var sequence = Sequence(block);
+            for (var i = 0; i + length <= sequence.Length; i++)
+                if (shared.Contains(sequence.Substring(i, length)))
+                    alerts.Add($"Part {Str(block[i], "part")} questions {Number(block[i])} to {Number(block[i + length - 1])} share an answer sequence with another paper.");
+        }
+        return alerts;
+    }
+
     private static List<string> Tells(JsonObject paper, List<JsonObject> items)
     {
         var alerts = new List<string>();

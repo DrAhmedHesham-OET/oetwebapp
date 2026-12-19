@@ -18,11 +18,12 @@ namespace OetLearner.Api.Services.AiCommandCentre.ReadingFactory;
 
 public sealed record AiccRdDraftPaperBody(string? VersionA, string? VersionB, string? VersionC, string? Title);
 
-public sealed record AiccRdDraftPaperView(string PaperId, string Title, bool Created, IReadOnlyList<string> Issues);
+public sealed record AiccRdDraftPaperView(string PaperId, string Title, bool Created, IReadOnlyList<string> Issues, List<string> PatternAlerts);
 
 /// <summary>Which factory versions (A, B, C in that order) a platform paper was made from.</summary>
 public sealed record AiccRdPaperLink(string Skill, List<string> VersionIds);
-public sealed record AiccDifficultyReview(bool PartA, bool PartB, bool PartC, bool Whole, string? Evidence);
+public sealed record AiccDifficultyReview(bool PartA, bool PartB, bool PartC, bool Whole, string? Evidence,
+    List<string>? PatternAlerts = null, string? PatternEvidence = null);
 internal sealed record AiccDifficultyRecord(string Revision, AiccDifficultyReview Review);
 
 /// <summary>A paper made from factory drafts cannot be published until each of its three parts has passed stages 06, 07 and 09.</summary>
@@ -118,7 +119,14 @@ public static class AiccRdPaperGate
         if (record?.Review is not { PartA: true, PartB: true, PartC: true, Whole: true }
             || string.IsNullOrWhiteSpace(record.Review.Evidence) || record.Revision != await RevisionAsync(db, paperId, link, ct))
             throw new InvalidOperationException("Record passing difficulty results for each part and the complete current paper in the AI Command Centre.");
+        var alerts = await AiccRdDraftPaperService.CheckSourcesAsync(db, link.Skill, paperId, ids, ct, forPass: true);
+        if (!PatternsReviewed(record.Review, alerts))
+            throw new InvalidOperationException("Reopen the draft and record the editor's review of the current answer patterns.");
     }
+
+    internal static bool PatternsReviewed(AiccDifficultyReview review, List<string> alerts) =>
+        alerts.SequenceEqual(review.PatternAlerts ?? []) &&
+        (alerts.Count == 0 || !string.IsNullOrWhiteSpace(review.PatternEvidence));
 
     /// <summary>A copy of a factory paper keeps the same gate and stays hidden; the caller saves.</summary>
     public static async Task CarryToCopyAsync(LearnerDbContext db, string sourcePaperId, ContentPaper copy, CancellationToken ct)
@@ -162,7 +170,11 @@ public sealed class AiccRdDraftPaperService(
             var revision = await AiccRdPaperGate.RevisionAsync(db, paperId, link, ct);
             var passed = review.PartA && review.PartB && review.PartC && review.Whole;
             if (passed)
-                await EnsureNoDuplicateFactoryContentAsync(skill, paperId, link.VersionIds, ct);
+            {
+                var alerts = await CheckSourcesAsync(db, skill, paperId, link.VersionIds, ct, forPass: true);
+                if (!AiccRdPaperGate.PatternsReviewed(review, alerts))
+                    throw ApiException.Conflict("aicc_difficulty_patterns", "Reopen the draft and reference the editor's decision on the current answer patterns.");
+            }
             var doc = await db.AiccDocuments.SingleOrDefaultAsync(d => d.Kind == AiccRdPaperGate.Difficulty && d.RefId == paperId, ct);
             var now = DateTimeOffset.UtcNow;
             if (doc is null)
@@ -179,7 +191,8 @@ public sealed class AiccRdDraftPaperService(
         }, ct);
     }
 
-    private async Task EnsureNoDuplicateFactoryContentAsync(string skill, string paperId, IReadOnlyList<string> versionIds, CancellationToken ct)
+    internal static async Task<List<string>> CheckSourcesAsync(LearnerDbContext db, string skill, string paperId,
+        IReadOnlyList<string> versionIds, CancellationToken ct, bool forPass)
     {
         if (string.IsNullOrWhiteSpace(skill) || versionIds is null || versionIds.Count != 3 ||
             versionIds.Any(string.IsNullOrWhiteSpace) || versionIds.Distinct(StringComparer.Ordinal).Count() != versionIds.Count)
@@ -212,10 +225,10 @@ public sealed class AiccRdDraftPaperService(
         if (!own)
             throw ApiException.Conflict("aicc_difficulty_duplicate", "The factory paper source is missing.");
 
-        if (peerIds.Overlaps(versionIds))
+        if (forPass && peerIds.Overlaps(versionIds))
             throw ApiException.Conflict("aicc_difficulty_duplicate", "Another paper uses one of these parts. Check the selected versions.");
 
-        var ids = versionIds.Concat(peerIds).ToList();
+        var ids = versionIds.Union(peerIds).ToList();
         var versions = await db.AiccAssetVersions.AsNoTracking().Where(v => ids.Contains(v.Id)).Select(v => new { v.Id, v.ContentJson, v.ContentHash }).ToListAsync(ct);
         if (versions.Count != ids.Count)
             throw ApiException.Conflict("aicc_difficulty_duplicate", "A factory source version is missing.");
@@ -224,10 +237,16 @@ public sealed class AiccRdDraftPaperService(
                 throw ApiException.Conflict("aicc_difficulty_duplicate", "A factory source version could not be verified.");
         var byId = versions.ToDictionary(v => v.Id);
 
+        static ApiException InvalidPart() => ApiException.Conflict("aicc_difficulty_duplicate", "A factory part is incomplete. Check its texts and questions before recording a pass.");
+        JsonObject Paper(string id) => ParseObject(byId[id].ContentJson) ?? throw InvalidPart();
+        var alerts = AiccRdPatterns.PaperAlerts(Paper(versionIds[1]), Paper(versionIds[2]),
+            peerIds.Select(Paper).Where(p => AiccRdReport.PartOf(p).ChoiceType is not null));
+        if (!forPass) return alerts;
+
         List<string> KeysFor(string id)
         {
-            static ApiException InvalidPart() => ApiException.Conflict("aicc_difficulty_duplicate", "A factory part is incomplete. Check its texts and questions before recording a pass.");
-            var paper = ParseObject(byId[id].ContentJson) ?? throw InvalidPart();
+            var paper = Paper(id);
+            if (versionIds.Contains(id) && AiccRdReport.PaperProblems(paper).Count != 0) throw InvalidPart();
             var part = AiccRdReport.PartOf(paper);
             var keys = new List<string>();
             foreach (var text in Objects(paper["texts"]))
@@ -267,6 +286,7 @@ public sealed class AiccRdDraftPaperService(
         foreach (var id in peerIds)
             if (candidateKeys.Overlaps(KeysFor(id)))
                 throw ApiException.Conflict("aicc_difficulty_duplicate", "Another paper uses the same passage, script or multiple-choice question.");
+        return alerts;
     }
 
     internal const string Loaded = "loaded";
@@ -307,7 +327,8 @@ public sealed class AiccRdDraftPaperService(
         var link = links.FirstOrDefault(l => live.Any(p => p.Id == l.RefId));
         var existing = live.FirstOrDefault(p => p.Id == link?.RefId);
         // A finished load is never overwritten: people may have edited the paper since.
-        if (existing is not null && link!.Status == Loaded) return new AiccRdDraftPaperView(existing.Id, existing.Title, false, []);
+        if (existing is not null && link!.Status == Loaded)
+            return new AiccRdDraftPaperView(existing.Id, existing.Title, false, [], await CheckSourcesAsync(db, skill, existing.Id, ids, ct, forPass: false));
 
         // Read and render everything first, so a wrong or unusable version leaves nothing behind.
         var parts = new List<Part>();
@@ -385,7 +406,7 @@ public sealed class AiccRdDraftPaperService(
             await audit.AppendAsync(actor, (isListening ? "listening" : "reading") + ".draft_paper_loaded", "content_paper", row.Id, null, new { versions = ids }, null, ct);
             await db.SaveChangesAsync(ct);
         }, ct);
-        return new AiccRdDraftPaperView(row.Id, row.Title, true, issues);
+        return new AiccRdDraftPaperView(row.Id, row.Title, true, issues, await CheckSourcesAsync(db, skill, row.Id, ids, ct, forPass: false));
     }
 
     private async Task<IReadOnlyList<string>> ImportReadingAsync(string paperId, List<Part> parts, AiccActor actor, CancellationToken ct)

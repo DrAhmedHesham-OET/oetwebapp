@@ -304,7 +304,17 @@ public static class AiccRdReport
             var body = AiccRdText.Normalise(AiccRdText.Str(t, "body"));
             if (body.Length == 0 || !bodies.Add(body))
                 problems.Add(new("texts", AiccRdText.Str(t, "id"), "A passage or script is empty or repeated."));
-            byLetter[(AiccRdText.Str(t, "id") ?? "").Split('-')[^1]] = AiccRdText.Str(t, "title") + "\n" + AiccRdText.Str(t, "body");
+            var source = AiccRdText.Str(t, "body") ?? "";
+            if (part.Listening)
+            {
+                var turns = source.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+                    .Select(line => AiccRdAudioLayout.Turn.Match(line)).ToList();
+                if (turns.Any(turn => !turn.Success || string.IsNullOrWhiteSpace(turn.Groups[2].Value)))
+                    problems.Add(new("texts", AiccRdText.Str(t, "id"), "Each line needs a speaker name and spoken words."));
+                source = string.Join("\n", turns.Select(turn => turn.Groups[2].Value.Trim()));
+            }
+            else source = AiccRdText.Str(t, "title") + "\n" + source;
+            byLetter[(AiccRdText.Str(t, "id") ?? "").Split('-')[^1]] = source;
         }
         if (texts.Count != part.TextKeys.Count || !part.TextKeys.All(byLetter.ContainsKey))
             problems.Add(new AiccRdProblem("texts", null, $"Part {part.Letter} needs {part.TextKeys.Count} texts, {part.TextLabel(0)} to {part.TextLabel(part.TextKeys.Count - 1)}."));
@@ -328,7 +338,19 @@ public static class AiccRdReport
             var key = AiccRdText.Str(item["revised"], "key")?.Trim();
             var reference = AiccRdText.Str(item, "text_ref")?.Trim().Split('-')[^1];
             reference = AiccRdText.TextLetter(reference) ?? reference;
-            if (matching) reference = AiccRdText.TextLetter(key) ?? reference;
+            var type = AiccRdText.Str(item, "type");
+            var validType = part.ChoiceType is not null ? type == part.ChoiceType
+                : part.Listening ? type == AiccRd.Gap : matching || type is "ShortAnswer" or "SentenceCompletion";
+            if (!validType || AiccRdText.Str(item, "part") != part.Letter)
+                problems.Add(new("numbering", id, $"Question {number} has the wrong part or question type."));
+            if (matching && (key is not ("A" or "B" or "C" or "D") || key != reference))
+                problems.Add(new("keys", id, $"Question {number} must name the same text in its key and evidence."));
+            if (part != AiccRdPart.A && AiccRdText.Int(item, "number") is int n && n >= part.FirstNumber && n < part.FirstNumber + part.Items)
+            {
+                var block = (n - part.FirstNumber) / (part.Items / part.TextKeys.Count);
+                if (reference != part.TextKeys[block])
+                    problems.Add(new("evidence", id, $"Question {number} must use {part.TextLabel(block)}."));
+            }
 
             if (string.IsNullOrWhiteSpace(id) || !ids.Add(id.Trim()))
                 problems.Add(new("numbering", id, $"Question {number} needs a distinct identifier."));
@@ -349,7 +371,7 @@ public static class AiccRdReport
                     problems.Add(new("keys", id, $"Question {number} repeats another question and its choices."));
             }
 
-            if (string.IsNullOrEmpty(key))
+            if (string.IsNullOrEmpty(key) || AiccRdText.Normalise(key).Length == 0)
                 problems.Add(new AiccRdProblem("keys", id, $"Question {number} has no key."));
             else if (matching && (AiccRdText.TextLetter(key) is not { } letter || !byLetter.ContainsKey(letter)))
                 problems.Add(new AiccRdProblem("keys", id, $"Question {number}: the key is not one of the text letters."));
@@ -369,11 +391,12 @@ public static class AiccRdReport
                 problems.Add(new AiccRdProblem("evidence", id, $"Question {number}: the evidence quote is not in text {reference.ToUpperInvariant()}."));
             else if (part.Listening)
             {
-                if (heard.TryGetValue(reference, out var before) && position < before)
-                    problems.Add(new AiccRdProblem("cue_order", id, $"Question {number}: its answer is heard before the answer to the question before it."));
+                if (heard.TryGetValue(reference, out var before) && (position < before || (part.Letter == "C" && position == before)))
+                    problems.Add(new AiccRdProblem("cue_order", id, $"Check the order and location of the audio evidence for question {number}."));
                 heard[reference] = position;
             }
-            if (!matching && part.ChoiceType is null && !string.IsNullOrEmpty(key) && !AiccRdText.QuoteInText(key, text))
+            if (!matching && part.ChoiceType is null && !string.IsNullOrEmpty(key) &&
+                !Regex.IsMatch(AiccRdText.Normalise(text), $@"(?<!\w){Regex.Escape(AiccRdText.Normalise(key))}(?!\w)", RegexOptions.None, TimeSpan.FromSeconds(1)))
                 problems.Add(new AiccRdProblem("evidence", id, $"Question {number}: the answer is not word for word in text {reference.ToUpperInvariant()}."));
         }
 
@@ -460,6 +483,16 @@ public static class AiccRdReport
             else
                 switch (id)
                 {
+                    case "AR-01" or "ARC-01" or "ASM-01" or "LB-01" or "LA-01":
+                        (result, note) = problems.Any(p => p.Check is "texts" or "numbering" or "evidence" or "keys")
+                            ? (Fail, "Check the part structure, question types and source assignments.")
+                            : (Hold, "Part structure checked. Review the complete paper and its source material.");
+                        break;
+                    case "ASM-02" or "ASM-06" or "LC-01" when part.Listening:
+                        (result, note) = problems.Any(p => p.Check is "evidence" or "cue_order")
+                            ? (Fail, "Check the script quotes and their order.")
+                            : (Hold, "Script quotes and their order checked. Verify the recording and cues.");
+                        break;
                     case "PTA-01":
                         (result, note) = totalOk ? (Hold, "The source count is inside the range; the recount from the candidate PDF is not automated.") : (Fail, "The source word count is outside the range.");
                         break;

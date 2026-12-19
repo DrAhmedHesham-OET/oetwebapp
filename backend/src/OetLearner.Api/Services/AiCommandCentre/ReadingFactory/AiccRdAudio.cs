@@ -87,7 +87,7 @@ internal sealed record AiccRdAudioPart(string Letter, string VersionId, string C
 
 internal static class AiccRdAudioLayout
 {
-    private static readonly Regex Turn = new(@"^([^:]{1,40}):\s+(.+)$", RegexOptions.None, TimeSpan.FromSeconds(1));
+    internal static readonly Regex Turn = new(@"^([^:]{1,40}):\s+(.+)$", RegexOptions.None, TimeSpan.FromSeconds(1));
     private static readonly JsonSerializerOptions PlanJson = new() { PropertyNameCaseInsensitive = true };
 
     public static AiccRdAudioPlan Parse(string? json)

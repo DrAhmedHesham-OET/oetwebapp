@@ -249,6 +249,16 @@ public static partial class Tunables
         "A Reading or Listening draft is held for the editor when the same key letter appears this many times in a row (default 3, 2 to 10). Alerts never change a key.",
         3, 2, 10, "questions");
 
+    public static readonly Tunable<int> AiccRdSharedKeys = Int(
+        "aicc.reading.shared_keys", AreaAiCommandCentre, "Shared answer sequence across papers",
+        "Flag a matching run in Parts B and C even when it starts at different positions. Default 5 letters. Choose 3 to 5.",
+        5, 3, 5, "letters");
+
+    public static readonly Tunable<int> AiccRdMechanismLimit = Int(
+        "aicc.listening.mechanism_limit", AreaAiCommandCentre, "Listening questions using the same mechanism",
+        "Flag more than this many uses across Parts B and C. Default 2 questions. Choose 1 or 2.",
+        2, 1, 2, "questions");
+
     public static readonly Tunable<int> AiccRdPatternRepeat = Int(
         "aicc.reading.pattern_repeat", AreaAiCommandCentre, "Factory answer-pattern alert: one letter in a block",
         "A draft is held when one key letter is used this many times within one block of questions (default 4, 2 to 20).",

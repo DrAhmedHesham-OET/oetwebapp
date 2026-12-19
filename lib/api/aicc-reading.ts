@@ -52,6 +52,7 @@ export interface RdDraftPaper {
   title: string;
   created: boolean;
   issues: string[];
+  patternAlerts: string[];
 }
 
 export interface RdAudioEstimate {
@@ -101,7 +102,7 @@ const factoryApi = (base: string) => ({
   correct: (versionId: string, edits: unknown[]) =>
     apiClient.post<{ jobId: string }>(`${base}/versions/${encodeURIComponent(versionId)}/correct`, edits),
   version: (versionId: string) => apiClient.get<RdVersion>(`${base}/versions/${encodeURIComponent(versionId)}`),
-  recordDifficulty: (paperId: string, review: { partA: boolean; partB: boolean; partC: boolean; whole: boolean; evidence: string }) =>
+  recordDifficulty: (paperId: string, review: { partA: boolean; partB: boolean; partC: boolean; whole: boolean; evidence: string; patternAlerts: string[]; patternEvidence: string }) =>
     apiClient.post<{ recorded: boolean }>(`${base}/draft-paper/${encodeURIComponent(paperId)}/difficulty`, review),
   signOff: (versionId: string, input: { stage: string; decision: string; name: string; note?: string }) =>
     apiClient.post<RdVersion>(`${base}/versions/${encodeURIComponent(versionId)}/signoff`, input),
