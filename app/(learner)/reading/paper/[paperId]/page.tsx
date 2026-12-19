@@ -20,6 +20,7 @@ import { showCreditFeedback } from '@/lib/credit-feedback';
 import { type SaveState, type PendingReadingAnswer, isNetworkInterruption, isBenignLockedSave, type ReadingSectionCode, type ActiveAttempt, getSectionsForPart, fromStartedAttempt, isQuestionLocked, practiceModeLabel, isSubsetPracticeMode, useReadingBrowserZoomGuard, isAnsweredJson, toggleSetValue, minutesBetween } from './reading-paper-helpers';
 import { AttemptToolbar, ReadingBreakScreen, ReadingPartTransitionScreen } from './_components/attempt-chrome';
 import { PartTabs, SectionTabs, PartBody } from './_components/part-navigation';
+import { useUnfinishedAttemptGate } from '@/components/domain/attempts/unfinished-attempt';
 
 export default function ReadingPaperPlayerPage({ params }: { params: Promise<{ paperId: string }> }) {
   return (
@@ -33,6 +34,12 @@ function ReadingPaperPlayerContent({ params }: { params: Promise<{ paperId: stri
   const { paperId } = use(params);
   const search = useSearchParams();
   const resumeAttemptId = search?.get('attemptId') ?? '';
+  // One modal for every subtest: what is open, how long is left, and what to do about it.
+  const {
+    check: checkUnfinishedAttempt,
+    handleStartError: handleUnfinishedStartError,
+    dialog: unfinishedAttemptDialog,
+  } = useUnfinishedAttemptGate('reading');
   // Mocks V2 — BuildLaunchRoute attaches mockAttemptId/mockSectionId when
   // this paper is launched as a section of a mock attempt. Submission then
   // writes the score back via completeMockSection so the mock report is
@@ -627,6 +634,8 @@ function ReadingPaperPlayerContent({ params }: { params: Promise<{ paperId: stri
   }, [attempt, nowMs, partBCDeadlineMs]);
 
   const start = async () => {
+    // An attempt on another paper blocks this one: show what is open instead of the old inline error.
+    if (!(await checkUnfinishedAttempt({ excludeKey: paperId }))) return;
     setStarting(true);
     setError(null);
     setContentLockedMessage(null);
@@ -658,7 +667,10 @@ function ReadingPaperPlayerContent({ params }: { params: Promise<{ paperId: stri
         // Refused because an attempt is already open (another tab or device): show that attempt, not just the refusal.
         const fresh = await getReadingStructureLearner(paperId).catch(() => null);
         if (fresh?.openAttempt) await load();
-        if (fresh?.openAttempt?.paperId !== paperId) setError(readErrorMessage(err, 'Could not start Reading attempt.'));
+        if (fresh?.openAttempt?.paperId !== paperId) {
+          const shown = await handleUnfinishedStartError(err, { excludeKey: paperId });
+          if (!shown) setError(readErrorMessage(err, 'Could not start Reading attempt.'));
+        }
       }
     } finally {
       setStarting(false);
@@ -1335,6 +1347,7 @@ function ReadingPaperPlayerContent({ params }: { params: Promise<{ paperId: stri
           </div>
         </Modal>
       </main>
+      {unfinishedAttemptDialog}
     </>
   );
 }

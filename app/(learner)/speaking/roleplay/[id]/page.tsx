@@ -18,7 +18,11 @@ import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { SpeakingRoleCard } from '@/components/domain/speaking-role-card';
 import { SpeakingAdmissionWait } from '@/components/domain/speaking/SpeakingAdmissionWait';
 import { SpeakingRulesConsent } from '@/components/domain/speaking/SpeakingRulesConsent';
-import { SpeakingSessionConflict } from '@/components/domain/speaking/EndSpeakingSession';
+import {
+  UnfinishedAttemptDialog,
+  UnfinishedAttemptHandledError,
+  speakingConflictAttempt,
+} from '@/components/domain/attempts/unfinished-attempt';
 import { useFreePracticeLimit } from '@/components/domain/InsufficientCreditsModal';
 import { Skeleton } from '@/components/ui/skeleton';
 import { InlineAlert } from '@/components/ui/alert';
@@ -228,8 +232,10 @@ export default function RoleCardPreview() {
       handleFreeLimit(err);
       const blocking = err instanceof ApiError ? blockingSpeakingSession(err) : null;
       if (err instanceof ApiError && blocking) {
+        // One open Speaking session per learner: the shared modal shows it and
+        // offers resume, submit, end (behind its confirmation) and cancel.
         setConflict({ message: err.userMessage, blocking });
-        throw new Error('Resume or end your other Speaking session above, then start again.');
+        throw new UnfinishedAttemptHandledError();
       }
       throw new Error(err instanceof ApiError ? err.userMessage : err instanceof Error ? err.message : 'Could not start the Speaking session.');
     }
@@ -262,6 +268,13 @@ export default function RoleCardPreview() {
   return (
     <>
       {freeLimitModal}
+      {conflict?.blocking ? (
+        <UnfinishedAttemptDialog
+          attempt={speakingConflictAttempt(conflict.blocking.kind, conflict.blocking.id)}
+          onClose={() => setConflict(null)}
+          onSettled={() => setConflict(null)}
+        />
+      ) : null}
       <div className="space-y-4">
         <header>
           <p className="eyebrow text-muted">
@@ -303,11 +316,8 @@ export default function RoleCardPreview() {
             ) : (
               <>
                 {waitError ? <InlineAlert variant="error">{waitError}</InlineAlert> : null}
-                {conflict ? (
-                  <SpeakingSessionConflict
-                    blocking={conflict.blocking}
-                    message={conflict.message}
-                  />
+                {conflict && !conflict.blocking ? (
+                  <InlineAlert variant="error">{conflict.message}</InlineAlert>
                 ) : null}
                 <SpeakingRulesConsent freeSample={isFreeCard} onStart={handleStart} />
                 {!isFreeCard && coveredByCampaign ? null : (

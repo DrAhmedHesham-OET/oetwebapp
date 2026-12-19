@@ -14,6 +14,7 @@ import {
   readInsufficientCreditsMessage,
 } from '@/components/domain/InsufficientCreditsModal';
 import { getWritingPaperAvailability, startWritingPaperAttempt } from '@/lib/writing/paper-api';
+import { useUnfinishedAttemptGate } from '@/components/domain/attempts/unfinished-attempt';
 import type { WritingPaperAvailability } from '@/lib/writing/paper-types';
 import { toCandidateSafeWritingErrorMessage } from '@/lib/writing/submit-keys';
 
@@ -41,6 +42,12 @@ export function PaperStartDialog({ open, scenarioId, caseTitle, freeSample = fal
   const [reloadKey, setReloadKey] = useState(0);
   // A ref, not state: a double-click lands before the re-render that disables the button.
   const startInFlight = useRef(false);
+  // One modal for every subtest: what is open, how long is left, and what to do about it.
+  const {
+    check: checkUnfinishedAttempt,
+    handleStartError: handleUnfinishedStartError,
+    dialog: unfinishedAttemptDialog,
+  } = useUnfinishedAttemptGate('writing');
 
   useEffect(() => {
     if (!open) return;
@@ -64,6 +71,8 @@ export function PaperStartDialog({ open, scenarioId, caseTitle, freeSample = fal
 
   const start = async () => {
     if (startInFlight.current || !scenarioId) return;
+    // An open letter on another case blocks this one: show it and let the learner act on it.
+    if (!(await checkUnfinishedAttempt({ excludeKey: scenarioId }))) return;
     startInFlight.current = true;
     setStarting(true);
     setError(null);
@@ -76,6 +85,10 @@ export function PaperStartDialog({ open, scenarioId, caseTitle, freeSample = fal
       setStarting(false);
       if (isInsufficientCreditsError(err)) {
         setCreditsMessage(readInsufficientCreditsMessage(err));
+        return;
+      }
+      if (await handleUnfinishedStartError(err, { excludeKey: scenarioId })) {
+        onClose();
         return;
       }
       setError(toCandidateSafeWritingErrorMessage(err, t('writing.paperMode.start.error.start')));
@@ -196,6 +209,8 @@ export function PaperStartDialog({ open, scenarioId, caseTitle, freeSample = fal
           onClose();
         }}
       />
+
+      {unfinishedAttemptDialog}
     </>
   );
 }
