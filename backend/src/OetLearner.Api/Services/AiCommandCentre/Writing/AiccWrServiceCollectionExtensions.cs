@@ -34,6 +34,7 @@ public static class AiccWrServiceCollectionExtensions
         services.AddScoped<IAiccWrLetterOnlyAssessor, AiccWrLetterOnlyAssessor>();
         // Self-service publication: an approved version becomes a learner Writing Task through the website's own approve and publish gates.
         services.AddScoped<IAiccWrPublishService, AiccWrPublishService>();
+        services.AddScoped<IAiccWrReleaseService, AiccWrReleaseService>();
         services.AddScoped<AiccWrStimulusPdfService>();
         services.AddScoped<IAiccWrStimulusPdfService>(sp => sp.GetRequiredService<AiccWrStimulusPdfService>());
         services.AddScoped<IAiccPublishTarget, AiccWrTaskPublishTarget>();

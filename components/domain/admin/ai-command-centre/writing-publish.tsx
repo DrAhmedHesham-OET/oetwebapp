@@ -47,6 +47,11 @@ export default function WritingPublish({
 }) {
   const plan = useAccData(() => aiccWritingApi.publishPlan(versionId), versionId);
   const used = useAccData(() => aiCommandCentreApi.whereUsed(assetId), `used:${assetId}`);
+  const release = useAccData(() => aiccWritingApi.releasePreview([{ assetId, versionId }]), `wr-release-one:${versionId}`);
+  const releaseItem = release.data?.items.find((i) => i.assetId === assetId && i.versionId === versionId) ?? null;
+  const [relConfirm, setRelConfirm] = useState(false);
+  const [relBusy, setRelBusy] = useState(false);
+  const [relMessage, setRelMessage] = useState<{ tone: 'error' | 'ok' | 'info'; text: string } | null>(null);
   const [relationship, setRelationship] = useState('');
   const [fn, setFn] = useState('');
   const [dispositions, setDispositions] = useState<Record<string, string>>({});
@@ -110,6 +115,26 @@ export default function WritingPublish({
       return 'Published. The task is now in the Writing practice library. A learner who has started it keeps the version they started.';
     });
 
+  const publishRelease = async () => {
+    if (!relConfirm) return;
+    setRelBusy(true);
+    setRelMessage(null);
+    try {
+      const r = await aiccWritingApi.releasePublish([{ assetId, versionId }], true);
+      const row = r.results[0];
+      setRelMessage({ tone: row?.ok ? 'ok' : 'error', text: row ? `${row.message}${row.scenarioId ? ` Task ${row.scenarioId}.` : ''}` : r.message ?? 'Done.' });
+      setRelConfirm(false);
+      release.reload();
+      plan.reload();
+      used.reload();
+      onChanged();
+    } catch (e) {
+      setRelMessage({ tone: 'error', text: errorText(e) });
+    } finally {
+      setRelBusy(false);
+    }
+  };
+
   const liveHere = (used.data?.items ?? []).filter((x) => x.assetVersionId === versionId);
 
   // What carried across, one row each: [label, text, ok].
@@ -152,6 +177,87 @@ export default function WritingPublish({
       <CardContent className="space-y-4 text-sm">
         {message ? <Notice tone={message.tone}>{message.text}</Notice> : null}
         {plan.error ? <Notice tone="error">{plan.error}</Notice> : null}
+
+        {/* The normal Admin release path (owner handoff, 19 Dec 2026): preview the exact version, profession, catalogue letter type and
+            Computer/Paper availability, then edit or publish. Material clinical/factual findings block; wording suggestions are shown separately
+            and never force an override. One task is approved, created and published under its own profession and letter type. */}
+        <div className="space-y-2 rounded-admin-lg border border-admin-border p-3">
+          <p className="text-xs font-semibold uppercase tracking-wide text-admin-fg-muted">Release this exact version to Writing Practice (one step)</p>
+          {relMessage ? <Notice tone={relMessage.tone}>{relMessage.text}</Notice> : null}
+          {release.error ? <Notice tone="error">{release.error}</Notice> : null}
+          {!releaseItem && release.loading ? <p className="text-xs text-admin-fg-muted">Reading the exact version from the release list...</p> : null}
+          {releaseItem ? (
+            <>
+              <p className="text-sm">
+                <span className="font-medium">{releaseItem.title}</span> - v{releaseItem.versionNumber} ({releaseItem.versionId.slice(0, 12)}), {releaseItem.profession || 'no profession'} /{' '}
+                {releaseItem.letterTypeLabel} ({releaseItem.letterType}){' '}
+                <Badge variant={releaseItem.stage === 'eligible' ? 'success' : releaseItem.stage === 'published' ? 'info' : 'warning'}>{releaseItem.stage}</Badge>
+              </p>
+              <p className="text-xs text-admin-fg-muted">
+                Computer practice: {releaseItem.computerAvailable ? 'yes' : 'no'}. Paper practice: {releaseItem.paperAvailable ? 'yes' : 'no'} ({releaseItem.paperEligibleProfession ? 'Paper-eligible profession' : 'Computer-only profession'}).
+                Stimulus PDF: {releaseItem.stimulusPdfPages || '?'} A4 page(s), task printed once, no Model Answer, {releaseItem.stimulusPdfReady ? 'ready' : 'layout held'};{' '}
+                {releaseItem.stimulusPdfAttached ? 'already attached' : 'created at publication'}. {releaseItem.modesNote}
+              </p>
+              {releaseItem.materialBlockers.length > 0 ? (
+                <div className="space-y-1 text-xs">
+                  <p className="font-medium text-admin-fg-default">Material clinical/factual blockers ({releaseItem.materialBlockers.length})</p>
+                  <ul className="list-disc space-y-1 pl-4">
+                    {releaseItem.materialBlockers.map((f, i) => (
+                      <li key={`${f.anchor}-${i}`}>
+                        <Badge variant="danger">{f.severity}</Badge> {f.category}{f.anchor ? ` at ${f.anchor}` : ''}: {f.explanation}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+              {releaseItem.wordingSuggestions.length > 0 ? (
+                <details className="text-xs">
+                  <summary className="cursor-pointer text-admin-fg-muted">Wording suggestions shown separately ({releaseItem.wordingSuggestions.length}) - not blockers</summary>
+                  <ul className="mt-1 list-disc space-y-1 pl-4">
+                    {releaseItem.wordingSuggestions.map((f, i) => (
+                      <li key={`${f.anchor}-${i}`}>
+                        <Badge variant={f.severity === 'low' ? 'muted' : 'warning'}>{f.severity}</Badge> {f.category}: {f.explanation}
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              ) : null}
+              {releaseItem.blockers.length > 0 ? (
+                <ul className="space-y-1 text-xs">
+                  {releaseItem.blockers.map((b, i) => (
+                    <li key={`${b.code}-${i}`}>
+                      <span className="font-medium">{b.message}</span>
+                      <span className="block text-admin-fg-muted">Next: {b.nextAction}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              {releaseItem.stage === 'published' ? (
+                <Notice tone="ok">Already published for this exact version. Publishing again is a safe no-op and creates no duplicate task, credit or grade.</Notice>
+              ) : releaseItem.stage === 'eligible' ? (
+                isSuper ? (
+                  <div className="space-y-2">
+                    <label className="flex items-start gap-2 text-xs">
+                      <input type="checkbox" checked={relConfirm} onChange={(e) => setRelConfirm(e.target.checked)} className="mt-0.5" />
+                      <span>
+                        I confirm this exact version ({releaseItem.contentHash.slice(0, 12)}), profession ({releaseItem.profession}), letter type ({releaseItem.letterType}) and
+                        Computer/Paper availability above. Approve and publish it to Writing Practice; where the website requires it, record its editorial sign-off from the
+                        Factory evidence as {releaseItem.suggestedRelationship || 'the suggested reader'} / {releaseItem.suggestedFunction || 'the suggested function'}; never an override.
+                      </span>
+                    </label>
+                    <Button size="sm" disabled={relBusy || !relConfirm} onClick={() => void publishRelease()}>
+                      {relBusy ? 'Publishing...' : 'Publish this task to Writing Practice'}
+                    </Button>
+                  </div>
+                ) : (
+                  <p className="text-xs text-admin-fg-muted">Only a Super Admin can approve and publish.</p>
+                )
+              ) : (
+                <p className="text-xs text-admin-fg-muted">This version remains a draft until its blocker is cleared; the release path never bypasses a material finding and never needs a deployment per task.</p>
+              )}
+            </>
+          ) : null}
+        </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs text-admin-fg-muted">Version</span> <StatusBadge status={versionStatus} kind="version" />

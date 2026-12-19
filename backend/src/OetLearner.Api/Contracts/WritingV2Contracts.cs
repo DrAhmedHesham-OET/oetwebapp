@@ -428,7 +428,10 @@ public sealed record WritingScenarioResponse(
     int? WordGuideMin = null,
     int? WordGuideMax = null,
     string? WriterRole = null,
-    string? TodayDate = null);
+    string? TodayDate = null,
+    // Owner handoff, 19 Dec 2026: the task's intended practice modes (both | computer | paper) so the Writing library can show only the tasks
+    // offered in the chosen format. Existing tasks keep their stored value.
+    string? SimulationModes = null);
 
 public sealed record WritingScenarioListResponse(
     IReadOnlyList<WritingScenarioResponse> Items,

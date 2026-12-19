@@ -105,7 +105,8 @@ public static class WritingV2ResponseMapper
             WordGuideMin: view.WordGuideMin,
             WordGuideMax: view.WordGuideMax,
             WriterRole: view.WriterRole,
-            TodayDate: view.TodayDate);
+            TodayDate: view.TodayDate,
+            SimulationModes: view.SimulationModes);
     }
 
     public static WritingCanonRuleResponseV2 ToResponse(WritingCanonRuleView view)

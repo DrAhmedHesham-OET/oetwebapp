@@ -12,9 +12,10 @@ import WritingExamplesPanel from './writing-examples-panel';
 import WritingGeneratePanel, { type ModelAnswerTarget } from './writing-generate-panel';
 import WritingImportPanel from './writing-import-panel';
 import WritingLibraryPanel, { type OpenRequest } from './writing-library-panel';
+import WritingReleasePanel from './writing-release-panel';
 import WritingRevalidationPanel from './writing-revalidation-panel';
 
-type Section = 'generate' | 'assess' | 'library' | 'import' | 'examples' | 'existing';
+type Section = 'generate' | 'release' | 'assess' | 'library' | 'import' | 'examples' | 'existing';
 
 // Where the Writing Factory was left (its section, and the open task and version) during this visit to the page. The hub's tab bar keeps only `?view=` when
 // another tab is chosen, so without this, going to another tab and back would lose the open task. Memory only: a reload or a link starts from the address.
@@ -22,6 +23,7 @@ let lastPlace: { section: Section; asset: string | null; version: string | null 
 
 const SECTIONS: Array<{ id: Section; label: string }> = [
   { id: 'generate', label: 'Generate' },
+  { id: 'release', label: 'Release to Practice' },
   { id: 'assess', label: 'Assess a candidate letter' },
   { id: 'library', label: 'Library and analysis' },
   { id: 'import', label: 'Import case notes' },
@@ -115,6 +117,11 @@ export default function WritingStudioPanel() {
             onRefused={() => setChecklistKey((k) => k + 1)}
             onImport={() => go('import')}
           />
+        </div>
+      ) : null}
+      {shown('release') ? (
+        <div hidden={section !== 'release'}>
+          <WritingReleasePanel />
         </div>
       ) : null}
       {shown('assess') ? (

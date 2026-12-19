@@ -29,6 +29,31 @@ export default function SpeakingPublish({
   const plan = useAccData(() => speakingApi.publishPlan(versionId), versionId);
   const voice = useAccData(() => speakingApi.voiceCheck(versionId), `voice:${versionId}`);
   const used = useAccData(() => aiCommandCentreApi.whereUsed(assetId), `used:${assetId}`);
+  const library = useAccData(() => speakingApi.libraryPreview([{ assetId, versionId }]), `sp-library-one:${versionId}`);
+  const [libConfirm, setLibConfirm] = useState(false);
+  const [libBusy, setLibBusy] = useState(false);
+  const [libMessage, setLibMessage] = useState<{ tone: 'error' | 'ok' | 'info'; text: string } | null>(null);
+  const libItem = library.data?.items.find((i) => i.assetId === assetId && i.versionId === versionId) ?? null;
+
+  async function publishLibrary() {
+    if (!libConfirm) return;
+    setLibBusy(true);
+    setLibMessage(null);
+    try {
+      const r = await speakingApi.libraryPublish([{ assetId, versionId }], true);
+      const row = r.results[0];
+      setLibMessage({ tone: row?.ok ? 'ok' : 'error', text: row ? `${row.message}${row.cardId ? ` Card ${row.cardId}.` : ''}` : r.message ?? 'Done.' });
+      setLibConfirm(false);
+      library.reload();
+      plan.reload();
+      used.reload();
+      onChanged();
+    } catch (e) {
+      setLibMessage({ tone: 'error', text: errorText(e) });
+    } finally {
+      setLibBusy(false);
+    }
+  }
   const [placements, setPlacements] = useState<Placement[]>([]);
   const [pickSet, setPickSet] = useState('');
   const [pickSlot, setPickSlot] = useState<1 | 2>(1);
@@ -97,6 +122,63 @@ export default function SpeakingPublish({
       <CardContent className="space-y-4 text-sm">
         {message ? <Notice tone={message.tone}>{message.text}</Notice> : null}
         {plan.error ? <Notice tone="error">{plan.error}</Notice> : null}
+
+        {/* The straightforward single-card Library release (owner handoff, 19 Dec 2026): preview the exact title, version, profession and existing
+            category, then one confirmed publish to the candidate practice Library only. Routine reviewed cards need no override, text test or
+            per-card microphone test; held cards say exactly why and what clears it. */}
+        <div className="space-y-2 rounded-admin-lg border border-admin-border p-3">
+          <p className="text-xs font-semibold uppercase tracking-wide text-admin-fg-muted">Publish to the candidate Library (one step)</p>
+          {libMessage ? <Notice tone={libMessage.tone}>{libMessage.text}</Notice> : null}
+          {library.error ? <Notice tone="error">{library.error}</Notice> : null}
+          {!libItem && library.loading ? <p className="text-xs text-admin-fg-muted">Reading the exact version from the Library release list...</p> : null}
+          {libItem ? (
+            <>
+              <p className="text-sm">
+                <span className="font-medium">{libItem.title}</span> - v{libItem.versionNumber} ({libItem.versionId.slice(0, 12)}), {libItem.profession || 'no profession'} /{' '}
+                <span className="font-medium">{libItem.category}</span>{' '}
+                <Badge variant={libItem.stage === 'eligible' ? 'success' : libItem.stage === 'published' ? 'info' : 'warning'}>{libItem.stage}</Badge>
+              </p>
+              {libItem.blockers.length > 0 ? (
+                <ul className="space-y-1 text-xs">
+                  {libItem.blockers.map((b, i) => (
+                    <li key={`${b.code}-${i}`}>
+                      <span className="font-medium">{b.message}</span>
+                      <span className="block text-admin-fg-muted">Next: {b.nextAction}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-xs text-admin-fg-muted">
+                  Clean review evidence and profession audio coverage are recorded; the dialogue test is optional for a routine card. The card goes to the profession and category
+                  shown above, never to a mock set; it keeps the exact Candidate Card only.
+                </p>
+              )}
+              {libItem.warnings.length > 0 ? <p className="text-xs text-admin-fg-muted">{libItem.warnings.join(' ')}</p> : null}
+              {libItem.stage === 'published' ? (
+                <Notice tone="ok">Already published for this exact version. Publishing again is a safe no-op and creates no duplicate.</Notice>
+              ) : libItem.stage === 'eligible' ? (
+                isSuper ? (
+                  <div className="space-y-2">
+                    <label className="flex items-start gap-2 text-xs">
+                      <input type="checkbox" checked={libConfirm} onChange={(e) => setLibConfirm(e.target.checked)} className="mt-0.5" />
+                      <span>
+                        I confirm this exact title, version {libItem.versionNumber}, profession ({libItem.profession}) and card category ({libItem.category}). Publish it to
+                        the candidate Speaking practice Library only.
+                      </span>
+                    </label>
+                    <Button size="sm" disabled={libBusy || !libConfirm} onClick={() => void publishLibrary()}>
+                      {libBusy ? 'Publishing...' : 'Publish this card to the Library'}
+                    </Button>
+                  </div>
+                ) : (
+                  <p className="text-xs text-admin-fg-muted">Only a Super Admin can publish this card.</p>
+                )
+              ) : (
+                <p className="text-xs text-admin-fg-muted">This card stays a draft until its blocker is cleared; no override is used for a Library release.</p>
+              )}
+            </>
+          ) : null}
+        </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs text-admin-fg-muted">Version</span> <StatusBadge status={versionStatus} kind="version" />

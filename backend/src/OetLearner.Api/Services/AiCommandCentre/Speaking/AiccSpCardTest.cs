@@ -213,8 +213,18 @@ public sealed class AiccSpCardTestService(
 public sealed class AiccSpPublishGate(LearnerDbContext db, IOptions<LiveVoiceOptions> liveVoice) : IAiccPublishGate
 {
     public const string FailedCheckRefusal =
-        "This card failed its latest real-audio check, so it cannot be published (the setting 'Require real-audio evidence per profession' is on). "
+        "This card failed its latest live-route audio check, so it cannot be published (the setting 'Require real-audio evidence per profession' is on). "
         + "Run 'Test this card live' on it again and pass, or publish a corrected version.";
+
+    /// <summary>The exact-version text dialogue test is optional for routine reviewed cards. It is required only when a stored open finding or
+    /// automatic check flags a disclosure or behaviour risk on this version (owner handoff, 19 Dec 2026).</summary>
+    internal static async Task<IReadOnlyList<string>> DialogueTestReasonsAsync(LearnerDbContext db, string versionId, CancellationToken ct)
+    {
+        var flags = await db.AiccFindings.AsNoTracking()
+            .Where(f => f.AssetVersionId == versionId && f.Status == AiccFindingStatuses.Open)
+            .Select(f => new AiccSpTestingPolicy.FindingFlag(f.Severity, f.Category, f.LocationSpan, f.Explanation)).ToListAsync(ct);
+        return AiccSpTestingPolicy.DialogueTestRequired(flags);
+    }
 
     private static async Task<List<string>> FailedCheckVersionIdsAsync(LearnerDbContext db, CancellationToken ct)
     {
@@ -239,29 +249,37 @@ public sealed class AiccSpPublishGate(LearnerDbContext db, IOptions<LiveVoiceOpt
     {
         if (asset.Skill != AiccSkills.Speaking || asset.AssetType != AiccSp.AssetType) return null;
 
-        var tests = await db.AiccDocuments.AsNoTracking()
-            .Where(d => d.Kind == AiccSp.DocCardTest && d.RefId == version.Id && d.Status == AiccSp.StatusPassed)
-            .OrderByDescending(d => d.CreatedAt).ToListAsync(ct);
-        var passing = false;
-        foreach (var test in tests)
+        // The dialogue ("Test this card" text) test is OPTIONAL for a routine reviewed card (owner handoff, 19 Dec 2026). It is required only
+        // when an open finding or automatic check flags a disclosure or behaviour risk on this exact version. The profession-level audio rule below is unchanged.
+        var dialogueFlags = await DialogueTestReasonsAsync(db, version.Id, ct);
+        if (dialogueFlags.Count > 0)
         {
-            try
+            var tests = await db.AiccDocuments.AsNoTracking()
+                .Where(d => d.Kind == AiccSp.DocCardTest && d.RefId == version.Id && d.Status == AiccSp.StatusPassed)
+                .OrderByDescending(d => d.CreatedAt).ToListAsync(ct);
+            var passing = false;
+            foreach (var test in tests)
             {
-                var body = JsonSerializer.Deserialize<AiccSpCardTestBody>(test.BodyJson, JsonSupport.Options);
-                if (body is not null && body.Passed && string.Equals(body.ContentHash, version.ContentHash, StringComparison.Ordinal))
+                try
                 {
-                    passing = true;
-                    break;
+                    var body = JsonSerializer.Deserialize<AiccSpCardTestBody>(test.BodyJson, JsonSupport.Options);
+                    if (body is not null && body.Passed && string.Equals(body.ContentHash, version.ContentHash, StringComparison.Ordinal))
+                    {
+                        passing = true;
+                        break;
+                    }
+                }
+                catch (JsonException)
+                {
+                    // An unreadable test record never counts as a pass.
                 }
             }
-            catch (JsonException)
-            {
-                // An unreadable test record never counts as a pass.
-            }
-        }
 
-        if (!passing)
-            return "A Speaking scenario cannot be published without a passing card test of this exact version. Run 'Test this card', finish it as passed and publish again.";
+            if (!passing)
+                return "This card has a flagged disclosure or behaviour risk, so it needs a passing dialogue test of this exact version: "
+                       + string.Join(" | ", dialogueFlags.Take(2))
+                       + " Open 'Test this card', finish the dialogue test as passed and publish again. The dialogue test is optional for routine reviewed cards and no per-card microphone test is required.";
+        }
 
         if ((await FailedCheckVersionIdsAsync(db, ct)).Contains(version.Id)) return FailedCheckRefusal;
 

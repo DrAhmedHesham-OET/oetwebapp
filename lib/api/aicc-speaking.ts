@@ -317,7 +317,105 @@ export interface SpMicCoverage {
   professions: SpMicProfession[];
   /** The assumed live-voice rate (USD per minute) the cost estimates use. */
   costRatePerMinuteUsd: number;
+  /** What the saved record is (route evidence), never a per-card human microphone test. */
+  evidenceNote?: string;
 }
+
+// Speaking Library release (owner handoff, 19 Dec 2026)
+
+export interface SpLibrarySelection { assetId: string; versionId?: string | null }
+export interface SpLibraryBlocker { code: string; message: string; nextAction: string }
+export interface SpFindingsSummary { critical: number; high: number; medium: number; low: number }
+/** One Speaking scenario as the Library list, preview and publish result show it: identifiers, statuses, counts, blocker and next action only. */
+export interface SpLibraryItem {
+  assetId: string;
+  title: string;
+  profession: string;
+  professionSlug: string;
+  cardType: string;
+  difficulty: string;
+  /** The existing platform card category (or the category the mapper/classifier will set). */
+  category: string;
+  versionId: string;
+  versionNumber: number;
+  versionStatus: string;
+  contentHash: string;
+  hashVerified: boolean;
+  isCurrentVersion: boolean;
+  isPublished: boolean;
+  publishedVersionId: string | null;
+  /** library | mock (mock cards are excluded from the Library release). */
+  channel: string;
+  mockSignals: string[];
+  /** published | eligible | held */
+  stage: string;
+  eligible: boolean;
+  blockers: SpLibraryBlocker[];
+  nextAction: string | null;
+  warnings: string[];
+  linkedCardId: string | null;
+  linkedCardStatus: string | null;
+  linkedCardCategory: string | null;
+  linkedCardProfessionId: string | null;
+  cardTestStatus: string | null;
+  textTestPassed: boolean;
+  dialogueTestRequired: boolean;
+  dialogueTestReasons: string[];
+  reviewCurrent: boolean;
+  reviewStatus: string | null;
+  reviewResult: string | null;
+  reviewDegraded: boolean;
+  openFindings: SpFindingsSummary;
+  validationState: string;
+  audioCovered: boolean;
+  audioHave: number;
+  audioNeeded: number;
+  audioRoute: string;
+  audioBlocker: string | null;
+  exposureOk: boolean;
+  licenceOk: boolean;
+  licenceReason: string | null;
+  spentUsd: number;
+  updatedAt: string;
+}
+export interface SpLibraryCount { profession: string; category: string; total: number; eligible: number; held: number; published: number }
+export interface SpLibraryPreview {
+  generatedAt: string;
+  route: string;
+  audioRequired: boolean;
+  neededPerProfession: number;
+  items: SpLibraryItem[];
+  counts: SpLibraryCount[];
+  total: number;
+  eligible: number;
+  held: number;
+  published: number;
+  excludedMock: number;
+  note: string;
+}
+export interface SpLibraryPublishItem {
+  assetId: string;
+  versionId: string;
+  title: string;
+  profession: string;
+  category: string;
+  ok: boolean;
+  alreadyPublished: boolean;
+  status: string;
+  cardId: string | null;
+  message: string;
+  blockers: SpLibraryBlocker[];
+}
+export interface SpLibraryPublishResult {
+  results: SpLibraryPublishItem[];
+  published: number;
+  alreadyPublished: number;
+  held: number;
+  failed: number;
+  inventory: SpLibraryPreview;
+  message: string | null;
+}
+export interface SpLibraryAuditRow { seq: number; action: string; actorName: string | null; occurredAt: string; reason: string | null; summary: string | null }
 
 export interface SpLiveTestBody {
   versionId: string;
@@ -560,6 +658,19 @@ export const speakingApi = {
   publishPlan: (versionId: string) => apiClient.get<SpPublishPlan>(`${base}/speaking/versions/${enc(versionId)}/publish-plan`),
   prepareCard: (versionId: string) => jsonPost<SpDoc>(`${base}/speaking/versions/${enc(versionId)}/prepare-card`, undefined, { timeoutMs: 120_000 }),
   exposureCheck: () => apiClient.post<SpExposureReport>(`${base}/speaking/exposure-check`),
+
+  /** All Speaking scenarios reconciled by stable asset id and exact current version, with exact blockers and next actions. Read only. */
+  libraryInventory: (includeExcluded = false) =>
+    apiClient.get<SpLibraryPreview>(`${base}/speaking/library/inventory${includeExcluded ? '?includeExcluded=true' : ''}`),
+  /** Exact preview before a person confirms: titles, versions, profession, existing card category, eligibility and next action. Read only. */
+  libraryPreview: (items: SpLibrarySelection[]) =>
+    jsonPost<SpLibraryPreview>(`${base}/speaking/library/preview`, { items }, { maxRetries: 0, timeoutMs: 60_000 }),
+  /** Super Admin: releases the eligible chosen cards to the candidate practice Library only, after confirmation. Safe to retry. */
+  libraryPublish: (items: SpLibrarySelection[], confirmed: boolean) =>
+    jsonPost<SpLibraryPublishResult>(`${base}/speaking/library/publish`, { items, confirmed }, { maxRetries: 0, timeoutMs: 180_000 }),
+  /** Per-card audit trail of one exact version (action, actor, time, reason, safe summary). */
+  libraryHistory: (versionId: string) =>
+    apiClient.get<{ items: SpLibraryAuditRow[] }>(`${base}/speaking/library/versions/${enc(versionId)}/history`),
 };
 
 export const voiceApi = {

@@ -13,6 +13,7 @@ import SetupChecklist from './setup-checklist';
 import SpeakingCardTest from './speaking-card-test';
 import SpeakingGenerateCard from './speaking-generate-card';
 import SpeakingLiveTest from './speaking-live-test';
+import SpeakingLibraryPanel from './speaking-library-panel';
 import SpeakingPublish from './speaking-publish';
 import SpeakingScenarioEditor, { BLANK_SCENARIO } from './speaking-scenario-editor';
 import SpeakingSimulationsView from './speaking-simulations';
@@ -441,6 +442,8 @@ export default function SpeakingStudioPanel() {
           {r.cardTestMaxTurns} turns. The live Virtual Patient is never changed from here: it keeps its own providers, prompts and voices.
         </p>
       ) : null}
+
+      <SpeakingLibraryPanel />
 
       <Card>
         <CardHeader>

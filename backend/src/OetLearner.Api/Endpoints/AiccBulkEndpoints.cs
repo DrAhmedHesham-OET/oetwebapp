@@ -15,6 +15,7 @@ public static class AiccBulkEndpoints
     public sealed record ReviewBody(string[]? ItemIds, string? Profile, bool? ConfirmSpend, bool? EstimateOnly);
     public sealed record ItemsBody(string[]? ItemIds);
     public sealed record PublishBody(string[]? ItemIds, bool? SpeakingPractice);
+    public sealed record LibraryPublishBody(string[]? ItemIds, bool? Confirmed);
 
     public static RouteGroupBuilder MapAiccBulk(this RouteGroupBuilder g)
     {
@@ -75,6 +76,16 @@ public static class AiccBulkEndpoints
         b.MapPost("/{batchId}/publish", async (string batchId, PublishBody body, HttpContext http, IAiccBulkService svc, CancellationToken ct)
                 => Results.Ok(await svc.PublishAsync(batchId, Required(body.ItemIds), body.SpeakingPractice ?? false, http.User,
                     AiccActor.FromPrincipal(http.User), ct)))
+            .WithAdminWrite("AdminSystemAdmin");
+
+        // Library release for a Speaking bulk batch (owner handoff, 19 Dec 2026): exact preview first, then one confirmed publish.
+        // Eligible cards only; held cards keep their exact blocker and next action; a repeat attempt never creates a duplicate.
+        b.MapPost("/{batchId}/library-preview", async (string batchId, ItemsBody body, IAiccBulkService svc, CancellationToken ct)
+                => Results.Ok(await svc.LibraryPreviewAsync(batchId, Required(body.ItemIds), ct)))
+            .WithAdminWrite("AdminSystemAdmin");
+
+        b.MapPost("/{batchId}/library-publish", async (string batchId, LibraryPublishBody body, HttpContext http, IAiccBulkService svc, CancellationToken ct)
+                => Results.Ok(await svc.LibraryPublishAsync(batchId, Required(body.ItemIds), body.Confirmed ?? false, AiccActor.FromPrincipal(http.User), ct)))
             .WithAdminWrite("AdminSystemAdmin");
 
         return g;

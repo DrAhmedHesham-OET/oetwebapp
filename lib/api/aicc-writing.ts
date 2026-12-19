@@ -883,6 +883,121 @@ export interface WrPublishPlan {
   warnings: string[];
   targets: WrPublishTarget[];
   note: string;
+  /** Owner handoff, 19 Dec 2026: intended modes, Computer/Paper availability and the candidate stimulus sheet. */
+  intendedModes?: string;
+  computerAvailable?: boolean;
+  paperAvailable?: boolean;
+  paperEligibleProfession?: boolean;
+  stimulusPdfPages?: number;
+  stimulusPdfReady?: boolean;
+  stimulusPdfProblem?: string | null;
+  stimulusPdfAttached?: boolean;
+  modesNote?: string;
+}
+
+// Writing Factory release path (owner handoff, 19 Dec 2026)
+
+export interface WrReleaseSelection { assetId: string; versionId?: string | null }
+export interface WrReleaseBlocker { code: string; message: string; nextAction: string }
+export interface WrReleaseFinding {
+  severity: string;
+  category: string;
+  anchor: string;
+  explanation: string;
+  suggestedFix: string | null;
+  wordingSuggestion: boolean;
+  materialBlocker: boolean;
+}
+export interface WrFindingsSummary { open: number; critical: number; high: number; medium: number; low: number; materialBlockers: number; wordingSuggestions: number }
+/** One Writing Factory task reconciled by stable asset id and exact version, with its exact blockers and next action. */
+export interface WrReleaseItem {
+  assetId: string;
+  title: string;
+  profession: string;
+  letterType: string;
+  letterTypeLabel: string;
+  versionId: string;
+  versionNumber: number;
+  versionStatus: string;
+  contentHash: string;
+  hashVerified: boolean;
+  isCurrentVersion: boolean;
+  isPublished: boolean;
+  publishedVersionId: string | null;
+  /** published | eligible | held */
+  stage: string;
+  eligible: boolean;
+  blockers: WrReleaseBlocker[];
+  nextAction: string | null;
+  warnings: string[];
+  findings: WrFindingsSummary;
+  materialBlockers: WrReleaseFinding[];
+  wordingSuggestions: WrReleaseFinding[];
+  reviewCompleted: boolean;
+  reviewDegraded: boolean;
+  reviewResult: string | null;
+  reviewRunStatus: string | null;
+  signOffState: string;
+  signOffRequired: boolean;
+  signOffAllowed: boolean;
+  editorialFlagCount: number;
+  readerRelationship: string;
+  suggestedRelationship: string;
+  suggestedFunction: string;
+  signOffAutoAllowed: boolean;
+  signOffRefusal: string | null;
+  intendedModes: string;
+  computerAvailable: boolean;
+  paperAvailable: boolean;
+  paperEligibleProfession: boolean;
+  modesNote: string;
+  stimulusPdfPages: number;
+  stimulusPdfReady: boolean;
+  stimulusPdfProblem: string | null;
+  stimulusPdfAttached: boolean;
+  scenarioId: string | null;
+  internalCode: string | null;
+  taskStatus: string | null;
+  factoryNoteLines: number;
+  taskNoteLines: number;
+  modelAnswerStatus: string | null;
+  modelAnswerVisible: boolean;
+  modelAnswerWords: number | null;
+  spentUsd: number;
+  updatedAt: string;
+}
+export interface WrReleaseCount { profession: string; letterType: string; total: number; eligible: number; held: number; published: number }
+export interface WrReleasePreview {
+  generatedAt: string;
+  items: WrReleaseItem[];
+  counts: WrReleaseCount[];
+  total: number;
+  eligible: number;
+  held: number;
+  published: number;
+  note: string;
+}
+export interface WrReleasePublishItem {
+  assetId: string;
+  versionId: string;
+  title: string;
+  profession: string;
+  letterType: string;
+  ok: boolean;
+  alreadyPublished: boolean;
+  status: string;
+  scenarioId: string | null;
+  message: string;
+  blockers: WrReleaseBlocker[];
+}
+export interface WrReleasePublishResult {
+  results: WrReleasePublishItem[];
+  published: number;
+  alreadyPublished: number;
+  held: number;
+  failed: number;
+  inventory: WrReleasePreview;
+  message: string | null;
 }
 
 export interface WrSignOffBody {
@@ -917,6 +1032,13 @@ export const aiccWritingApi = {
     jsonPost<WrPublishPlan>(`${w}/versions/${enc(versionId)}/record-signoff`, body, { maxRetries: 0, timeoutMs: 60_000 }),
   revalidate: (params: { scope?: string; profession?: string; flag?: string; skip?: number; take?: number } = {}) =>
     apiClient.get<WrRevalidationReport>(`${w}/revalidate-existing${q(params)}`),
+
+  // Writing Factory release path (owner handoff, 19 Dec 2026): exact preview then one confirmed publish, single or batch.
+  releaseInventory: () => apiClient.get<WrReleasePreview>(`${w}/release/inventory`),
+  releasePreview: (items: WrReleaseSelection[]) =>
+    jsonPost<WrReleasePreview>(`${w}/release/preview`, { items }, { maxRetries: 0, timeoutMs: 60_000 }),
+  releasePublish: (items: WrReleaseSelection[], confirmed: boolean) =>
+    jsonPost<WrReleasePublishResult>(`${w}/release/publish`, { items, confirmed }, { maxRetries: 0, timeoutMs: 240_000 }),
 
   estimate: (body: WrGenerateRequest) => jsonPost<WrEstimate>(`${w}/generate/estimate`, body, { maxRetries: 0, timeoutMs: 60_000 }),
   generate: (body: WrGenerateRequest) => jsonPost<WrGenerateResult>(`${w}/generate`, body, { maxRetries: 0, timeoutMs: 120_000 }),

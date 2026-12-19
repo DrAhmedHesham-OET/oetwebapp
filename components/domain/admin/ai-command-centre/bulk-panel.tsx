@@ -6,6 +6,7 @@ import { Badge } from '@/components/admin/ui/badge';
 import { Button } from '@/components/admin/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/admin/ui/card';
 import { aiccBulkApi, type BulkActionResult, type BulkItem, type BulkSkill, type BulkStage } from '@/lib/api/aicc-bulk';
+import type { SpLibraryPreview, SpLibraryPublishResult } from '@/lib/api/aicc-speaking';
 import { Notice, errorText, fieldClass, formatTime, tableClass, tdClass, thClass, useAccData, useCanEdit, useIsSuperAdmin, usd } from './shared';
 import { askToSpend } from './spend-confirm-dialog';
 import { useAccUrlState } from './url-state';
@@ -193,6 +194,10 @@ function BatchView({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ tone: 'error' | 'ok' | 'info'; text: string } | null>(null);
   const [more, setMore] = useState<File[]>([]);
+  const [libPreview, setLibPreview] = useState<SpLibraryPreview | null>(null);
+  const [libIds, setLibIds] = useState<string[]>([]);
+  const [libConfirm, setLibConfirm] = useState(false);
+  const [libResult, setLibResult] = useState<SpLibraryPublishResult | null>(null);
 
   const data = batch.data;
   const skill = data?.skill ?? 'writing';
@@ -279,6 +284,39 @@ function BatchView({
       () => '',
     );
 
+  // Speaking Library release for the selected items of this batch (owner handoff, 19 Dec 2026): exact preview first, then one
+  // confirmed publish of eligible cards to the candidate practice Library only. Held cards keep their exact blocker; a retry is safe.
+  const libraryPreview = () =>
+    run(
+      async () => {
+        const chosen = ids;
+        setLibIds(chosen);
+        const p = await aiccBulkApi.libraryPreview(batchId, chosen);
+        setLibPreview(p);
+        setLibConfirm(false);
+        setLibResult(null);
+        setMessage({
+          tone: 'info',
+          text: `Library preview: ${p.total} exact card version(s) - ${p.eligible} eligible, ${p.held} held, ${p.published} already published. Confirm below to publish the eligible ones only.`,
+        });
+      },
+      () => '',
+    );
+
+  const libraryPublish = () =>
+    run(
+      async () => {
+        if (!libConfirm || libIds.length === 0) return;
+        const r = await aiccBulkApi.libraryPublish(batchId, libIds, true);
+        setLibResult(r);
+        setLibPreview(null);
+        setLibIds([]);
+        setLibConfirm(false);
+        setMessage({ tone: r.held + r.failed > 0 ? 'info' : 'ok', text: r.message ?? `${r.published} published, ${r.alreadyPublished} already published, ${r.held} held.` });
+      },
+      () => '',
+    );
+
   if (batch.error) return <Notice tone="error">{batch.error}</Notice>;
   if (!data) return <p className="text-sm text-admin-fg-muted">Loading the batch...</p>;
 
@@ -361,27 +399,96 @@ function BatchView({
                 Publish selected
               </Button>
               {skill === 'speaking' ? (
-                <label className="flex items-center gap-1 text-xs">
-                  <input type="checkbox" checked={practice} onChange={(e) => setPractice(e.target.checked)} /> also mark ready for Live Virtual Patient practice
-                </label>
+                <>
+                  <Button size="sm" variant="outline" disabled={busy || ids.length === 0} onClick={() => void libraryPreview()}>
+                    Publish Library Batch (preview)
+                  </Button>
+                  <label className="flex items-center gap-1 text-xs">
+                    <input type="checkbox" checked={practice} onChange={(e) => setPractice(e.target.checked)} /> also mark ready for Live Virtual Patient practice
+                  </label>
+                </>
               ) : null}
             </>
           ) : null}
         </div>
 
         {lastResult && lastResult.results.some((r) => !r.ok) ? (
-          <details className="rounded-admin-lg border border-admin-border p-3">
-            <summary className="cursor-pointer text-xs font-medium">Items the last action did not process ({lastResult.results.filter((r) => !r.ok).length})</summary>
-            <ul className="mt-2 list-disc space-y-1 pl-5 text-xs">
+          <Notice tone="error">
+            <span className="font-medium">Items the last action did not process ({lastResult.results.filter((r) => !r.ok).length}) - exact blocker and next action:</span>
+            <ul className="mt-1 list-disc space-y-1 pl-5 text-xs">
               {lastResult.results
                 .filter((r) => !r.ok)
                 .map((r) => (
                   <li key={r.itemId}>
                     <span className="font-medium">{r.title}</span>: {r.message}
+                    {r.nextAction ? <span className="block text-admin-fg-muted">Next: {r.nextAction}</span> : null}
                   </li>
                 ))}
             </ul>
-          </details>
+          </Notice>
+        ) : null}
+
+        {libPreview ? (
+          <div className="space-y-2 rounded-admin-lg border border-admin-border p-3">
+            <p className="font-medium text-admin-fg-default">Library batch preview - exact titles, versions, profession and card category</p>
+            <div className="overflow-x-auto">
+              <table className={tableClass}>
+                <thead>
+                  <tr>
+                    <th className={thClass}>Item</th>
+                    <th className={thClass}>Exact version</th>
+                    <th className={thClass}>Profession</th>
+                    <th className={thClass}>Category</th>
+                    <th className={thClass}>Stage / blocker and next action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {libPreview.items.map((i) => (
+                    <tr key={`${i.assetId}|${i.versionId}`}>
+                      <td className={tdClass}>{i.title}</td>
+                      <td className={tdClass}>v{i.versionNumber} ({i.versionId.slice(0, 12)})</td>
+                      <td className={tdClass}>{i.profession || 'Not set'}</td>
+                      <td className={tdClass}>{i.category}</td>
+                      <td className={tdClass}>
+                        <Badge variant={i.stage === 'eligible' ? 'success' : i.stage === 'published' ? 'info' : 'warning'}>{i.stage}</Badge>
+                        {i.blockers.map((b, n) => (
+                          <span key={`${b.code}-${n}`} className="mt-1 block text-xs">
+                            {b.message} <span className="text-admin-fg-muted">Next: {b.nextAction}</span>
+                          </span>
+                        ))}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="text-xs text-admin-fg-muted">{libPreview.note}</p>
+            <label className="flex items-start gap-2 text-xs">
+              <input type="checkbox" checked={libConfirm} onChange={(e) => setLibConfirm(e.target.checked)} className="mt-0.5" />
+              <span>
+                I confirm these exact titles, versions, professions and categories. Publish the eligible cards to the candidate Speaking practice Library only; held
+                items remain drafts with their reasons; never a mock set; a repeat is safe.
+              </span>
+            </label>
+            <Button size="sm" disabled={busy || !libConfirm} onClick={() => void libraryPublish()}>
+              Publish {libPreview.eligible} eligible card(s) to the Library
+            </Button>
+          </div>
+        ) : null}
+
+        {libResult ? (
+          <div className="space-y-1 rounded-admin-lg border border-admin-border p-3">
+            <p className="font-medium text-admin-fg-default">Library release result: {libResult.message}</p>
+            <ul className="space-y-1 text-xs">
+              {libResult.results.map((r, n) => (
+                <li key={`${r.assetId}-${n}`}>
+                  <Badge variant={r.ok ? 'success' : 'warning'}>{r.ok ? (r.alreadyPublished ? 'already published (no duplicate)' : 'published') : 'held'}</Badge>{' '}
+                  <span className="font-medium">{r.title || r.assetId}</span>: {r.message}
+                  {r.blockers.length > 0 ? <span className="block pl-4 text-admin-fg-muted">Next: {r.blockers[0].nextAction}</span> : null}
+                </li>
+              ))}
+            </ul>
+          </div>
         ) : null}
 
         <div className="overflow-x-auto">
@@ -476,6 +583,7 @@ function ItemRow({
       <td className={tdClass}>
         <Badge variant={stage.tone}>{stage.label}</Badge>
         {item.detail ? <p className="mt-1 max-w-md text-xs text-admin-fg-muted">{item.detail}</p> : null}
+        {item.nextAction ? <p className="mt-1 max-w-md text-xs text-admin-fg-muted">Next: {item.nextAction}</p> : null}
       </td>
       <td className={tdClass}>{item.estimateUsd != null ? usd(item.estimateUsd) : 'Not available'}</td>
       <td className={tdClass}>{usd(item.spentUsd)}</td>

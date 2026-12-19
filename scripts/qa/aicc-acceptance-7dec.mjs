@@ -58,6 +58,14 @@
 //   gp-tasks       read only: published Medicine and Nursing tasks that look like a letter to a GP, full task export and Model Answer in the evidence
 //   gp-handover    paid (owner in chat 18 Dec 2026): matched letters from the temporary secret QA_GP_INPUT through the letter test, only while the
 //                  credit guard keeps the paid API out of the plan (subscription first); stops if the paid API serves a grade or QA_MAX_USD is passed
+//   library-inventory  read only (owner handoff, 19 Dec 2026): the Speaking Library release list reconciled by stable id and version (mock cards
+//                  excluded), the Writing release list, saved live-route audio coverage and mock sets; ids, counts, statuses and costs only in the log
+//   speaking-library-release  preview only unless confirm_vet_approve=yes; then releases eligible Library cards (single, mixed batch, repeat),
+//                  retests the two Dentistry v9 cards, checks a disposable learner sees the right profession/category and only the Candidate Card,
+//                  no mock placement, no hidden persona leak, audit and withdraw/rollback; free, no model call, never an override
+//   writing-release-demo  preview only unless confirm_vet_approve=yes; then releases eligible Writing Factory tasks (single clean, allied-profession
+//                  example, mixed batch with a defective answer held, repeat no duplicate), checks learner Computer/Paper visibility, the candidate
+//                  stimulus PDF (task once, at most 2 A4 pages, no Model Answer), no Model Answer before submission, no override, audit and rollback
 // Paid phases refuse unless QA_CONFIRM_PAID=yes. The log carries ids, statuses, scores, counts and costs only: never letter, Model
 // Answer, case-note, transcript or finding text, an e-mail address, password, token or a real learner's data. Everything else is in
 // the evidence file, encrypted for the person who dispatched the run (QA_EVIDENCE_PUBLIC_KEY). The inhaler sentences to change come
@@ -5044,7 +5052,393 @@ async function taskAccess() {
   });
 }
 
+// ───────────────────────── Speaking Library release and Writing release (owner engineering handoff, 19 Dec 2026) ─────────────────────────
+// library-inventory is read only: the whole Speaking Library release list reconciled by stable asset id and current version (with the mock cards the
+// release keeps out), the Writing release list, recorded live-route audio coverage and mock sets. Only ids, statuses, counts and costs are logged;
+// titles and wording stay in the encrypted evidence.
+// speaking-library-release / writing-release-demo preview only unless confirm_vet_approve=yes; then they release existing eligible content
+// (no regeneration, no paid review/test, no model call), verify a disposable learner of the right profession and category sees only the
+// candidate card or task, prove single/mixed-batch/retry safety and audit/withdraw/rollback. They never override a blocker and never touch a mock set.
+const SP_LIB = `${AICC}/speaking/library`;
+const WR_RELEASE = `${AICC}/writing/release`;
+const SPEAKING_LIBRARY_TARGETS = [/unexpected soreness after a new denture/i, /explaining referral for root canal assessment/i];
+const CANDIDATE_CARD_KEYS = ['allowedNotes', 'appliesToAllProfessions', 'background', 'cardId', 'candidateRole', 'criteriaFocus', 'disclaimer', 'interlocutorRole', 'patientAge', 'patientName', 'prepTimeSeconds', 'primaryCategory', 'professionId', 'rolePlayTimeSeconds', 'scenarioTitle', 'secondaryTags', 'setting', 'tasks'];
+const WR_TASK_KEYS = ['active', 'caseNotesStructured', 'createdAt', 'difficulty', 'fixedInstructions', 'id', 'isDiagnostic', 'letterType', 'profession', 'readingTimeSeconds', 'simulationModes', 'status', 'stimulusPdfDownloadPath', 'stimulusPdfMediaAssetId', 'subDiscipline', 'taskPromptMarkdown', 'title', 'todayDate', 'topics', 'updatedAt', 'wordGuideMax', 'wordGuideMin', 'writerRole', 'writingTimeSeconds'];
+
+const blockerCodes = (item) => (item?.blockers ?? []).map((b) => b.code);
+const slugOfProfession = (name) => String(name ?? '').trim().toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+
+function privateStringsFromScenario(content) {
+  const pubRaw = flat(JSON.stringify({
+    background: content?.candidateCard?.background ?? content?.candidateBackground ?? '',
+    tasks: content?.candidateCard?.tasks ?? content?.tasks ?? '',
+    title: content?.title ?? '',
+  }));
+  const out = [];
+  for (const f of content?.hiddenFacts ?? []) if (typeof f?.fact === 'string') out.push(flat(f.fact));
+  for (const p of content?.interlocutorCard?.prompts ?? []) if (typeof p?.text === 'string') out.push(flat(p.text));
+  const persona = content?.persona ?? {};
+  for (const k of ['openingLine', 'expectedProgress', 'ending', 'safetyNet', 'communicationStyle', 'healthLiteracy', 'emotionalStance']) {
+    if (typeof persona[k] === 'string') out.push(flat(persona[k]));
+  }
+  if (typeof content?.interlocutorCard?.background === 'string') out.push(flat(content.interlocutorCard.background));
+  return [...new Set(out.filter((n) => n.length >= 24 && !pubRaw.includes(n)))];
+}
+
+async function learnerBinary(learner, path) {
+  let renewed = false;
+  for (let attempt = 0; ; attempt += 1) {
+    const res = await fetch(`${API_URL}${path}`, { headers: { ...learner.call.headers }, signal: AbortSignal.timeout(120_000) });
+    if (res.status === 401 && !renewed) { renewed = true; await (learner.call.renew ?? learner.call.signIn)(); continue; }
+    return { ok: res.ok, status: res.status, bytes: Buffer.from(await res.arrayBuffer()), contentType: res.headers.get('content-type') ?? '' };
+  }
+}
+
+async function libraryInventory() {
+  const out = (report.data.libraryInventory = {});
+  await section('Speaking Library inventory', async () => {
+    const sp = await admin.get(`${SP_LIB}/inventory?includeExcluded=true`);
+    out.speaking = sp;
+    const lib = sp.items.filter((i) => i.channel === 'library');
+    const mock = sp.items.filter((i) => i.channel !== 'library');
+    const codes = {};
+    for (const i of sp.items) for (const b of i.blockers ?? []) codes[b.code] = (codes[b.code] ?? 0) + 1;
+    out.speakingBlockerCodes = codes;
+    check('LI1', `Speaking Factory: ${sp.total} Library card(s) (${lib.length} Library channel, ${mock.length} mock excluded), eligible ${sp.eligible}, published ${sp.published}, held ${sp.held}; blocker codes ${JSON.stringify(codes)}`, sp.total > 0 ? 'INFO' : 'FAIL');
+    for (const c of sp.counts) say(`    ${c.profession || '-'} / ${c.category}: total ${c.total}, eligible ${c.eligible}, published ${c.published}, held ${c.held}`);
+    const signals = {};
+    for (const i of mock) for (const s of i.mockSignals ?? []) signals[s] = (signals[s] ?? 0) + 1;
+    if (mock.length) say(`    mock exclusion signals: ${JSON.stringify(signals)}`);
+    const targets = SPEAKING_LIBRARY_TARGETS.map((re) => sp.items.find((i) => re.test(i.title ?? ''))).filter(Boolean);
+    out.speakingTargets = targets;
+    targets.forEach((t, idx) => check(`LI2-${idx + 1}`, `Dentistry target ${idx + 1}: asset ${t.assetId} version ${t.versionId} v${t.versionNumber} status ${t.versionStatus}; stage ${t.stage}; eligible ${t.eligible}; blockers [${blockerCodes(t).join(',') || 'none'}]; profession ${t.profession}; category ${t.category}; dialogueTestRequired ${t.dialogueTestRequired}; textTestPassed ${t.textTestPassed}; review ${t.reviewResult ?? t.reviewStatus ?? 'none'}${t.reviewDegraded ? '/degraded' : ''}; audio covered ${t.audioCovered}; exposure ${t.exposureOk}`, 'INFO'));
+    if (targets.length < 2) check('LI2', `expected both Dentistry target cards in the Speaking inventory; found ${targets.length}`, 'BLOCKED');
+    const coverage = await adminTry(`${AICC}/speaking/live-coverage`);
+    if (coverage && !coverage.error) {
+      const samples = (coverage.professions ?? []).flatMap((p) => p.samples ?? []);
+      const est = samples.reduce((sum, s) => sum + (Number(s.estimatedCostUsd) || 0), 0);
+      out.coverage = { route: coverage.route, required: coverage.required, needed: coverage.needed, professions: (coverage.professions ?? []).map((p) => ({ profession: p.profession, needed: p.needed, have: p.have, satisfied: p.satisfied })), samples: samples.length, estimatedCostUsd: Number(est.toFixed(4)) };
+      check('LI3', `saved live-route audio checks: ${samples.length}; covered professions ${(coverage.professions ?? []).filter((p) => p.satisfied).length}/${(coverage.professions ?? []).length}; recorded estimated cost USD ${est.toFixed(4)} on route ${coverage.route}`, 'INFO');
+    }
+    const sets = await adminTry('/v1/admin/speaking/mock-sets');
+    const mockSets = Array.isArray(sets) ? sets : sets?.mockSets ?? [];
+    out.mockSets = { count: mockSets.length, ids: mockSets.map((m) => m.mockSetId ?? m.id) };
+    check('LI4', `Speaking mock sets on record: ${mockSets.length} (the Library release never edits or places into any mock set)`, 'INFO');
+  });
+  await section('Writing release inventory', async () => {
+    const wr = await admin.get(`${WR_RELEASE}/inventory`);
+    out.writing = wr;
+    const codes = {};
+    for (const i of wr.items) for (const b of i.blockers ?? []) codes[b.code] = (codes[b.code] ?? 0) + 1;
+    out.writingBlockerCodes = codes;
+    check('LI5', `Writing Factory: ${wr.total} task(s), eligible ${wr.eligible}, published ${wr.published}, held ${wr.held}; blocker codes ${JSON.stringify(codes)}`, wr.total > 0 ? 'INFO' : 'FAIL');
+    for (const c of wr.counts) say(`    ${c.profession || '-'} / ${c.letterType || '-'}: total ${c.total}, eligible ${c.eligible}, published ${c.published}, held ${c.held}`);
+    for (const i of wr.items) {
+      say(`    task ${i.assetId} v${i.versionNumber} (${i.versionId.slice(0, 12)}): ${i.profession || '-'} / ${i.letterType || '-'} / ${i.stage}; modes C=${i.computerAvailable ? 1 : 0} P=${i.paperAvailable ? 1 : 0}; blockers [${blockerCodes(i).join(',') || 'none'}]; material ${i.findings.materialBlockers}, wording ${i.findings.wordingSuggestions}; stimulus ${i.stimulusPdfPages}p ${i.stimulusPdfReady ? 'ready' : 'held'}; review ${i.reviewResult ?? i.reviewRunStatus ?? 'none'}${i.reviewDegraded ? '/degraded' : ''}; signoff ${i.signOffState}`);
+    }
+  });
+}
+
+async function speakingLibraryRelease() {
+  const out = (report.data.speakingLibraryRelease = {});
+  const before = await admin.get(`${SP_LIB}/inventory`);
+  const targets = SPEAKING_LIBRARY_TARGETS.map((re) => before.items.find((i) => re.test(i.title ?? ''))).filter(Boolean);
+  out.targetsBefore = targets;
+  const targetSel = targets.map((i) => ({ assetId: i.assetId, versionId: i.versionId }));
+  if (targetSel.length) {
+    const preview = await admin.post(`${SP_LIB}/preview`, { items: targetSel });
+    out.targetPreview = preview;
+    preview.items.forEach((i, idx) => check(`SLR1-${idx + 1}`, `Dentistry target ${idx + 1} (asset ${i.assetId} v${i.versionNumber}, ${i.profession} / ${i.category}): stage ${i.stage}, eligible ${i.eligible}, blockers [${blockerCodes(i).join(',') || 'none'}], dialogueTestRequired ${i.dialogueTestRequired} (${i.dialogueTestReasons.length}), review ${i.reviewResult ?? i.reviewStatus ?? 'none'}`,
+      i.eligible || i.stage === 'published' ? 'PASS' : 'BLOCKED'));
+  } else check('SLR1', 'both Dentistry target cards were not found by stable id in the Library inventory', 'BLOCKED');
+  if (!VET_APPROVE) { check('SLR-gate', 'preview only: releasing Library cards needs confirm_vet_approve=yes; nothing was changed', 'INFO'); return; }
+  if (!targetSel.length) return;
+
+  const mockSetsBeforeResp = await adminTry('/v1/admin/speaking/mock-sets');
+  const mockSetsBefore = Array.isArray(mockSetsBeforeResp) ? mockSetsBeforeResp : mockSetsBeforeResp?.mockSets ?? [];
+  const both = await admin.post(`${SP_LIB}/publish`, { items: targetSel, confirmed: true });
+  out.targetsPublish = both;
+  check('SLR2', `both Dentistry v9 target cards: ${both.message}; per-card ${both.results.map((r) => `${r.assetId.slice(0, 8)}:${r.ok ? (r.alreadyPublished ? 'already-published' : 'published') : 'held'}:${blockerCodes(r).join(',') || 'none'}`).join(' | ')}`,
+    both.results.length === 2 && both.results.every((r) => r.ok) ? 'PASS' : 'FAIL');
+
+  const after = await admin.get(`${SP_LIB}/inventory`);
+  out.inventoryAfterTargets = after;
+  const publishedTargets = targets.map((t) => after.items.find((i) => i.assetId === t.assetId && i.versionId === t.versionId)).filter((i) => i && i.stage === 'published');
+  for (const t of targets) {
+    const now = after.items.find((i) => i.assetId === t.assetId && i.versionId === t.versionId);
+    check(`SLR3-${t.assetId.slice(0, 8)}`, `asset ${t.assetId} v${t.versionNumber}: now ${now?.stage}, linked card ${now?.linkedCardId?.slice(0, 12) ?? 'none'} (${now?.linkedCardStatus ?? '-'}), category ${now?.category}`, now?.stage === 'published' && Boolean(now?.linkedCardId));
+  }
+
+  let dentistry = null;
+  try { dentistry = await qaLearner('sp-lib-dentistry', 'dentistry'); } catch (e) { check('SLR4', `disposable Dentistry learner failed: ${message(e)}`, 'BLOCKED'); }
+  if (dentistry) {
+    for (const item of publishedTargets) {
+      const cardId = item.linkedCardId;
+      const list = await dentistry.call('GET', `/v1/speaking/role-play-cards?primaryCategory=${encodeURIComponent(item.category)}`);
+      const cards = list.json?.rolePlayCards ?? [];
+      const found = cards.find((c) => c.cardId === cardId);
+      check(`SLR4-${item.assetId.slice(0, 8)}`, `Dentistry learner (category ${item.category}): card ${cardId?.slice(0, 12)} listed ${Boolean(found)}, profession ${found?.professionId ?? '-'}, category ${found?.primaryCategory ?? '-'} (HTTP ${list.status})`,
+        Boolean(found) && found.professionId === 'dentistry' && found.primaryCategory === item.category);
+      if (!found) continue;
+      const detail = await dentistry.call('GET', `/v1/speaking/role-play-cards/${encodeURIComponent(cardId)}`);
+      const keys = Object.keys(detail.json ?? {}).sort();
+      const extra = keys.filter((k) => !CANDIDATE_CARD_KEYS.includes(k));
+      const { content } = await versionContent(item.versionId);
+      const needles = privateStringsFromScenario(content);
+      const body = flat(JSON.stringify(detail.json ?? {}));
+      const leaked = needles.filter((n) => body.includes(n));
+      (out.leakChecks ??= []).push({ cardId, keys, needles: needles.length, leaked });
+      check(`SLR5-${item.assetId.slice(0, 8)}`, `candidate card detail ${cardId?.slice(0, 12)}: HTTP ${detail.status}; ${keys.length} fields, extra [${extra.join(',') || 'none'}]; ${needles.length} hidden persona/script strings checked, leaked ${leaked.length}`,
+        detail.ok && extra.length === 0 && leaked.length === 0);
+    }
+  }
+  let pharmacy = null;
+  try { pharmacy = await qaLearner('sp-lib-pharmacy', 'pharmacy'); } catch (e) { check('SLR6', `disposable Pharmacy learner failed: ${message(e)}`, 'BLOCKED'); }
+  if (pharmacy && publishedTargets[0]?.linkedCardId) {
+    const other = await pharmacy.call('GET', `/v1/speaking/role-play-cards/${encodeURIComponent(publishedTargets[0].linkedCardId)}`);
+    const otherList = await pharmacy.call('GET', '/v1/speaking/role-play-cards');
+    const listed = (otherList.json?.rolePlayCards ?? []).some((c) => c.cardId === publishedTargets[0].linkedCardId);
+    check('SLR6', `a Pharmacy learner cannot open or list a Dentistry released card: detail HTTP ${other.status}, listed ${listed}`, other.status === 404 && !listed);
+  }
+
+  const mockSetsAfterResp = await adminTry('/v1/admin/speaking/mock-sets');
+  const mockSetsAfter = Array.isArray(mockSetsAfterResp) ? mockSetsAfterResp : mockSetsAfterResp?.mockSets ?? [];
+  out.mockSets = { before: mockSetsBefore.length, after: mockSetsAfter.length };
+  check('SLR7', `mock sets count ${mockSetsBefore.length} -> ${mockSetsAfter.length}; the Library release touched none`, mockSetsBefore.length === mockSetsAfter.length);
+  for (const item of publishedTargets) {
+    const card = await adminTry(`/v1/admin/speaking/role-play-cards/${item.linkedCardId}`);
+    const contentId = card?.contentItemId ?? null;
+    const inMock = contentId ? mockSetsAfter.some((m) => m.rolePlay1?.contentId === contentId || m.rolePlay2?.contentId === contentId) : false;
+    const assetDetail = await adminTry(`${AICC}/assets/${item.assetId}`);
+    const pubs = (assetDetail?.publications ?? []).filter((p) => p.assetVersionId === item.versionId && p.status === 'published');
+    const kinds = [...new Set(pubs.map((p) => p.targetKind))];
+    check(`SLR7-${item.assetId.slice(0, 8)}`, `asset ${item.assetId} publications: ${pubs.length} (${kinds.join(',') || 'none'}); in mock set ${inMock}`, pubs.length > 0 && kinds.length === 1 && kinds[0] === 'speaking_card' && !inMock);
+  }
+  for (const item of publishedTargets) {
+    const h = await adminTry(`${SP_LIB}/versions/${item.versionId}/history`);
+    const actions = (h?.items ?? []).map((x) => x.action);
+    (out.histories ??= {})[item.versionId] = h;
+    check(`SLR8-${item.assetId.slice(0, 8)}`, `audit trail of version ${item.versionId.slice(0, 12)}: ${actions.length} event(s); library publish ${actions.includes('speaking.library_published')}, approval ${actions.includes('version.approved')}`,
+      actions.includes('speaking.library_published') && actions.includes('version.approved'));
+  }
+
+  // One eligible single card
+  const single = after.items.find((i) => i.channel === 'library' && i.stage === 'eligible');
+  out.single = single;
+  if (single) {
+    const singleSel = [{ assetId: single.assetId, versionId: single.versionId }];
+    const pv = await admin.post(`${SP_LIB}/preview`, { items: singleSel });
+    out.singlePreview = pv;
+    const pvItem = pv.items[0];
+    check('SLR9', `single eligible card asset ${single.assetId} (${single.profession} / ${single.category}, v${single.versionNumber}): preview stage ${pvItem?.stage}, blockers [${blockerCodes(pvItem).join(',') || 'none'}]`, pvItem?.stage === 'eligible');
+    const singlePub = await admin.post(`${SP_LIB}/publish`, { items: singleSel, confirmed: true });
+    out.singlePublish = singlePub;
+    const sr = singlePub.results[0];
+    check('SLR10', `single card release asset ${single.assetId}: ok ${sr?.ok}, alreadyPublished ${sr?.alreadyPublished}, card ${sr?.cardId?.slice(0, 12) ?? '-'}; ${singlePub.message}`, sr?.ok === true);
+    const repeat = await admin.post(`${SP_LIB}/publish`, { items: singleSel, confirmed: true });
+    out.singleRepeat = repeat;
+    const rr = repeat.results[0];
+    check('SLR11', `repeat release of asset ${single.assetId}: ok ${rr?.ok}, alreadyPublished ${rr?.alreadyPublished}, same card ${Boolean(rr?.cardId && rr?.cardId === sr?.cardId)}`, rr?.ok === true && rr?.alreadyPublished === true && rr?.cardId === sr?.cardId);
+    const assetAfter = await adminTry(`${AICC}/assets/${single.assetId}`);
+    const pubRows = (assetAfter?.publications ?? []).filter((p) => p.assetVersionId === single.versionId && p.status === 'published' && p.targetKind === 'speaking_card');
+    check('SLR12', `repeat created no duplicate: published speaking_card rows for version ${single.versionId.slice(0, 12)} = ${pubRows.length}`, pubRows.length === 1);
+    if (!sr?.alreadyPublished) {
+      const unpub = await admin.post(`${AICC}/versions/${single.versionId}/unpublish`, { confirmedWhereUsed: true, reason: 'QA acceptance check: per-card withdraw and rollback of a Library card.' });
+      check('SLR13', `per-card withdraw of asset ${single.assetId}: status ${unpub?.status}`, unpub?.status === 'unpublished');
+      let singleLearner = null;
+      try { singleLearner = await qaLearner(`sp-lib-${single.professionSlug || 'single'}`, single.professionSlug || 'medicine'); } catch (e) { check('SLR13-learner', `disposable learner failed: ${message(e)}`, 'BLOCKED'); }
+      if (singleLearner) {
+        const hidden = await singleLearner.call('GET', `/v1/speaking/role-play-cards/${encodeURIComponent(sr.cardId)}`);
+        check('SLR13-learner', `withdrawn card hidden from a ${single.professionSlug} learner: HTTP ${hidden.status}`, hidden.status === 404);
+      }
+      const restored = await admin.post(`${AICC}/assets/${single.assetId}/rollback`, { targetVersionId: single.versionId, confirmedWhereUsed: true, reason: 'QA acceptance check: restore the withdrawn Library card.' });
+      check('SLR14', `rollback restored asset ${single.assetId}: status ${restored?.status}`, restored?.status === 'published');
+      if (singleLearner) {
+        const d = await singleLearner.call('GET', `/v1/speaking/role-play-cards/${encodeURIComponent(sr.cardId)}`);
+        check('SLR15-learner', `restored card ${sr.cardId?.slice(0, 12)} visible to a ${single.professionSlug} learner: HTTP ${d.status}, category ${d.json?.primaryCategory ?? '-'}`, d.ok && d.json?.primaryCategory === single.category && d.json?.professionId === single.professionSlug);
+      }
+    }
+  } else check('SLR9', 'no second eligible Library card was available for the single-card demonstration', 'BLOCKED');
+
+  // Mixed batch: one clean eligible item + one held blocked item
+  const fresh = await admin.get(`${SP_LIB}/inventory`);
+  const clean2 = fresh.items.find((i) => i.channel === 'library' && i.stage === 'eligible');
+  const held = fresh.items.find((i) => i.channel === 'library' && !i.eligible && i.stage === 'held' && i.blockers.length > 0);
+  out.mixedSelection = { clean: clean2 ?? null, held: held ?? null };
+  if (clean2 && held) {
+    const mixedSel = [{ assetId: clean2.assetId, versionId: clean2.versionId }, { assetId: held.assetId, versionId: held.versionId }];
+    const pv = await admin.post(`${SP_LIB}/preview`, { items: mixedSel });
+    out.mixedPreview = pv;
+    const cleanPv = pv.items.find((i) => i.assetId === clean2.assetId);
+    const heldPv = pv.items.find((i) => i.assetId === held.assetId);
+    check('SLR16', `mixed batch preview: ${pv.eligible} eligible, ${pv.held} held; clean asset ${clean2.assetId} ${cleanPv?.stage}, blocked asset ${held.assetId} ${heldPv?.stage} [${blockerCodes(heldPv).join(',')}]`,
+      cleanPv?.stage === 'eligible' && heldPv?.stage === 'held' && blockerCodes(heldPv).length > 0);
+    const mixed = await admin.post(`${SP_LIB}/publish`, { items: mixedSel, confirmed: true });
+    out.mixedPublish = mixed;
+    const cleanRes = mixed.results.find((r) => r.assetId === clean2.assetId);
+    const heldRes = mixed.results.find((r) => r.assetId === held.assetId);
+    check('SLR17', `mixed batch release: clean asset ${clean2.assetId} ${cleanRes?.ok ? (cleanRes.alreadyPublished ? 'already-published' : 'published') : 'held'}; blocked asset ${held.assetId} held ${heldRes?.ok === false} [${blockerCodes(heldRes).join(',')}]`,
+      cleanRes?.ok === true && heldRes?.ok === false && blockerCodes(heldRes).length > 0);
+    const afterMixed = await admin.get(`${SP_LIB}/inventory`);
+    const heldNow = afterMixed.items.find((i) => i.assetId === held.assetId && i.versionId === held.versionId);
+    const cleanNow = afterMixed.items.find((i) => i.assetId === clean2.assetId && i.versionId === clean2.versionId);
+    check('SLR18', `after mixed batch: clean asset ${clean2.assetId} ${cleanNow?.stage}; blocked asset ${held.assetId} still ${heldNow?.stage} (${heldNow?.versionStatus})`, cleanNow?.stage === 'published' && heldNow?.stage !== 'published' && !['approved', 'staged'].includes(String(heldNow?.versionStatus)));
+  } else check('SLR16', `mixed batch needs an eligible card (${Boolean(clean2)}) and a held card (${Boolean(held)})`, 'BLOCKED');
+
+  const cov = await adminTry(`${AICC}/speaking/live-coverage`);
+  const samples = (cov?.professions ?? []).flatMap((p) => p.samples ?? []);
+  out.costs = {
+    libraryItemsRecordedCostUsd: Number(after.items.filter((i) => i.channel === 'library').reduce((s, i) => s + Number(i.spentUsd || 0), 0).toFixed(4)),
+    coverageChecks: samples.length,
+    coverageEstimatedCostUsd: Number(samples.reduce((s, x) => s + Number(x.estimatedCostUsd || 0), 0).toFixed(4)),
+  };
+  check('SLR19', `recorded costs (estimates, no new model call in this phase): Library items ledger USD ${out.costs.libraryItemsRecordedCostUsd}; ${out.costs.coverageChecks} saved live-route audio checks estimated USD ${out.costs.coverageEstimatedCostUsd}`, 'INFO');
+}
+
+async function writingReleaseDemo() {
+  const out = (report.data.writingReleaseDemo = {});
+  const before = await admin.get(`${WR_RELEASE}/inventory`);
+  out.before = before;
+  const eligible = before.items.filter((i) => i.eligible);
+  const alliedEligible = eligible.find((i) => /dentistry|occupational/i.test(String(i.profession ?? '')) && !i.paperAvailable && !i.paperEligibleProfession);
+  const single = alliedEligible ?? eligible[0] ?? null;
+  out.singleSelected = single;
+  if (!single) { check('WRR0', 'no eligible Writing Factory task exists for a clean release; nothing was published', 'BLOCKED'); return; }
+  const sel = [{ assetId: single.assetId, versionId: single.versionId }];
+  const pv = await admin.post(`${WR_RELEASE}/preview`, { items: sel });
+  out.singlePreview = pv;
+  const pvi = pv.items[0];
+  const modesOk = single.paperEligibleProfession ? true : (pvi.computerAvailable === true && pvi.paperAvailable === false);
+  check('WRR1', `preview clean task asset ${single.assetId} v${single.versionNumber}: ${single.profession} / ${single.letterType} (${single.letterTypeLabel}), stage ${pvi.stage}, modes computer=${pvi.computerAvailable} paper=${pvi.paperAvailable} (profession Paper-eligible ${pvi.paperEligibleProfession}), stimulus ${pvi.stimulusPdfPages} page(s) ${pvi.stimulusPdfReady ? 'ready' : 'held'}, material blockers ${pvi.materialBlockers.length}, wording suggestions ${pvi.wordingSuggestions.length}, blockers [${blockerCodes(pvi).join(',') || 'none'}]`,
+    pvi.stage === 'eligible' && modesOk && pvi.stimulusPdfPages >= 1 && pvi.stimulusPdfPages <= 2 && pvi.stimulusPdfReady);
+  if (!VET_APPROVE) { check('WRR-gate', 'preview only: releasing to Writing Practice needs confirm_vet_approve=yes; nothing was changed', 'INFO'); return; }
+  if (pvi.stage !== 'eligible') { check('WRR2', `single task asset ${single.assetId} is ${pvi.stage}, not eligible; nothing published`, 'BLOCKED'); return; }
+
+  const pub = await admin.post(`${WR_RELEASE}/publish`, { items: sel, confirmed: true });
+  out.singlePublish = pub;
+  const pr = pub.results[0];
+  check('WRR2', `single clean task released asset ${single.assetId} (${single.profession} / ${single.letterType}): ok ${pr?.ok}, alreadyPublished ${pr?.alreadyPublished}, scenario ${pr?.scenarioId ?? '-'}; ${pub.message}`, pr?.ok === true && Boolean(pr?.scenarioId));
+  if (!pr?.ok) return;
+  const scenarioId = pr.scenarioId;
+  const plan = await admin.get(`${AICC}/writing/versions/${single.versionId}/publish-plan`);
+  out.planAfter = plan;
+  check('WRR3', `published exact version: status ${plan.versionStatus}, learner task ${plan.scenarioId} (${plan.taskStatus}), letter type ${plan.letterType}, modes ${plan.simulationModes}, Model Answer ${plan.modelAnswerStatus} candidate-visible ${plan.modelAnswerVisible}, stimulus attached ${plan.stimulusPdfAttached}`,
+    plan.versionStatus === 'published' && plan.taskStatus === 'published' && plan.scenarioId === scenarioId && plan.modelAnswerStatus === 'Ready' && plan.modelAnswerVisible === true);
+  const asset = await admin.get(`${AICC}/assets/${single.assetId}`);
+  const approvals = (asset.approvals ?? []).filter((a) => a.assetVersionId === single.versionId);
+  out.approvals = approvals.map((a) => a.decision);
+  check('WRR4', `approval decisions for version ${single.versionId.slice(0, 12)}: [${out.approvals.join(',')}] (never an override)`, approvals.length > 0 && approvals.every((a) => a.decision !== 'override'));
+  const audit = await adminTry(`${AICC}/audit?entityId=${single.versionId}&take=100`);
+  const actions = (audit?.items ?? []).map((x) => x.action);
+  out.auditActions = actions;
+  check('WRR5', `audit history of version: ${actions.length} event(s); clean approval ${actions.includes('version.approved')}, no override ${!actions.includes('version.override_approved')}, task prepared ${actions.includes('writing.task_prepared')}, release recorded ${actions.includes('writing.library_published')}, published ${actions.includes('version.published')}`,
+    actions.includes('version.approved') && !actions.includes('version.override_approved') && actions.includes('writing.task_prepared') && actions.includes('writing.library_published') && actions.includes('version.published'));
+
+  const professionSlug = slugOfProfession(single.profession);
+  let learner = null;
+  try { learner = await qaLearner(`wr-release-${professionSlug}`, professionSlug); } catch (e) { check('WRR6', `disposable ${professionSlug} learner failed: ${message(e)}`, 'BLOCKED'); }
+  if (learner) {
+    const comp = await learner.call('GET', '/v1/writing/scenarios?pageSize=100&mode=computer');
+    const paperList = await learner.call('GET', '/v1/writing/scenarios?pageSize=100&mode=paper');
+    const compIds = (comp.json?.items ?? []).map((x) => x.id);
+    const paperIds = (paperList.json?.items ?? []).map((x) => x.id);
+    const inComputer = compIds.includes(scenarioId);
+    const inPaper = paperIds.includes(scenarioId);
+    const expectPaper = single.paperAvailable === true;
+    check('WRR6', `${professionSlug} learner: task ${scenarioId} in Computer list ${inComputer}, in Paper list ${inPaper} (expected ${expectPaper}); list HTTP ${comp.status}/${paperList.status}, total ${comp.json?.total ?? '-'}`,
+      comp.status === 200 && paperList.status === 200 && inComputer && inPaper === expectPaper);
+    const view = await learner.call('GET', `/v1/writing/scenarios/${scenarioId}`);
+    const answer = await adminTry(`/v1/admin/writing/tasks/${scenarioId}/model-answer`);
+    const modelLines = answerLines(answer?.modelAnswerText ?? answer?.text ?? answer?.answer?.modelAnswerText ?? '');
+    const viewText = flatText(JSON.stringify(view.json ?? {}));
+    const shownLines = modelLines.filter((l) => viewText.includes(l)).length;
+    const answerFields = /"modelanswer"|"answertext"|"expectedpurpose"|"expectedaction"/i.test(JSON.stringify(view.json ?? {}));
+    const viewKeys = Object.keys(view.json ?? {});
+    const extraKeys = viewKeys.filter((k) => !WR_TASK_KEYS.includes(k));
+    out.learnerView = { status: view.status, keys: viewKeys.sort(), extraKeys, modelLines: modelLines.length, shownLines, answerFields, stimulusPath: view.json?.stimulusPdfDownloadPath ?? null };
+    check('WRR7', `candidate task opens HTTP ${view.status}; keys ${viewKeys.length} (unexpected [${extraKeys.join(',') || 'none'}]); Model Answer sentences shown before submission ${shownLines}/${modelLines.length}; answer fields present ${answerFields}`,
+      view.status === 200 && extraKeys.length === 0 && modelLines.length > 0 && shownLines === 0 && !answerFields);
+    const pdfPath = view.json?.stimulusPdfDownloadPath;
+    if (pdfPath) {
+      const pdf = await learnerBinary(learner, pdfPath);
+      out.stimulus = { ok: pdf.ok, status: pdf.status, bytes: pdf.bytes.length, contentType: pdf.contentType };
+      if (pdf.ok) {
+        const tmp = join(tmpdir(), `aicc-stimulus-${RUN_KEY}-${single.versionId.slice(0, 8)}.pdf`);
+        writeFileSync(tmp, pdf.bytes);
+        const pages = pdfPages(tmp);
+        const flatPdf = flatText(pages.join(' '));
+        const sc = await versionContent(single.versionId);
+        const instr = flatText(String(sc.content?.task?.instruction ?? ''));
+        const instrCount = occurrences(flatPdf, instr);
+        const leaked = modelLines.filter((l) => flatPdf.includes(l)).length;
+        const draftMark = /draft\s*-?\s*not approved/i.test(flatPdf);
+        Object.assign(out.stimulus, { pages: pages.length, instructionLength: instr.length, instructionCount: instrCount, modelAnswerLines: leaked, draftMark });
+        check('WRR8', `candidate stimulus PDF from the learner route: HTTP ${pdf.status}, ${pdf.bytes.length} bytes, ${pages.length} A4 page(s); task instruction printed ${instrCount} time(s); Model Answer lines ${leaked}; draft mark ${draftMark}`,
+          pdf.bytes.subarray(0, 5).toString() === '%PDF-' && pages.length >= 1 && pages.length <= 2 && instr.length > 0 && instrCount === 1 && leaked === 0 && !draftMark);
+      } else check('WRR8', `candidate stimulus PDF request failed HTTP ${pdf.status}`, 'FAIL');
+    } else check('WRR8', 'learner task response has no stimulusPdfDownloadPath', 'FAIL');
+  }
+
+  const repeat = await admin.post(`${WR_RELEASE}/publish`, { items: sel, confirmed: true });
+  out.singleRepeat = repeat;
+  const rr = repeat.results[0];
+  const tasks = await adminTry(`/v1/admin/writing/tasks?profession=${encodeURIComponent(professionSlug)}&pageSize=200`);
+  const linked = (tasks?.items ?? tasks?.tasks ?? []).filter((t) => t.internalCode === single.internalCode);
+  check('WRR9', `repeat task release: ok ${rr?.ok}, alreadyPublished ${rr?.alreadyPublished}, same scenario ${rr?.scenarioId === scenarioId}; learner tasks with internal code ${single.internalCode ?? '-'} = ${linked.length}`,
+    rr?.ok === true && rr?.alreadyPublished === true && rr?.scenarioId === scenarioId && linked.length === 1);
+
+  const un = await admin.post(`${AICC}/versions/${single.versionId}/unpublish`, { confirmedWhereUsed: true, reason: 'QA acceptance check: withdraw then rollback of a released Writing task.' });
+  const afterUn = await adminTry(`${AICC}/writing/versions/${single.versionId}/publish-plan`);
+  check('WRR10', `withdraw published version: status ${un?.status}; learner task now ${afterUn?.taskStatus ?? '-'}`, un?.status === 'unpublished' && afterUn?.taskStatus !== 'published');
+  if (learner) {
+    const hidden = await learner.call('GET', `/v1/writing/scenarios/${scenarioId}`);
+    check('WRR10-learner', `withdrawn task hidden from the learner: detail HTTP ${hidden.status}`, hidden.status === 404);
+    const hiddenList = await learner.call('GET', '/v1/writing/scenarios?pageSize=100&mode=computer');
+    check('WRR10-list', `withdrawn task absent from the learner list: ${!(hiddenList.json?.items ?? []).some((x) => x.id === scenarioId)}`, hiddenList.ok && !(hiddenList.json?.items ?? []).some((x) => x.id === scenarioId));
+  }
+  const rb = await admin.post(`${AICC}/assets/${single.assetId}/rollback`, { targetVersionId: single.versionId, confirmedWhereUsed: true, reason: 'QA acceptance check: restore the released Writing task after the withdraw check.' });
+  const afterRb = await adminTry(`${AICC}/writing/versions/${single.versionId}/publish-plan`);
+  check('WRR11', `rollback restored asset ${single.assetId}: status ${rb?.status}; learner task ${afterRb?.taskStatus ?? '-'}`, rb?.status === 'published' && afterRb?.taskStatus === 'published');
+  if (learner) {
+    const shownAgain = await learner.call('GET', `/v1/writing/scenarios/${scenarioId}`);
+    check('WRR11-learner', `restored task opens again for the learner: HTTP ${shownAgain.status}`, shownAgain.status === 200);
+  }
+
+  const fresh = await admin.get(`${WR_RELEASE}/inventory`);
+  const clean2 = fresh.items.find((i) => i.eligible && i.assetId !== single.assetId) ?? fresh.items.find((i) => i.eligible);
+  const defective = fresh.items.find((i) => !i.eligible && i.stage === 'held' && i.findings.materialBlockers > 0)
+    ?? fresh.items.find((i) => !i.eligible && i.stage === 'held' && i.blockers.length > 0);
+  out.mixed = { clean: clean2 ?? null, defective: defective ?? null };
+  if (clean2 && defective) {
+    const mixedSel = [clean2, defective].map((i) => ({ assetId: i.assetId, versionId: i.versionId }));
+    const mpv = await admin.post(`${WR_RELEASE}/preview`, { items: mixedSel });
+    out.mixedPreview = mpv;
+    const cleanPv = mpv.items.find((i) => i.assetId === clean2.assetId);
+    const badPv = mpv.items.find((i) => i.assetId === defective.assetId);
+    check('WRR12', `mixed batch preview: clean asset ${clean2.assetId} stage ${cleanPv?.stage}; defective asset ${defective.assetId} stage ${badPv?.stage} [${blockerCodes(badPv).join(',')}]`,
+      (cleanPv?.stage === 'eligible' || cleanPv?.stage === 'published') && badPv?.stage === 'held' && blockerCodes(badPv).length > 0);
+    const mixed = await admin.post(`${WR_RELEASE}/publish`, { items: mixedSel, confirmed: true });
+    out.mixedPublish = mixed;
+    const cr = mixed.results.find((r) => r.assetId === clean2.assetId);
+    const br = mixed.results.find((r) => r.assetId === defective.assetId);
+    check('WRR13', `mixed batch release: clean asset ${clean2.assetId} ${cr?.ok ? (cr.alreadyPublished ? 'already-published' : 'published') : 'held'}; defective asset ${defective.assetId} held ${br?.ok === false} [${blockerCodes(br).join(',')}]`,
+      cr?.ok === true && br?.ok === false && blockerCodes(br).length > 0);
+    const afterMixed = await admin.get(`${WR_RELEASE}/inventory`);
+    const badNow = afterMixed.items.find((i) => i.assetId === defective.assetId && i.versionId === defective.versionId);
+    const badPlan = await adminTry(`${AICC}/writing/versions/${defective.versionId}/publish-plan`);
+    check('WRR14', `defective answer remains a draft: version ${badNow?.versionStatus}, learner task ${badPlan?.scenarioId ? badPlan.taskStatus : 'not created'}`,
+      !['published', 'approved', 'staged'].includes(String(badNow?.versionStatus)) && (!badPlan?.scenarioId || badPlan.taskStatus !== 'published'));
+  } else check('WRR12', `mixed batch needs a clean item (${Boolean(clean2)}) and a held defective item (${Boolean(defective)})`, 'BLOCKED');
+
+  const cost = Number(fresh.items.reduce((s, i) => s + Number(i.spentUsd || 0), 0).toFixed(4));
+  out.recordedCostUsd = cost;
+  check('WRR15', `recorded Factory ledger cost for the Writing tasks (estimate, no paid call in this phase): USD ${cost}`, 'INFO');
+}
+
 const PHASES = {
+  'library-inventory': libraryInventory,
+  'speaking-library-release': speakingLibraryRelease,
+  'writing-release-demo': writingReleaseDemo,
   'final-checks': finalChecks,
   'prof-generate': profGenerate,
   'prof-review': profReview,

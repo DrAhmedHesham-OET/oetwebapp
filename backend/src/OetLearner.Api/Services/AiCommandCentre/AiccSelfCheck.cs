@@ -366,12 +366,29 @@ public static class AiccSelfCheck
             AiccBulkService.StageOf(AiccSkills.Writing, AiccAssetStatuses.Blocked, "failed", "time-out", false, 0, none) is (AiccBulkStages.Failed, _, true)
             && AiccBulkService.StageOf(AiccSkills.Writing, AiccAssetStatuses.Blocked, "completed", null, false, 2, none) is (AiccBulkStages.RequiresCorrections, _, false),
             "failed run => retry; completed with findings => corrections");
-        Check("Bulk", "A passed Speaking card is ready for patient testing until its text card test passes (no real-audio test of the card is needed); Writing is passed at once",
-            AiccBulkService.StageOf(AiccSkills.Speaking, AiccAssetStatuses.Pass, "completed", null, false, 0, none).Stage == AiccBulkStages.ReadyForTesting
+        Check("Bulk", "A routine reviewed Speaking card is ready for approval without a dialogue test; only a card whose checks flag a disclosure or behaviour risk needs the test (owner handoff, 19 Dec 2026)",
+            AiccBulkService.StageOf(AiccSkills.Speaking, AiccAssetStatuses.Pass, "completed", null, false, 0, none).Stage == AiccBulkStages.Passed
+            && AiccBulkService.StageOf(AiccSkills.Speaking, AiccAssetStatuses.Pass, "completed", null, false, 0, none, flaggedRisk: true).Stage == AiccBulkStages.ReadyForTesting
             && AiccBulkService.StageOf(AiccSkills.Speaking, AiccAssetStatuses.Pass, "completed", null, false, 0,
-                new HashSet<string>([Speaking.AiccSp.DocCardTest])).Stage == AiccBulkStages.Passed
+                new HashSet<string>([Speaking.AiccSp.DocCardTest]), flaggedRisk: true).Stage == AiccBulkStages.Passed
             && AiccBulkService.StageOf(AiccSkills.Writing, AiccAssetStatuses.Pass, "completed", null, false, 0, none).Stage == AiccBulkStages.Passed,
-            "review stage kept separate from patient testing");
+            "routine reviewed card => passed; flagged disclosure/behaviour risk => dialogue test needed; Writing passed at once");
+        Check("Release rules", "A disclosure or behaviour finding requires the dialogue test; a routine wording suggestion does not",
+            Speaking.AiccSpTestingPolicy.DialogueTestRequired(new AiccSpTestingPolicy.FindingFlag[] { new("low", "house_style", "modelAnswer.sentences[0].text", "uses 'also' as a linker") }).Count == 0
+            && Speaking.AiccSpTestingPolicy.DialogueTestRequired(new AiccSpTestingPolicy.FindingFlag[] { new("low", AiccFindingCategories.HiddenFactLeak, "candidateCard.tasks[0].text", "a keyword of hidden fact f1 appears") }).Count == 1
+            && Speaking.AiccSpTestingPolicy.DialogueTestRequired(new AiccSpTestingPolicy.FindingFlag[] { new("medium", "inconsistency", "interlocutorCard.prompts[0].text", "hints at hidden fact f2") }).Count == 1,
+            "routine finding => optional; flagged leak/behaviour => required");
+        Check("Release rules", "Writing wording suggestions alone never block clean approval; a material finding or degraded review does",
+            Writing.AiccWrWordingPolicy.WordingOnlyCleanApproval(AiccAssetStatuses.NeedsRevision, true, false, new (string Severity, string Category, string Explanation)[] { ("medium", "house_style", "contraction") })
+            && Writing.AiccWrWordingPolicy.WordingOnlyCleanApproval(AiccAssetStatuses.NeedsRevision, true, false, new (string Severity, string Category, string Explanation)[] { ("medium", "language", "American spelling") })
+            && !Writing.AiccWrWordingPolicy.WordingOnlyCleanApproval(AiccAssetStatuses.NeedsRevision, true, false, new (string Severity, string Category, string Explanation)[] { ("medium", "inconsistency", "medicine start date invented") })
+            && !Writing.AiccWrWordingPolicy.WordingOnlyCleanApproval(AiccAssetStatuses.Blocked, true, true, new (string Severity, string Category, string Explanation)[] { ("low", "house_style", "style note") })
+            && !Writing.AiccWrWordingPolicy.WordingOnlyCleanApproval(AiccAssetStatuses.NeedsRevision, true, false, Array.Empty<(string Severity, string Category, string Explanation)>()),
+            "wording only => clean approval; material/degraded/empty => held");
+        Check("Release rules", "A new Writing Factory task is created for Computer only outside Medicine and Nursing; Medicine and Nursing may use both modes",
+            Writing.AiccWrModePolicy.ForProfession("dentistry") == "computer" && Writing.AiccWrModePolicy.ForProfession("occupational-therapy") == "computer"
+            && Writing.AiccWrModePolicy.ForProfession("medicine") == "both" && Writing.AiccWrModePolicy.ForProfession("nursing") == "both",
+            "allied professions computer-only; Medicine/Nursing both");
         Check("Bulk", "Queued and running reviews are shown apart",
             AiccBulkService.StageOf(AiccSkills.Writing, AiccAssetStatuses.InReview, "queued", null, false, 0, none).Stage == AiccBulkStages.Queued
             && AiccBulkService.StageOf(AiccSkills.Writing, AiccAssetStatuses.InReview, "running", null, false, 0, none).Stage == AiccBulkStages.Reviewing,

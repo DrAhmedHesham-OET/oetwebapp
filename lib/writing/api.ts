@@ -463,6 +463,8 @@ export interface WritingScenarioListQuery {
   search?: string;
   page?: number;
   pageSize?: number;
+  /** Restrict the library to the tasks offered in this practice format (owner handoff, 19 Dec 2026). */
+  mode?: 'computer' | 'paper';
 }
 
 export const listWritingScenarios = (query: WritingScenarioListQuery = {}) =>

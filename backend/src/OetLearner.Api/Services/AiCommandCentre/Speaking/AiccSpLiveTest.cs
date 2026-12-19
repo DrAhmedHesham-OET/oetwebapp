@@ -51,7 +51,8 @@ public sealed record AiccSpMicSample(
 public sealed record AiccSpMicProfession(string Profession, int Needed, int Have, bool Satisfied, IReadOnlyList<AiccSpMicSample> Samples);
 
 /// <summary><paramref name="CostRatePerMinuteUsd"/> is the assumed live-voice rate the cost estimates use (setting ai.rate.live_voice_openai_per_minute_usd).</summary>
-public sealed record AiccSpMicCoverage(string Route, bool Required, int Needed, IReadOnlyList<AiccSpMicProfession> Professions, double CostRatePerMinuteUsd = 0);
+public sealed record AiccSpMicCoverage(string Route, bool Required, int Needed, IReadOnlyList<AiccSpMicProfession> Professions,
+    double CostRatePerMinuteUsd = 0, string EvidenceNote = "");
 
 /// <summary>Transcript (optional): the lines the browser captured from the provider's events during the call; null on records written before it existed.
 /// EstimatedCostUsd (optional): the call's length x the assumed live-voice rate when it finished (an estimate, not provider billing). FirstReplyMs (optional):
@@ -114,9 +115,9 @@ public static class AiccSpLive
         var have = PassingCards(bodies, profession, route).Count;
         if (have >= needed) return null;
         var name = string.IsNullOrWhiteSpace(profession) ? "(none)" : profession;
-        return $"A Speaking scenario cannot be published until {needed} different cards of the profession '{name}' have each passed a real-audio check on the current live voice route ({route}); "
+        return $"A Speaking scenario cannot be published until {needed} different cards of the profession '{name}' have each passed a live-route audio check on the current live voice route ({route}); "
                + $"{have} so far (the setting 'Require real-audio evidence per profession' is on). Run 'Test this card live' on {needed - have} more card(s) of this profession. "
-               + $"Once {needed} have passed, a real-audio check is optional for every other card of the profession.";
+               + $"Once {needed} have passed, a live-route audio check is optional for every other card of the profession. This is route evidence recorded from the saved check, never a per-card human microphone test.";
     }
 
     private static int Words(string text) => text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
@@ -153,7 +154,7 @@ public static class AiccSpLive
         var blockers = new List<string>();
         var name = profile == ProfileLong ? "long end-to-end check" : "short audio check";
         if (seconds < minSeconds) blockers.Add($"The call lasted {seconds} seconds; a {name} needs at least {minSeconds}.");
-        if (tester == 0) blockers.Add("The provider never transcribed the tester's voice, so the microphone input did not reach it.");
+        if (tester == 0) blockers.Add("The provider never transcribed the tester's audio input, so the tester's voice did not reach it.");
         if (patient == 0) blockers.Add("The provider never reported a spoken patient reply.");
         if (exchanges < minExchanges)
             blockers.Add($"Only {exchanges} genuine two-way exchange(s) were transcribed (a tester line of at least {minWords} words answered aloud by the patient); at least {minExchanges} are needed.");
@@ -478,6 +479,8 @@ public sealed class AiccSpLiveTestService(
         }
 
         return new AiccSpMicCoverage(route, Tunables.AiccSpLiveTestRequired.Value, needed, result.OrderBy(p => p.Profession, StringComparer.OrdinalIgnoreCase).ToList(),
-            Tunables.AiRateLiveVoiceOpenAiPerMinuteUsd.Value);
+            Tunables.AiRateLiveVoiceOpenAiPerMinuteUsd.Value,
+            "These are saved live-route audio checks (route, voice, length, exchanges and result), not proof of who or what produced the tester's audio input. "
+            + "A check driven by synthetic speech is never a human microphone test.");
     }
 }

@@ -16,12 +16,12 @@ import { FreeSampleLauncher } from '@/components/domain/free-sample-launcher';
 import { PaperStartDialog } from '@/components/domain/writing/paper/PaperStartDialog';
 import { WritingFormatPicker } from '@/components/domain/writing/paper/WritingFormatPicker';
 import type { WritingFormat } from '@/components/domain/writing/paper/paper-utils';
-import { listWritingScenarios } from '@/lib/writing/api';
-import { toCandidateSafeWritingErrorMessage } from '@/lib/writing/submit-keys';
 import type {
   WritingLetterType,
   WritingScenarioDto,
 } from '@/lib/writing/types';
+import { toCandidateSafeWritingErrorMessage } from '@/lib/writing/submit-keys';
+import { listWritingScenarios } from '@/lib/writing/api';
 
 const LETTER_TYPES: WritingLetterType[] = ['LT-RR', 'LT-UR', 'LT-DG', 'LT-TR', 'LT-NM', 'LT-OT'];
 const PAGE_SIZE = 50;
@@ -50,6 +50,7 @@ export default function WritingPracticeLibraryPage() {
     listWritingScenarios({
       letterType: letterType ?? undefined,
       search: search.trim() || undefined,
+      mode: format,
       page: 1,
       pageSize: PAGE_SIZE,
     })
@@ -70,7 +71,7 @@ export default function WritingPracticeLibraryPage() {
     return () => {
       cancelled = true;
     };
-  }, [letterType, search, t]);
+  }, [letterType, search, format, t]);
 
   const loadMore = () => {
     const nextPage = page + 1;
@@ -78,6 +79,7 @@ export default function WritingPracticeLibraryPage() {
     listWritingScenarios({
       letterType: letterType ?? undefined,
       search: search.trim() || undefined,
+      mode: format,
       page: nextPage,
       pageSize: PAGE_SIZE,
     })

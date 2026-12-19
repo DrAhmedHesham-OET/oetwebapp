@@ -233,15 +233,19 @@ public sealed class AiccAssetService(
         var newestNumber = await db.AiccAssetVersions.AsNoTracking().Where(v => v.AssetId == version.AssetId).MaxAsync(v => (int?)v.VersionNumber, ct) ?? version.VersionNumber;
         var isNewest = newestNumber == version.VersionNumber;
 
-        // The same reads ApproveAsync makes, so the status can never disagree with the action.
+        // The same reads ApproveAsync makes, so the status can never disagree with the action. Writing: wording suggestions alone never block a
+        // clean approval (owner handoff, 19 Dec 2026); material clinical or factual findings still do.
         var open = await db.AiccFindings.AsNoTracking()
             .Where(f => f.AssetVersionId == versionId && f.Status == AiccFindingStatuses.Open)
-            .Select(f => new { f.Severity, f.Category }).ToListAsync(ct);
+            .Select(f => new { f.Severity, f.Category, f.Explanation }).ToListAsync(ct);
         var pairs = open.Select(f => (f.Severity, f.Category)).ToList();
         var runs = await db.AiccReviewRuns.AsNoTracking().Where(r => r.AssetVersionId == versionId).OrderByDescending(r => r.StartedAt).ToListAsync(ct);
         var degraded = runs.FirstOrDefault()?.Degraded ?? false;
         var validation = runs.FirstOrDefault(r => r.Profile == AiccReviewService.ValidatorsProfile);
         var review = runs.FirstOrDefault(r => r.Profile != AiccReviewService.ValidatorsProfile);
+        var cleanByWording = asset.Skill == AiccSkills.Writing && asset.AssetType == Writing.AiccWrConstants.AssetType
+                             && AiccWrWordingPolicy.WordingOnlyCleanApproval(status, review?.Status == "completed", review?.Degraded ?? false,
+                                 open.Select(f => (f.Severity, f.Category, f.Explanation ?? "")));
         var reviewActive = review is not null && (review.Status == "queued" || review.Status == "running");
         var approvalRows = await db.AiccApprovals.AsNoTracking().Where(p => p.AssetVersionId == versionId).OrderBy(p => p.CreatedAt).ToListAsync(ct);
         var signed = approvalRows.Where(p => p.Decision != "rejected").ToList();
@@ -252,7 +256,7 @@ public sealed class AiccAssetService(
 
         // Blockers, in the state machine's own words. Each open critical or high finding is asked on its own so it can carry its never-overridable flag.
         var blockers = new List<AiccApprovalBlocker>();
-        if (!approvedOrLater)
+        if (!approvedOrLater && !cleanByWording)
         {
             var none = Array.Empty<(string Severity, string Category)>();
             foreach (var line in AiccStateMachine.ApprovalBlockers(status, none, false)) blockers.Add(new AiccApprovalBlocker(line, false));
@@ -297,6 +301,8 @@ public sealed class AiccAssetService(
             checks.Add(new("review", "failed", "The latest review did not finish" + (string.IsNullOrWhiteSpace(review.DegradedReason) ? "." : ": " + review.DegradedReason)));
         else if (review.Degraded)
             checks.Add(new("review", "failed", "The latest review was degraded" + (string.IsNullOrWhiteSpace(review.DegradedReason) ? "." : ": " + review.DegradedReason)));
+        else if (cleanByWording)
+            checks.Add(new("review", "ok", "The review completed; only wording suggestions remain. Clean approval needs no override."));
         else if (review.Result is AiccAssetStatuses.Pass or AiccAssetStatuses.PassWithMinorFindings)
             checks.Add(new("review", "ok", "The latest review passed."));
         else
@@ -379,7 +385,7 @@ public sealed class AiccAssetService(
         if (!superAdmin) approve = "Only a Super Admin can approve or override.";
         else if (!hashOk) approve = "The version content no longer matches its recorded hash; it cannot be approved.";
         else if (approvedOrLater) approve = "This version already has all the approvals it needs.";
-        else if (!reviewed) approve = "Only a reviewed version can be approved. Run the review first.";
+        else if (!reviewed && !cleanByWording) approve = "Only a reviewed version can be approved. Run the review first.";
         else if (signed.Any(p => p.Approver == actor.Id)) approve = "You have already signed off this version; a second, different Super Admin must sign it.";
         else if (blockers.Count > 0 && neverOverridable)
             approve = "An unresolved clinical error, wrong answer key, leaked hidden fact or missing listening evidence can never be overridden. Fix the version and review it again.";
@@ -455,9 +461,11 @@ public sealed class AiccAssetService(
 
             var openFindings = await db.AiccFindings.AsNoTracking()
                 .Where(f => f.AssetVersionId == versionId && f.Status == AiccFindingStatuses.Open)
-                .Select(f => new { f.Id, f.Severity, f.Category }).ToListAsync(ct);
+                .Select(f => new { f.Id, f.Severity, f.Category, f.Explanation }).ToListAsync(ct);
             var pairs = openFindings.Select(f => (f.Severity, f.Category)).ToList();
             var latestRun = await db.AiccReviewRuns.AsNoTracking().Where(r => r.AssetVersionId == versionId)
+                .OrderByDescending(r => r.StartedAt).FirstOrDefaultAsync(ct);
+            var latestModelRun = await db.AiccReviewRuns.AsNoTracking().Where(r => r.AssetVersionId == versionId && r.Profile != AiccReviewService.ValidatorsProfile)
                 .OrderByDescending(r => r.StartedAt).FirstOrDefaultAsync(ct);
             var degraded = latestRun?.Degraded ?? false;
 
@@ -471,7 +479,12 @@ public sealed class AiccAssetService(
             if (priorApprovals.Any(p => p.Approver == actor.Id))
                 throw ApiException.Conflict("aicc_already_approved_by_you", "You have already signed off this version; a second, different Super Admin must sign it.");
 
-            var blockers = AiccStateMachine.ApprovalBlockers(version.Status, pairs, degraded);
+            // Writing Factory (owner handoff, 19 Dec 2026): wording suggestions are surfaced separately and never force an override; material
+            // clinical or factual findings remain blockers. Speaking keeps the normal verdict rules.
+            var cleanByWording = asset.Skill == AiccSkills.Writing && asset.AssetType == Writing.AiccWrConstants.AssetType
+                                 && AiccWrWordingPolicy.WordingOnlyCleanApproval(version.Status, latestModelRun?.Status == "completed", latestModelRun?.Degraded ?? false,
+                                     openFindings.Select(f => (f.Severity, f.Category, f.Explanation ?? "")));
+            IReadOnlyList<string> blockers = cleanByWording ? [] : AiccStateMachine.ApprovalBlockers(version.Status, pairs, degraded);
             var isOverride = blockers.Count > 0;
 
             if (isOverride)
@@ -526,7 +539,7 @@ public sealed class AiccAssetService(
 
             await audit.AppendAsync(actor, isOverride ? "version.override_approved" : "version.approved", "asset_version", versionId,
                 new { status = statusBefore },
-                new { approval.Ordinal, decision, approval.Signature, version.ContentHash, required, recorded, isOverride },
+                new { approval.Ordinal, decision, approval.Signature, version.ContentHash, required, recorded, isOverride, wordingSuggestionsOnly = cleanByWording },
                 isOverride ? overrideReason : null, ct);
             await db.SaveChangesAsync(ct);
             return new AiccApprovalOutcome(ToVersionView(version), recorded, required, isOverride);

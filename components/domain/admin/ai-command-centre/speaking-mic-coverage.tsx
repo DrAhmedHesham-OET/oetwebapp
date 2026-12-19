@@ -47,7 +47,7 @@ export default function SpeakingMicCoverage({ refreshKey = '' }: { refreshKey?: 
   return (
     <div className="space-y-2 rounded-md border border-admin-border p-3">
       <div className="flex flex-wrap items-center gap-2">
-        <strong className="text-sm">Real-audio coverage by profession</strong>
+        <strong className="text-sm">Live-route audio coverage by profession</strong>
         <Badge variant={data.required ? 'muted' : 'warning'}>{data.required ? `${data.needed} different cards per profession` : 'rule switched off'}</Badge>
         <span className="text-xs text-admin-fg-muted">Current live voice route: {data.route || 'unknown'}</span>
         <Button variant="outline" size="sm" className="ml-auto" disabled={register.length === 0} onClick={() => downloadRegister(register)}>
@@ -55,8 +55,9 @@ export default function SpeakingMicCoverage({ refreshKey = '' }: { refreshKey?: 
         </Button>
       </div>
       <p className="text-xs text-admin-fg-muted">
-        A profession is covered when {data.needed} different cards have each passed a real-audio check on this route. After that, a real-audio check is optional for every other card of the profession. A pass made on an
-        earlier route stays on record but is not counted until the route is checked again. A failed check is listed too, with why it failed, and never counts.
+        A profession is covered when {data.needed} different cards have each passed a live-route audio check on this route. After that, a live-route audio check is optional for
+        every other card of the profession. A pass made on an earlier route stays on record but is not counted until the route is checked again. A failed check is listed too,
+        with why it failed, and never counts. {data.evidenceNote ?? 'These saved checks are route evidence; they are never a per-card human microphone test.'}
       </p>
       <p className="text-xs text-admin-fg-muted">
         {register.length} saved checks. Cost (est.) is an estimate: the saved length of the call times the live-voice rate in force when the check finished (checks saved before this register existed use the current rate, USD {data.costRatePerMinuteUsd} per minute,

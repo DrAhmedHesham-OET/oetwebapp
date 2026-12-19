@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.AiCommandCentre.Library;
+using OetLearner.Api.Services.Entitlements;
 using OetLearner.Api.Services.TunableConfig;
 using OetLearner.Api.Services.Writing;
 
@@ -68,7 +69,24 @@ public sealed record AiccWrPublishPlan(
     int FactoryNoteLines, int TaskNoteLines, string SimulationModes, bool PaperPractice, bool ComputerPractice,
     string? ModelAnswerStatus, bool ModelAnswerVisible, string? ModelAnswerHold, int? ModelAnswerWords, bool InstructionCarried,
     AiccWrSignOffView? SignOff, IReadOnlyList<string> PublishBlockers, IReadOnlyList<string> Warnings,
-    IReadOnlyList<AiccWrPublishTargetView> Targets, string Note);
+    IReadOnlyList<AiccWrPublishTargetView> Targets, string Note,
+    // Owner handoff, 19 Dec 2026: preview the exact version's intended Computer/Paper availability (new tasks: Paper only where the profession is
+    // entitled to Paper) and the candidate stimulus sheet (one task, at most two A4 pages, never the model answer).
+    string IntendedModes = "both", bool ComputerAvailable = true, bool PaperAvailable = false, bool PaperEligibleProfession = false,
+    int StimulusPdfPages = 0, bool StimulusPdfReady = false, string? StimulusPdfProblem = null, bool StimulusPdfAttached = false,
+    string ModesNote = "");
+
+/// <summary>The intended practice modes a new Factory task is created with: Medicine and Nursing (the Paper-eligible professions) are offered
+/// Computer and Paper practice; every other profession is Computer practice only, so a new task can never be started in Paper where Paper is not
+/// offered. Existing tasks keep the modes stored on them.</summary>
+public static class AiccWrModePolicy
+{
+    public static string ForProfession(string? profession) => ExamFormatPolicy.IsPaperEligible(profession) ? "both" : "computer";
+
+    public static string Explain(string? profession) => ExamFormatPolicy.IsPaperEligible(profession)
+        ? "This profession is eligible for Paper-Based practice: the new task is created for Computer and Paper practice, and a learner can use Paper only when their own Paper access is already enabled."
+        : "This profession is Computer-Based only: the new task is created for Computer practice only and is not offered in Paper practice (no new Paper entitlement is created).";
+}
 
 public interface IAiccWrPublishService
 {
@@ -165,8 +183,9 @@ public sealed class AiccWrPublishService(LearnerDbContext db, IServiceProvider s
                 WordGuideMax = Tunables.AiccWrWordMax.Value,
                 ReadingTimeSeconds = AiccWrWebsiteJson.ReadingTimeSeconds,
                 WritingTimeSeconds = AiccWrWebsiteJson.WritingTimeSeconds,
-                // Both practice modes: the same task is offered in Paper and Computer practice. The exam-format policy (which professions can BUY Paper) is not touched.
-                SimulationModes = "both",
+                // Intended practice modes (owner handoff, 19 Dec 2026): Paper practice only for a Paper-eligible profession. An existing Paper
+                // access rule is still checked by the website when a learner starts a Paper attempt.
+                SimulationModes = AiccWrModePolicy.ForProfession(professionRaw),
                 SourceProvenance = Trunc($"AI Command Centre Writing Factory, asset {asset.Id}, version {version.VersionNumber}, content hash {version.ContentHash[..12]}", 512),
             }, user, ct);
 
@@ -224,9 +243,18 @@ public sealed class AiccWrPublishService(LearnerDbContext db, IServiceProvider s
             .Where(r => r.AssetVersionId == version.Id && r.Status == "completed")
             .OrderByDescending(r => r.StartedAt).FirstOrDefaultAsync(ct);
         if (run is null) return new SignOffEvidence(approval.ApproverName, null, null, "This version has no completed independent review. Run the independent review first.");
-        if (run.Degraded || run.Result is not (AiccAssetStatuses.Pass or AiccAssetStatuses.PassWithMinorFindings))
+        var cleanReview = run.Result is AiccAssetStatuses.Pass or AiccAssetStatuses.PassWithMinorFindings;
+        var wordingOnlyReview = false;
+        if (!run.Degraded && !cleanReview && run.Result is AiccAssetStatuses.NeedsRevision or AiccAssetStatuses.Blocked)
+        {
+            var open = await db.AiccFindings.AsNoTracking()
+                .Where(f => f.AssetVersionId == version.Id && f.Status == AiccFindingStatuses.Open)
+                .Select(f => new { f.Severity, f.Category, f.Explanation }).ToListAsync(ct);
+            wordingOnlyReview = open.Count > 0 && !AiccWrWordingPolicy.HasMaterialBlocker(open.Select(f => (f.Severity, f.Category, f.Explanation ?? "")));
+        }
+        if (run.Degraded || (!cleanReview && !wordingOnlyReview))
             return new SignOffEvidence(approval.ApproverName, null, null,
-                $"The latest independent review of this version did not pass cleanly (result {run.Result ?? "none"}{(run.Degraded ? ", degraded" : "")}). The website sign-off needs a passed, non-degraded independent review.");
+                $"The latest independent review of this version did not pass cleanly (result {run.Result ?? "none"}{(run.Degraded ? ", degraded" : "")}). The website sign-off needs a passed, non-degraded independent review; only wording suggestions remaining count as a clean review.");
         var reviewers = (await db.AiccReviewerInputSnapshots.AsNoTracking()
                 .Where(s => s.ReviewRunId == run.Id && s.OutputText != null).Select(s => new { s.Provider, s.Model }).ToListAsync(ct))
             .Select(s => $"{s.Provider} {s.Model}").Distinct().ToList();
@@ -236,7 +264,7 @@ public sealed class AiccWrPublishService(LearnerDbContext db, IServiceProvider s
             $"human approval by {approval.ApproverName}; independent review run {run.Id} ({run.Profile}, round {run.Round}, result {run.Result}) by {who}", null);
     }
 
-    private static string SuggestedFunction(string letterType) => WritingLetterTypeTaxonomy.NormalizeCatalogueLetterType(letterType) switch
+    internal static string SuggestedFunction(string letterType) => WritingLetterTypeTaxonomy.NormalizeCatalogueLetterType(letterType) switch
     {
         WritingLetterTypeTaxonomy.RoutineReferral => "referral",
         WritingLetterTypeTaxonomy.UrgentReferral => "urgent_referral",
@@ -268,12 +296,14 @@ public sealed class AiccWrPublishService(LearnerDbContext db, IServiceProvider s
         var linkDoc = await db.AiccDocuments.AsNoTracking().FirstOrDefaultAsync(d => d.Kind == AiccWrConstants.DocTaskLink && d.RefId == versionId, ct);
         AiccWrTaskLink? link = linkDoc is null ? null : AiccWrLinks.Read(linkDoc);
 
-        string? scenarioId = null, internalCode = null, taskStatus = null, modes = "both", answerStatus = null, hold = null;
+        string? scenarioId = null, internalCode = null, taskStatus = null, modes = AiccWrModePolicy.ForProfession(professionRaw), answerStatus = null, hold = null;
         var taskLines = 0;
         var answerVisible = false;
         int? answerWords = null;
         AiccWrSignOffView? signOffView = null;
         var targets = new List<AiccWrPublishTargetView>();
+        var paperEligible = ExamFormatPolicy.IsPaperEligible(professionRaw);
+        var stimulusAttached = false;
 
         if (link is not null && Guid.TryParse(link.ScenarioId, out var sid))
         {
@@ -289,6 +319,7 @@ public sealed class AiccWrPublishService(LearnerDbContext db, IServiceProvider s
             {
                 taskStatus = scenario.Status;
                 modes = scenario.SimulationModes;
+                stimulusAttached = !string.IsNullOrWhiteSpace(scenario.StimulusPdfMediaAssetId);
                 taskLines = await db.WritingScenarioStructuredSentences.AsNoTracking().CountAsync(s => s.ScenarioId == sid, ct);
                 var answer = await modelAnswers.GetAsync(sid, ct);
                 if (answer is not null)
@@ -340,10 +371,14 @@ public sealed class AiccWrPublishService(LearnerDbContext db, IServiceProvider s
 
         var note = "Create the task, record the sign-off, approve and stage the version, then publish. Publishing runs the website's own Model Answer approval and task publication gates: "
                    + "if either refuses, nothing is published. Paper packages are not changed: a profession that is sold Computer-only stays Computer-only.";
+        var stimulusLayout = AiccOetPdf.WritingCaseNotesLayout(content, new AiccLibVersionContext(asset, version, null, []));
+        var modesText = AiccWrModePolicy.Explain(professionRaw);
         return new AiccWrPublishPlan(
             version.Id, version.Status, prepareProblems, scenarioId, internalCode, taskStatus, asset.Title, profession, letterType, AiccWrPrompts.LetterTypeLabel(letterType),
-            factoryLines, taskLines, modes ?? "both", modes is "both" or "paper", modes is "both" or "computer",
-            answerStatus, answerVisible, hold, answerWords, !string.IsNullOrWhiteSpace(content.Task.Instruction), signOffView, blockers, warnings, targets, note);
+            factoryLines, taskLines, modes ?? AiccWrModePolicy.ForProfession(professionRaw), modes is "both" or "paper", modes is "both" or "computer",
+            answerStatus, answerVisible, hold, answerWords, !string.IsNullOrWhiteSpace(content.Task.Instruction), signOffView, blockers, warnings, targets, note,
+            modes ?? AiccWrModePolicy.ForProfession(professionRaw), modes is "both" or "computer", modes is "both" or "paper", paperEligible,
+            stimulusLayout.Pages, stimulusLayout.Ready, stimulusLayout.Ready ? null : stimulusLayout.Problem, stimulusAttached, modesText);
     }
 
     /// <summary>Records the website's editorial sign-off of the prepared task's Model Answer from this version's own evidence, on the person's explicit confirmation.

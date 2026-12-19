@@ -23,6 +23,8 @@ public static class AiccWritingEndpoints
     public sealed record NoteBody(string Note);
     public sealed record ReasonBody(string Reason);
     public sealed record RelevanceDecisionBody(int Line, string? Decision, string? Note);
+    public sealed record ReleaseSelectionRequest(IReadOnlyList<AiccWrReleaseSelection>? Items);
+    public sealed record ReleasePublishRequest(IReadOnlyList<AiccWrReleaseSelection>? Items, bool? Confirmed);
 
     public static RouteGroupBuilder MapAiccWriting(this RouteGroupBuilder g)
     {
@@ -68,6 +70,21 @@ public static class AiccWritingEndpoints
 
         w.MapPost("/versions/{versionId}/record-signoff", async (string versionId, AiccWrSignOffBody body, HttpContext http, IAiccWrPublishService svc, CancellationToken ct)
                 => Results.Ok(await svc.RecordSignOffAsync(versionId, body, AiccActor.FromPrincipal(http.User), ct)))
+            .WithAdminWrite("AdminSystemAdmin");
+
+        // Writing Factory release path (owner handoff, 19 Dec 2026): one reconciled list of every task by stable asset id and exact version, an
+        // exact preview of title/version/profession/letter type/Computer-Paper availability/stimulus PDF/blockers, then one confirmed publish of
+        // the eligible items (single or batch). Preview is read only; publish needs Super Admin, never uses an override and is safe to retry.
+        w.MapGet("/release/inventory", async (IAiccWrReleaseService release, CancellationToken ct)
+                => Results.Ok(await release.InventoryAsync(ct)))
+            .WithAdminRead("AdminAiccReview");
+
+        w.MapPost("/release/preview", async (ReleaseSelectionRequest body, IAiccWrReleaseService release, CancellationToken ct)
+                => Results.Ok(await release.PreviewAsync(body?.Items ?? [], ct)))
+            .WithAdminWrite("AdminAiccReview");
+
+        w.MapPost("/release/publish", async (ReleasePublishRequest body, HttpContext http, IAiccWrReleaseService release, CancellationToken ct)
+                => Results.Ok(await release.PublishAsync(body?.Items ?? [], body?.Confirmed ?? false, http.User, AiccActor.FromPrincipal(http.User), ct)))
             .WithAdminWrite("AdminSystemAdmin");
 
         // Exam-style teaching PDFs: kind = case-notes | model-answer | pack | review-pack. An approved task gives the clean file; a draft is refused unless reviewCopy=true, which

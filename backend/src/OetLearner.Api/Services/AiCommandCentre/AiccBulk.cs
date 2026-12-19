@@ -30,7 +30,7 @@ public sealed record AiccBulkBody(string Skill, string Title, List<AiccBulkItem>
 public sealed record AiccBulkItemView(
     string Id, string FileName, int Index, string Title, string? Profession, string? Category, string AssetType, string? AssetId, string? VersionId,
     int? VersionNumber, string? VersionStatus, string Stage, string? Detail, bool Retryable, decimal? EstimateUsd, decimal SpentUsd, int OpenFindings,
-    string? DuplicateOfAssetId, int Retries);
+    string? DuplicateOfAssetId, int Retries, string? NextAction = null);
 
 public sealed record AiccBulkBatchView(
     string Id, string Skill, string Title, string CreatedBy, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, IReadOnlyList<AiccBulkItemView> Items,
@@ -40,8 +40,9 @@ public sealed record AiccBulkSummary(string Id, string Skill, string Title, int 
 
 public sealed record AiccBulkFile(string FileName, byte[] Bytes);
 
-/// <summary>The outcome of one item in a batch action. <paramref name="Ok"/> false never stops the other items.</summary>
-public sealed record AiccBulkItemResult(string ItemId, string Title, bool Ok, string Message, decimal? EstimateUsd = null);
+/// <summary>The outcome of one item in a batch action. <paramref name="Ok"/> false never stops the other items. <paramref name="NextAction"/>
+/// is the one action that clears the blocker (owner handoff, 19 Dec 2026: show each rejected card's exact blocker and the next action).</summary>
+public sealed record AiccBulkItemResult(string ItemId, string Title, bool Ok, string Message, decimal? EstimateUsd = null, string? NextAction = null);
 
 /// <summary><paramref name="NeedsConfirmation"/> = nothing was queued because the total is above the admin's confirmation limit; ask the person and send again with confirmSpend.</summary>
 public sealed record AiccBulkActionResult(
@@ -67,6 +68,11 @@ public interface IAiccBulkService
 
     Task<AiccBulkActionResult> ApproveAsync(string batchId, IReadOnlyList<string> itemIds, AiccActor actor, CancellationToken ct);
     Task<AiccBulkActionResult> PublishAsync(string batchId, IReadOnlyList<string> itemIds, bool speakingPractice, ClaimsPrincipal user, AiccActor actor, CancellationToken ct);
+    /// <summary>Exact Library preview for the chosen Speaking items of a bulk batch (read only): titles, exact versions, profession, existing card
+    /// category, eligibility, blockers and next action, reconciled by stable asset and version id.</summary>
+    Task<AiccSpLibraryPreview> LibraryPreviewAsync(string batchId, IReadOnlyList<string> itemIds, CancellationToken ct);
+    /// <summary>Publishes the eligible chosen Speaking batch items to the candidate practice Library only (never a mock set); held items keep their reasons.</summary>
+    Task<AiccSpLibraryPublishResult> LibraryPublishAsync(string batchId, IReadOnlyList<string> itemIds, bool confirmed, AiccActor actor, CancellationToken ct);
 }
 
 public static class AiccBulkStages
@@ -89,6 +95,7 @@ public sealed class AiccBulkService(
     IAiccSpendGuard spend,
     IAiccAuditService audit,
     IAiccSpPublishService speakingPublish,
+    IAiccSpLibraryService spLibrary,
     IAiccWrPublishService writingPublish,
     IAiccJobService jobs,
     IEnumerable<IAiccDocumentImporter> importers,
@@ -399,9 +406,10 @@ public sealed class AiccBulkService(
         var costs = await db.AiccLedgerEntries.AsNoTracking()
             .Where(l => (l.ReviewRunId != null && runIds.Contains(l.ReviewRunId)) || (l.AssetVersionId != null && versionIds.Contains(l.AssetVersionId)))
             .Select(l => new { l.ReviewRunId, l.AssetVersionId, Cost = l.ActualChargeUsd ?? l.EstimatedCostUsd }).ToListAsync(ct);
-        var findings = await db.AiccFindings.AsNoTracking()
+        var openRows = await db.AiccFindings.AsNoTracking()
             .Where(f => versionIds.Contains(f.AssetVersionId) && f.Status == AiccFindingStatuses.Open)
-            .GroupBy(f => f.AssetVersionId).Select(g => new { g.Key, Count = g.Count() }).ToListAsync(ct);
+            .Select(f => new { f.AssetVersionId, f.Severity, f.Category, f.LocationSpan, f.Explanation }).ToListAsync(ct);
+        var findings = openRows.GroupBy(f => f.AssetVersionId, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Ordinal);
         var tested = body.Skill == AiccSkills.Speaking
             ? await db.AiccDocuments.AsNoTracking()
                 .Where(d => (d.Kind == AiccSp.DocCardTest || d.Kind == AiccSpLive.DocKind) && d.Status == AiccSp.StatusPassed && d.RefId != null && versionIds.Contains(d.RefId))
@@ -456,21 +464,30 @@ public sealed class AiccBulkService(
 
             var lastReview = ownRuns.Where(r => r.AssetVersionId == latest.Id && r.Profile != ValidatorsProfile).OrderByDescending(r => r.StartedAt).FirstOrDefault();
             var lastCheck = ownRuns.Where(r => r.AssetVersionId == latest.Id && r.Profile == ValidatorsProfile).OrderByDescending(r => r.StartedAt).FirstOrDefault();
-            var open = findings.FirstOrDefault(f => f.Key == latest.Id)?.Count ?? 0;
+            var ownOpen = findings.TryGetValue(latest.Id, out var openList) ? openList : null;
+            var open = ownOpen?.Count ?? 0;
+            IReadOnlyList<string> riskFlags = body.Skill == AiccSkills.Speaking && ownOpen is not null
+                ? AiccSpTestingPolicy.DialogueTestRequired(ownOpen.Select(f => new AiccSpTestingPolicy.FindingFlag(f.Severity, f.Category, f.LocationSpan, f.Explanation)))
+                : new List<string>();
             var testKinds = tested.Where(t => t.RefId == latest.Id).Select(t => t.Kind).ToHashSet(StringComparer.Ordinal);
-            var (itemStage, itemDetail, itemRetryable) = StageOf(body.Skill, latest.Status, lastReview?.Status, lastReview?.DegradedReason, lastCheck is not null, open, testKinds);
+            var (itemStage, itemDetail, itemRetryable) = StageOf(body.Skill, latest.Status, lastReview?.Status, lastReview?.DegradedReason, lastCheck is not null, open, testKinds,
+                riskFlags.Count > 0, riskFlags.Count > 0 ? string.Join(" | ", riskFlags.Take(2)) : null);
             if (item.JobId is not null && itemStage is AiccBulkStages.Validated or AiccBulkStages.RequiresCorrections)
                 itemDetail = "Converted from the uploaded document: open it and compare it with the file before review. " + itemDetail;
+            var nextAction = NextActionFor(itemStage, body.Skill, riskFlags.Count > 0);
             list.Add(new AiccBulkItemView(item.Id, item.FileName, item.Index, item.Title, item.Profession, item.Category, item.AssetType, assetId, latest.Id,
-                latest.VersionNumber, latest.Status, itemStage, itemDetail, itemRetryable, item.EstimateUsd, spent, open, null, item.Retries));
+                latest.VersionNumber, latest.Status, itemStage, itemDetail, itemRetryable, item.EstimateUsd, spent, open, null, item.Retries, nextAction));
         }
 
         return list;
     }
 
-    /// <summary>The batch stage of an item, from its latest version's status and its latest review run. Pure, so the self-check can prove the mapping.</summary>
+    /// <summary>The batch stage of an item, from its latest version's status and its latest review run. Pure, so the self-check can prove the mapping.
+    /// Speaking: the dialogue ("Test this card" text) test is optional for a routine reviewed card (owner handoff, 19 Dec 2026) and required only
+    /// when the stored findings flag a disclosure or behaviour risk (<paramref name="flaggedRisk"/>).</summary>
     internal static (string Stage, string? Detail, bool Retryable) StageOf(
-        string skill, string versionStatus, string? reviewStatus, string? reviewReason, bool checkedByValidators, int openFindings, ISet<string> passedTests)
+        string skill, string versionStatus, string? reviewStatus, string? reviewReason, bool checkedByValidators, int openFindings, ISet<string> passedTests,
+        bool flaggedRisk = false, string? riskReasons = null)
     {
         switch (versionStatus)
         {
@@ -478,26 +495,52 @@ public sealed class AiccBulkService(
             case AiccAssetStatuses.Approved or AiccAssetStatuses.Staged: return (AiccBulkStages.Approved, null, false);
             case AiccAssetStatuses.Archived or AiccAssetStatuses.Unpublished: return (AiccBulkStages.Archived, null, false);
             case AiccAssetStatuses.Pass or AiccAssetStatuses.PassWithMinorFindings:
-                if (skill != AiccSkills.Speaking) return (AiccBulkStages.Passed, openFindings > 0 ? $"{openFindings} low-priority comment(s)." : null, false);
-                // Owner rule, 10 Dec 2026: a real-audio check of the individual card is never needed. The profession's two-card audio evidence is checked when the card is published.
-                return passedTests.Contains(AiccSp.DocCardTest)
-                    ? (AiccBulkStages.Passed, "Review and patient test passed: ready for approval. A real-audio check of this card is optional.", false)
-                    : (AiccBulkStages.ReadyForTesting, "Review passed. Open the card to run 'Test this card'.", false);
+                if (skill != AiccSkills.Speaking)
+                    return (AiccBulkStages.Passed, openFindings > 0 ? $"{openFindings} low-priority comment(s)." : null, false);
+                if (flaggedRisk && !passedTests.Contains(AiccSp.DocCardTest))
+                    return (AiccBulkStages.ReadyForTesting, "Review passed, but the checks flagged a disclosure or behaviour risk"
+                        + (string.IsNullOrWhiteSpace(riskReasons) ? "" : ": " + riskReasons) + ". The dialogue test is required for this flagged card.",
+                        false);
+                // Owner handoff, 19 Dec 2026: a routine reviewed card needs no dialogue test and no per-card microphone test; the profession's recorded
+                // audio coverage on the live route is checked when the card is released to the Library.
+                return (AiccBulkStages.Passed, passedTests.Contains(AiccSp.DocCardTest)
+                    ? "Review and dialogue test passed: ready for approval. A per-card audio check is optional; the profession's recorded audio coverage is checked at release."
+                    : "Review passed: ready for approval. The dialogue test is optional for routine cards; no per-card audio check is required.", false);
             case AiccAssetStatuses.InReview or AiccAssetStatuses.ReReview:
                 return reviewStatus == "running" ? (AiccBulkStages.Reviewing, null, false) : (AiccBulkStages.Queued, null, false);
             case AiccAssetStatuses.NeedsRevision or AiccAssetStatuses.Revising:
-                return (AiccBulkStages.RequiresCorrections, $"{openFindings} open finding(s). Open the item to read them and save a corrected version.", false);
+                return (AiccBulkStages.RequiresCorrections, $"{openFindings} open finding(s).", false);
             case AiccAssetStatuses.Blocked:
                 // A review that ended "failed" stopped for a technical reason (a provider, a time-out, a switch turned off), not because of the content: retry it.
                 if (reviewStatus == "failed")
                     return (AiccBulkStages.Failed, string.IsNullOrWhiteSpace(reviewReason) ? "The review stopped for a technical reason." : reviewReason, true);
                 return (AiccBulkStages.RequiresCorrections,
-                    openFindings > 0 ? $"{openFindings} open finding(s)" + (checkedByValidators && reviewStatus is null ? " from the automatic checks." : ".") + " Open the item, correct it and check it again."
+                    openFindings > 0 ? $"{openFindings} open finding(s)" + (checkedByValidators && reviewStatus is null ? " from the automatic checks." : ".")
                                      : "Blocked. Open the item to see why.", false);
-            case AiccAssetStatuses.CodeValidated: return (AiccBulkStages.Validated, "Automatic checks passed: ready for review.", false);
+            case AiccAssetStatuses.CodeValidated: return (AiccBulkStages.Validated, "Automatic checks passed: ready for the independent review.", false);
             default: return (AiccBulkStages.Imported, "Not checked yet.", false);
         }
     }
+
+    /// <summary>The one next action for an item in a stage the owner wants explained. Pure; the batch row shows it beside the blocker.</summary>
+    internal static string? NextActionFor(string stage, string skill, bool flaggedRisk = false) => stage switch
+    {
+        AiccBulkStages.Imported or AiccBulkStages.ToConvert => "Open the item or run its automatic checks; no regeneration is needed for a reviewed card.",
+        AiccBulkStages.Validated => "Queue the independent review (Review selected); existing successful checks are reused.",
+        AiccBulkStages.Queued or AiccBulkStages.Reviewing => "Wait for the review to finish; reopened items resume without paying again for answered reviewers.",
+        AiccBulkStages.Passed => skill == AiccSkills.Speaking
+            ? "Approve it, then publish it from the Speaking Library release list (no override, dialogue test or per-card audio test is needed for a routine card)."
+            : "Approve it, then publish it from the Writing release list or its Publish tab.",
+        AiccBulkStages.ReadyForTesting => flaggedRisk
+            ? "Open Test this card and pass the dialogue test for this exact version, or correct the flagged wording in a new version."
+            : "Approve the card or run its optional tests.",
+        AiccBulkStages.RequiresCorrections => "Open the card and read the findings; save a corrected version, run the automatic checks and review that version.",
+        AiccBulkStages.Failed => "Use Retry failed; only missing or failed checks are rerun, answered checks are kept.",
+        AiccBulkStages.Approved => "Publish it from the Library release list or the item's Publish tab.",
+        AiccBulkStages.Published => "Already live; no duplicate is created by a repeat action.",
+        AiccBulkStages.Duplicate => "The same content already exists; open the existing item instead of creating it again.",
+        _ => null,
+    };
 
     // Review, retry
 
@@ -721,8 +764,10 @@ public sealed class AiccBulkService(
         {
             if (item.Stage != AiccBulkStages.Passed || item.VersionId is null)
             {
-                results.Add(new AiccBulkItemResult(item.Id, item.Title, false, item.Stage == AiccBulkStages.ReadyForTesting
-                    ? "The text card test of this card has not passed yet." : $"Only an item whose review passed can be approved; this one is {Label(item.Stage)}."));
+                var blocker = item.Stage == AiccBulkStages.ReadyForTesting
+                    ? (item.Detail ?? "The dialogue test of this flagged card has not passed yet.")
+                    : $"Only an item whose review passed can be approved; this one is {Label(item.Stage)}." + (string.IsNullOrWhiteSpace(item.Detail) ? "" : " " + item.Detail);
+                results.Add(new AiccBulkItemResult(item.Id, item.Title, false, blocker, null, item.NextAction));
                 continue;
             }
 
@@ -735,7 +780,8 @@ public sealed class AiccBulkService(
             }
             catch (ApiException ex)
             {
-                results.Add(new AiccBulkItemResult(item.Id, item.Title, false, ex.Message));
+                results.Add(new AiccBulkItemResult(item.Id, item.Title, false, ex.Message, null,
+                    "Open the item, fix the listed blocker, and approve it again; no card is regenerated."));
             }
         }
 
@@ -755,7 +801,9 @@ public sealed class AiccBulkService(
         {
             if (item.Stage != AiccBulkStages.Approved || item.VersionId is null)
             {
-                results.Add(new AiccBulkItemResult(item.Id, item.Title, false, $"Only approved content can be published; this item is {Label(item.Stage)}."));
+                results.Add(new AiccBulkItemResult(item.Id, item.Title, false,
+                    $"Only approved content can be published here; this item is {Label(item.Stage)}." + (string.IsNullOrWhiteSpace(item.Detail) ? "" : " " + item.Detail),
+                    null, item.NextAction));
                 continue;
             }
 
@@ -794,6 +842,44 @@ public sealed class AiccBulkService(
         await audit.AppendAsync(actor, "bulk.published", "bulk_batch", batchId, null, new { published = ok, asked = itemIds.Count, speakingPractice }, null, ct);
         await db.SaveChangesAsync(ct);
         return await ResultAsync(batchId, results, ok, 0m, false, null, ct);
+    }
+
+    public async Task<AiccSpLibraryPreview> LibraryPreviewAsync(string batchId, IReadOnlyList<string> itemIds, CancellationToken ct)
+    {
+        var body = Read(await LoadDocAsync(batchId, ct));
+        var view = await ViewItemsAsync(body, ct);
+        var chosen = Choose(view, itemIds)
+            .Where(i => body.Skill == AiccSkills.Speaking && i.AssetId is not null && i.VersionId is not null)
+            .Select(i => new AiccSpLibrarySelection(i.AssetId!, i.VersionId!)).Distinct().ToList();
+        return await spLibrary.PreviewAsync(chosen, ct);
+    }
+
+    public async Task<AiccSpLibraryPublishResult> LibraryPublishAsync(string batchId, IReadOnlyList<string> itemIds, bool confirmed, AiccActor actor, CancellationToken ct)
+    {
+        var body = Read(await LoadDocAsync(batchId, ct));
+        var view = await ViewItemsAsync(body, ct);
+        var chosen = Choose(view, itemIds).ToList();
+        var resolvable = chosen
+            .Where(i => body.Skill == AiccSkills.Speaking && i.AssetId is not null && i.VersionId is not null)
+            .Select(i => new AiccSpLibrarySelection(i.AssetId!, i.VersionId!)).Distinct().ToList();
+        var result = await spLibrary.PublishAsync(resolvable, confirmed, actor, ct);
+        var extras = chosen.Where(i => body.Skill != AiccSkills.Speaking || i.AssetId is null || i.VersionId is null)
+            .Select(i =>
+            {
+                var why = body.Skill != AiccSkills.Speaking
+                    ? "This is not a Speaking batch item; the Library release publishes Speaking practice cards only."
+                    : i.Detail ?? "This item has no Speaking scenario version to release.";
+                return new AiccSpLibraryPublishItem(i.AssetId ?? "", i.VersionId ?? "", i.Title, i.Profession ?? "", i.Category ?? "", false, false, "held", null,
+                    why, [new AiccSpLibraryBlocker("not_releasable", why, i.NextAction ?? "Open the item to see its blocker.")]);
+            }).ToList();
+        if (extras.Count == 0) return result;
+        var results = extras.Concat(result.Results).ToList();
+        var held = result.Held + extras.Count;
+        return result with
+        {
+            Results = results, Held = held,
+            Message = $"{result.Published} published, {result.AlreadyPublished} already published (no duplicate), {held + result.Failed} held.",
+        };
     }
 
     private static IEnumerable<AiccBulkItemView> Choose(IReadOnlyList<AiccBulkItemView> items, IReadOnlyList<string>? ids)

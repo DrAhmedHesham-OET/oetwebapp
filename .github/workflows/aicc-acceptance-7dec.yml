@@ -77,6 +77,9 @@ on:
           - sizing
           - library-admin
           - checklist-checks
+          - library-inventory
+          - speaking-library-release
+          - writing-release-demo
       version_id:
         description: 'review: the AICC version to review. vet-approve: the pack id, when several Veterinary packs wait. live-voice-telemetry: one Speaking session id (blank = the last 30 days)'
         required: false
@@ -154,7 +157,7 @@ jobs:
           ls -l "$dir"
           echo "QA_HANDWRITING_FONT_DIR=$dir" >> "$GITHUB_ENV"
       - name: PDF text tools (export-check, vet-accept and final-checks)
-        if: ${{ github.event.inputs.phase == 'export-check' || github.event.inputs.phase == 'vet-accept' || github.event.inputs.phase == 'final-checks' }}
+        if: ${{ github.event.inputs.phase == 'export-check' || github.event.inputs.phase == 'vet-accept' || github.event.inputs.phase == 'final-checks' || github.event.inputs.phase == 'writing-release-demo' || github.event.inputs.phase == 'library-inventory' }}
         run: command -v pdftotext >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils; }
       - name: Encrypted handoff fixtures (pharmacy-paper and vet-materials only)
         if: ${{ github.event.inputs.phase == 'pharmacy-paper' || github.event.inputs.phase == 'vet-materials' }}

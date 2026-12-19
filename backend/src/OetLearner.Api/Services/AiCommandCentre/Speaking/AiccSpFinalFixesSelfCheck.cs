@@ -183,9 +183,9 @@ public static class AiccSpFinalFixesSelfCheck
 
         var patientOnly = new List<AiccSpLiveTurn> { new("patient", "Hello, I am waiting for the nurse."), new("patient", "Is anyone there at all?") };
         var (micBlockers, micEvidence) = AiccSpLive.Evaluate(AiccSpLive.ProfileShort, 60, shortOnly, patientOnly, "tester");
-        check(AudioGroup, "A call where the provider never transcribed the tester (connection probe, no microphone) is not a conversation",
-            micEvidence.Exchanges == 0 && micBlockers.Any(b => b.Contains("microphone", StringComparison.Ordinal)),
-            $"Expected 0 exchanges and a microphone blocker. Got {micEvidence.Exchanges} exchanges; blockers: {string.Join(" | ", micBlockers)}.");
+        check(AudioGroup, "A call where the provider never transcribed the tester (connection probe, no microphone or audio input) is not a conversation",
+            micEvidence.Exchanges == 0 && micBlockers.Any(b => b.Contains("audio input", StringComparison.Ordinal)),
+            $"Expected 0 exchanges and an audio-input blocker. Got {micEvidence.Exchanges} exchanges; blockers: {string.Join(" | ", micBlockers)}.");
 
         var noise = new List<AiccSpLiveTurn> { new("tester", "Hm."), new("patient", "Yes?"), new("tester", "Okay."), new("patient", "Sorry?") };
         var (_, noiseEvidence) = AiccSpLive.Evaluate(AiccSpLive.ProfileShort, 60, shortOnly, noise, "tester");

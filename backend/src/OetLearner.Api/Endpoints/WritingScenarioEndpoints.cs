@@ -25,6 +25,7 @@ public static class WritingScenarioEndpoints
             [FromQuery] string? search,
             [FromQuery] int? page,
             [FromQuery] int? pageSize,
+            [FromQuery] string? mode,
             HttpContext http,
             IWritingScenarioService service,
             CancellationToken ct)
@@ -37,7 +38,8 @@ public static class WritingScenarioEndpoints
                 search,
                 page ?? 1,
                 pageSize ?? 20,
-                ct)))
+                ct,
+                mode)))
             .WithName("ListWritingScenarios");
 
         group.MapGet("/random", async (

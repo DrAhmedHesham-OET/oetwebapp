@@ -41,7 +41,8 @@ public sealed record WritingScenarioView(
     int? WordGuideMin = null,
     int? WordGuideMax = null,
     string? WriterRole = null,
-    string? TodayDate = null);
+    string? TodayDate = null,
+    string? SimulationModes = null);
 
 public interface IWritingScenarioService
 {
@@ -62,7 +63,7 @@ public interface IWritingScenarioService
     Task<WritingScenarioView> ApproveAsync(string userId, Guid id, CancellationToken ct);
 
     // V2 endpoint contract adapters
-    Task<WritingScenarioListResponse> ListScenariosAsync(string userId, string? profession, string? letterType, int? difficulty, bool? isDiagnostic, string? search, int page, int pageSize, CancellationToken ct);
+    Task<WritingScenarioListResponse> ListScenariosAsync(string userId, string? profession, string? letterType, int? difficulty, bool? isDiagnostic, string? search, int page, int pageSize, CancellationToken ct, string? mode = null);
     Task<WritingScenarioResponse?> GetScenarioAsync(string userId, Guid id, CancellationToken ct);
     Task<WritingScenarioResponse?> GetRandomScenarioAsync(string userId, string? profession, string? letterType, CancellationToken ct);
     Task<WritingScenarioListResponse> AdminListScenariosAsync(string adminUserId, string? profession, string? letterType, string? status, string? search, int page, int pageSize, CancellationToken ct);
@@ -418,7 +419,8 @@ public sealed class WritingScenarioService(
             row.WordGuideMin,
             row.WordGuideMax,
             row.WriterRole,
-            row.TodayDate);
+            row.TodayDate,
+            row.SimulationModes);
     }
 
     /// <summary>
@@ -463,7 +465,7 @@ public sealed class WritingScenarioService(
 
     // V2 endpoint adapters
 
-    public async Task<WritingScenarioListResponse> ListScenariosAsync(string userId, string? profession, string? letterType, int? difficulty, bool? isDiagnostic, string? search, int page, int pageSize, CancellationToken ct)
+    public async Task<WritingScenarioListResponse> ListScenariosAsync(string userId, string? profession, string? letterType, int? difficulty, bool? isDiagnostic, string? search, int page, int pageSize, CancellationToken ct, string? mode = null)
     {
         _ = profession; // CRITICAL SECURITY FIX (22 Sep 2026 handoff, item 2): a client-supplied
         // ?profession= used to be honoured as-is — always the caller's own now.
@@ -473,6 +475,13 @@ public sealed class WritingScenarioService(
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, 100);
         var query = db.WritingScenarios.AsNoTracking().Where(s => s.Status == "published" && s.Profession.ToLower() == ownProfession);
+        // Owner handoff, 19 Dec 2026: show only the tasks offered in the learner's chosen practice format (Computer or Paper). A task created
+        // before the mode column existed holds the default "both", so the two original modes keep their existing visibility.
+        var chosenMode = (mode ?? string.Empty).Trim().ToLowerInvariant();
+        if (chosenMode == "paper")
+            query = query.Where(s => s.SimulationModes == "both" || s.SimulationModes == "paper");
+        else if (chosenMode == "computer")
+            query = query.Where(s => s.SimulationModes == "both" || s.SimulationModes == "computer" || s.SimulationModes == "");
         if (!string.IsNullOrWhiteSpace(letterType)) query = query.Where(s => s.LetterType == letterType);
         if (difficulty is { } diff) query = query.Where(s => s.Difficulty == diff);
         if (isDiagnostic == true) query = query.Where(s => s.IsDiagnostic);

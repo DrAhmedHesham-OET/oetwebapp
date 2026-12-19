@@ -33,6 +33,8 @@ public static class AiccSpeakingEndpoints
     public sealed record PreviewRequest(string VoiceId, string Text);
     public sealed record ReasonRequest(string Reason);
     public sealed record StatusRequest(string Status, string Reason);
+    public sealed record LibrarySelectionRequest(IReadOnlyList<AiccSpLibrarySelection>? Items);
+    public sealed record LibraryPublishRequest(IReadOnlyList<AiccSpLibrarySelection>? Items, bool? Confirmed);
 
     private static object Audio(AiccSpPreviewAudio audio) => new
     {
@@ -202,6 +204,25 @@ public static class AiccSpeakingEndpoints
         g.MapPost("/speaking/versions/{versionId}/opening-preview", async (string versionId, HttpContext http, IAiccSpVoiceService voices, CancellationToken ct)
                 => Results.Ok(Audio(await voices.OpeningPreviewAsync(versionId, AiccActor.FromPrincipal(http.User), ct))))
             .WithAdminWrite("AdminAiccEdit");
+
+        // Speaking Library release (owner handoff, 19 Dec 2026): one reconciled list of every Speaking scenario by stable asset id and exact current
+        // version, an exact preview before a person confirms, one confirmed release of eligible cards to the candidate practice Library only
+        // (never a mock set), and the per-card audit trail. Read/preview never write; release needs a Super Admin and never overrides a blocker.
+        g.MapGet("/speaking/library/inventory", async (bool? includeExcluded, IAiccSpLibraryService library, CancellationToken ct)
+                => Results.Ok(await library.InventoryAsync(includeExcluded ?? false, ct)))
+            .WithAdminRead("AdminAiccReview");
+
+        g.MapPost("/speaking/library/preview", async (LibrarySelectionRequest body, IAiccSpLibraryService library, CancellationToken ct)
+                => Results.Ok(await library.PreviewAsync(body?.Items ?? [], ct)))
+            .WithAdminWrite("AdminAiccReview");
+
+        g.MapPost("/speaking/library/publish", async (LibraryPublishRequest body, HttpContext http, IAiccSpLibraryService library, CancellationToken ct)
+                => Results.Ok(await library.PublishAsync(body?.Items ?? [], body?.Confirmed ?? false, AiccActor.FromPrincipal(http.User), ct)))
+            .WithAdminWrite("AdminSystemAdmin");
+
+        g.MapGet("/speaking/library/versions/{versionId}/history", async (string versionId, IAiccSpLibraryService library, CancellationToken ct)
+                => Results.Ok(new { items = await library.HistoryAsync(versionId, ct) }))
+            .WithAdminRead("AdminAiccReview");
 
         // Publication: the platform card, then the Command Centre's own publish endpoint with the chosen targets
         g.MapGet("/speaking/versions/{versionId}/publish-plan", async (string versionId, IAiccSpPublishService publish, CancellationToken ct)

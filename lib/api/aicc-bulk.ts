@@ -1,6 +1,7 @@
 // Bulk upload and batch review of the Writing and Speaking factories (owner feature request, 8 Dec 2026).
 import { apiClient } from '@/lib/api';
 import { apiRequest } from '@/lib/api/client';
+import type { SpLibraryPreview, SpLibraryPublishResult, SpLibrarySelection } from '@/lib/api/aicc-speaking';
 
 const b = '/v1/admin/ai-command-centre/bulk';
 const enc = encodeURIComponent;
@@ -43,6 +44,8 @@ export interface BulkItem {
   openFindings: number;
   duplicateOfAssetId: string | null;
   retries: number;
+  /** The one action that clears this item's blocker (owner handoff, 19 Dec 2026). */
+  nextAction?: string | null;
 }
 
 export interface BulkBatch {
@@ -76,6 +79,8 @@ export interface BulkItemResult {
   ok: boolean;
   message: string;
   estimateUsd: number | null;
+  /** The next action for a rejected card, beside the exact blocker in message. */
+  nextAction?: string | null;
 }
 
 export interface BulkActionResult {
@@ -119,4 +124,11 @@ export const aiccBulkApi = {
   retry: (id: string, body: { itemIds?: string[]; profile: string; confirmSpend?: boolean }) => post<BulkActionResult>(`${b}/${enc(id)}/retry`, body),
   approve: (id: string, itemIds: string[]) => post<BulkActionResult>(`${b}/${enc(id)}/approve`, { itemIds }),
   publish: (id: string, itemIds: string[], speakingPractice: boolean) => post<BulkActionResult>(`${b}/${enc(id)}/publish`, { itemIds, speakingPractice }),
+  /** Speaking Library release for a bulk batch (Super Admin): exact preview first, then one confirmed publish of eligible items only. */
+  libraryPreview: (id: string, itemIds: string[]) =>
+    post<SpLibraryPreview>(`${b}/${enc(id)}/library-preview`, { itemIds }),
+  libraryPublish: (id: string, itemIds: string[], confirmed: boolean) =>
+    post<SpLibraryPublishResult>(`${b}/${enc(id)}/library-publish`, { itemIds, confirmed }),
+  librarySelections: (items: { assetId: string | null; versionId: string | null }[]): SpLibrarySelection[] =>
+    items.filter((i) => i.assetId && i.versionId).map((i) => ({ assetId: i.assetId as string, versionId: i.versionId })),
 };
