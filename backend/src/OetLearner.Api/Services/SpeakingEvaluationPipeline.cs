@@ -98,10 +98,11 @@ public sealed class SpeakingEvaluationPipeline(
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 logger.LogWarning(ex,
-                    "Speaking transcription unavailable for attempt {AttemptId}; grading will remain retryable.",
+                    "Speaking transcription unavailable for attempt {AttemptId}; the job will retry automatically.",
                     attempt.Id);
-                MarkTranscriptionUnavailable(attempt, evaluation);
-                return;
+                throw new SpeakingEvaluationTransientException(
+                    "speaking_transcription_unavailable",
+                    "We couldn't process your recording right now. Retrying automatically.");
             }
             transcript = JsonSupport.Deserialize<List<SpeakingTranscriptLine>>(attempt.TranscriptJson, []);
         }
@@ -219,13 +220,9 @@ public sealed class SpeakingEvaluationPipeline(
             }
         }
 
-        attempt.State = AttemptState.Submitted;
-        evaluation.State = AsyncState.Failed;
-        evaluation.StatusReasonCode = "speaking_transcription_unavailable";
-        evaluation.StatusMessage = "We couldn't process your recording right now. Please try submitting again shortly.";
-        evaluation.Retryable = true;
-        evaluation.RetryAfterMs = 60_000;
-        evaluation.LastTransitionAt = DateTimeOffset.UtcNow;
+        throw new SpeakingEvaluationTransientException(
+            "speaking_transcription_unavailable",
+            "We couldn't process your recording right now. Retrying automatically.");
     }
 
     /// <summary>
@@ -253,17 +250,6 @@ public sealed class SpeakingEvaluationPipeline(
             .Where(x => x.AttemptId == job.AttemptId)
             .ToListAsync(cancellationToken);
         return evaluations.OrderByDescending(x => x.LastTransitionAt).FirstOrDefault();
-    }
-
-    private static void MarkTranscriptionUnavailable(Attempt attempt, Evaluation evaluation)
-    {
-        attempt.State = AttemptState.Submitted;
-        evaluation.State = AsyncState.Failed;
-        evaluation.StatusReasonCode = "speaking_transcription_unavailable";
-        evaluation.StatusMessage = "We couldn't process your recording right now. Please try submitting again shortly.";
-        evaluation.Retryable = true;
-        evaluation.RetryAfterMs = 60_000;
-        evaluation.LastTransitionAt = DateTimeOffset.UtcNow;
     }
 
     /// <summary>Maps a canonical <see cref="SpeakingAiAssessmentProjection"/>
@@ -820,4 +806,11 @@ public sealed class SpeakingEvaluationPipeline(
         string Message,
         string? Quote,
         string? FixSuggestion);
+
+    /// <summary>A retryable Speaking evaluation failure. The background job re-queues it with the Speaking-specific
+    /// wait; after the last attempt the usual final-failure path marks the Evaluation failed and learner-retryable.</summary>
+    public sealed class SpeakingEvaluationTransientException(string code, string message) : Exception(message)
+    {
+        public string Code { get; } = code;
+    }
 }

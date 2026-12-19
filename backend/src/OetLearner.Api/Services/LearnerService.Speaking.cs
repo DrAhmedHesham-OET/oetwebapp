@@ -545,7 +545,49 @@ public partial class LearnerService
                 "This Speaking attempt has no failed evaluation to retry.");
         }
 
-        return await QueueSpeakingEvaluationAsync(attempt, cancellationToken);
+        // One retry at a time: the failed evaluation is the claim token. A second concurrent click finds it already
+        // queued (or in progress) and is refused instead of queueing a duplicate grading job.
+        var now = DateTimeOffset.UtcNow;
+        var claimed = await TryClaimSpeakingEvaluationRetryAsync(db, existing.Id, now, cancellationToken);
+        if (!claimed)
+        {
+            throw ApiException.Conflict(
+                "speaking_evaluation_not_retryable",
+                "This Speaking evaluation is already being retried.");
+        }
+
+        // The conditional update bypassed the tracker; keep the loaded row in step before Queue... saves it.
+        existing.State = AsyncState.Queued;
+        existing.StatusReasonCode = "queued";
+        existing.StatusMessage = "Speaking evaluation queued.";
+        existing.Retryable = true;
+        existing.RetryAfterMs = 2000;
+        existing.LastTransitionAt = now;
+        return await QueueSpeakingEvaluationForExistingAsync(attempt, existing, cancellationToken);
+    }
+
+    /// <summary>Compare-and-swap of a failed, retryable Speaking evaluation into Queued for one retry caller.</summary>
+    private static async Task<bool> TryClaimSpeakingEvaluationRetryAsync(
+        LearnerDbContext db,
+        string evaluationId,
+        DateTimeOffset now,
+        CancellationToken ct)
+    {
+        if (db.Database.IsInMemory())
+        {
+            var row = await db.Evaluations.FirstOrDefaultAsync(x => x.Id == evaluationId, ct);
+            if (row is null || row.State != AsyncState.Failed || !row.Retryable) return false;
+            row.State = AsyncState.Queued;
+            row.LastTransitionAt = now;
+            return true;
+        }
+
+        var claimed = await db.Evaluations
+            .Where(x => x.Id == evaluationId && x.State == AsyncState.Failed && x.Retryable)
+            .ExecuteUpdateAsync(set => set
+                .SetProperty(x => x.State, AsyncState.Queued)
+                .SetProperty(x => x.LastTransitionAt, now), ct);
+        return claimed == 1;
     }
 
     private async Task<object> QueueSpeakingEvaluationAsync(Attempt attempt, CancellationToken cancellationToken)
@@ -581,10 +623,28 @@ public partial class LearnerService
             LastTransitionAt = DateTimeOffset.UtcNow
         };
         db.Evaluations.Add(evaluation);
-        await QueueJobAsync(JobType.SpeakingEvaluation, attemptId: attempt.Id, resourceId: evaluation.Id, cancellationToken: cancellationToken);
+        await QueueSpeakingEvaluationJobAsync(attempt, evaluation, cancellationToken);
         await RecordEventAsync(attempt.UserId, "task_submitted", new { attemptId = attempt.Id, evaluationId = evaluation.Id, subtest = "speaking", contentId = attempt.ContentId }, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         return new { attemptId = attempt.Id, evaluationId = evaluation.Id, state = "queued", nextPollAfterMs = 2000 };
+    }
+
+    private async Task<object> QueueSpeakingEvaluationForExistingAsync(Attempt attempt, Evaluation evaluation, CancellationToken cancellationToken)
+    {
+        attempt.State = AttemptState.Evaluating;
+        attempt.SubmittedAt ??= DateTimeOffset.UtcNow;
+        await LearnerWorkflowCoordinator.UpdateDiagnosticProgressAsync(db, attempt, AttemptState.Evaluating, cancellationToken);
+        await QueueSpeakingEvaluationJobAsync(attempt, evaluation, cancellationToken);
+        await RecordEventAsync(attempt.UserId, "task_submitted", new { attemptId = attempt.Id, evaluationId = evaluation.Id, subtest = "speaking", contentId = attempt.ContentId }, cancellationToken);
+        // The conditional update in TryClaimSpeakingEvaluationRetryAsync already wrote State/LastTransitionAt; save the
+        // remaining reset fields and the new job in one commit. In-memory keeps the tracked row and the same path works.
+        await db.SaveChangesAsync(cancellationToken);
+        return new { attemptId = attempt.Id, evaluationId = evaluation.Id, state = "queued", nextPollAfterMs = 2000 };
+    }
+
+    private async Task QueueSpeakingEvaluationJobAsync(Attempt attempt, Evaluation evaluation, CancellationToken cancellationToken)
+    {
+        await QueueJobAsync(JobType.SpeakingEvaluation, attemptId: attempt.Id, resourceId: evaluation.Id, cancellationToken: cancellationToken);
     }
 
     public async Task<object> GetSpeakingProcessingAsync(string userId, string attemptId, CancellationToken cancellationToken)

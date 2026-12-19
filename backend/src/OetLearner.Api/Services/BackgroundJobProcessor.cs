@@ -225,6 +225,42 @@ public partial class BackgroundJobProcessor(IServiceScopeFactory scopeFactory, I
         }
     }
 
+    /// <summary>The wait before Speaking automatic retry number <paramref name="retryNumber"/> (1-based).</summary>
+    private static int SpeakingEvaluationRetryDelayMs(int retryNumber)
+    {
+        var steps = Tunables.SpeakingGradeBackoffMinutes.Value
+            .Select(x => int.TryParse(x, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : -1)
+            .Where(n => n >= 0)
+            .ToArray();
+        var minutes = steps.Length > 0
+            ? steps[Math.Clamp(retryNumber - 1, 0, steps.Length - 1)]
+            : 2;
+        return (int)Math.Min(int.MaxValue, Math.Max(1, minutes) * 60_000L);
+    }
+
+    /// <summary>Shows the learner that a retryable Speaking failure is queued to retry by itself; the job row owns the schedule.</summary>
+    private static async Task MarkSpeakingEvaluationRetryingAsync(
+        LearnerDbContext db,
+        BackgroundJobItem job,
+        int delayMs,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        var evaluation = await SpeakingEvaluationPipeline.FindEvaluationForJobAsync(db, job, cancellationToken);
+        if (evaluation is null || evaluation.State == AsyncState.Completed) return;
+        evaluation.State = AsyncState.Queued;
+        evaluation.Retryable = true;
+        evaluation.RetryAfterMs = delayMs;
+        evaluation.StatusReasonCode = "speaking_retry_scheduled";
+        evaluation.StatusMessage = "We couldn't finish grading your recording yet. Retrying automatically.";
+        evaluation.LastTransitionAt = now;
+        if (!string.IsNullOrWhiteSpace(job.AttemptId))
+        {
+            var attempt = await db.Attempts.FirstOrDefaultAsync(x => x.Id == job.AttemptId, cancellationToken);
+            if (attempt is not null) attempt.State = AttemptState.Evaluating;
+        }
+    }
+
     /// <summary>
     /// Exposed as <c>internal</c> so the test harness can drive a single
     /// pass of the job pipeline deterministically (the hosted-service loop
@@ -303,21 +339,36 @@ public partial class BackgroundJobProcessor(IServiceScopeFactory scopeFactory, I
                 job.LastTransitionAt = DateTimeOffset.UtcNow;
 
                 var maxRetries = Tunables.WorkerJobMaxRetries.Value;
-                if (job.RetryCount < maxRetries)
+                var speakingGradeRetries = job.Type == JobType.SpeakingEvaluation
+                    ? Tunables.SpeakingGradeMaxAutoRetries.Value
+                    : -1;
+                var speakingCanRetry = speakingGradeRetries >= 0 && job.RetryCount <= speakingGradeRetries;
+                if (speakingGradeRetries >= 0 ? speakingCanRetry : job.RetryCount < maxRetries)
                 {
-                    // Re-queue with exponential backoff
-                    var delayMs = (int)Math.Pow(2, job.RetryCount) * Tunables.WorkerJobRetryBackoffSeconds.Value * 1000;
+                    // Speaking computes its own minute-scale retry (option C, 18 Dec 2026): a short provider
+                    // outage must not ask the learner to retry. The other job types keep the global seconds rule.
+                    var delayMs = job.Type == JobType.SpeakingEvaluation
+                        ? SpeakingEvaluationRetryDelayMs(job.RetryCount)
+                        : (int)Math.Pow(2, job.RetryCount) * Tunables.WorkerJobRetryBackoffSeconds.Value * 1000;
                     job.State = AsyncState.Queued;
                     job.AvailableAt = DateTimeOffset.UtcNow.AddMilliseconds(delayMs);
-                    job.StatusReasonCode = "retrying";
-                    job.StatusMessage = $"Retry {job.RetryCount}/{maxRetries} after failure: {ex.Message}";
+                    job.StatusReasonCode = job.Type == JobType.SpeakingEvaluation ? "speaking_retry_scheduled" : "retrying";
+                    job.StatusMessage = job.Type == JobType.SpeakingEvaluation
+                        ? $"Speaking evaluation retry {job.RetryCount}/{speakingGradeRetries} scheduled in {Math.Max(1, delayMs / 60000d):0.#} minute(s): {ex.Message}"
+                        : $"Retry {job.RetryCount}/{maxRetries} after failure: {ex.Message}";
                     job.RetryAfterMs = delayMs;
+                    if (job.Type == JobType.SpeakingEvaluation)
+                    {
+                        await MarkSpeakingEvaluationRetryingAsync(db, job, delayMs, DateTimeOffset.UtcNow, cancellationToken);
+                    }
                 }
                 else
                 {
                     job.State = AsyncState.Failed;
                     job.StatusReasonCode = "processing_failed";
-                    job.StatusMessage = $"Failed after {maxRetries} attempts: {ex.Message}";
+                    job.StatusMessage = job.Type == JobType.SpeakingEvaluation
+                        ? $"Failed after {job.RetryCount} attempt(s): {ex.Message}"
+                        : $"Failed after {maxRetries} attempts: {ex.Message}";
                     job.RetryAfterMs = 0;
                     await MarkResourceFailedAfterFinalRetryAsync(db, job, ex, cancellationToken);
                     await EmitFailureNotificationsAsync(scope.ServiceProvider, db, job, ex, cancellationToken);
@@ -1236,7 +1287,9 @@ public partial class BackgroundJobProcessor(IServiceScopeFactory scopeFactory, I
                 evaluation.State = AsyncState.Failed;
                 evaluation.Retryable = true;
                 evaluation.RetryAfterMs = 60_000;
-                evaluation.StatusReasonCode = "speaking_evaluation_failed";
+                evaluation.StatusReasonCode = ex is SpeakingEvaluationPipeline.SpeakingEvaluationTransientException transient
+                    ? transient.Code
+                    : "speaking_evaluation_failed";
                 evaluation.StatusMessage = "We couldn't finish grading your recording. Please try grading again.";
                 evaluation.LastTransitionAt = DateTimeOffset.UtcNow;
             }

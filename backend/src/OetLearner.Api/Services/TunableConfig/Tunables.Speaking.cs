@@ -428,6 +428,16 @@ public static partial class Tunables
         "How many times a transcription claim is retried when another worker wins the race.",
         5, 1, 20, "attempts");
 
+    public static readonly Tunable<int> SpeakingGradeMaxAutoRetries = Int(
+        "speaking.grade_max_auto_retries", AreaSpeaking, "Automatic Speaking grade re-queues",
+        "How many times a Speaking evaluation is re-queued automatically after a retryable failure before the learner is asked to retry. 0 = no automatic retry.",
+        4, 0, 20, "times");
+
+    public static readonly Tunable<IReadOnlyList<string>> SpeakingGradeBackoffMinutes = Csv(
+        "speaking.grade_backoff_minutes", AreaSpeaking, "Speaking grade re-queue waits",
+        "Whole minutes to wait before automatic Speaking retry number 1, 2, 3 ... as a comma-separated list. The last value repeats. Example: 2,5,15,30.",
+        "2,5,15,30");
+
     public static readonly Tunable<int> SpeakingCanonicalTranscriptWaitMinutes = Int(
         "speaking.canonical_transcript_wait_minutes", AreaSpeaking, "Transcript wait before a grade expires",
         "How long a Speaking grade waits for its transcript before the operation is treated as expired.",
