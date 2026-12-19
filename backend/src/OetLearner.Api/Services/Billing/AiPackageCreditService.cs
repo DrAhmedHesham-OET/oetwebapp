@@ -65,6 +65,11 @@ public sealed partial class AiPackageCreditService(LearnerDbContext db, ILogger<
             DateTimeOffset? newExpiry = addOn.DurationDays > 0
                 ? grantValidFrom.AddDays(addOn.DurationDays)
                 : null;
+            // Ahmed, 14 Dec 2026: buying a package the learner still holds adds the new credits to the running
+            // balance and keeps the expiry already in force. Extending the window on every repeat purchase sold
+            // access nobody asked for. A first purchase, a repeat after the package lapsed, and a purchase of a
+            // different package all keep the window that purchase itself creates.
+            newExpiry = InheritRunningExpiryForSamePackage(account, addOn.Code, now, newExpiry);
             var referenceId = AddonGrantProcessor.FitDatabaseKey(
                 quoteId is null ? $"stripe:{stripeSessionId}" : $"quote:{quoteId}:{addOn.Code}");
             var source = AddonGrantProcessor.FitDatabaseKey(sourceReferenceId ?? referenceId);
