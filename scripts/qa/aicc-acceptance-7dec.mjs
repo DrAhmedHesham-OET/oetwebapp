@@ -161,7 +161,7 @@ async function learnerSession(email, password, deviceId) {
         method, headers: { ...headers, ...extraHeaders },
         body: payload === undefined ? undefined : JSON.stringify(payload), signal: AbortSignal.timeout(125_000), // above the edge limit: the server answers first
       });
-      if (result.status === 401 && !renewed) { renewed = true; await signIn(); continue; }
+      if (result.status === 401 && !renewed) { renewed = true; await (call.renew ?? signIn)(); continue; }
       if (result.status === 429 && attempt < 8) { await sleep(15_000); continue; }
       const text = await result.text();
       let json = null;
@@ -791,35 +791,60 @@ async function paperAttempt(learner, task, name, pages, font, dir) {
   const submittedMs = Date.now();
   check('P4', `${name}: submitted (${attempt.state}) at ${iso(submittedMs).slice(11, 19)}`, 'INFO');
 
-  // The release hold is about 15 minutes; the harness waits up to 35.
+  // The result is released on the learner's own submission (status graded, releaseState released, the assessment answers),
+  // never by the attempt state: a completed letter keeps the attempt state "assessing" by design. The window is 15
+  // minutes from the upload (owner decision DEC-022); the harness polls up to 35 minutes.
   const deadline = Date.now() + 35 * 60_000;
-  let lastState = '';
+  let lastSig = '';
   let released = false;
+  let viewShown = false;
+  let submissionStatus = '';
+  let detectedMs = 0;
   let submissionId = attempt.submissionId ?? null;
+  const trace = (out.trace = []);
   while (Date.now() < deadline) {
     await sleep(20_000);
     try { attempt = await reread(); } catch (error) { say(`    poll: ${message(error)}`); continue; }
     const internal = (await adminTry(`/v1/admin/writing/paper/attempts/${id}`))?.attempt?.status ?? '-';
-    if (`${attempt.state}/${internal}` !== lastState) {
-      lastState = `${attempt.state}/${internal}`;
-      say(`  ${name}: ${attempt.state} (internal ${internal}) ${clip(attempt.message ?? '', 160)}`);
+    out.uploadCompletedAt ??= attempt.uploadCompletedAt ?? null;
+    submissionId = attempt.submissionId ?? submissionId;
+    let releaseState = '';
+    let view = false;
+    if (submissionId) {
+      const submission = await learner.call('GET', `/v1/writing/submissions/${submissionId}`);
+      const assessment = await learner.call('GET', `/v1/writing/submissions/${submissionId}/assessment-v11`);
+      const s = submission.json ?? {};
+      submissionStatus = String(s.status ?? '').toLowerCase();
+      releaseState = String(s.releaseState ?? '');
+      out.submittedAt = s.submittedAt ?? out.submittedAt;
+      out.releaseAt = s.releaseAt ?? out.releaseAt;
+      out.releaseState = releaseState || out.releaseState;
+      view = assessment.ok === true && JSON.stringify(assessment.json ?? null).includes('"criteria"');
+      released = view && /graded|completed|released/.test(submissionStatus);
+    }
+    const sig = `${attempt.state}/${internal}/${submissionStatus || '-'}/${releaseState || '-'}/${view ? 'assessment' : 'no-assessment'}`;
+    if (sig !== lastSig) {
+      lastSig = sig;
+      trace.push(`${iso(Date.now()).slice(11, 19)} ${sig}`);
+      say(`  ${name}: ${sig} ${clip(attempt.message ?? '', 120)}`);
     }
     if (internal === 'awaiting_word_review') {
       check('P5', `${name}: the letter waits for the owner's word review (an Admin Home task and one alert e-mail were raised for this synthetic letter)`, 'BLOCKED');
       break;
     }
     if (['unable_to_assess', 'needs_reupload', 'abandoned', 'expired'].includes(attempt.state)) break;
-    submissionId = attempt.submissionId ?? submissionId;
-    if (!submissionId) continue;
-    const submission = await learner.call('GET', `/v1/writing/submissions/${submissionId}`);
-    const view = await learner.call('GET', `/v1/writing/submissions/${submissionId}/assessment-v11`);
-    const status = String(submission.json?.status ?? '').toLowerCase();
-    released = view.ok && JSON.stringify(view.json).includes('"criteria"') && /graded|completed|released/.test(status);
-    if (released || /failed/.test(status)) { out.submissionStatus = status; break; }
+    if (released || /failed/.test(submissionStatus)) { detectedMs = Date.now(); viewShown = view; out.submissionStatus = submissionStatus; break; }
   }
   out.state = attempt.state;
   out.released = released;
-  check('P6', `${name}: ${released ? 'result released' : `not released (${attempt.state})`} after ${Math.round((Date.now() - submittedMs) / 1000)} s from submit (${Math.round((Date.now() - startedMs) / 60_000)} min from start)`, released);
+  if (released) out.assessmentVisible = viewShown;
+  const uploadMs = Date.parse(out.uploadCompletedAt ?? '');
+  const releaseAtMs = Date.parse(out.releaseAt ?? '');
+  const windowSeconds = Number.isFinite(uploadMs) && Number.isFinite(releaseAtMs) ? Math.round((releaseAtMs - uploadMs) / 1000) : null;
+  out.releaseWindowSeconds = windowSeconds;
+  const within15 = windowSeconds !== null && windowSeconds <= 15 * 60;
+  if (released && Number.isFinite(releaseAtMs)) out.releasedAfterReleaseAtSeconds = Math.round((detectedMs - releaseAtMs) / 1000);
+  check('P6', `${name}: ${released ? `result released, seen by the learner ${iso(detectedMs).slice(11, 19)}: upload ${String(out.uploadCompletedAt ?? '-').slice(11, 19)} -> releaseAt ${String(out.releaseAt ?? '-').slice(11, 19)} (${windowSeconds ?? '?'} s after upload, ${within15 ? 'inside' : 'outside'} the 15-minute window; ${Math.round((detectedMs - submittedMs) / 1000)} s after submit; learner assessment visible ${viewShown})` : `not released (${attempt.state}) after ${Math.round((Date.now() - submittedMs) / 1000)} s from submit (${Math.round((Date.now() - startedMs) / 60_000)} min from start)`}`, released && within15);
 
   // The admin record is read and stored FIRST: a learner re-sign-in after the long wait (the runner network is asked for a
   // device code) must never lose the diagnosis of a letter that did not release.
@@ -1739,6 +1764,15 @@ async function qaLearner(key, professionId) {
     learner.call = await exempted(learner, signIn);
     say(`    ${key}: ordinary sign-in asked for a device e-mail code; audited exemption for this synthetic account only, withdrawn again after sign-in`);
   }
+  // The access token is short-lived: a run that outlasts it (a Paper letter's 15-minute result wait) renews the sign-in here.
+  // On this runner the fresh sign-in asks for a device code again, so the renewal uses the same per-account audited exemption.
+  learner.call.renew = async () => {
+    try { await patient(() => learner.call.signIn()); }
+    catch (error) {
+      if (!/device_verification/i.test(String(error?.message))) throw error;
+      await exempted(learner, () => patient(() => learner.call.signIn()));
+    }
+  };
   return learner;
 }
 
