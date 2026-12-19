@@ -26,7 +26,8 @@ public sealed record AiccRdJobView(
 
 public sealed record AiccRdVersionView(
     string VersionId, string AssetId, int VersionNumber, string Status, string? Verdict,
-    IReadOnlyList<AiccRdCheck> Checks, IReadOnlyList<AiccRdRow> Matrix, string ContentJson, IReadOnlyList<AiccRdSignoff> Signoffs);
+    IReadOnlyList<AiccRdCheck> Checks, IReadOnlyList<AiccRdRow> Matrix, string ContentJson, IReadOnlyList<AiccRdSignoff> Signoffs,
+    IReadOnlyList<string> SolverSummaries);
 
 public sealed record AiccRdSignoffBody(string? Stage, string? Decision, string? Name, string? Note);
 public sealed record AiccRdEditRequest(string? VersionId, string? FailedJobId, JsonArray Edits);
@@ -477,7 +478,9 @@ public sealed class AiccRdService(
             .Select(d => d.BodyJson).FirstOrDefaultAsync(ct);
         var signoffs = JsonSerializer.Deserialize<List<AiccRdSignoff>>(stored ?? "[]") ?? new List<AiccRdSignoff>();
         return new AiccRdVersionView(versionId, content.Version.AssetId, content.Version.VersionNumber, content.Version.Status, result?.Verdict,
-            result?.Checks ?? [], result?.Matrix ?? [], content.ContentJson, signoffs);
+            result?.Checks ?? [], result?.Matrix ?? [], content.ContentJson, signoffs,
+            Objects(ParseObject(content.ContentJson)?["items"]).Select(item =>
+                AiccRdReport.ReviewAnswer(item, Objects((item["gs"] as JsonObject)?["solves"]).FirstOrDefault())).ToList());
     }
 
     // Stages 06, 07 and 09 of the source-defined workflow are people's decisions. Recording one never publishes anything.

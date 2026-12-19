@@ -407,17 +407,29 @@ public static class AiccRdReport
         return problems;
     }
 
+    private static bool HasResponse(JsonNode? response, bool matching, JsonObject? options)
+    {
+        var answer = AiccRdText.Str(response, "answer")?.Trim();
+        if (string.IsNullOrEmpty(answer) || answer.Equals("null", StringComparison.OrdinalIgnoreCase)) return false;
+        if (!matching && options is null) return true;
+        var letter = AiccRdText.TextLetter(answer);
+        return letter != null && (matching ? letter is "A" or "B" or "C" or "D" : options!.ContainsKey(letter));
+    }
+
+    internal static string ReviewAnswer(JsonObject item, JsonNode? response, bool blind = false)
+    {
+        var matching = string.Equals(AiccRdText.Str(item, "type"), AiccRd.Matching, StringComparison.OrdinalIgnoreCase);
+        var options = (item["revised"] as JsonObject)?["options"] as JsonObject;
+        var flag = AiccRdText.Str(response, blind ? "guessed" : "agrees");
+        if (!HasResponse(response, matching, options) || flag is not ("true" or "false"))
+            return "No valid response";
+        var agrees = flag == "true";
+        var label = blind ? (agrees ? "matches the key" : "does not match") : (agrees ? "agrees" : "does not agree");
+        return $"{AiccRdText.Str(response, "answer")} ({label})";
+    }
+
     internal static (AiccRdCheck Solver, AiccRdCheck Blind) ReviewChecks(IReadOnlyList<JsonObject> items)
     {
-        static bool HasResponse(JsonNode? response, bool matching, JsonObject? options)
-        {
-            var answer = AiccRdText.Str(response, "answer")?.Trim();
-            if (string.IsNullOrEmpty(answer) || answer.Equals("null", StringComparison.OrdinalIgnoreCase)) return false;
-            if (!matching && options is null) return true;
-            var letter = AiccRdText.TextLetter(answer);
-            return letter != null && (matching ? letter is "A" or "B" or "C" or "D" : options!.ContainsKey(letter));
-        }
-
         var missing = new List<string>();
         var disputed = new List<string>();
         var unreviewed = new List<string>();

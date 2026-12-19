@@ -42,6 +42,7 @@ export interface RdVersion {
   checks: Array<{ key: string; result: string; detail: string }>;
   matrix: Array<{ id: string; version: string; part: string; stage: string; severity: string; method: string; result: string; note: string }>;
   contentJson: string;
+  solverSummaries?: string[];
   signoffs: RdSignoff[];
 }
 

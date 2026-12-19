@@ -518,7 +518,7 @@ function ResultCard({ skill, versionId, reloadJobs, onSaved, editorial }: { skil
                   </tr>
                 </thead>
                 <tbody>
-                  {items.map((i) => (
+                  {items.map((i, index) => (
                     <tr key={i.number}>
                       <td className={tdClass}>{i.number}</td>
                       <td className={tdClass}>
@@ -531,7 +531,7 @@ function ResultCard({ skill, versionId, reloadJobs, onSaved, editorial }: { skil
                       </td>
                       <td className={tdClass}>{i.revised?.key}</td>
                       <td className={tdClass}>
-                        {i.gs?.solves?.[0] ? `${i.gs.solves[0].answer} (${i.gs.solves[0].agrees ? 'agrees' : 'does not agree'})` : 'no answer'}
+                        {data?.solverSummaries?.[index] ?? 'No valid response'}
                       </td>
                       <td className={tdClass}>{i.gs?.check ?? i.gs?.status}</td>
                     </tr>

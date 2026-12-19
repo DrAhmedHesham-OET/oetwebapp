@@ -88,7 +88,16 @@ internal static class AiccRdPdf
             {
                 document.Page(page => Frame(page, title + " - Text booklet", draft, column =>
                 {
-                    foreach (var text in Objects(candidate["texts"])) Passage(column, text);
+                    var texts = Objects(candidate["texts"]).ToList();
+                    for (var i = 0; i < texts.Count; i++)
+                    {
+                        if (texts.Count == 4 && i == 2) column.Item().PageBreak();
+                        column.Item().Column(block =>
+                        {
+                            block.Spacing(2);
+                            Passage(block, texts[i], booklet: true);
+                        });
+                    }
                 }));
                 document.Page(page => Frame(page, title + " - Question paper", draft, column =>
                 {
@@ -143,11 +152,11 @@ internal static class AiccRdPdf
             }
         }))).GeneratePdf();
 
-    private static void Passage(ColumnDescriptor column, JsonObject text)
+    private static void Passage(ColumnDescriptor column, JsonObject text, bool booklet = false)
     {
         // A heading keeps a few lines of its text with it.
         column.Item().PaddingTop(6).EnsureSpace(70).Text($"{Str(text, "label")}: {Str(text, "title")}").FontSize(12).Bold();
-        Body(column, Str(text, "body"));
+        Body(column, Str(text, "body"), booklet);
     }
 
     private static void Ask(ColumnDescriptor column, JsonObject question)
@@ -196,12 +205,10 @@ internal static class AiccRdPdf
                                 block.Item().PaddingLeft(20).Text($"Why not {other.Key}: " + (other.Value is JsonObject o ? $"{Str(o, "attraction")} {Str(o, "failure")}" : other.Value?.ToString()));
                         block.Item().Text($"Evidence ({Str(item["evidence"], "location")}): \"{Str(item["evidence"], "quote")}\"");
                         var solve = Objects(gs?["solves"]).FirstOrDefault();
-                        block.Item().Text(solve is null
-                            ? "Independent solve: no answer."
-                            : $"Independent solve: {Str(solve, "answer")} ({(Str(solve, "agrees") == "true" ? "agrees" : "DOES NOT AGREE")})"
+                        block.Item().Text("Independent solve: " + AiccRdReport.ReviewAnswer(item, solve)
                               + (Str(solve, "second_defensible") is { Length: > 0 } second ? $"; second defensible answer: {second}" : ""));
                         if (gs?["leakage"] is JsonObject leak)
-                            block.Item().Text($"Question-only guess: {Str(leak, "answer")} ({(Str(leak, "guessed") == "true" ? "matches the key" : "does not match")})");
+                            block.Item().Text("Question-only guess: " + AiccRdReport.ReviewAnswer(item, leak, blind: true));
                     });
                 }
 
@@ -252,7 +259,7 @@ internal static class AiccRdPdf
     }
 
     /// <summary>A passage's Markdown as far as the texts use it: paragraphs, bullets, headings and simple tables.</summary>
-    private static void Body(ColumnDescriptor column, string? body)
+    private static void Body(ColumnDescriptor column, string? body, bool booklet = false)
     {
         var lines = (body ?? "").Replace("\r\n", "\n").Split('\n');
         for (var i = 0; i < lines.Length; i++)
@@ -269,7 +276,7 @@ internal static class AiccRdPdf
                 }
 
                 i--;
-                if (rows.Count > 0) Table(column, rows);
+                if (rows.Count > 0) Table(column, rows, booklet);
                 continue;
             }
 
@@ -286,14 +293,18 @@ internal static class AiccRdPdf
 
     private static string Clean(string value) => value.Replace("**", "").Replace("`", "").Trim();
 
-    private static void Table(ColumnDescriptor column, IReadOnlyList<string[]> rows)
+    private static void Table(ColumnDescriptor column, IReadOnlyList<string[]> rows, bool booklet = false)
     {
         var width = rows.Max(r => r.Length);
         column.Item().PaddingVertical(4).Table(table =>
         {
             table.ColumnsDefinition(columns =>
             {
-                for (var i = 0; i < width; i++) columns.RelativeColumn();
+                for (var i = 0; i < width; i++)
+                {
+                    var longest = booklet ? rows.Max(row => i < row.Length ? row[i].Length : 0) : 0;
+                    columns.RelativeColumn(booklet ? MathF.Sqrt(Math.Clamp(longest, 10, 160)) : 1);
+                }
             });
             // The first row is the heading row: printed again on each new page. A row is never cut across two pages.
             table.Header(header =>
