@@ -1,3 +1,5 @@
+using OetLearner.Api.Security;
+
 namespace OetLearner.Api.Services;
 
 /// <summary>Security spec §3.2: thrown mid-sign-in when the account has a
@@ -9,9 +11,9 @@ public sealed class DeviceVerificationRequiredException(
     string email,
     string challengeToken,
     string mode = "otp_required",
-    IReadOnlyList<Security.TrustedDeviceSummary>? registeredDevices = null,
+    IReadOnlyList<TrustedDeviceSummary>? registeredDevices = null,
     int activeDeviceCount = 0,
-    int maxDevices = Security.TrustedDeviceService.DefaultMaxDevices,
+    int maxDevices = TrustedDeviceService.DefaultMaxDevices,
     DateTimeOffset? cooldownUntil = null,
     int? secondsRemaining = null,
     int? changeWindowDays = null,
@@ -21,7 +23,7 @@ public sealed class DeviceVerificationRequiredException(
     public string Email { get; } = email;
     public string ChallengeToken { get; } = challengeToken;
     public string Mode { get; } = mode;
-    public IReadOnlyList<Security.TrustedDeviceSummary>? RegisteredDevices { get; } = registeredDevices;
+    public IReadOnlyList<TrustedDeviceSummary>? RegisteredDevices { get; } = registeredDevices;
     public int ActiveDeviceCount { get; } = activeDeviceCount;
     public int MaxDevices { get; } = maxDevices;
     public DateTimeOffset? CooldownUntil { get; } = cooldownUntil;
