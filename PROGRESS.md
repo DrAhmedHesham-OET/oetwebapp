@@ -10,6 +10,13 @@ Last updated: 2026-12-19
   Verified evidence is `VERIFICATION.md` (machine-written — never hand-edit it).
 - Do not paste historical ledgers here. Older history lives in git (`git log -- PROGRESS.md`).
 
+## Reading recovery and Listening trial edits (2026-12-19)
+
+- Deployments 50442710177 and 50444804388. Both serving images verified, latest 004018a72 on blue.
+- Two complete hidden Reading drafts and separate corrected trial drafts. Both factories planned. No new provider calls.
+- Retired both temporary runners and removed the packet secrets. Evidence and item details remain private.
+- Independent acceptance blocked. See RL-01. No learner release. Not tested - owner QA.
+
 ## Reading and Listening draft safeguards (2026-12-19)
 
 - Live 1f46babdc, Build images 50439914971 and Deploy production 50440486621. The watcher verified both blue images.

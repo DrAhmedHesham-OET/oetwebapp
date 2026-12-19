@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-12-19T04:01:23Z",
+  "updated": "2026-12-19T04:57:38Z",
   "statuses": [
     "pending",
     "in_progress",
@@ -18,7 +18,8 @@
       "evidence": [
         "Corrections and activation safeguards deployed in 50438657169 and 50438855735. Both factories planned with no outstanding jobs.",
         "Source and answer-pattern controls deployed in 50440486621. Serving images verified on blue.",
-        "One hidden assembly. Independent evidence, failed writer recovery and verified audio sources outstanding."
+        "Reading recovery 50443234087 and assembly 50443815631 saved two hidden complete papers. Original paid work was not repeated.",
+        "Listening trial edits 50445132411 and 50446022638 remain on hold. Independent reviews, provider reconciliation, verified sources and two new Listening papers outstanding."
       ],
       "files": ["docs/ai-command-centre/02-REQUIREMENTS-REGISTER.md"]
     },

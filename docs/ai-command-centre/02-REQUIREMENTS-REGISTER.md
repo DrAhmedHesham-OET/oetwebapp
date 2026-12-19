@@ -2,6 +2,8 @@
 
 ## Reading draft recovery, 19 December 2026
 
+Production readback confirmed two hidden 42-question Reading drafts. Saved Listening scripts also support corrections without a paid recheck. Each skill lists its own editorial versions. Only Reading can recover a failed item step. Neither action approves a draft or creates audio. The updated trial versions require new source-based and question-only review. No trial counts towards the new paper requirement.
+
 The editor can save a separate draft without calling a provider. A failed Reading C item step with no saved batch can reuse the two completed passages and accepted blueprint. A saved recovery prevents a paid resume of the failed writer. The original ledger and jobs remain intact. Editorial drafts have no independent solves or leakage decisions and stay on hold. A paid recheck remains a separate operation subject to activation, readiness and budget controls. Independent academic, clinical, difficulty and technical acceptance remain open.
 
 ## Reading and Listening, 18 December 2026
