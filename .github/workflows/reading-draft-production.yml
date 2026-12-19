@@ -5,8 +5,12 @@ on:
       action:
         type: choice
         required: true
-        options: [inventory, advance, restore]
+        options: [inventory, evidence, assemble-first, advance, restore]
         default: inventory
+      evidence_public_key:
+        description: Base64 SPKI public key only
+        type: string
+        required: false
 permissions:
   contents: read
 concurrency:
@@ -27,4 +31,12 @@ jobs:
           OET_ADMIN_PASSWORD: ${{ secrets.OET_ADMIN_PASSWORD }}
           READING_PACKET: ${{ secrets.READING_R26_PRIVATE_PACKET }}
           ACTION: ${{ inputs.action }}
+          EVIDENCE_PUBLIC_KEY: ${{ inputs.evidence_public_key }}
         run: node scripts/reading/draft-production.mjs
+      - uses: actions/upload-artifact@v4
+        if: inputs.action == 'evidence' || inputs.action == 'assemble-first'
+        with:
+          name: draft-evidence
+          path: draft-evidence.enc.json
+          retention-days: 1
+          if-no-files-found: error

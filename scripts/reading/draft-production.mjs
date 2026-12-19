@@ -1,4 +1,7 @@
 // One-shot production requests. The Command Centre worker owns all generation and spend controls.
+import { createCipheriv, createPublicKey, publicEncrypt, randomBytes } from 'node:crypto';
+import { writeFileSync } from 'node:fs';
+
 const root = '/v1/admin/ai-command-centre';
 const source = 'ab75f76dd4d2480d9c65dbbd45a79397';
 const action = process.env.ACTION;
@@ -16,6 +19,7 @@ async function request(path, body) {
     console.log('HTTP',response.status, /^[a-z0-9_]+$/i.test(error?.code ?? '') ? error.code : 'request refused');
     throw Error();
   }
+  if (path.endsWith('format=pdf')) return Buffer.from(await response.arrayBuffer()).toString('base64');
   return response.json();
 }
 const api = (path, body) => request(root + '/reading' + path, body);
@@ -48,6 +52,7 @@ async function main() {
   const original = await api('/versions/'+source);
   const paper = JSON.parse(original.contentJson);
   requireValue(paper.paper_id === 'READING-C-98e0c8d6' && paper.items.length === 16, 'trial version');
+  if (action === 'evidence' || action === 'assemble-first') return collect(jobs, paper);
   const revised = 'Revision of ' + paper.title;
   for (const j of jobs.filter(j => topics.includes(j.topic) || j.topic === revised)) {
     const detail = await request(root+'/jobs/'+encodeURIComponent(j.id));
@@ -88,6 +93,80 @@ async function main() {
   }
 }
 main().catch(()=>{console.log('Operation incomplete. No automatic retries.');process.exitCode=1;});
+
+async function collect(jobs, original) {
+  const recipient = createPublicKey({key:Buffer.from(process.env.EVIDENCE_PUBLIC_KEY, 'base64'),format:'der',type:'spki'});
+  requireValue(recipient.asymmetricKeyType === 'rsa' && recipient.asymmetricKeyDetails.modulusLength >= 3072, 'recipient');
+  const ids = [
+    '07a8a7db531740a598f3cc7a8e5d203e', '80649919a7ad42a1a8afc3acbe68f822', '1973cc42ec1c4c2a9ea21ae847e03bc1',
+    'e6cf9e27f91c42358bf6066ed7f58eb5', 'e70a39072a7f4e4b9dee77ad37f3f692', 'f73c3f14144b4465983a8620debaac60',
+    'e0128100de3745dcbd2c7a3306303d72',
+  ];
+  const drafts = ids.map((id, i) => {
+    const job = jobs.find(j => j.id === id);
+    requireValue(job?.kind === 'reading_part_a_write' && job.part === (i === 6 ? 'C' : 'ABC'[i%3]) &&
+      job.topic === (i === 6 ? 'Revision of ' + original.title : topics[i]), 'draft identity');
+    return job;
+  });
+  const listening = root+'/listening';
+  const trials = ['2f77407937cb4691babba86f4bd66319','4017e4f314204f1dae628e58eba20243','9f29b40de23f424482b0a113b764bf89'];
+  const listeningJobs = (await request(listening+'/jobs')).items;
+  const evidence = { original, parts: {}, sources: {}, calls: [], jobs: [] };
+  for (const job of [...drafts,...listeningJobs.filter(j => trials.includes(j.resultAssetVersionId))]) {
+    const {steps, spentUsd} = await request(root+'/jobs/'+job.id);
+    evidence.jobs.push({id:job.id, steps, spentUsd, status:job.status, version:job.resultAssetVersionId});
+  }
+  const to = new Date().toISOString();
+  for (let skip = 0; ; ) {
+    const page = await request(root+'/ledger/calls?from=2026-12-18T00:00:00Z&to='+to+'&take=200&skip='+skip);
+    for (const c of page.items.filter(c => ids.includes(c.jobId) || jobs.some(j => j.id === c.jobId && topics.includes(j.topic)))) {
+      const {id, jobId, stepName, provider, model, funding, estimatedCostUsd, actualChargeUsd, fallbackServed, outcome, errorCode, stopReason} = c;
+      evidence.calls.push({id, jobId, stepName, provider, model, funding, estimatedCostUsd, actualChargeUsd, fallbackServed, outcome, errorCode, stopReason});
+    }
+    skip += page.items.length;
+    if (skip >= page.total || !page.items.length) break;
+  }
+  evidence.listeningJobs = listeningJobs.map(({id,part,status,resultAssetVersionId}) => ({id,part,status,resultAssetVersionId}));
+  evidence.audioRuns = (await request(listening+'/audio')).items.length;
+  for (const skill of ['reading','listening']) {
+    const {files} = await request(root+'/'+skill+'/source');
+    evidence.sources[skill] = files.map(({name,sha256,sizeBytes}) => ({name,sha256,sizeBytes}));
+    const versions = skill === 'reading' ? drafts.map(j => j.resultAssetVersionId) : trials;
+    for (const id of versions.filter(Boolean)) {
+      const path = root+'/'+skill+'/versions/'+encodeURIComponent(id)+'/export?audience=';
+      const part = evidence.parts[id] = {};
+      for (const audience of ['candidate','tutor']) {
+        part[audience] = await request(path+audience+'&format=json');
+        part[audience+'Pdf'] = await request(path+audience+'&format=pdf');
+      }
+      const {questions} = part.candidate;
+      part.blind = {questions};
+      part.solver = {questions, texts:part.tutor.paper.texts.map(({label,title,body}) => ({label,title,body}))};
+    }
+  }
+  if (action === 'assemble-first') {
+    const first = drafts.slice(0,3);
+    requireValue(first.every((j,i) => j.status === 'completed' &&
+      evidence.parts[j.resultAssetVersionId]?.candidate.questions.length === [20,6,16][i]), 'first paper');
+    const [versionA,versionB,versionC] = first.map(j => j.resultAssetVersionId);
+    const result = await api('/draft-paper',{versionA,versionB,versionC});
+    const path = '/v1/admin/papers/'+encodeURIComponent(result.paperId);
+    evidence.assembly = {result, versionA, versionB, versionC, paper:await request(path),
+      structure:await request(path+'/reading/structure'), validation:await request(path+'/reading/validate')};
+    const {paper,structure} = evidence.assembly;
+    requireValue(paper.candidateVisible === false && paper.status === 'Draft', 'hidden draft');
+    requireValue(structure.paperId === result.paperId && structure.parts.length === 3 &&
+      structure.parts.every((p,i) => p.questions.length === [20,6,16][i]), 'stored questions');
+    console.log('assembled',0,result.paperId,result.created,result.issues.length);
+  }
+  const key = randomBytes(32);
+  const iv = randomBytes(12);
+  const cipher = createCipheriv('aes-256-gcm', key, iv);
+  const data = Buffer.concat([cipher.update(JSON.stringify(evidence)), cipher.final()]);
+  const wrapped = publicEncrypt({key:recipient,oaepHash:'sha256'}, key);
+  writeFileSync('draft-evidence.enc.json', JSON.stringify({key:wrapped.toString('base64'),iv:iv.toString('base64'),
+    tag:cipher.getAuthTag().toString('base64'),data:data.toString('base64')}));
+}
 
 async function advance(jobs, edits) {
   function match(topic, kind) {
