@@ -10,6 +10,12 @@ Last updated: 2026-12-19
   Verified evidence is `VERIFICATION.md` (machine-written — never hand-edit it).
 - Do not paste historical ledgers here. Older history lives in git (`git log -- PROGRESS.md`).
 
+## Reading and Listening factory evidence (2026-12-19)
+
+- Deployment 50517149301 protected Part A sources and practice access, aligned multiple review responses and added tutor scoring sheets. Deployment 50518115842 includes the dependency and build repairs.
+- Private register now covers 394 rules. The four clean media digests match. The 12 earlier exports cover 125 pages. New outputs and real device behavior are not tested - owner QA.
+- No paper released or commissioned. Keep R1 and R2 separate pending independent review. Obtain the missing priority list, cost records, source and media evidence and specialist approval.
+
 ## Reading booklet and review evidence (2026-12-19)
 
 - Deployment 50474008352 aligned the Admin response summaries and tutor labels. Run 50474506318 showed one remaining print overflow.

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-12-19T10:21:40Z",
+  "updated": "2026-12-19T19:29:25Z",
   "statuses": [
     "pending",
     "in_progress",
@@ -22,7 +22,8 @@
         "Reading intake 50456461141, deployment 50457294905 and readback 50471616045. Both papers in review, all 84 questions hidden, no sign-offs. Reviewer assignments and independent evidence required.",
         "50472617473 saved four separate Reading versions with six edits. Use R2 packets for fresh independent review. The earlier submitted assemblies are unchanged.",
         "Deployments 50474008352 and 50475235696. Readback 50475658333 confirmed six held versions, no signatures and corrected two-page booklets. Owner response register DEC-101 to DEC-105 outstanding.",
-        "Listening trial edits 50445132411 and 50446022638 remain on hold. Independent reviews, provider reconciliation, verified sources and two new Listening papers outstanding."
+        "Listening trial edits 50445132411 and 50446022638 remain on hold. Independent reviews, provider reconciliation, verified sources and two new Listening papers outstanding.",
+        "Factory deployment 50517149301 and follow-up 50518115842 live. 394 rules indexed, four approved recordings matched by digest. The 49 named priorities, independent rebuild evidence, rights and reviewer assignments remain open. New tutor outputs require owner QA."
       ],
       "files": ["docs/ai-command-centre/02-REQUIREMENTS-REGISTER.md"]
     },
