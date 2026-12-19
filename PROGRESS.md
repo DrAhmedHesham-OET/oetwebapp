@@ -1,6 +1,6 @@
 # PROGRESS — Durable Checkpoint Ledger
 
-Last updated: 2026-11-30
+Last updated: 2026-12-19
 
 ## How this file works
 
@@ -9,6 +9,12 @@ Last updated: 2026-11-30
 - **This is not the current run's memory.** That is `SESSION_STATE.md` + `TASKS.json`.
   Verified evidence is `VERIFICATION.md` (machine-written — never hand-edit it).
 - Do not paste historical ledgers here. Older history lives in git (`git log -- PROGRESS.md`).
+
+## Reading and Listening draft safeguards (2026-12-19)
+
+- Live 1f46babdc, Build images 50439914971 and Deploy production 50440486621. The watcher verified both blue images.
+- All-part corrections, writer checkpoints, source and pattern checks. The supervised window closed and the temporary workflow was retired.
+- Independent acceptance blocked. See RL-01. No learner release. Not tested - owner QA.
 
 ## Active checkpoint - Study Plan 404 tasks, empty plans, dead learner links and 0/500 live (2026-11-30)
 

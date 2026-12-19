@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-12-14T20:07:01.412Z",
+  "updated": "2026-12-19T04:01:23Z",
   "statuses": [
     "pending",
     "in_progress",
@@ -11,11 +11,15 @@
     {
       "id": "RL-01",
       "title": "Reading and Listening factory validation and acceptance",
-      "status": "in_progress",
+      "status": "blocked",
       "owner": "reading-listening",
       "blockedBy": [],
       "verify": "Build images, Deploy production and independent review evidence",
-      "evidence": [],
+      "evidence": [
+        "Corrections and activation safeguards deployed in 50438657169 and 50438855735. Both factories planned with no outstanding jobs.",
+        "Source and answer-pattern controls deployed in 50440486621. Serving images verified on blue.",
+        "One hidden assembly. Independent evidence, failed writer recovery and verified audio sources outstanding."
+      ],
       "files": ["docs/ai-command-centre/02-REQUIREMENTS-REGISTER.md"]
     },
     {
