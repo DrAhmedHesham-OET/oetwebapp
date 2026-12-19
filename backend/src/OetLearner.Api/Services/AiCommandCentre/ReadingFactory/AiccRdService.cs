@@ -46,8 +46,8 @@ public interface IAiccRdService
     Task<string> AcceptAsync(string skill, string planJobId, string? blueprintJson, AiccActor actor, CancellationToken ct);
     Task<string> CorrectAsync(string skill, string versionId, JsonArray edits, AiccActor actor, CancellationToken ct, bool legacyPartC = false);
     Task<JsonObject> PassagesAsync(string jobId, AiccActor actor, CancellationToken ct);
-    Task<string> SaveEditAsync(AiccRdEditRequest input, AiccActor actor, CancellationToken ct);
-    Task<List<AiccRdEditView>> EditsAsync(CancellationToken ct);
+    Task<string> SaveEditAsync(string skill, AiccRdEditRequest input, AiccActor actor, CancellationToken ct);
+    Task<List<AiccRdEditView>> EditsAsync(string skill, CancellationToken ct);
     Task<IReadOnlyList<AiccRdJobView>> JobsAsync(string skill, CancellationToken ct);
     Task<AiccRdVersionView> VersionAsync(string skill, string versionId, CancellationToken ct);
     Task<AiccRdVersionView> SignOffAsync(string skill, string versionId, AiccRdSignoffBody body, AiccActor actor, CancellationToken ct);
@@ -202,7 +202,7 @@ public sealed class AiccRdService(
         var part = AiccRdReport.PartOf(paper);
         if (part.Skill != skill || (legacyPartC && part != AiccRdPart.C))
             throw Fail("Choose a draft for this skill and part.");
-        var saved = !legacyPartC && skill == AiccSkills.Reading && edits is { Count: 0 } ? await SavedAsync(versionId, ct) : null;
+        var saved = !legacyPartC && edits is { Count: 0 } ? await SavedAsync(versionId, ct) : null;
         if (saved is null) ApplyEdits(paper, part, edits, legacyPartC);
         else if (saved.Parent is { } parent)
         {
@@ -320,21 +320,23 @@ public sealed class AiccRdService(
     }
 
     internal const string EditKind = "reading_editorial_draft";
+    private const string ListeningEditKind = "listening_editorial_draft";
     internal static string RecoveryId(string jobId) => AiccHash.Sha256Hex("reading-recovery:" + jobId);
 
     private async Task<AiccRdSavedEdit?> SavedAsync(string id, CancellationToken ct)
     {
-        var json = await db.AiccDocuments.AsNoTracking().Where(d => d.Kind == EditKind && d.RefId == id)
+        var json = await db.AiccDocuments.AsNoTracking().Where(d => (d.Kind == EditKind || d.Kind == ListeningEditKind) && d.RefId == id)
             .Select(d => d.BodyJson).SingleOrDefaultAsync(ct);
         return JsonSupport.Deserialize<AiccRdSavedEdit?>(json, null);
     }
 
-    public async Task<List<AiccRdEditView>> EditsAsync(CancellationToken ct)
+    public async Task<List<AiccRdEditView>> EditsAsync(string skill, CancellationToken ct)
     {
+        var kind = AiccRd.IsListening(skill) ? ListeningEditKind : EditKind;
         var rows = await (from d in db.AiccDocuments.AsNoTracking()
                           join v in db.AiccAssetVersions.AsNoTracking() on d.RefId equals v.Id
                           join a in db.AiccAssets.AsNoTracking() on v.AssetId equals a.Id
-                          where d.Kind == EditKind && !a.IsArchived && a.Skill == AiccSkills.Reading
+                          where d.Kind == kind && !a.IsArchived && a.Skill == skill
                           orderby d.CreatedAt descending
                           select new { v.Id, a.AssetType, a.Title, d.CreatedAt }).ToListAsync(ct);
         return rows.Select(x => new AiccRdEditView(x.Id, x.AssetType[^1..].ToUpperInvariant(), x.Title, x.CreatedAt)).ToList();
@@ -360,12 +362,15 @@ public sealed class AiccRdService(
         };
     }
 
-    public async Task<string> SaveEditAsync(AiccRdEditRequest input, AiccActor actor, CancellationToken ct)
+    public async Task<string> SaveEditAsync(string skill, AiccRdEditRequest input, AiccActor actor, CancellationToken ct)
     {
-        RequireEditor(actor, AiccSkills.Reading);
+        RequireEditor(actor, skill);
+        var listening = AiccRd.IsListening(skill);
+        var kind = listening ? ListeningEditKind : EditKind;
+        if (listening && input.FailedJobId is not null) throw Fail("Choose a saved Listening draft.");
         if ((input.VersionId is null) == (input.FailedJobId is null) || input.Edits is not { Count: > 0 })
             throw Fail("Choose a single source and include the edited questions.");
-        var pack = await source.LoadAsync(AiccSkills.Reading, ct);
+        var pack = await source.LoadAsync(skill, ct);
         return await tx.RunAsync(async () =>
         {
             JsonObject paper;
@@ -393,23 +398,24 @@ public sealed class AiccRdService(
             }
             else
             {
-                var original = await DraftVersionAsync(AiccSkills.Reading, input.VersionId!, ct);
+                var original = await DraftVersionAsync(skill, input.VersionId!, ct);
                 paper = ParseObject(original.ContentJson) ?? throw Fail("The source draft is unreadable.");
                 bundle = original.Version.SourceBundleId;
-                blueprint = await BlueprintAsync(input.VersionId!, AiccRd.WriteJob, ct);
+                blueprint = await BlueprintAsync(input.VersionId!, listening ? AiccRd.ListeningWriteJob : AiccRd.WriteJob, ct);
             }
             var part = AiccRdReport.PartOf(paper);
-            if (part.Listening || !AiccRdBlueprint.Usable(blueprint, part)) throw Fail("The Reading blueprint is missing.");
+            if (part.Skill != skill || !AiccRdBlueprint.Usable(blueprint, part))
+                throw Fail($"Choose a {AiccRd.Name(skill)} draft with a complete blueprint.");
             ApplyEdits(paper, part, input.Edits, false);
             paper["previous_version"] = input.VersionId;
             paper["release_status"] = "DRAFT - NOT APPROVED";
             AiccRdValidateStep.RecordCost(paper, 0, 0, 0, 0, 0);
             var json = paper.ToJsonString();
-            var key = input.FailedJobId is { } failed ? RecoveryId(failed) : AiccHash.Sha256Hex($"reading-edit:{input.VersionId}:{json}");
-            var prior = await db.AiccDocuments.AsNoTracking().SingleOrDefaultAsync(d => d.Id == key && d.Kind == EditKind, ct);
+            var key = input.FailedJobId is { } failed ? RecoveryId(failed) : AiccHash.Sha256Hex($"{skill}-edit:{input.VersionId}:{json}");
+            var prior = await db.AiccDocuments.AsNoTracking().SingleOrDefaultAsync(d => d.Id == key && d.Kind == kind, ct);
             if (prior?.RefId is { } version)
             {
-                var existing = await DraftVersionAsync(AiccSkills.Reading, version, ct);
+                var existing = await DraftVersionAsync(skill, version, ct);
                 if (!JsonNode.DeepEquals(paper, JsonNode.Parse(existing.ContentJson)))
                     throw Fail("The failed job already has an editorial draft. Open that version to revise it.");
                 return version;
@@ -417,17 +423,17 @@ public sealed class AiccRdService(
             var (verdict, checks, matrix) = AiccRdReport.Evaluate(paper, blueprint, pack[AiccRdFiles.Rules], pack[AiccRdFiles.PaperSchema]);
             if (verdict == AiccRdReport.Fail) throw Fail(string.Join(" ", checks.Where(c => c.Result == AiccRdReport.Fail).Select(c => c.Detail)));
             var title = "Editorial draft · " + Str(paper, "title");
-            var detail = await assets.CreateAssetAsync(new AiccCreateAssetRequest(AiccSkills.Reading, null, part.AssetType,
+            var detail = await assets.CreateAssetAsync(new AiccCreateAssetRequest(skill, null, part.AssetType,
                 null, null, title[..Math.Min(title.Length, 256)], json, bundle, matrix.FirstOrDefault()?.Version, false), actor, ct);
             var id = detail.Versions.Single().Id;
             var result = new AiccRdResult(detail.Asset.Id, id, AiccRdReport.Hold, checks, matrix);
             var now = DateTimeOffset.UtcNow;
             db.AiccDocuments.Add(new AiccDocument
             {
-                Id = key, Kind = EditKind, RefId = id, Status = result.Verdict, CreatedBy = actor.Id, CreatedAt = now, UpdatedAt = now,
+                Id = key, Kind = kind, RefId = id, Status = result.Verdict, CreatedBy = actor.Id, CreatedAt = now, UpdatedAt = now,
                 BodyJson = JsonSupport.Serialize(new AiccRdSavedEdit(blueprint!, result, input.VersionId, input.FailedJobId)),
             });
-            await audit.AppendAsync(actor, "reading.editorial_draft", "asset_version", id, null,
+            await audit.AppendAsync(actor, $"{skill}.editorial_draft", "asset_version", id, null,
                 new { input.VersionId, input.FailedJobId, count = input.Edits.Count }, null, ct);
             await db.SaveChangesAsync(ct);
             return id;

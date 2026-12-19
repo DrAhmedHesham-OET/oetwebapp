@@ -489,13 +489,11 @@ function ResultCard({ skill, versionId, reloadJobs, onSaved, editorial }: { skil
                   <textarea className={`${fieldClass} mt-1 h-40 font-mono`} value={corrections} onChange={(event) => setCorrections(event.target.value)} />
                 </label>
                 <p>Include number, revised, evidence, rationale, distractors and the updated evidence_record for each edit. In positions, give the source text_ref, location and quote. Explain the attraction and failure of each wrong answer.</p>
-                {skill === 'reading' ? (
-                  <Button variant="outline" disabled={!!busy || !corrections.trim()} onClick={() => void act('save', 'Saved for review.', async () => {
-                    const edits: unknown = JSON.parse(corrections);
-                    if (!Array.isArray(edits)) throw new Error('Enter a JSON array of changed questions.');
-                    onSaved((await api.saveEdit({ versionId, edits })).versionId);
-                  })}>Save draft without paid checks</Button>
-                ) : null}
+                <Button variant="outline" disabled={!!busy || !corrections.trim()} onClick={() => void act('save', 'Saved for review.', async () => {
+                  const edits: unknown = JSON.parse(corrections);
+                  if (!Array.isArray(edits)) throw new Error('Enter a JSON array of changed questions.');
+                  onSaved((await api.saveEdit({ versionId, edits })).versionId);
+                })}>Save draft without paid checks</Button>
                 <p>Rechecking runs two paid checks. The original stays unchanged.</p>
                 <Button disabled={!!busy || (!editorial && !corrections.trim())} onClick={() => void act('correct', 'Recheck requested. Follow its progress in Jobs.', async () => {
                   const edits: unknown = JSON.parse(corrections.trim() || '[]');

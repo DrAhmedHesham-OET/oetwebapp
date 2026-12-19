@@ -1,12 +1,7 @@
-name: Reading editorial recovery
+name: Listening trial edits
 on:
   workflow_dispatch:
     inputs:
-      action:
-        type: choice
-        required: true
-        options: [recover, assemble]
-        default: recover
       evidence_public_key:
         description: Base64 SPKI public key only
         type: string
@@ -25,14 +20,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Process the authorised Reading drafts
+      - name: Process the authorised Listening trial drafts
         env:
           OET_ADMIN_EMAIL: ${{ secrets.OET_ADMIN_EMAIL }}
           OET_ADMIN_PASSWORD: ${{ secrets.OET_ADMIN_PASSWORD }}
-          READING_PACKET: ${{ secrets.READING_R26_EDIT_GZIP }}
-          ACTION: ${{ inputs.action }}
+          LISTENING_PACKET: ${{ secrets.LISTENING_TRIAL_EDIT_GZIP }}
           EVIDENCE_PUBLIC_KEY: ${{ inputs.evidence_public_key }}
-        run: node scripts/reading/editorial-recovery.mjs
+        run: node scripts/reading/listening-trial-edits.mjs
       - uses: actions/upload-artifact@v4
         if: always() && github.actor == github.repository_owner
         with:
@@ -40,4 +34,3 @@ jobs:
           path: draft-evidence.enc.json
           retention-days: 1
           if-no-files-found: error
-

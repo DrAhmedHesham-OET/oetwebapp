@@ -50,7 +50,7 @@ public static class AiccReadingEndpoints
             .WithAdminWrite("AdminSystemAdmin");
 
         r.MapGet("/jobs", async (IAiccRdService svc, CancellationToken ct) => Results.Ok(new
-            { items = await svc.JobsAsync(skill, ct), drafts = skill == AiccSkills.Reading ? await svc.EditsAsync(ct) : null }))
+            { items = await svc.JobsAsync(skill, ct), drafts = await svc.EditsAsync(skill, ct) }))
             .WithAdminRead("AdminAiccReview");
 
         if (skill == AiccSkills.Reading)
@@ -60,10 +60,10 @@ public static class AiccReadingEndpoints
                     http.Response.Headers.CacheControl = "private, no-store";
                     return Results.Ok(await svc.PassagesAsync(jobId, AiccActor.FromPrincipal(http.User), ct));
                 }).WithAdminRead("AdminAiccEdit");
-            r.MapPost("/editorial-drafts", async (AiccRdEditRequest body, HttpContext http, IAiccRdService svc, CancellationToken ct) =>
-                    Results.Ok(new { versionId = await svc.SaveEditAsync(body, AiccActor.FromPrincipal(http.User), ct) }))
-                .WithAdminWrite("AdminAiccEdit");
         }
+        r.MapPost("/editorial-drafts", async (AiccRdEditRequest body, HttpContext http, IAiccRdService svc, CancellationToken ct) =>
+                Results.Ok(new { versionId = await svc.SaveEditAsync(skill, body, AiccActor.FromPrincipal(http.User), ct) }))
+            .WithAdminWrite("AdminAiccEdit");
 
         r.MapPost("/plan", async (AiccRdCommission body, HttpContext http, IAiccRdService svc, CancellationToken ct)
                 => Results.Ok(new { jobId = await svc.PlanAsync(skill, body, AiccActor.FromPrincipal(http.User), ct) }))
