@@ -145,6 +145,11 @@ public static partial class Tunables
         "On: when Dr Ahmed Hesham's Personal Writing or a mentor's Speaking assessment is published before the whole Mock is complete, the candidate gets a short 'your assessment is ready' e-mail with a dashboard link (no score in the e-mail). Off: the score still appears on the dashboard.",
         true);
 
+    public static readonly Tunable<bool> MockExamsLegacyVerifiedBundleGate = Bool(
+        "mockexams.legacy_verified_bundle_gate", AreaMockExams, "Legacy mocks: verified bundles only",
+        "Off by default so every published legacy mock bundle keeps opening exactly as before. On: the legacy /mocks page lists and starts only a published bundle whose quality status is approved, whose source is not needs_review, and whose sections all point to published content papers. Enable after the owner QA and the per-bundle source/quality readback.",
+        false);
+
     public static readonly Tunable<string> MockExamsAppBaseUrl = Text(
         "mockexams.app_base_url", AreaMockExams, "App address in e-mails",
         "Base address used for dashboard links in Mock Exam e-mails.",

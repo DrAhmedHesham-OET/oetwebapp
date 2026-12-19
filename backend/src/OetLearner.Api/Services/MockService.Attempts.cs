@@ -72,6 +72,10 @@ public sealed partial class MockService
             .OrderByDescending(x => x.Priority)
             .ThenBy(x => x.Title)
             .ToListAsync(ct);
+        if (LegacyVerifiedBundleGateEnabled)
+        {
+            bundles = bundles.Where(IsVerifiedLegacyBundle).ToList();
+        }
 
         var attempts = await db.MockAttempts.AsNoTracking()
             // Mock Exam Centre attempts live in the Centre (/mock-exams), never in the practice Mocks history.
@@ -249,6 +253,10 @@ public sealed partial class MockService
             .OrderByDescending(x => x.Priority)
             .ThenBy(x => x.Title)
             .ToListAsync(ct);
+        if (LegacyVerifiedBundleGateEnabled)
+        {
+            bundles = bundles.Where(IsVerifiedLegacyBundle).ToList();
+        }
 
         var professions = await db.Professions.AsNoTracking()
             .OrderBy(x => x.SortOrder)

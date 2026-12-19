@@ -3,6 +3,7 @@ using OetLearner.Api.Contracts;
 using OetLearner.Api.Data;
 using OetLearner.Api.Domain;
 using OetLearner.Api.Services.Billing;
+using OetLearner.Api.Services.TunableConfig;
 
 namespace OetLearner.Api.Services;
 
@@ -41,6 +42,17 @@ public sealed partial class MockService(
     private IQueryable<MockBundle> QueryPublishedBundles()
         => db.MockBundles.AsNoTracking().Where(x => x.Status == ContentStatus.Published);
 
+    private static bool LegacyVerifiedBundleGateEnabled => Tunables.MockExamsLegacyVerifiedBundleGate.Value;
+
+    /// <summary>DEC-024 option A gate: a legacy mock bundle opens only when its source, quality and every section's
+    /// content paper are verified. Off by default; existing owner-accepted mocks are untouched until an admin enables it.</summary>
+    internal static bool IsVerifiedLegacyBundle(MockBundle bundle)
+        => bundle.Status == ContentStatus.Published
+           && string.Equals(bundle.QualityStatus, MockQualityStatuses.Approved, StringComparison.OrdinalIgnoreCase)
+           && !string.Equals(bundle.SourceStatus, MockSourceStatuses.NeedsReview, StringComparison.OrdinalIgnoreCase)
+           && bundle.Sections.Count > 0
+           && bundle.Sections.All(section => section.ContentPaper is { Status: ContentStatus.Published });
+
     private async Task<MockBundle> ResolvePublishedBundleAsync(string? bundleId, string mockType, string? subtest, string profession, CancellationToken ct)
     {
         var query = db.MockBundles
@@ -66,7 +78,9 @@ public sealed partial class MockService(
         // Master Catalogue §7 profession isolation: never fall back to another
         // profession's bundle. Only universal bundles (all-professions or
         // unscoped) may serve a learner whose exact profession has no bundle.
-        var bundle = candidates.FirstOrDefault(x => x.AppliesToAllProfessions || x.ProfessionId == null || x.ProfessionId == profession);
+        var gate = LegacyVerifiedBundleGateEnabled;
+        var bundle = candidates.FirstOrDefault(x => (x.AppliesToAllProfessions || x.ProfessionId == null || x.ProfessionId == profession)
+            && (!gate || IsVerifiedLegacyBundle(x)));
 
         return bundle ?? throw ApiException.NotFound(
             "mock_bundle_not_found",
