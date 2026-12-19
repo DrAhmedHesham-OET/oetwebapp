@@ -344,7 +344,7 @@ export interface SpLibraryItem {
   isCurrentVersion: boolean;
   isPublished: boolean;
   publishedVersionId: string | null;
-  /** library | mock (mock cards are excluded from the Library release). */
+  /** library | mock | legacy (mock and older/out-of-scope Factory cards are excluded from the Library release). */
   channel: string;
   mockSignals: string[];
   /** published | eligible | held */
@@ -376,6 +376,7 @@ export interface SpLibraryItem {
   licenceOk: boolean;
   licenceReason: string | null;
   spentUsd: number;
+  assetCreatedAt?: string;
   updatedAt: string;
 }
 export interface SpLibraryCount { profession: string; category: string; total: number; eligible: number; held: number; published: number }
@@ -391,6 +392,7 @@ export interface SpLibraryPreview {
   held: number;
   published: number;
   excludedMock: number;
+  excludedLegacy: number;
   note: string;
 }
 export interface SpLibraryPublishItem {

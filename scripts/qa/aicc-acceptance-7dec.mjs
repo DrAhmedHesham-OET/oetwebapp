@@ -5100,18 +5100,22 @@ async function libraryInventory() {
     const sp = await admin.get(`${SP_LIB}/inventory?includeExcluded=true`);
     out.speaking = sp;
     const lib = sp.items.filter((i) => i.channel === 'library');
-    const mock = sp.items.filter((i) => i.channel !== 'library');
+    const mock = sp.items.filter((i) => i.channel === 'mock');
+    const legacy = sp.items.filter((i) => i.channel === 'legacy');
+    const dates = lib.map((i) => String(i.assetCreatedAt ?? i.updatedAt).slice(0, 10)).sort();
     const codes = {};
     for (const i of sp.items) for (const b of i.blockers ?? []) codes[b.code] = (codes[b.code] ?? 0) + 1;
     out.speakingBlockerCodes = codes;
-    check('LI1', `Speaking Factory: ${sp.total} Library card(s) (${lib.length} Library channel, ${mock.length} mock excluded), eligible ${sp.eligible}, published ${sp.published}, held ${sp.held}; blocker codes ${JSON.stringify(codes)}`, sp.total > 0 ? 'INFO' : 'FAIL');
+    out.speakingChannels = { library: lib.length, mock: mock.length, legacy: legacy.length, excludedMock: sp.excludedMock, excludedLegacy: sp.excludedLegacy };
+    check('LI1', `Speaking Factory Library list: ${sp.total} Library card(s) reconciled by asset id and exact version (${lib.length} library channel, ${mock.length} mock excluded, ${legacy.length} older Factory cards outside the Library set; created ${dates[0] ?? '-'}..${dates.at(-1) ?? '-'}), eligible ${sp.eligible}, published ${sp.published}, held ${sp.held}; blocker codes ${JSON.stringify(codes)}`,
+      lib.length === sp.total && sp.total > 0 && lib.every((i) => i.channel === 'library'));
     for (const c of sp.counts) say(`    ${c.profession || '-'} / ${c.category}: total ${c.total}, eligible ${c.eligible}, published ${c.published}, held ${c.held}`);
     const signals = {};
-    for (const i of mock) for (const s of i.mockSignals ?? []) signals[s] = (signals[s] ?? 0) + 1;
-    if (mock.length) say(`    mock exclusion signals: ${JSON.stringify(signals)}`);
+    for (const i of [...mock, ...legacy]) for (const s of i.mockSignals ?? []) signals[s] = (signals[s] ?? 0) + 1;
+    if (mock.length || legacy.length) say(`    mock exclusion signals: ${JSON.stringify(signals)}`);
     const targets = SPEAKING_LIBRARY_TARGETS.map((re) => sp.items.find((i) => re.test(i.title ?? ''))).filter(Boolean);
     out.speakingTargets = targets;
-    targets.forEach((t, idx) => check(`LI2-${idx + 1}`, `Dentistry target ${idx + 1}: asset ${t.assetId} version ${t.versionId} v${t.versionNumber} status ${t.versionStatus}; stage ${t.stage}; eligible ${t.eligible}; blockers [${blockerCodes(t).join(',') || 'none'}]; profession ${t.profession}; category ${t.category}; dialogueTestRequired ${t.dialogueTestRequired}; textTestPassed ${t.textTestPassed}; review ${t.reviewResult ?? t.reviewStatus ?? 'none'}${t.reviewDegraded ? '/degraded' : ''}; audio covered ${t.audioCovered}; exposure ${t.exposureOk}`, 'INFO'));
+    targets.forEach((t, idx) => check(`LI2-${idx + 1}`, `Dentistry target ${idx + 1}: asset ${t.assetId} version ${t.versionId} v${t.versionNumber} status ${t.versionStatus}; channel ${t.channel}; stage ${t.stage}; eligible ${t.eligible}; blockers [${blockerCodes(t).join(',') || 'none'}]; profession ${t.profession}; category ${t.category}; dialogueTestRequired ${t.dialogueTestRequired}; textTestPassed ${t.textTestPassed}; review ${t.reviewResult ?? t.reviewStatus ?? 'none'}${t.reviewDegraded ? '/degraded' : ''}; audio covered ${t.audioCovered}; exposure ${t.exposureOk}`, t.eligible || t.stage === 'published' ? 'PASS' : 'INFO'));
     if (targets.length < 2) check('LI2', `expected both Dentistry target cards in the Speaking inventory; found ${targets.length}`, 'BLOCKED');
     const coverage = await adminTry(`${AICC}/speaking/live-coverage`);
     if (coverage && !coverage.error) {
@@ -5124,6 +5128,15 @@ async function libraryInventory() {
     const mockSets = Array.isArray(sets) ? sets : sets?.mockSets ?? [];
     out.mockSets = { count: mockSets.length, ids: mockSets.map((m) => m.mockSetId ?? m.id) };
     check('LI4', `Speaking mock sets on record: ${mockSets.length} (the Library release never edits or places into any mock set)`, 'INFO');
+    const bulk = await adminTry(`${AICC}/bulk?skill=speaking&take=50`);
+    const batches = Array.isArray(bulk) ? bulk : bulk?.items ?? [];
+    const rows = batches.flatMap((b) => b.items ?? []);
+    const batchAssetIds = new Set(rows.map((i) => i.assetId).filter(Boolean));
+    out.bulkBatches = {
+      count: batches.length, rows: rows.length, distinctAssets: batchAssetIds.size,
+      batches: batches.map((b) => ({ id: b.id, rows: (b.items ?? []).length, createdAt: b.createdAt, updatedAt: b.updatedAt })),
+    };
+    check('LI6', `Speaking bulk batches on record: ${batches.length} batch(es), ${rows.length} row(s), ${batchAssetIds.size} distinct asset id(s); Library release reconciles ${lib.length} Library cards by stable asset id and exact version (batches are not the source of truth)`, lib.length > 0);
   });
   await section('Writing release inventory', async () => {
     const wr = await admin.get(`${WR_RELEASE}/inventory`);

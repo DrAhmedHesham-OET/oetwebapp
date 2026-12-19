@@ -373,11 +373,13 @@ public static class AiccSelfCheck
                 new HashSet<string>([Speaking.AiccSp.DocCardTest]), flaggedRisk: true).Stage == AiccBulkStages.Passed
             && AiccBulkService.StageOf(AiccSkills.Writing, AiccAssetStatuses.Pass, "completed", null, false, 0, none).Stage == AiccBulkStages.Passed,
             "routine reviewed card => passed; flagged disclosure/behaviour risk => dialogue test needed; Writing passed at once");
-        Check("Release rules", "A disclosure or behaviour finding requires the dialogue test; a routine wording suggestion does not",
-            Speaking.AiccSpTestingPolicy.DialogueTestRequired(new Speaking.AiccSpTestingPolicy.FindingFlag[] { new("low", "house_style", "modelAnswer.sentences[0].text", "uses 'also' as a linker") }).Count == 0
+        Check("Release rules", "A disclosure or behaviour finding requires the dialogue test; routine prompt, style or wording comments do not",
+            Speaking.AiccSpTestingPolicy.DialogueTestRequired(new Speaking.AiccSpTestingPolicy.FindingFlag[] { new("low", "other", "interlocutorCard.prompts", "The platform card has three cue prompts and every prompt is kept as a roleplayer task.") }).Count == 0
+            && Speaking.AiccSpTestingPolicy.DialogueTestRequired(new Speaking.AiccSpTestingPolicy.FindingFlag[] { new("low", "language", "[interlocutorCard.background]", "impersonal phrasing is awkward") }).Count == 0
             && Speaking.AiccSpTestingPolicy.DialogueTestRequired(new Speaking.AiccSpTestingPolicy.FindingFlag[] { new("low", AiccFindingCategories.HiddenFactLeak, "candidateCard.tasks[0].text", "a keyword of hidden fact f1 appears") }).Count == 1
-            && Speaking.AiccSpTestingPolicy.DialogueTestRequired(new Speaking.AiccSpTestingPolicy.FindingFlag[] { new("medium", "inconsistency", "interlocutorCard.prompts[0].text", "hints at hidden fact f2") }).Count == 1,
-            "routine finding => optional; flagged leak/behaviour => required");
+            && Speaking.AiccSpTestingPolicy.DialogueTestRequired(new Speaking.AiccSpTestingPolicy.FindingFlag[] { new("high", "inconsistency", "hiddenFacts[0].disclosure", "the disclosure rule contradicts the script") }).Count == 1
+            && Speaking.AiccSpTestingPolicy.DialogueTestRequired(new Speaking.AiccSpTestingPolicy.FindingFlag[] { new("high", "rule_violation", "behaviour.examMode.noCoaching", "Exam Mode must forbid coaching") }).Count == 1,
+            "routine prompt wording => optional; hidden-fact leak, disclosure-rule or behaviour risk => required");
         Check("Release rules", "Writing wording suggestions alone never block clean approval; a material finding or degraded review does",
             AiccWrWordingPolicy.WordingOnlyCleanApproval(AiccAssetStatuses.NeedsRevision, true, false, new (string Severity, string Category, string Explanation)[] { ("medium", "house_style", "contraction") })
             && AiccWrWordingPolicy.WordingOnlyCleanApproval(AiccAssetStatuses.NeedsRevision, true, false, new (string Severity, string Category, string Explanation)[] { ("medium", "language", "American spelling") })
@@ -389,6 +391,13 @@ public static class AiccSelfCheck
             Writing.AiccWrModePolicy.ForProfession("dentistry") == "computer" && Writing.AiccWrModePolicy.ForProfession("occupational-therapy") == "computer"
             && Writing.AiccWrModePolicy.ForProfession("medicine") == "both" && Writing.AiccWrModePolicy.ForProfession("nursing") == "both",
             "allied professions computer-only; Medicine/Nursing both");
+        var spExcluded = new HashSet<string>(["Medicine", "Nursing"], StringComparer.OrdinalIgnoreCase);
+        var spSince = new DateTimeOffset(2026, 12, 8, 0, 0, 0, TimeSpan.Zero);
+        Check("Release rules", "The Speaking Library release lists the Library import set only: older Factory assets and Medicine/Nursing stay out",
+            Speaking.AiccSpLibraryPolicy.InLibrarySource("Dentistry", spSince, spSince, spExcluded)
+            && !Speaking.AiccSpLibraryPolicy.InLibrarySource("Medicine", spSince.AddDays(2), spSince, spExcluded)
+            && !Speaking.AiccSpLibraryPolicy.InLibrarySource("Dentistry", spSince.AddDays(-1), spSince, spExcluded),
+            "10 allied professions since 2026-12-08 in; Medicine/Nursing and earlier assets out");
         Check("Bulk", "Queued and running reviews are shown apart",
             AiccBulkService.StageOf(AiccSkills.Writing, AiccAssetStatuses.InReview, "queued", null, false, 0, none).Stage == AiccBulkStages.Queued
             && AiccBulkService.StageOf(AiccSkills.Writing, AiccAssetStatuses.InReview, "running", null, false, 0, none).Stage == AiccBulkStages.Reviewing,

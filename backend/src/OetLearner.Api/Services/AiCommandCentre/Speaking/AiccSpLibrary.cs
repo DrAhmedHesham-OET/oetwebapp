@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -33,14 +34,14 @@ public sealed record AiccSpLibraryItem(
     string? CardTestStatus, bool TextTestPassed, bool DialogueTestRequired, IReadOnlyList<string> DialogueTestReasons,
     bool ReviewCurrent, string? ReviewStatus, string? ReviewResult, bool ReviewDegraded, AiccSpFindingsSummary OpenFindings,
     string ValidationState, bool AudioCovered, int AudioHave, int AudioNeeded, string AudioRoute, string? AudioBlocker,
-    bool ExposureOk, bool LicenceOk, string? LicenceReason, decimal SpentUsd, DateTimeOffset UpdatedAt);
+    bool ExposureOk, bool LicenceOk, string? LicenceReason, decimal SpentUsd, DateTimeOffset UpdatedAt, DateTimeOffset AssetCreatedAt = default);
 
 public sealed record AiccSpLibraryCount(string Profession, string Category, int Total, int Eligible, int Held, int Published);
 
 public sealed record AiccSpLibraryPreview(
     DateTimeOffset GeneratedAt, string Route, bool AudioRequired, int NeededPerProfession,
     IReadOnlyList<AiccSpLibraryItem> Items, IReadOnlyList<AiccSpLibraryCount> Counts,
-    int Total, int Eligible, int Held, int Published, int ExcludedMock, string Note);
+    int Total, int Eligible, int Held, int Published, int ExcludedMock, int ExcludedLegacy, string Note);
 
 public sealed record AiccSpLibraryPublishItem(
     string AssetId, string VersionId, string Title, string Profession, string Category, bool Ok, bool AlreadyPublished,
@@ -76,16 +77,26 @@ public static class AiccSpTestingPolicy
 {
     public sealed record FindingFlag(string Severity, string Category, string Anchor, string Explanation);
 
-    private static readonly string[] Anchors =
-    [
-        "hiddenfacts", "disclosure", "behaviour", "behavior", "examMode", "prohibitedactions", "persona.openingline",
-        "persona.ending", "persona.safetynet", "interlocutorcard.prompts", "interlocutorcard.background", "roleplayer", "prompt",
-    ];
-
-    private static readonly string[] Terms =
-    [
-        "hidden fact", "disclos", "coach", "trigger topic", "behaviour", "behavior", "role-player", "roleplayer", "leak", "rehears",
-    ];
+    /// <summary>A finding demands the dialogue ("Test this card" text) test only when it reports a real disclosure or behaviour risk:
+    /// a hidden-fact leak of any severity (category <c>hidden_fact_leak</c>), a behaviour rule violation on Exam Mode, or a critical/high
+    /// inconsistency about a hidden fact's disclosure rule or the opening line. Wording, length, ambiguity, low prompt-note or style
+    /// comments are routine and never require it (owner handoff, 19 Dec 2026).</summary>
+    private static bool IsDisclosureOrBehaviourRisk(string severity, string category, string anchor)
+    {
+        var sev = severity.Trim().ToLowerInvariant();
+        var cat = category.Trim().ToLowerInvariant();
+        var where = anchor.Trim().Trim('[', ']').ToLowerInvariant();
+        if (cat == AiccFindingCategories.HiddenFactLeak) return true;
+        if (cat == "rule_violation" && (where.Contains("behaviour.exammode", StringComparison.Ordinal) || where.Contains("behavior.exammode", StringComparison.Ordinal)))
+            return true;
+        if ((sev is AiccSeverities.Critical or AiccSeverities.High) && cat == "inconsistency"
+            && (where.Contains("hiddenfacts", StringComparison.Ordinal) && where.Contains(".disclosure", StringComparison.Ordinal)
+                || where.Contains("persona.openingline", StringComparison.Ordinal)
+                || where.Contains("behaviour.exammode", StringComparison.Ordinal)
+                || where.Contains("behavior.exammode", StringComparison.Ordinal)))
+            return true;
+        return false;
+    }
 
     public static IReadOnlyList<string> DialogueTestRequired(IEnumerable<FindingFlag> flags)
     {
@@ -93,13 +104,7 @@ public static class AiccSpTestingPolicy
         foreach (var f in flags)
         {
             if (string.IsNullOrWhiteSpace(f.Category) && string.IsNullOrWhiteSpace(f.Anchor)) continue;
-            var category = (f.Category ?? "").Trim().ToLowerInvariant();
-            var anchor = (f.Anchor ?? "").Trim().ToLowerInvariant();
-            var text = (f.Explanation ?? "").ToLowerInvariant();
-            var flagged = category == AiccFindingCategories.HiddenFactLeak
-                          || Anchors.Any(a => anchor.Contains(a, StringComparison.Ordinal))
-                          || Terms.Any(t => text.Contains(t, StringComparison.Ordinal));
-            if (!flagged) continue;
+            if (!IsDisclosureOrBehaviourRisk(f.Severity, f.Category, f.Anchor)) continue;
             var where = string.IsNullOrWhiteSpace(f.Anchor) ? "" : $" at {f.Anchor}";
             var line = $"{f.Severity} {f.Category}{where}: {Clip(f.Explanation, 200)}".Trim();
             if (!reasons.Contains(line, StringComparer.Ordinal)) reasons.Add(line);
@@ -234,7 +239,8 @@ public sealed class AiccSpLibraryService(
         HashSet<string> MockContentIds,
         Dictionary<string, int> CoverageByProfession,
         Dictionary<string, decimal> Spent,
-        string Route, bool AudioRequired, int Needed, bool ExposureOk, string ExposureProblem);
+        string Route, bool AudioRequired, int Needed, bool ExposureOk, string ExposureProblem,
+        DateTimeOffset LibrarySinceUtc, IReadOnlySet<string> ExcludedLibraryProfessions);
 
     private async Task<AiccSpLibraryPreview> BuildPreviewAsync(List<(AiccAsset Asset, AiccAssetVersion Version)> rows, bool includeExcluded, CancellationToken ct)
     {
@@ -357,15 +363,18 @@ public sealed class AiccSpLibraryService(
         var exposure = AiccSpExposureCheck.Run();
         var exposureProblem = exposure.AllPass ? "" : string.Join(" | ", exposure.Rows.Where(x => !x.Pass).Select(x => x.Surface + ": " + x.Note).Take(3));
 
+        var sinceUtc = AiccSpLibraryPolicy.LibraryScopeSince();
+        var excludedProfessions = AiccSpLibraryPolicy.ExcludedProfessions();
         var context = new EvalContext(findings, latestReviews, latestChecks, approvals, links, cardsById, textStatus, textPassed,
             latestLiveStatusAt, latestLivePassed, mockContentIds, coverageCache, spent, route, Tunables.AiccSpLiveTestRequired.Value, needed,
-            exposure.AllPass, exposureProblem);
+            exposure.AllPass, exposureProblem, sinceUtc, excludedProfessions);
 
         var evaluated = new List<AiccSpLibraryItem>();
         foreach (var (asset, version) in rows)
             evaluated.Add(await EvaluateAsync(asset, version, context, ct));
 
-        var mockCount = evaluated.Count(x => x.Channel != AiccSpLibraryPolicy.Library);
+        var mockCount = evaluated.Count(x => x.Channel == AiccSpLibraryPolicy.Mock);
+        var legacyCount = evaluated.Count(x => x.Channel == AiccSpLibraryPolicy.Legacy);
         var shown = includeExcluded ? evaluated : evaluated.Where(x => x.Channel == AiccSpLibraryPolicy.Library).ToList();
         var counts = shown
             .Where(x => x.Channel == AiccSpLibraryPolicy.Library)
@@ -377,7 +386,7 @@ public sealed class AiccSpLibraryService(
         return new AiccSpLibraryPreview(
             DateTimeOffset.UtcNow, route, context.AudioRequired, needed, shown, counts, library.Count,
             library.Count(x => x.Eligible), library.Count(x => !x.Eligible && x.Stage != "published"),
-            library.Count(x => x.Stage == "published"), mockCount,
+            library.Count(x => x.Stage == "published"), mockCount, legacyCount,
             "Preview and exact blockers from the Factory's own records: no content is regenerated, no paid check is re-run and only eligible cards are released. "
             + "A released card goes to the candidate Speaking practice library only (the speaking_card target); it is never placed in a mock set.");
     }
@@ -425,13 +434,18 @@ public sealed class AiccSpLibraryService(
         }
         else category = "Other Cards";
 
-        // Mock / Library classification (the release is for candidate practice Library cards only).
+        // Mock / Library classification (the release is for candidate practice Library cards only). The 100-card Library import set
+        // is the Library channel; older pre-import Factory assets and Medicine/Nursing are kept out as legacy; mock cards are never released.
         var signals = new List<string>();
         if (MockTitle(asset.Title)) signals.Add("title_mentions_mock");
         if (MockTitle(asset.Topic ?? "")) signals.Add("topic_mentions_mock");
         if (MockTitle(cardType)) signals.Add("card_type_mentions_mock");
         if (contentItemId.Length > 0 && ctx.MockContentIds.Contains(contentItemId)) signals.Add("linked_to_speaking_mock_set");
-        var channel = signals.Count == 0 ? AiccSpLibraryPolicy.Library : AiccSpLibraryPolicy.Mock;
+        var channel = signals.Count > 0
+            ? AiccSpLibraryPolicy.Mock
+            : AiccSpLibraryPolicy.InLibrarySource(profession, asset.CreatedAt, ctx.LibrarySinceUtc, ctx.ExcludedLibraryProfessions)
+                ? AiccSpLibraryPolicy.Library
+                : AiccSpLibraryPolicy.Legacy;
 
         var published = version.Status == AiccAssetStatuses.Published && asset.PublishedVersionId == version.Id;
         var isPublishedVersion = asset.PublishedVersionId == version.Id;
@@ -442,8 +456,10 @@ public sealed class AiccSpLibraryService(
         if (version.VersionNumber == 0) Block("selection_missing", "The selected asset or version does not exist in the Speaking Factory.", "Refresh the Library list and choose an existing card.");
         if (!isCurrent && version.VersionNumber > 0) Block("not_newest_version", $"Version {version.VersionNumber} is not the current version of this card.", "Preview and release the current version, or restore an older published version through the asset's rollback.");
         if (!hashOk) Block("content_hash_mismatch", "The version content no longer matches its recorded hash.", "Do not release this version; create a new version from a trusted copy and check it again.");
-        if (channel != AiccSpLibraryPolicy.Library)
+        if (channel == AiccSpLibraryPolicy.Mock)
             Block("mock_card_excluded", "This card is a Mock-bank card or is linked to a Speaking mock set, so it is kept out of the Library release.", "Release it through the mock bank / existing content pages, never through the Library release.");
+        else if (channel == AiccSpLibraryPolicy.Legacy)
+            Block("legacy_card_excluded", "This is an older Speaking Factory asset outside the Library source (created before the Library import set or in an excluded profession), so it is not part of the Library release.", "Keep it in the Speaking Factory; the Library release publishes the Library import set only.");
 
         // Deterministic automatic checks and content review evidence
         var validationState = ValidationState(version, ctx.LatestChecks.GetValueOrDefault(version.Id));
@@ -527,8 +543,7 @@ public sealed class AiccSpLibraryService(
             if (have < ctx.Needed)
             {
                 audioCovered = false;
-                audioBlocker = AiccSpLive.CoverageBlock(Array.Empty<AiccSpLiveTestBody?>(),
-                    coverageProfession, ctx.Route, ctx.Needed) ?? $"Fewer than {ctx.Needed} different cards of this profession have a passing live-route audio check on {ctx.Route} ({have} so far).";
+                audioBlocker = $"A Speaking scenario cannot be published until {ctx.Needed} different cards of the profession '{coverageProfession}' have each passed a live-route audio check on the current live voice route ({ctx.Route}); {have} so far (the setting 'Require real-audio evidence per profession' is on). Run 'Test this card live' on {ctx.Needed - have} more card(s) of this profession. Once {ctx.Needed} have passed, a live-route audio check is optional for every other card of the profession. This is route evidence recorded from the saved check, never a per-card human microphone test.";
                 Block("audio_coverage", audioBlocker, $"Record a passing live-route audio check on {ctx.Needed - have} more card(s) of the {coverageProfession} profession on the current route ({ctx.Route}).");
             }
             if (ctx.LatestLivePassed.TryGetValue(version.Id, out var lastPassed) && !lastPassed)
@@ -597,7 +612,7 @@ public sealed class AiccSpLibraryService(
             version.ContentHash, hashOk, isCurrent, isPublishedVersion, asset.PublishedVersionId, channel, signals, stage, eligible, blockers, next, warnings,
             link?.CardId, linkedStatus, cardCategory, card?.ProfessionId, ctx.TextTestStatus.GetValueOrDefault(version.Id), textPassed, dialogueRequired, flagged,
             reviewState == "passed" && !overridden, reviewState, review?.Result, review?.Degraded ?? false, summary, validationState,
-            audioCovered, have, ctx.Needed, ctx.Route, audioBlocker, exposureOk, licenceOk, licenceReason, ctx.Spent.GetValueOrDefault(version.Id), version.UpdatedAt);
+            audioCovered, have, ctx.Needed, ctx.Route, audioBlocker, exposureOk, licenceOk, licenceReason, ctx.Spent.GetValueOrDefault(version.Id), version.UpdatedAt, asset.CreatedAt);
     }
 
     private static string Clip280(string value) => Clip(value, 280);
@@ -752,4 +767,29 @@ public static class AiccSpLibraryPolicy
 {
     public const string Library = "library";
     public const string Mock = "mock";
+    public const string Legacy = "legacy";
+
+    /// <summary>Default start of the Library import set (the 100-card 19 Dec 2026 source): older Factory assets stay in the Factory only.</summary>
+    public static readonly DateTimeOffset DefaultLibrarySinceUtc = new(2026, 12, 8, 0, 0, 0, TimeSpan.Zero);
+
+    /// <summary>The admin-editable Library import start instant (UTC); an unreadable value falls back to the built-in default.</summary>
+    public static DateTimeOffset LibraryScopeSince()
+    {
+        var raw = (Tunables.AiccSpLibrarySinceUtc.Value ?? "").Trim();
+        return DateTimeOffset.TryParse(raw, CultureInfo.InvariantCulture,
+            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var parsed)
+            ? parsed.ToUniversalTime()
+            : DefaultLibrarySinceUtc;
+    }
+
+    /// <summary>Admin-editable professions kept out of the Library release (the source has no Medicine or Nursing).</summary>
+    public static IReadOnlySet<string> ExcludedProfessions()
+        => (Tunables.AiccSpLibraryExcludedProfessions.Value ?? Array.Empty<string>())
+            .Select(p => (p ?? "").Trim())
+            .Where(p => p.Length > 0)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>True when a Speaking scenario belongs to the Library release list: created in the Library import set and not in an excluded profession.</summary>
+    public static bool InLibrarySource(string? profession, DateTimeOffset createdAtUtc, DateTimeOffset sinceUtc, IReadOnlySet<string> excludedProfessions)
+        => createdAtUtc >= sinceUtc && !excludedProfessions.Contains((profession ?? "").Trim());
 }

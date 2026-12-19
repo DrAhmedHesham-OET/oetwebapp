@@ -169,9 +169,19 @@ public static partial class Tunables
         "The short description of the patient problem on the one-click generation form is cut to this many characters before it reaches a model. It guides which scenario is written; it never changes the format or the rules.",
         1500, 100, 4000, "characters");
 
+    public static readonly Tunable<IReadOnlyList<string>> AiccSpLibraryExcludedProfessions = Csv(
+        "aicc.speaking.library_excluded_professions", AreaAiccSpeaking, "Professions kept out of the Speaking Library release",
+        "Profession names (comma separated) excluded from the Speaking Library release list; those Factory assets stay in the Factory untouched. Default Medicine,Nursing: the 100-card Library source contains no Medicine or Nursing cards.",
+        "Medicine,Nursing");
+
+    public static readonly Tunable<string> AiccSpLibrarySinceUtc = Text(
+        "aicc.speaking.library_release_since_utc", AreaAiccSpeaking, "Speaking Library release starts from (UTC)",
+        "Only Speaking Factory cards created on or after this UTC instant belong to the Library release list; earlier Factory assets are counted as legacy and never released. Default 2026-12-08T00:00:00Z (the start of the 100-card Library import set). An unreadable value falls back to the default.",
+        "2026-12-08T00:00:00Z");
+
     public static readonly Tunable<bool> AiccSpLiveTestRequired = Bool(
         "aicc.speaking.live_test_required", AreaAiccSpeaking, "Require real-audio evidence per profession before a card is published",
-        "On (the shipped default) = a Speaking scenario version needs a passing text card test of that exact content AND its profession must have the required number of different cards with a passing real-audio check on the current live voice route ('Different cards per profession that need a passing real-audio check', 2 by owner rule of 10 Dec 2026). A real-audio test of the individual card is never required, but a card whose latest one failed cannot be published (here or from the Speaking content page) until it passes a new one. Off = the passing text card test is the publish gate and real-audio tests are recorded as extra evidence.",
+        "On (the shipped default) = a card may be released when its exact version has a recorded clean review/checks (the dialogue 'Test this card' text test is optional for routine cards and required only when a finding flags a disclosure or behaviour risk) AND its profession has the required number of different cards with a passing real-audio check on the current live voice route ('Different cards per profession that need a passing real-audio check', 2 by owner rule of 10 Dec 2026). A real-audio test of the individual card is never required, but a card whose latest one failed cannot be published until it passes a new one. Off = the recorded review/checks are the publish gate and real-audio tests are recorded as extra evidence.",
         true);
 
     public static readonly Tunable<bool> AiccSpExposureCheckRequired = Bool(

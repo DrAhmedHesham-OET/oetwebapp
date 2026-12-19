@@ -204,11 +204,12 @@ export default function SpeakingLibraryPanel() {
               <Badge variant="warning">{data.held} held</Badge>
               <Badge variant="info">{data.published} published</Badge>
               <Badge variant="muted">{data.excludedMock} mock card(s) excluded</Badge>
+              {data.excludedLegacy > 0 ? <Badge variant="muted">{data.excludedLegacy} older Factory card(s) outside the Library set</Badge> : null}
               <span className="text-xs text-admin-fg-muted">
                 Current live route: {data.route || 'unknown'}; recorded audio coverage {data.audioRequired ? `${data.neededPerProfession} cards per profession` : 'rule off'}.
               </span>
               <label className="ml-auto flex items-center gap-2 text-xs">
-                <input type="checkbox" checked={includeExcluded} onChange={(e) => setIncludeExcluded(e.target.checked)} /> Show excluded mock cards too
+                <input type="checkbox" checked={includeExcluded} onChange={(e) => setIncludeExcluded(e.target.checked)} /> Show excluded mock and older Factory cards too
               </label>
               <Button size="sm" variant="outline" disabled={busy || inventory.loading} onClick={() => inventory.reload()}>
                 Refresh

@@ -523,7 +523,18 @@ public sealed class AiccBulkService(
     }
 
     /// <summary>The one next action for an item in a stage the owner wants explained. Pure; the batch row shows it beside the blocker.</summary>
-    internal static string? NextActionFor(string stage, string skill, bool flaggedRisk = false) => stage switch
+    private static string NextActionForError(ApiException ex) => ex.ErrorCode switch
+    {
+        "aicc_already_approved_by_you" => "Have a second, different Super Admin approve this exact version.",
+        "aicc_override_forbidden" => "Fix the non-overridable finding in a new version, validate and review it again.",
+        "aicc_override_reason_required" => "Open the item and read its findings: correct them in a new version, or approve it individually with a written override reason.",
+        "aicc_wr_signoff_needed" => "Open the Writing item's Publish tab to record the website editorial sign-off for this exact Model Answer, then retry.",
+        "aicc_bulk_signoff_needed" => "Open the Writing item's Publish tab to record the website editorial sign-off for this exact Model Answer, then retry.",
+        "aicc_publish_gate_failed" => "Open the item's publish card to read the exact website/gate refusal, fix it in a new version, then retry.",
+        _ => "Open the item, fix the stated blocker and retry; no content is regenerated.",
+    };
+
+    private static string? NextActionFor(string stage, string skill, bool flaggedRisk = false) => stage switch
     {
         AiccBulkStages.Imported or AiccBulkStages.ToConvert => "Open the item or run its automatic checks; no regeneration is needed for a reviewed card.",
         AiccBulkStages.Validated => "Queue the independent review (Review selected); existing successful checks are reused.",
@@ -780,8 +791,7 @@ public sealed class AiccBulkService(
             }
             catch (ApiException ex)
             {
-                results.Add(new AiccBulkItemResult(item.Id, item.Title, false, ex.Message, null,
-                    "Open the item, fix the listed blocker, and approve it again; no card is regenerated."));
+                results.Add(new AiccBulkItemResult(item.Id, item.Title, false, ex.Message, null, NextActionForError(ex)));
             }
         }
 
@@ -835,7 +845,7 @@ public sealed class AiccBulkService(
             }
             catch (ApiException ex)
             {
-                results.Add(new AiccBulkItemResult(item.Id, item.Title, false, ex.Message));
+                results.Add(new AiccBulkItemResult(item.Id, item.Title, false, ex.Message, null, NextActionForError(ex)));
             }
         }
 
