@@ -374,16 +374,16 @@ public static class AiccSelfCheck
             && AiccBulkService.StageOf(AiccSkills.Writing, AiccAssetStatuses.Pass, "completed", null, false, 0, none).Stage == AiccBulkStages.Passed,
             "routine reviewed card => passed; flagged disclosure/behaviour risk => dialogue test needed; Writing passed at once");
         Check("Release rules", "A disclosure or behaviour finding requires the dialogue test; a routine wording suggestion does not",
-            Speaking.AiccSpTestingPolicy.DialogueTestRequired(new AiccSpTestingPolicy.FindingFlag[] { new("low", "house_style", "modelAnswer.sentences[0].text", "uses 'also' as a linker") }).Count == 0
-            && Speaking.AiccSpTestingPolicy.DialogueTestRequired(new AiccSpTestingPolicy.FindingFlag[] { new("low", AiccFindingCategories.HiddenFactLeak, "candidateCard.tasks[0].text", "a keyword of hidden fact f1 appears") }).Count == 1
-            && Speaking.AiccSpTestingPolicy.DialogueTestRequired(new AiccSpTestingPolicy.FindingFlag[] { new("medium", "inconsistency", "interlocutorCard.prompts[0].text", "hints at hidden fact f2") }).Count == 1,
+            Speaking.AiccSpTestingPolicy.DialogueTestRequired(new Speaking.AiccSpTestingPolicy.FindingFlag[] { new("low", "house_style", "modelAnswer.sentences[0].text", "uses 'also' as a linker") }).Count == 0
+            && Speaking.AiccSpTestingPolicy.DialogueTestRequired(new Speaking.AiccSpTestingPolicy.FindingFlag[] { new("low", AiccFindingCategories.HiddenFactLeak, "candidateCard.tasks[0].text", "a keyword of hidden fact f1 appears") }).Count == 1
+            && Speaking.AiccSpTestingPolicy.DialogueTestRequired(new Speaking.AiccSpTestingPolicy.FindingFlag[] { new("medium", "inconsistency", "interlocutorCard.prompts[0].text", "hints at hidden fact f2") }).Count == 1,
             "routine finding => optional; flagged leak/behaviour => required");
         Check("Release rules", "Writing wording suggestions alone never block clean approval; a material finding or degraded review does",
-            Writing.AiccWrWordingPolicy.WordingOnlyCleanApproval(AiccAssetStatuses.NeedsRevision, true, false, new (string Severity, string Category, string Explanation)[] { ("medium", "house_style", "contraction") })
-            && Writing.AiccWrWordingPolicy.WordingOnlyCleanApproval(AiccAssetStatuses.NeedsRevision, true, false, new (string Severity, string Category, string Explanation)[] { ("medium", "language", "American spelling") })
-            && !Writing.AiccWrWordingPolicy.WordingOnlyCleanApproval(AiccAssetStatuses.NeedsRevision, true, false, new (string Severity, string Category, string Explanation)[] { ("medium", "inconsistency", "medicine start date invented") })
-            && !Writing.AiccWrWordingPolicy.WordingOnlyCleanApproval(AiccAssetStatuses.Blocked, true, true, new (string Severity, string Category, string Explanation)[] { ("low", "house_style", "style note") })
-            && !Writing.AiccWrWordingPolicy.WordingOnlyCleanApproval(AiccAssetStatuses.NeedsRevision, true, false, Array.Empty<(string Severity, string Category, string Explanation)>()),
+            AiccWrWordingPolicy.WordingOnlyCleanApproval(AiccAssetStatuses.NeedsRevision, true, false, new (string Severity, string Category, string Explanation)[] { ("medium", "house_style", "contraction") })
+            && AiccWrWordingPolicy.WordingOnlyCleanApproval(AiccAssetStatuses.NeedsRevision, true, false, new (string Severity, string Category, string Explanation)[] { ("medium", "language", "American spelling") })
+            && !AiccWrWordingPolicy.WordingOnlyCleanApproval(AiccAssetStatuses.NeedsRevision, true, false, new (string Severity, string Category, string Explanation)[] { ("medium", "inconsistency", "medicine start date invented") })
+            && !AiccWrWordingPolicy.WordingOnlyCleanApproval(AiccAssetStatuses.Blocked, true, true, new (string Severity, string Category, string Explanation)[] { ("low", "house_style", "style note") })
+            && !AiccWrWordingPolicy.WordingOnlyCleanApproval(AiccAssetStatuses.NeedsRevision, true, false, Array.Empty<(string Severity, string Category, string Explanation)>()),
             "wording only => clean approval; material/degraded/empty => held");
         Check("Release rules", "A new Writing Factory task is created for Computer only outside Medicine and Nursing; Medicine and Nursing may use both modes",
             Writing.AiccWrModePolicy.ForProfession("dentistry") == "computer" && Writing.AiccWrModePolicy.ForProfession("occupational-therapy") == "computer"

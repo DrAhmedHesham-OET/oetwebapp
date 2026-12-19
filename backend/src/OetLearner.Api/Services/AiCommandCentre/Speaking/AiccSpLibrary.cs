@@ -516,8 +516,9 @@ public sealed class AiccSpLibraryService(
 
         // Profession-level recorded audio coverage on the current live route (never a per-card microphone requirement).
         var coverageProfession = !string.IsNullOrWhiteSpace(asset.Profession) ? asset.Profession! : scenario?.Profession ?? "";
-        var have = ctx.CoverageByProfession.GetValueOrDefault(coverageProfession) ?? ctx.CoverageByProfession
-            .Where(kv => string.Equals(kv.Key, coverageProfession, StringComparison.OrdinalIgnoreCase)).Select(kv => kv.Value).FirstOrDefault();
+        var have = ctx.CoverageByProfession.TryGetValue(coverageProfession, out var exactHave)
+            ? exactHave
+            : ctx.CoverageByProfession.Where(kv => string.Equals(kv.Key, coverageProfession, StringComparison.OrdinalIgnoreCase)).Select(kv => kv.Value).FirstOrDefault();
         var audioRequired = ctx.AudioRequired;
         var audioBlocker = (string?)null;
         var audioCovered = true;
